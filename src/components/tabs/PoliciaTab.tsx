@@ -1,0 +1,587 @@
+import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  Banknote,
+  DoorOpen,
+  FileText,
+  FileX2,
+  Flag,
+  Gavel,
+  Landmark,
+  Lock,
+  Scale,
+  ShieldAlert,
+} from 'lucide-react';
+import { DEFAULT_AVATAR, LAWYER_OPTIONS } from '../../game/constants';
+import {
+  calculateParoleChance,
+  formatCurrency,
+  formatPrisonRemaining,
+  getLawyerRetainer,
+  getParoleEligibility,
+  getPoliticalContacts,
+  getPoliticalMonthlySuspicionRelief,
+  getPoliticalTrialBonus,
+} from '../../game/engine';
+import { playUiClick } from '../../game/sound';
+import { GameState, LawyerTier, PoliticalContact, PoliticalContactRole } from '../../game/types';
+import { AvatarPortrait } from '../AvatarPortrait';
+import { PoliceEscapeModal } from '../minigames/PoliceEscapeModal';
+
+interface PoliciaTabProps {
+  state: GameState;
+  onSelectPoliticalContact?: (contact: PoliticalContact) => void;
+  onPoliceAction: (
+    action:
+      | { type: 'hire_lawyer'; tier: LawyerTier }
+      | { type: 'pay_bail' }
+      | { type: 'face_trial' }
+      | { type: 'bribe_reduce_suspicion' }
+      | { type: 'surrender_to_police' }
+      | { type: 'prison_work_program'; stonesBroken?: number; perfectStrikes?: number }
+      | { type: 'prison_serve_food'; servedPlates?: number; targetPlates?: number; spills?: number }
+      | { type: 'prison_parole' }
+      | { type: 'prison_escape'; escapeBonus?: number }
+      | { type: 'cultivate_contact'; role: PoliticalContactRole }
+      | { type: 'call_political_favor'; role: PoliticalContactRole }
+  ) => void;
+}
+
+type LegalSubTab = 'defesa' | 'politica' | 'historico';
+
+export const PoliciaTab: React.FC<PoliciaTabProps> = ({
+  state,
+  onSelectPoliticalContact,
+  onPoliceAction,
+}) => {
+  const [activeSubTab, setActiveSubTab] = useState<LegalSubTab>('defesa');
+  const [showPrisonEscape, setShowPrisonEscape] = useState(false);
+
+  const { police } = state;
+  const isAdult = state.character.age >= 18;
+  const paroleElig = getParoleEligibility(state);
+  const parolePct = Math.round(calculateParoleChance(state) * 100);
+  const isFugitive = Boolean(police.fugitive);
+  const lawyerLockedThisMonth = Boolean(police.lawyerChangedThisMonth);
+  const politicalContacts = getPoliticalContacts(state);
+  const monthlyPoliticalRelief = getPoliticalMonthlySuspicionRelief(state);
+  const judgeTrialBonus = getPoliticalTrialBonus(state);
+  const shieldMonths = police.politicalBusinessShieldMonths ?? 0;
+  const currentRetainer = getLawyerRetainer(police.lawyerTier, police.imprisoned);
+
+  return (
+    <div className="space-y-3.5" data-testid="juridico-compact-root">
+      {/* Compact Top Legal Status & Exclusive Suspeita Policial Panel */}
+      <section
+        data-testid="juridico-status-section"
+        className="noir-surface rounded-xl border border-white/10 p-3.5 sm:p-4 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <ShieldAlert className="w-4 h-4 text-[#B91C1C] shrink-0" />
+            <h2 className="font-display text-sm sm:text-base font-bold text-[#F4F1EA]">
+              Jurídico
+            </h2>
+            <span className="text-white/25">·</span>
+            <span className={`text-xs font-semibold break-words ${isFugitive ? 'text-red-400' : 'text-[#C5C0B8]'}`}>
+              {police.imprisoned
+                ? `Preso (${formatPrisonRemaining(police.prisonDaysLeft)})`
+                : isFugitive
+                ? 'Foragido (200%)'
+                : police.activeCase
+                ? 'Processo Ativo'
+                : police.underInvestigation
+                ? 'Sob Investigação'
+                : 'Em Liberdade'}
+            </span>
+          </div>
+
+          {!police.imprisoned && !isFugitive && Boolean(state.membership) && police.suspicion >= 20 && (
+            <button
+              type="button"
+              disabled={police.suspicion <= 0}
+              onClick={() => onPoliceAction({ type: 'bribe_reduce_suspicion' })}
+              className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#D4AF37]/45 bg-[#1B1810] hover:bg-[#252016] disabled:opacity-45 text-[11px] font-semibold text-[#D4AF37] cursor-pointer shrink-0"
+            >
+              <FileX2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Extraviar Dossiê ($15.000)</span>
+            </button>
+          )}
+        </div>
+
+        {/* Suspeita Policial (exclusivo do menu Jurídico) */}
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-[#C5C0B8] font-medium">Suspeita Policial</span>
+            <span
+              data-testid="police-suspicion-label"
+              className={`font-mono-num font-bold ${isFugitive ? 'text-red-400' : 'text-[#F4F1EA]'}`}
+            >
+              {isFugitive ? '200% · FORAGIDO' : `${police.suspicion}/100`}
+            </span>
+          </div>
+          <div className="h-2 rounded-full bg-white/8 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${
+                isFugitive
+                  ? 'bg-red-600'
+                  : police.suspicion >= 70
+                  ? 'bg-[#B91C1C]'
+                  : police.suspicion >= 40
+                  ? 'bg-amber-500'
+                  : 'bg-emerald-600'
+              }`}
+              style={{ width: `${Math.min(100, isFugitive ? 100 : police.suspicion)}%` }}
+            />
+          </div>
+        </div>
+
+        {/* Compact 4-stat single strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+          <div className="rounded-lg border border-white/8 bg-[#17171E] px-2.5 py-1.5 flex items-center justify-between gap-1">
+            <span className="text-[#8E8A82]">Defesa</span>
+            <span className="font-semibold text-[#F4F1EA] text-right break-words">
+              {LAWYER_OPTIONS[police.lawyerTier].name}
+            </span>
+          </div>
+          <div className="rounded-lg border border-white/8 bg-[#17171E] px-2.5 py-1.5 flex items-center justify-between gap-1">
+            <span className="text-[#8E8A82]">Honorários</span>
+            <span className="font-mono-num font-bold text-[#D4AF37] whitespace-nowrap">
+              {currentRetainer === 0 ? '$0/mês' : `${formatCurrency(currentRetainer)}/mês`}
+            </span>
+          </div>
+          <div className="rounded-lg border border-white/8 bg-[#17171E] px-2.5 py-1.5 flex items-center justify-between gap-1">
+            <span className="text-[#8E8A82]">Inquéritos</span>
+            <span className="font-mono-num font-bold text-[#F4F1EA]">
+              {police.interrogationsCount || 0}
+            </span>
+          </div>
+          <div className="rounded-lg border border-white/8 bg-[#17171E] px-2.5 py-1.5 flex items-center justify-between gap-1">
+            <span className="text-[#8E8A82]">Registros</span>
+            <span className="font-mono-num font-bold text-[#F4F1EA]">
+              {police.criminalRecord.length}
+            </span>
+          </div>
+        </div>
+
+        {state.character.job && state.character.jobAsCover && !isFugitive && (
+          <div className="flex items-center gap-2 rounded-lg border border-emerald-700/40 bg-[#101C16] px-3 py-2 text-[11px] text-emerald-200">
+            <Scale className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="break-words">
+              Fachada ativa ({state.character.job.title}): -{state.character.job.coverPower} suspeita/mês
+            </span>
+          </div>
+        )}
+      </section>
+
+      {/* Compact Urgent Banners: Fugitive or Active Case */}
+      {isFugitive && !police.imprisoned && (
+        <section
+          data-testid="fugitive-status-card"
+          className="rounded-xl border border-red-600/70 bg-[#221014] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="space-y-0.5 min-w-0">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-red-400">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              Foragido · Pena pendente: {formatPrisonRemaining(Math.max(180, police.fugitiveDaysOwed || 365))}
+            </div>
+            <p className="text-[11px] text-red-100/85 leading-snug">
+              Direitos civis suspensos até cumprir a pena. Imóveis e empresas exigem Laranja (+12%).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onPoliceAction({ type: 'surrender_to_police' })}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-[#09090B] text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Flag className="w-3.5 h-3.5 shrink-0" />
+            Entregar-se
+          </button>
+        </section>
+      )}
+
+      {police.activeCase && (
+        <section className="rounded-xl border border-[#991B1B]/60 bg-[#1A1113] p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-red-300 inline-flex items-center gap-1.5 break-words">
+              <Gavel className="w-3.5 h-3.5 shrink-0" />
+              {police.activeCase.charge}
+            </span>
+            <span className="font-mono-num text-[#C5C0B8]">
+              Provas {police.activeCase.evidenceStrength}%
+              {police.activeCase.nonBailable ? (
+                <strong className="text-red-400"> · Inafiançável</strong>
+              ) : (
+                <>
+                  {' '}· Fiança{' '}
+                  <strong className="text-[#D4AF37]">{formatCurrency(police.activeCase.bailAmount)}</strong>
+                </>
+              )}
+            </span>
+          </div>
+          {police.activeCase.isHeinous && (
+            <div className="rounded-lg border border-red-700/50 bg-red-950/35 px-2.5 py-1.5 text-[11px] font-semibold text-red-200">
+              Crime Hediondo · Sem direito à fiança
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onPoliceAction({ type: 'face_trial' })}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-xs font-semibold text-[#F4F1EA] cursor-pointer"
+            >
+              <Gavel className="w-3.5 h-3.5 shrink-0" />
+              <span>Julgamento</span>
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(police.activeCase.nonBailable)}
+              onClick={() => onPoliceAction({ type: 'pay_bail' })}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] disabled:bg-[#2A2622] disabled:text-[#8E8A82] disabled:border disabled:border-white/10 disabled:cursor-not-allowed text-[#09090B] text-xs font-semibold cursor-pointer"
+            >
+              {police.activeCase.nonBailable ? (
+                <>
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>Inafiançável</span>
+                </>
+              ) : (
+                <>
+                  <Banknote className="w-3.5 h-3.5 shrink-0" />
+                  <span>Fiança ({formatCurrency(police.activeCase.bailAmount)})</span>
+                </>
+              )}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Compact Single-Line Sub-tab Switcher */}
+      <div
+        data-testid="juridico-subtabs"
+        className="flex items-center gap-1 p-1 rounded-xl border border-white/10 bg-[#111116] overflow-x-auto"
+      >
+        <button
+          type="button"
+          data-testid="juridico-subtab-defesa"
+          onClick={() => {
+            playUiClick();
+            setActiveSubTab('defesa');
+          }}
+          className={`flex-1 min-w-fit inline-flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-3 rounded-lg text-[10px] sm:text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+            activeSubTab === 'defesa'
+              ? 'bg-[#D4AF37] text-[#09090B]'
+              : 'bg-[#17171E] text-[#B5B0A8] hover:text-[#F4F1EA]'
+          }`}
+        >
+          <Scale className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+          <span className="whitespace-nowrap">
+            {police.imprisoned ? 'Presídio e Defesa' : 'Defesa'}
+          </span>
+        </button>
+
+        {isAdult && (
+          <button
+            type="button"
+            data-testid="juridico-subtab-politica"
+            onClick={() => {
+              playUiClick();
+              setActiveSubTab('politica');
+            }}
+            className={`flex-1 min-w-fit inline-flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-3 rounded-lg text-[10px] sm:text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+              activeSubTab === 'politica'
+                ? 'bg-[#D4AF37] text-[#09090B]'
+                : 'bg-[#17171E] text-[#B5B0A8] hover:text-[#F4F1EA]'
+            }`}
+          >
+            <Landmark className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <span className="whitespace-nowrap">Influência Política</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          data-testid="juridico-subtab-historico"
+          onClick={() => {
+            playUiClick();
+            setActiveSubTab('historico');
+          }}
+          className={`flex-1 min-w-fit inline-flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-3 rounded-lg text-[10px] sm:text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+            activeSubTab === 'historico'
+              ? 'bg-[#D4AF37] text-[#09090B]'
+              : 'bg-[#17171E] text-[#B5B0A8] hover:text-[#F4F1EA]'
+          }`}
+        >
+          <FileText className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+          <span className="whitespace-nowrap">Antecedentes ({police.criminalRecord.length})</span>
+        </button>
+      </div>
+
+      {/* ==================== SUB-TAB: DEFESA & PRESÍDIO ==================== */}
+      {activeSubTab === 'defesa' && (
+        <div className="space-y-3.5">
+          {/* Compact Prison Panel (only when imprisoned) */}
+          {police.imprisoned && (
+            <section className="rounded-xl border border-amber-700/40 bg-[#171410] p-3.5 sm:p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-amber-300 inline-flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  Penitenciária · {police.isLifeSentence ? 'Prisão Perpétua' : `Restam ${formatPrisonRemaining(police.prisonDaysLeft, police.isLifeSentence)}`}
+                </span>
+                <span className="font-mono-num text-[#D4AF37]">
+                  Respeito {police.prisonRespect}/100 · Condicional {paroleElig.eligible ? `${parolePct}%` : '0%'}
+                </span>
+              </div>
+
+              <div data-testid="parole-eligibility-panel" className="grid grid-cols-3 gap-2 text-[11px]">
+                <div className="rounded-lg border border-white/10 bg-[#141418] p-2">
+                  <div className="text-[#9C978E]">Pena</div>
+                  <div className="font-mono-num font-bold text-[#F4F1EA]">
+                    {paroleElig.servedPct}%/{paroleElig.requiredPct}%
+                  </div>
+                </div>
+                <div className="rounded-lg border border-white/10 bg-[#141418] p-2">
+                  <div className="text-[#9C978E]">Conduta</div>
+                  <div className="font-mono-num font-bold text-[#F4F1EA]">
+                    {paroleElig.goodBehavior}%/{paroleElig.minGoodBehavior}%
+                  </div>
+                </div>
+                <div className="rounded-lg border border-white/10 bg-[#141418] p-2">
+                  <div className="text-[#9C978E]">Chance</div>
+                  <div data-testid="parole-chance-value" className="font-mono-num font-bold text-[#D4AF37]">
+                    {paroleElig.eligible ? `${parolePct}%` : 'Inelegível'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onPoliceAction({ type: 'prison_parole' })}
+                  className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border border-[#D4AF37]/50 bg-[#211C10] hover:bg-[#2B2414] text-xs font-semibold text-[#F4F1EA] cursor-pointer"
+                >
+                  <Scale className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Condicional ({paroleElig.eligible ? `${parolePct}%` : 'Bloqueada'})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPrisonEscape(true)}
+                  className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border border-red-900/50 bg-[#221215] hover:bg-[#2D161A] text-xs font-semibold text-red-200 cursor-pointer"
+                >
+                  <DoorOpen className="w-3.5 h-3.5 text-red-400" />
+                  <span>Tentar Fuga</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-[#9C978E]">
+                As atividades internas do presídio (Oficina e Refeitório) estão disponíveis no menu <strong className="text-[#D4AF37]">Atividades</strong>.
+              </p>
+            </section>
+          )}
+
+          {/* Compact Lawyers Grid */}
+          <section className="rounded-xl border border-white/10 bg-[#121216] p-3.5 sm:p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-display font-bold text-[#F4F1EA] inline-flex items-center gap-1.5">
+                <Scale className="w-4 h-4 text-[#D4AF37]" />
+                Advogados &amp; Honorários
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {(Object.keys(LAWYER_OPTIONS) as LawyerTier[]).map((tier) => {
+                const opt = LAWYER_OPTIONS[tier];
+                const effectiveCost = getLawyerRetainer(tier, police.imprisoned);
+                const active = police.lawyerTier === tier;
+                const disabled = active || lawyerLockedThisMonth;
+                return (
+                  <button
+                    key={tier}
+                    type="button"
+                    data-testid={`lawyer-tier-${tier}`}
+                    disabled={disabled}
+                    onClick={() => onPoliceAction({ type: 'hire_lawyer', tier })}
+                    className={`text-left p-3 rounded-lg border transition-colors ${
+                      active
+                        ? 'border-[#D4AF37] bg-[#1D1A12] cursor-default'
+                        : lawyerLockedThisMonth
+                        ? 'border-white/5 bg-[#141418] opacity-50 cursor-not-allowed'
+                        : 'border-white/10 bg-[#17171D] hover:border-white/30 cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#F4F1EA] break-words">
+                        {opt.name}
+                      </span>
+                      <span className="font-mono-num text-[11px] font-bold shrink-0">
+                        {active ? (
+                          <span className="text-[#D4AF37]">Atual</span>
+                        ) : effectiveCost === 0 ? (
+                          <span className="text-emerald-400">$0/mês</span>
+                        ) : (
+                          <span className="text-red-400">-{formatCurrency(effectiveCost)}/mês</span>
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex items-start justify-between gap-2 mt-1 text-[11px] text-[#9C978E]">
+                      <span className="break-words leading-snug">{opt.description}</span>
+                      <span className="font-mono-num text-[#D4AF37] shrink-0">+{opt.defenseBonus}%</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* ==================== SUB-TAB: INFLUÊNCIA POLÍTICA (18+) ==================== */}
+      {activeSubTab === 'politica' && isAdult && (
+        <section
+          data-testid="political-influence-section"
+          className="rounded-xl border border-white/10 bg-[#121216] p-3.5 sm:p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-display font-bold text-[#F4F1EA] inline-flex items-center gap-1.5">
+              <Landmark className="w-4 h-4 text-[#D4AF37]" />
+              Contatos Políticos
+            </span>
+            <div className="text-[11px] font-mono-num text-[#B5B0A8]">
+              {monthlyPoliticalRelief > 0 && (
+                <span className="text-emerald-400">-{monthlyPoliticalRelief} Suspeita/mês</span>
+              )}
+              {judgeTrialBonus > 0 && (
+                <span className="text-[#D4AF37]">
+                  {monthlyPoliticalRelief > 0 ? ' · ' : ''}+{judgeTrialBonus}% Defesa
+                </span>
+              )}
+              {shieldMonths > 0 && (
+                <span className="text-emerald-300">
+                  {monthlyPoliticalRelief > 0 || judgeTrialBonus > 0 ? ' · ' : ''}Blindagem ({shieldMonths}{' '}
+                  {shieldMonths === 1 ? 'mês' : 'meses'})
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {politicalContacts.map((contact) => {
+              const cultivatedThisMonth = contact.lastActionTick === state.fortnightsElapsed;
+              const favorReady = contact.influence >= 30;
+              return (
+                <div
+                  key={contact.id}
+                  data-testid={`political-contact-${contact.id}`}
+                  className="rounded-lg border border-white/10 bg-[#17171D] p-3 flex flex-col justify-between gap-2.5"
+                >
+                  <div className="space-y-3">
+                    <button
+                      type="button"
+                      data-testid={`political-profile-btn-${contact.id}`}
+                      onClick={() => {
+                        playUiClick();
+                        onSelectPoliticalContact?.(contact);
+                      }}
+                      aria-label={`Abrir perfil de ${contact.name}`}
+                      className="w-full flex items-center gap-2.5 text-left rounded-lg p-1.5 hover:bg-white/5 transition-colors cursor-pointer"
+                    >
+                      <AvatarPortrait
+                        avatar={contact.avatar || DEFAULT_AVATAR}
+                        age={contact.age || 50}
+                        gender={contact.gender || 'M'}
+                        size={46}
+                        className="shrink-0 ring-1 ring-[#D4AF37]/45"
+                      />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-start justify-between gap-2 text-[11px]">
+                          <span className="font-semibold text-[#D4AF37] break-words leading-snug">{contact.roleTitle}</span>
+                          <span
+                            data-testid={`political-influence-${contact.id}`}
+                            className="font-mono-num font-bold text-[#F4F1EA] shrink-0"
+                          >
+                            {contact.influence}%
+                          </span>
+                        </div>
+                        <div className="text-xs font-bold text-[#F4F1EA] break-words leading-snug">{contact.name}</div>
+                        <div className="text-[10px] text-[#9C978E] break-words">
+                          {contact.age || 50} anos · Ver perfil →
+                        </div>
+                      </div>
+                    </button>
+
+                    <div className="space-y-1.5 px-1">
+                      <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full bg-[#D4AF37] rounded-full transition-all"
+                          style={{ width: `${Math.max(0, Math.min(100, contact.influence))}%` }}
+                        />
+                      </div>
+                      <p className="text-[10px] text-[#9C978E] leading-snug">{contact.passiveSummary}</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 pt-1.5 border-t border-white/8">
+                    <button
+                      type="button"
+                      data-testid={`cultivate-contact-${contact.id}`}
+                      disabled={cultivatedThisMonth || contact.influence >= 100}
+                      onClick={() => onPoliceAction({ type: 'cultivate_contact', role: contact.id })}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-[#D4AF37]/45 bg-[#1E1A11] hover:bg-[#292316] disabled:opacity-45 text-[11px] font-semibold text-[#D4AF37] cursor-pointer"
+                    >
+                      {contact.influence >= 100
+                        ? 'Máximo'
+                        : cultivatedThisMonth
+                        ? 'Cultivado'
+                        : `Cultivar (${formatCurrency(contact.bribeCost)})`}
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid={`favor-contact-${contact.id}`}
+                      disabled={!favorReady}
+                      onClick={() => onPoliceAction({ type: 'call_political_favor', role: contact.id })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] disabled:opacity-40 text-[11px] font-semibold text-[#F4F1EA] cursor-pointer"
+                    >
+                      {favorReady
+                        ? `${contact.favorLabel} (${formatCurrency(contact.favorCost)})`
+                        : 'Exige 30% de influência'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* ==================== SUB-TAB: ANTECEDENTES ==================== */}
+      {activeSubTab === 'historico' && (
+        <section className="rounded-xl border border-white/10 bg-[#121216] p-4 space-y-2">
+          <h3 className="font-display text-sm font-bold text-[#F4F1EA]">
+            Histórico Criminal
+          </h3>
+          {police.criminalRecord.length === 0 ? (
+            <p className="text-xs text-[#8E8A82]">Nenhuma condenação registrada na sua ficha.</p>
+          ) : (
+            <ul className="space-y-1 text-xs text-[#C5C0B8]">
+              {police.criminalRecord.map((rec, i) => (
+                <li key={i}>• {rec}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {showPrisonEscape && (
+        <PoliceEscapeModal
+          title="Plano de Fuga do Presídio"
+          subtitle="Acerte as rotas de fuga para ampliar suas chances de romper o perímetro."
+          onClose={() => setShowPrisonEscape(false)}
+          onComplete={({ evadedSteps, totalSteps }) => {
+            setShowPrisonEscape(false);
+            const bonus = Number(((evadedSteps / Math.max(1, totalSteps)) * 0.28).toFixed(2));
+            onPoliceAction({ type: 'prison_escape', escapeBonus: bonus });
+          }}
+        />
+      )}
+    </div>
+  );
+};

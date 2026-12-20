@@ -1,0 +1,8 @@
+{
+  "name": "Mafia Life: O Império do Crime",
+  "description": "RPG de simulação de vida e crime organizado inspirado em BitLife, com organizações, negócios, finanças, territórios, relacionamentos, polícia e decisões narrativas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
