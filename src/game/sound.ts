@@ -1,3 +1,4 @@
+import { assetPath } from './assetPath';
 const SOUND_MUTE_KEY = 'mafia_life_sound_muted_v1';
 const SOUND_AMBIENCE_KEY = 'mafia_life_sound_ambience_v1';
 
@@ -368,7 +369,7 @@ export function playCrimeAction(): void {
 }
 
 const POLICE_SIREN_AUDIO_SRC =
-  '/assets/aistudio/freesound_community-police-siren-one-loop-loop-able-104019_08ea79ee.mp3';
+  assetPath('/assets/aistudio/freesound_community-police-siren-one-loop-loop-able-104019_08ea79ee.mp3');
 
 let policeSirenAudio: HTMLAudioElement | null = null;
 let policeSirenStopTimer: number | null = null;
@@ -751,7 +752,7 @@ export function playDiceSettle(): void {
 }
 
 let babyLaughAudio: HTMLAudioElement | null = null;
-const BABY_LAUGH_AUDIO_SRC = '/assets/aistudio/risada_de_bb_46b6e8c0.mp3';
+const BABY_LAUGH_AUDIO_SRC = assetPath('/assets/aistudio/risada_de_bb_46b6e8c0.mp3');
 
 function playBabyGiggleSynth(): void {
   try {

@@ -95,6 +95,7 @@ import { KillMethodModal } from './components/KillMethodModal';
 import { BoxingMinigameModal } from './components/minigames/BoxingMinigameModal';
 import { MafiaChoiceModal } from './components/MafiaChoiceModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { FullscreenButton } from './components/FullscreenButton';
 import { ProfileModal } from './components/ProfileModal';
 import { SaveModal } from './components/SaveModal';
 import { TestModeModal } from './components/TestModeModal';
@@ -1921,6 +1922,7 @@ export default function App() {
         </div>
       )}
       <OfflineIndicator />
+      <FullscreenButton />
     </VirtualKeyboardProvider>
   );
 }

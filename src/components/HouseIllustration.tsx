@@ -1,3 +1,4 @@
+import { assetPath } from '../game/assetPath';
 import React, { useEffect, useMemo, useState } from 'react';
 import houseCraftsmanImg from '../assets/images/us_20c_craftsman_bungalow_1797554033630.jpg';
 import houseCapeCodImg from '../assets/images/us_20c_cape_cod_1797554034492.jpg';
@@ -6,8 +7,8 @@ import houseSuburbanRanchImg from '../assets/images/us_20c_suburban_ranch_179755
 import houseColonialSuburbanImg from '../assets/images/us_20c_colonial_suburban_1797554038113.jpg';
 import houseModernistHillsideImg from '../assets/images/us_20c_modernist_hillside_1797554039001.jpg';
 
-const CLASSIC_MIDCENTURY_BUNGALOW = '/assets/isometric/prop_bungalo_modernista_1964.png';
-const CLASSIC_SUBURBAN_ESTATE = '/assets/isometric/prop_sobrado_condominio_2003.png';
+const CLASSIC_MIDCENTURY_BUNGALOW = assetPath('/assets/isometric/prop_bungalo_modernista_1964.png');
+const CLASSIC_SUBURBAN_ESTATE = assetPath('/assets/isometric/prop_sobrado_condominio_2003.png');
 
 interface HouseIllustrationProps {
   variantId?: string;

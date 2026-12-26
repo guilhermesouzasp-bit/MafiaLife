@@ -1,3 +1,4 @@
+import { assetPath } from './assetPath';
 import { AvatarConfig, NavTab } from './types';
 
 export interface BookCatalogItem {
@@ -1916,7 +1917,7 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     name: 'Uno Mille',
     year: 1994,
     district: 'Corino',
-    image: '/assets/isometric/veh_uno_1994.png',
+    image: assetPath('/assets/isometric/veh_uno_1994.png'),
     baseReward: 1450,
     riskLabel: 'Alarme Simples',
     timeLimitSec: 10,
@@ -1927,7 +1928,7 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     name: 'Chevette Tubarão SL',
     year: 1977,
     district: 'Nort Dange',
-    image: '/assets/isometric/veh_chevette_1977.png',
+    image: assetPath('/assets/isometric/veh_chevette_1977.png'),
     baseReward: 2150,
     riskLabel: 'Trava Mecânica',
     timeLimitSec: 9,
@@ -1938,7 +1939,7 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     name: 'Gol GT',
     year: 1986,
     district: 'Bronx',
-    image: '/assets/isometric/veh_gol_gt_1986.png',
+    image: assetPath('/assets/isometric/veh_gol_gt_1986.png'),
     baseReward: 3200,
     riskLabel: 'Alarme de Rua',
     timeLimitSec: 8,
@@ -1949,7 +1950,7 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     name: 'Opala Diplomata',
     year: 1979,
     district: 'Atlantic',
-    image: '/assets/isometric/veh_opala_1979.png',
+    image: assetPath('/assets/isometric/veh_opala_1979.png'),
     baseReward: 4200,
     riskLabel: 'Segurança Média',
     timeLimitSec: 7,
@@ -1960,7 +1961,7 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     name: 'Civic Sedan',
     year: 2001,
     district: 'Orkle',
-    image: '/assets/isometric/veh_civic_2001.png',
+    image: assetPath('/assets/isometric/veh_civic_2001.png'),
     baseReward: 5300,
     riskLabel: 'Imobilizador',
     timeLimitSec: 6,
@@ -1971,7 +1972,7 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     name: 'Omega CD',
     year: 1996,
     district: 'Atlantic',
-    image: '/assets/isometric/veh_omega_1996.png',
+    image: assetPath('/assets/isometric/veh_omega_1996.png'),
     baseReward: 6800,
     riskLabel: 'Alarme Premium',
     timeLimitSec: 5,

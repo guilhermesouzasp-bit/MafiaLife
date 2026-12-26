@@ -1,3 +1,4 @@
+import { assetPath } from './assetPath';
 import {
   AccountantBenefitsLevel,
   AccountantTier,
@@ -1002,16 +1003,16 @@ export const INITIAL_TERRITORIES: Territory[] = [
 ];
 
 export const ENVIRONMENT_IMAGES = {
-  restaurantBar: '/src/assets/images/env_restaurant_bar_1795385765743.jpg',
-  barLounge: '/src/assets/images/env_bar_lounge_1795389969435.jpg',
-  nightclubCasino: '/src/assets/images/env_nightclub_casino_1795385765134.jpg',
-  casinoRoyale: '/src/assets/images/env_casino_royale_1795389969012.jpg',
-  garageLogistics: '/src/assets/images/env_garage_logistics_1795385764569.jpg',
-  transportFleet: '/src/assets/images/env_transport_fleet_1795389969145.jpg',
-  officeSecurity: '/src/assets/images/env_office_security_1795385765532.jpg',
-  realEstateAgency: '/src/assets/images/env_realestate_agency_1795389969268.jpg',
-  prisonCourt: '/src/assets/images/env_prison_court_1795385983263.jpg',
-  titleOffice: '/src/assets/images/title_bg_1795378994135.jpg',
+  restaurantBar: assetPath('/src/assets/images/env_restaurant_bar_1795385765743.jpg'),
+  barLounge: assetPath('/src/assets/images/env_bar_lounge_1795389969435.jpg'),
+  nightclubCasino: assetPath('/src/assets/images/env_nightclub_casino_1795385765134.jpg'),
+  casinoRoyale: assetPath('/src/assets/images/env_casino_royale_1795389969012.jpg'),
+  garageLogistics: assetPath('/src/assets/images/env_garage_logistics_1795385764569.jpg'),
+  transportFleet: assetPath('/src/assets/images/env_transport_fleet_1795389969145.jpg'),
+  officeSecurity: assetPath('/src/assets/images/env_office_security_1795385765532.jpg'),
+  realEstateAgency: assetPath('/src/assets/images/env_realestate_agency_1795389969268.jpg'),
+  prisonCourt: assetPath('/src/assets/images/env_prison_court_1795385983263.jpg'),
+  titleOffice: assetPath('/src/assets/images/title_bg_1795378994135.jpg'),
 };
 
 export interface BusinessTemplate {
@@ -1169,7 +1170,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 128000,
     annualUpkeep: 4600,
     annualRentIncome: 10500,
-    image: '/src/assets/images/us_20c_craftsman_bungalow_1797554033630.jpg',
+    image: assetPath('/src/assets/images/us_20c_craftsman_bungalow_1797554033630.jpg'),
   },
   {
     variantId: 'us_suburban_ranch',
@@ -1183,7 +1184,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 158000,
     annualUpkeep: 5500,
     annualRentIncome: 12800,
-    image: '/src/assets/images/us_20c_cape_cod_1797554034492.jpg',
+    image: assetPath('/src/assets/images/us_20c_cape_cod_1797554034492.jpg'),
   },
   {
     variantId: 'us_brooklyn_brownstone',
@@ -1197,7 +1198,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 225000,
     annualUpkeep: 7400,
     annualRentIncome: 18500,
-    image: '/src/assets/images/us_20c_brick_townhouse_1797554035678.jpg',
+    image: assetPath('/src/assets/images/us_20c_brick_townhouse_1797554035678.jpg'),
   },
   {
     variantId: 'us_american_craftsman',
@@ -1211,7 +1212,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 265000,
     annualUpkeep: 8600,
     annualRentIncome: 22400,
-    image: '/src/assets/images/us_20c_suburban_ranch_1797554037248.jpg',
+    image: assetPath('/src/assets/images/us_20c_suburban_ranch_1797554037248.jpg'),
   },
   {
     variantId: 'us_colonial_revival',
@@ -1225,7 +1226,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 320000,
     annualUpkeep: 10200,
     annualRentIncome: 27000,
-    image: '/assets/isometric/prop_bungalo_modernista_1964.png',
+    image: assetPath('/assets/isometric/prop_bungalo_modernista_1964.png'),
   },
   {
     variantId: 'us_manhattan_penthouse',
@@ -1239,7 +1240,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 395000,
     annualUpkeep: 12600,
     annualRentIncome: 33500,
-    image: '/src/assets/images/us_20c_colonial_suburban_1797554038113.jpg',
+    image: assetPath('/src/assets/images/us_20c_colonial_suburban_1797554038113.jpg'),
   },
   {
     variantId: 'us_hamptons_manor',
@@ -1253,7 +1254,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 540000,
     annualUpkeep: 17200,
     annualRentIncome: 44000,
-    image: '/src/assets/images/us_20c_modernist_hillside_1797554039001.jpg',
+    image: assetPath('/src/assets/images/us_20c_modernist_hillside_1797554039001.jpg'),
   },
   {
     variantId: 'us_beverly_hills_mansion',
@@ -1267,7 +1268,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 790000,
     annualUpkeep: 25500,
     annualRentIncome: 62000,
-    image: '/assets/isometric/prop_sobrado_condominio_2003.png',
+    image: assetPath('/assets/isometric/prop_sobrado_condominio_2003.png'),
   },
   {
     variantId: 'us_veranda_masonry_home',
@@ -1281,7 +1282,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 192000,
     annualUpkeep: 6400,
     annualRentIncome: 15800,
-    image: '/assets/isometric/prop_alvenaria_varanda_1972.png',
+    image: assetPath('/assets/isometric/prop_alvenaria_varanda_1972.png'),
   },
   {
     variantId: 'us_porch_country_estate',
@@ -1295,7 +1296,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 445000,
     annualUpkeep: 14100,
     annualRentIncome: 36800,
-    image: '/assets/isometric/prop_chacara_alpendre_1984.png',
+    image: assetPath('/assets/isometric/prop_chacara_alpendre_1984.png'),
   },
   {
     variantId: 'us_high_wall_fortress_villa',
@@ -1309,7 +1310,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 980000,
     annualUpkeep: 30500,
     annualRentIncome: 76000,
-    image: '/assets/isometric/prop_casa_muro_alto_1995.png',
+    image: assetPath('/assets/isometric/prop_casa_muro_alto_1995.png'),
   },
 ];
 
@@ -1448,29 +1449,29 @@ export interface VehicleTemplate {
 }
 
 const BASE_VEHICLE_CATALOG: VehicleTemplate[] = [
-  { variantId: 'moto_urbana_1966', dealerId: 'motos', vehicleKind: 'moto', name: 'Moto Urbana 125 Clássica', category: 'Motocicleta Urbana', yearBuilt: 1966, eraMinYear: 1966, value: 5200, annualUpkeep: 480, image: '/assets/isometric/veh_moto_urbana_1966.png' },
-  { variantId: 'fiat_147_racing_1980', dealerId: 'popular', vehicleKind: 'carro', name: '147 Rallye Turbo', category: 'Compacto Esportivo', yearBuilt: 1980, eraMinYear: 1980, value: 11600, annualUpkeep: 980, image: '/assets/isometric/veh_fiat_147_racing_1980.png' },
-  { variantId: 'maverick_1975', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Maverick V8 GT', category: 'Carro Esportivo', yearBuilt: 1975, eraMinYear: 1975, value: 48000, annualUpkeep: 3400, image: '/assets/isometric/veh_maverick_1975.png' },
-  { variantId: 'chevette_1977', dealerId: 'popular', vehicleKind: 'carro', name: 'Chevette Tubarão SL', category: 'Carro Popular', yearBuilt: 1977, eraMinYear: 1977, value: 13000, annualUpkeep: 1100, image: '/assets/isometric/veh_chevette_1977.png' },
-  { variantId: 'moto_street_1971', dealerId: 'motos', vehicleKind: 'moto', name: 'Moto Clássica 500 Street', category: 'Motocicleta Clássica', yearBuilt: 1971, eraMinYear: 1971, value: 13500, annualUpkeep: 1000, image: '/assets/isometric/veh_moto_street_1971.png' },
-  { variantId: 'moto_cafe_racer_1972', dealerId: 'motos', vehicleKind: 'moto', name: 'Café Racer 500', category: 'Café Racer', yearBuilt: 1972, eraMinYear: 1972, value: 16800, annualUpkeep: 1150, image: '/assets/isometric/veh_moto_cafe_racer_1972.png' },
-  { variantId: 'moto_trail_1985', dealerId: 'motos', vehicleKind: 'moto', name: 'Trail Deserto 600', category: 'Trail Clássica', yearBuilt: 1985, eraMinYear: 1985, value: 19400, annualUpkeep: 1350, image: '/assets/isometric/veh_moto_trail_1985.png' },
-  { variantId: 'moto_custom_1978', dealerId: 'motos', vehicleKind: 'moto', name: 'Motocicleta Clássica 750cc', category: 'Motocicleta Custom', yearBuilt: 1978, eraMinYear: 1978, value: 22000, annualUpkeep: 1650, image: '/assets/isometric/veh_moto_custom_1978.png' },
-  { variantId: 'moto_chopper_1980', dealerId: 'motos', vehicleKind: 'moto', name: 'Chopper Custom V-Twin', category: 'Chopper Custom', yearBuilt: 1980, eraMinYear: 1980, value: 28500, annualUpkeep: 1950, image: '/assets/isometric/veh_moto_chopper_1980.png' },
-  { variantId: 'opala_1979', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Opala Diplomata 4.1', category: 'Sedã Executivo', yearBuilt: 1979, eraMinYear: 1979, value: 36000, annualUpkeep: 2800, image: '/assets/isometric/veh_opala_1979.png' },
-  { variantId: 'gol_gt_1986', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Gol Quadrado GT 1.8', category: 'Carro Esportivo', yearBuilt: 1986, eraMinYear: 1986, value: 24000, annualUpkeep: 1900, image: '/assets/isometric/veh_gol_gt_1986.png' },
-  { variantId: 'monza_1989', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Monza Classic SE', category: 'Sedã', yearBuilt: 1989, eraMinYear: 1989, value: 27000, annualUpkeep: 2100, image: '/assets/isometric/veh_monza_1989.png' },
-  { variantId: 'impala_1967', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Impala Clássico V8', category: 'Sedã Clássico', yearBuilt: 1967, eraMinYear: 1967, value: 30500, annualUpkeep: 2350, image: '/assets/isometric/veh_impala_1967.png' },
-  { variantId: 'santana_1992', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Santana Executivo 2000', category: 'Sedã Executivo', yearBuilt: 1992, eraMinYear: 1992, value: 32000, annualUpkeep: 2400, image: '/assets/isometric/veh_santana_1992.png' },
-  { variantId: 'diplomata_coupe_1984', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Diplomata Coupé 4.1', category: 'Cupê Clássico', yearBuilt: 1984, eraMinYear: 1984, value: 33500, annualUpkeep: 2500, image: '/assets/isometric/veh_diplomata_coupe_1984.png' },
-  { variantId: 'moto_esportiva_1993', dealerId: 'motos', vehicleKind: 'moto', name: 'Superbike 900 RR', category: 'Motocicleta Esportiva', yearBuilt: 1993, eraMinYear: 1993, value: 34000, annualUpkeep: 2300, image: '/assets/isometric/veh_moto_esportiva_1993.png' },
-  { variantId: 'moto_touring_1995', dealerId: 'motos', vehicleKind: 'moto', name: 'Estradeira Grand Tourer 1200', category: 'Touring de Luxo', yearBuilt: 1995, eraMinYear: 1995, value: 39500, annualUpkeep: 2650, image: '/assets/isometric/veh_moto_touring_1995.png' },
-  { variantId: 'uno_1994', dealerId: 'popular', vehicleKind: 'carro', name: 'Uno Mille Eletronic', category: 'Carro Popular', yearBuilt: 1994, eraMinYear: 1994, value: 12000, annualUpkeep: 1000, image: '/assets/isometric/veh_uno_1994.png' },
-  { variantId: 'omega_1996', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Omega CD 4.1 Austral', category: 'Sedã Executivo', yearBuilt: 1996, eraMinYear: 1996, value: 52000, annualUpkeep: 3800, image: '/assets/isometric/veh_omega_1996.png' },
-  { variantId: 'civic_2001', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Galaxie Landau Clássico', category: 'Sedã Executivo', yearBuilt: 1982, eraMinYear: 1982, value: 44000, annualUpkeep: 2900, image: '/assets/isometric/veh_civic_2001.png' },
-  { variantId: 'fastback_1969', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Fastback V8 Mach 302', category: 'Esportivo Clássico', yearBuilt: 1969, eraMinYear: 1969, value: 62000, annualUpkeep: 4200, image: '/assets/isometric/veh_fastback_1969.png' },
-  { variantId: 'cadillac_eldorado_1965', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Cadillac Eldorado Conversível', category: 'Conversível de Gala', yearBuilt: 1965, eraMinYear: 1965, value: 76000, annualUpkeep: 5100, image: '/assets/isometric/veh_cadillac_eldorado_1965.png' },
-  { variantId: 'lincoln_limo_1977', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Limusine Presidencial', category: 'Luxo Blindado', yearBuilt: 1977, eraMinYear: 1977, value: 92000, annualUpkeep: 5800, image: '/assets/isometric/veh_lincoln_limo_1977.png' },
+  { variantId: 'moto_urbana_1966', dealerId: 'motos', vehicleKind: 'moto', name: 'Moto Urbana 125 Clássica', category: 'Motocicleta Urbana', yearBuilt: 1966, eraMinYear: 1966, value: 5200, annualUpkeep: 480, image: assetPath('/assets/isometric/veh_moto_urbana_1966.png') },
+  { variantId: 'fiat_147_racing_1980', dealerId: 'popular', vehicleKind: 'carro', name: '147 Rallye Turbo', category: 'Compacto Esportivo', yearBuilt: 1980, eraMinYear: 1980, value: 11600, annualUpkeep: 980, image: assetPath('/assets/isometric/veh_fiat_147_racing_1980.png') },
+  { variantId: 'maverick_1975', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Maverick V8 GT', category: 'Carro Esportivo', yearBuilt: 1975, eraMinYear: 1975, value: 48000, annualUpkeep: 3400, image: assetPath('/assets/isometric/veh_maverick_1975.png') },
+  { variantId: 'chevette_1977', dealerId: 'popular', vehicleKind: 'carro', name: 'Chevette Tubarão SL', category: 'Carro Popular', yearBuilt: 1977, eraMinYear: 1977, value: 13000, annualUpkeep: 1100, image: assetPath('/assets/isometric/veh_chevette_1977.png') },
+  { variantId: 'moto_street_1971', dealerId: 'motos', vehicleKind: 'moto', name: 'Moto Clássica 500 Street', category: 'Motocicleta Clássica', yearBuilt: 1971, eraMinYear: 1971, value: 13500, annualUpkeep: 1000, image: assetPath('/assets/isometric/veh_moto_street_1971.png') },
+  { variantId: 'moto_cafe_racer_1972', dealerId: 'motos', vehicleKind: 'moto', name: 'Café Racer 500', category: 'Café Racer', yearBuilt: 1972, eraMinYear: 1972, value: 16800, annualUpkeep: 1150, image: assetPath('/assets/isometric/veh_moto_cafe_racer_1972.png') },
+  { variantId: 'moto_trail_1985', dealerId: 'motos', vehicleKind: 'moto', name: 'Trail Deserto 600', category: 'Trail Clássica', yearBuilt: 1985, eraMinYear: 1985, value: 19400, annualUpkeep: 1350, image: assetPath('/assets/isometric/veh_moto_trail_1985.png') },
+  { variantId: 'moto_custom_1978', dealerId: 'motos', vehicleKind: 'moto', name: 'Motocicleta Clássica 750cc', category: 'Motocicleta Custom', yearBuilt: 1978, eraMinYear: 1978, value: 22000, annualUpkeep: 1650, image: assetPath('/assets/isometric/veh_moto_custom_1978.png') },
+  { variantId: 'moto_chopper_1980', dealerId: 'motos', vehicleKind: 'moto', name: 'Chopper Custom V-Twin', category: 'Chopper Custom', yearBuilt: 1980, eraMinYear: 1980, value: 28500, annualUpkeep: 1950, image: assetPath('/assets/isometric/veh_moto_chopper_1980.png') },
+  { variantId: 'opala_1979', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Opala Diplomata 4.1', category: 'Sedã Executivo', yearBuilt: 1979, eraMinYear: 1979, value: 36000, annualUpkeep: 2800, image: assetPath('/assets/isometric/veh_opala_1979.png') },
+  { variantId: 'gol_gt_1986', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Gol Quadrado GT 1.8', category: 'Carro Esportivo', yearBuilt: 1986, eraMinYear: 1986, value: 24000, annualUpkeep: 1900, image: assetPath('/assets/isometric/veh_gol_gt_1986.png') },
+  { variantId: 'monza_1989', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Monza Classic SE', category: 'Sedã', yearBuilt: 1989, eraMinYear: 1989, value: 27000, annualUpkeep: 2100, image: assetPath('/assets/isometric/veh_monza_1989.png') },
+  { variantId: 'impala_1967', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Impala Clássico V8', category: 'Sedã Clássico', yearBuilt: 1967, eraMinYear: 1967, value: 30500, annualUpkeep: 2350, image: assetPath('/assets/isometric/veh_impala_1967.png') },
+  { variantId: 'santana_1992', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Santana Executivo 2000', category: 'Sedã Executivo', yearBuilt: 1992, eraMinYear: 1992, value: 32000, annualUpkeep: 2400, image: assetPath('/assets/isometric/veh_santana_1992.png') },
+  { variantId: 'diplomata_coupe_1984', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Diplomata Coupé 4.1', category: 'Cupê Clássico', yearBuilt: 1984, eraMinYear: 1984, value: 33500, annualUpkeep: 2500, image: assetPath('/assets/isometric/veh_diplomata_coupe_1984.png') },
+  { variantId: 'moto_esportiva_1993', dealerId: 'motos', vehicleKind: 'moto', name: 'Superbike 900 RR', category: 'Motocicleta Esportiva', yearBuilt: 1993, eraMinYear: 1993, value: 34000, annualUpkeep: 2300, image: assetPath('/assets/isometric/veh_moto_esportiva_1993.png') },
+  { variantId: 'moto_touring_1995', dealerId: 'motos', vehicleKind: 'moto', name: 'Estradeira Grand Tourer 1200', category: 'Touring de Luxo', yearBuilt: 1995, eraMinYear: 1995, value: 39500, annualUpkeep: 2650, image: assetPath('/assets/isometric/veh_moto_touring_1995.png') },
+  { variantId: 'uno_1994', dealerId: 'popular', vehicleKind: 'carro', name: 'Uno Mille Eletronic', category: 'Carro Popular', yearBuilt: 1994, eraMinYear: 1994, value: 12000, annualUpkeep: 1000, image: assetPath('/assets/isometric/veh_uno_1994.png') },
+  { variantId: 'omega_1996', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Omega CD 4.1 Austral', category: 'Sedã Executivo', yearBuilt: 1996, eraMinYear: 1996, value: 52000, annualUpkeep: 3800, image: assetPath('/assets/isometric/veh_omega_1996.png') },
+  { variantId: 'civic_2001', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Galaxie Landau Clássico', category: 'Sedã Executivo', yearBuilt: 1982, eraMinYear: 1982, value: 44000, annualUpkeep: 2900, image: assetPath('/assets/isometric/veh_civic_2001.png') },
+  { variantId: 'fastback_1969', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Fastback V8 Mach 302', category: 'Esportivo Clássico', yearBuilt: 1969, eraMinYear: 1969, value: 62000, annualUpkeep: 4200, image: assetPath('/assets/isometric/veh_fastback_1969.png') },
+  { variantId: 'cadillac_eldorado_1965', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Cadillac Eldorado Conversível', category: 'Conversível de Gala', yearBuilt: 1965, eraMinYear: 1965, value: 76000, annualUpkeep: 5100, image: assetPath('/assets/isometric/veh_cadillac_eldorado_1965.png') },
+  { variantId: 'lincoln_limo_1977', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Limusine Presidencial', category: 'Luxo Blindado', yearBuilt: 1977, eraMinYear: 1977, value: 92000, annualUpkeep: 5800, image: assetPath('/assets/isometric/veh_lincoln_limo_1977.png') },
 ];
 
 /** Catálogo de Veículos do Século XX (cada modelo com sua imagem individual) */
