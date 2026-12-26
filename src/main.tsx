@@ -24,7 +24,11 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       };
       document.addEventListener('visibilitychange', checkForUpdate);
       window.addEventListener('online', checkForUpdate);
+      window.addEventListener('focus', checkForUpdate);
       window.setInterval(checkForUpdate, 5 * 60 * 1000);
+      // Não espera o primeiro intervalo: se saiu deploy novo (ex.: imagens
+      // das casas sem carro), o app instalado atualiza já na abertura.
+      checkForUpdate();
     },
   });
 }

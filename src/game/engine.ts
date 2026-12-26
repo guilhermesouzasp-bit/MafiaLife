@@ -9060,6 +9060,9 @@ function migrateSaveState(parsed: GameState): GameState {
         prop.name = tpl.name;
         prop.type = tpl.type;
         prop.styleDesc = tpl.styleDesc;
+        // Imagem sempre a do catálogo atual: saves antigos guardavam o
+        // caminho da imagem anterior (ex.: casa com carro na garagem).
+        prop.image = tpl.image;
       }
     });
   }

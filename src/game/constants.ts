@@ -1286,7 +1286,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 192000,
     annualUpkeep: 6400,
     annualRentIncome: 15800,
-    image: assetPath('/assets/isometric/prop_alvenaria_varanda_1972.svg'),
+    image: assetPath('/assets/isometric/prop_alvenaria_varanda_1972_sem_carro.svg'),
   },
   {
     variantId: 'us_porch_country_estate',
@@ -1300,7 +1300,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 445000,
     annualUpkeep: 14100,
     annualRentIncome: 36800,
-    image: assetPath('/assets/isometric/prop_chacara_alpendre_1984.svg'),
+    image: assetPath('/assets/isometric/prop_chacara_alpendre_1984_sem_carro.svg'),
   },
   {
     variantId: 'us_high_wall_fortress_villa',
@@ -1314,7 +1314,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 980000,
     annualUpkeep: 30500,
     annualRentIncome: 76000,
-    image: assetPath('/assets/isometric/prop_casa_muro_alto_1995.svg'),
+    image: assetPath('/assets/isometric/prop_casa_muro_alto_1995_sem_carro.svg'),
   },
   {
     variantId: 'casa_geminada_esquina_1968',
@@ -1328,7 +1328,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 112000,
     annualUpkeep: 4300,
     annualRentIncome: 9400,
-    image: assetPath('/assets/isometric/prop_casa_geminada_esquina_1968.svg'),
+    image: assetPath('/assets/isometric/prop_casa_geminada_esquina_1968_sem_carro.svg'),
   },
   {
     variantId: 'sobrado_colonial_sacada_1954',
@@ -1342,7 +1342,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 238000,
     annualUpkeep: 7600,
     annualRentIncome: 19600,
-    image: assetPath('/assets/isometric/prop_sobrado_colonial_sacada_1954.svg'),
+    image: assetPath('/assets/isometric/prop_sobrado_colonial_sacada_1954_sem_carro.svg'),
   },
   {
     variantId: 'residencia_pedra_torreao_1978',
@@ -1356,7 +1356,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 485000,
     annualUpkeep: 15200,
     annualRentIncome: 40200,
-    image: assetPath('/assets/isometric/prop_residencia_pedra_torreao_1978.svg'),
+    image: assetPath('/assets/isometric/prop_residencia_pedra_torreao_1978_sem_carro.svg'),
   },
   {
     variantId: 'palacete_neoclassico_1992',
@@ -1370,7 +1370,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 1250000,
     annualUpkeep: 39200,
     annualRentIncome: 98500,
-    image: assetPath('/assets/isometric/prop_palacete_neoclassico_1992.svg'),
+    image: assetPath('/assets/isometric/prop_palacete_neoclassico_1992_sem_carro.svg'),
   },
 ];
 

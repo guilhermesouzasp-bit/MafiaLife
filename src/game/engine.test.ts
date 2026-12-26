@@ -6519,7 +6519,7 @@ test('novas casas e veículos estão no catálogo comprável', () => {
   for (const id of ['us_veranda_masonry_home', 'us_porch_country_estate', 'us_high_wall_fortress_villa', 'casa_geminada_esquina_1968', 'sobrado_colonial_sacada_1954', 'residencia_pedra_torreao_1978', 'palacete_neoclassico_1992']) {
     const prop = PROPERTY_CATALOG.find((p) => p.variantId === id);
     assert.ok(prop, id);
-    assert.ok(prop!.image.endsWith('.svg'), prop!.image);
+    assert.ok(prop!.image.endsWith('_sem_carro.svg'), prop!.image);
     assert.ok(fs.existsSync(path.join(process.cwd(), 'public', prop!.image.replace(/^\//, ''))), prop!.image);
   }
   for (const id of ['casa_geminada_esquina_1968', 'sobrado_colonial_sacada_1954', 'residencia_pedra_torreao_1978', 'palacete_neoclassico_1992']) {
