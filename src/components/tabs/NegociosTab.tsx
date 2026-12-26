@@ -88,9 +88,9 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
 
   if (state.character.age < 18) {
     return (
-      <div className="rounded-xl border border-white/10 bg-[#121216] p-8 text-center space-y-2">
+      <div className="rounded-xl border border-white/10 bg-[#121216] p-5 text-center space-y-2">
         <Building2 className="w-8 h-8 text-[#D4AF37] mx-auto" />
-        <h2 className="font-display text-[clamp(1rem,4vw,1.25rem)] font-bold text-[#F4F1EA] whitespace-nowrap">
+        <h2 className="font-display text-[clamp(1rem,4vw,1.25rem)] font-bold text-[#F4F1EA] leading-snug break-words">
           Gestão Empresarial (A partir de 18 anos)
         </h2>
         <p className="text-sm text-[#A6A199]">
@@ -122,10 +122,10 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       {imprisoned && (
-        <div className="flex items-start gap-3 rounded-xl border border-[#991B1B]/60 bg-[#231115] p-4 text-xs sm:text-sm text-red-100">
-          <Lock className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2.5 rounded-xl border border-[#991B1B]/60 bg-[#231115] p-3.5 text-xs leading-relaxed text-red-100">
+          <Lock className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
           <div>
             <strong>Acesso Bloqueado na Prisão:</strong> Você não pode comprar, vender, contratar ou reformar empresas enquanto cumpre pena.
           </div>
@@ -133,8 +133,8 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
       )}
 
       {!imprisoned && fugitive && (
-        <div className="flex items-start gap-3 rounded-xl border border-red-700/60 bg-[#231014] p-4 text-xs sm:text-sm text-red-100">
-          <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2.5 rounded-xl border border-red-700/60 bg-[#231014] p-3.5 text-xs leading-relaxed text-red-100">
+          <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
           <div>
             <strong>Foragido (200%):</strong> Como seus direitos civis estão suspensos, a abertura de novas empresas exige o uso de uma <strong>pessoa Laranja</strong> para receber a titularidade (+{Math.round(NOMINEE_FEE_RATE * 100)}% de taxa).
           </div>
@@ -142,24 +142,24 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
       )}
 
       {/* Portfolio Summary */}
-      <section className="rounded-xl border border-white/10 bg-[#121216] p-5 sm:p-6">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div>
-            <div className="text-xs text-[#9C978E]">Estabelecimentos Ativos</div>
-            <div className="font-mono-num text-2xl font-bold text-[#F4F1EA] mt-1">
+      <section className="rounded-xl border border-white/10 bg-[#121216] p-3.5">
+        <div className="grid grid-cols-3 gap-2.5">
+          <div className="min-w-0">
+            <div className="text-[11px] text-[#9C978E] leading-tight">Estabelecimentos Ativos</div>
+            <div className="font-mono-num text-lg sm:text-xl font-bold text-[#F4F1EA] mt-0.5 leading-tight">
               {state.businesses.length}
             </div>
           </div>
-          <div>
-            <div className="text-xs text-[#9C978E]">Receita Bruta por Rodada</div>
-            <div className="font-mono-num text-2xl font-bold text-emerald-400 mt-1">
+          <div className="min-w-0">
+            <div className="text-[11px] text-[#9C978E] leading-tight">Receita Bruta por Rodada</div>
+            <div className="font-mono-num text-base sm:text-xl font-bold text-emerald-400 mt-0.5 leading-tight whitespace-nowrap">
               {formatCurrency(Math.round(totals.rev / 12))}
             </div>
           </div>
-          <div>
-            <div className="text-xs text-[#9C978E]">Lucro Líquido por Rodada</div>
+          <div className="min-w-0">
+            <div className="text-[11px] text-[#9C978E] leading-tight">Lucro Líquido por Rodada</div>
             <div
-              className={`font-mono-num text-2xl font-bold mt-1 ${
+              className={`font-mono-num text-base sm:text-xl font-bold mt-0.5 leading-tight whitespace-nowrap ${
                 totals.rev - totals.exp >= 0 ? 'text-emerald-400' : 'text-red-400'
               }`}
             >
@@ -176,7 +176,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
           data-testid="negocios-header-bar"
           className="flex-1 flex items-center justify-between gap-3 p-1 bg-[#141418] border border-white/8 rounded-lg"
         >
-          <div className="flex-1 inline-flex items-center justify-center sm:justify-start gap-2 px-3.5 py-2.5 rounded-md bg-[#991B1B] text-[#F4F1EA] text-xs sm:text-sm font-medium">
+          <div className="flex-1 inline-flex items-center justify-center sm:justify-start gap-2 px-3 py-2 rounded-md bg-[#991B1B] text-[#F4F1EA] text-xs sm:text-sm font-medium">
             <Building2 className="w-4 h-4 shrink-0" />
             <span>Meus Negócios</span>
             <span className="font-mono-num text-[11px] opacity-90 ml-1">
@@ -202,7 +202,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
       {state.businesses.length === 0 && (
         <section
           data-testid="negocios-empty-state"
-          className="rounded-xl border border-white/10 bg-[#121216] p-8 text-center space-y-3"
+          className="rounded-xl border border-white/10 bg-[#121216] p-5 text-center space-y-2.5"
         >
           <Store className="w-8 h-8 text-[#D4AF37] mx-auto" />
           <div className="space-y-1">
@@ -234,7 +234,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
               Seus Negócios
             </h3>
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
             {state.businesses.map((biz) => {
               const metrics = calculateBusinessAnnual(biz);
               const net = metrics.revenue - metrics.expense;
@@ -249,7 +249,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                   key={biz.id}
                   className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden flex flex-col"
                 >
-                  <div className="relative h-32 w-full overflow-hidden border-b border-white/8">
+                  <div className="relative h-24 w-full overflow-hidden border-b border-white/8">
                     <MediaThumb
                       src={imgSrc}
                       alt={biz.name}
@@ -257,29 +257,26 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                       className="w-full h-full"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#121216] via-[#121216]/50 to-transparent" />
-                    <div className="absolute inset-x-0 bottom-0 p-4 flex items-end justify-between gap-3">
+                    <div className="absolute inset-x-0 bottom-0 p-3 space-y-1">
                       <div className="min-w-0">
-                        <div className="text-xs text-[#D4AF37] font-medium">
-                          {biz.category} · Nível {biz.level}/5
+                        <div className="text-[11px] text-[#D4AF37] font-medium leading-tight">
+                          {biz.category} · Nível {biz.level} de 5
                         </div>
-                        <h4 className="font-display text-lg font-bold text-[#F4F1EA] leading-tight break-words">
+                        <h4 className="font-display text-base font-bold text-[#F4F1EA] leading-tight break-words">
                           {biz.name}
                         </h4>
                       </div>
-                      <div className="text-right font-mono-num shrink-0">
-                        <div className={`text-sm font-bold ${net >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                      <div className="font-mono-num flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                        <span className={`text-[13px] font-bold whitespace-nowrap ${net >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                           Lucro: {net >= 0 ? '+' : ''}{formatCurrency(Math.round(net / 12))} por rodada
-                        </div>
-                        <div className="text-[11px] text-[#C5C0B8]">
-                          <span className="text-emerald-400">Receita +{formatCurrency(Math.round(metrics.revenue / 12))}</span>
-                          {' / '}
-                          <span className="text-red-400">Despesas -{formatCurrency(Math.round(metrics.expense / 12))}</span>
-                        </div>
+                        </span>
+                        <span className="text-[11px] text-emerald-400 whitespace-nowrap">Receita +{formatCurrency(Math.round(metrics.revenue / 12))}</span>
+                        <span className="text-[11px] text-red-400 whitespace-nowrap">Despesas -{formatCurrency(Math.round(metrics.expense / 12))}</span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-5 space-y-4">
+                  <div className="p-3.5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#A6A199]">
                       <div>
                         Valor:{' '}
@@ -297,7 +294,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                     </div>
 
                     {/* Staff & Fachada Ativa Toggle */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 border-y border-white/8 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2 border-y border-white/8 text-xs">
                       <div className="flex items-center gap-2">
                         <Users className="w-4 h-4 text-[#D4AF37] shrink-0" />
                         <span>
@@ -327,7 +324,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                         type="button"
                         disabled={imprisoned}
                         onClick={() => onBusinessAction({ type: 'toggle_illicit', bizId: biz.id })}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-medium cursor-pointer transition-colors disabled:opacity-45 ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] leading-tight text-left font-medium cursor-pointer transition-colors disabled:opacity-45 ${
                           biz.illicitFront
                             ? 'border-[#991B1B] bg-[#261114] text-red-200'
                             : !acc
@@ -355,11 +352,11 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                     <p className="text-[11px] text-[#8E8A82]">{biz.illicitOperationName}</p>
 
                     {/* Contabilidade & Receita Federal Sub-Panel */}
-                    <div className="rounded-lg border border-white/10 bg-[#16161C] p-3.5 space-y-3">
+                    <div className="rounded-lg border border-white/10 bg-[#16161C] p-3 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D4AF37]">
                           <Calculator className="w-4 h-4 shrink-0" />
-                          <span>Contabilidade & Receita Federal</span>
+                          <span>Contabilidade e Receita Federal</span>
                         </div>
                         {biz.illicitFront && (
                           <span
@@ -373,7 +370,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                             }`}
                           >
                             <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-                            Risco Receita: {receitaRiskPct}%/rodada
+                            Risco na Receita Federal: {receitaRiskPct}% por rodada
                           </span>
                         )}
                       </div>
@@ -394,17 +391,19 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                                   onClick={() =>
                                     onBusinessAction({ type: 'hire_accountant', bizId: biz.id, tier })
                                   }
-                                  className="text-left p-2.5 rounded-lg border border-white/10 bg-[#1B1B23] hover:border-[#D4AF37]/60 disabled:opacity-45 cursor-pointer transition-colors"
+                                  className="text-left px-3 py-2 rounded-lg border border-white/10 bg-[#1B1B23] hover:border-[#D4AF37]/60 disabled:opacity-45 cursor-pointer transition-colors"
                                 >
-                                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#F4F1EA]">
-                                    <UserPlus className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                                    <span>{def.label}</span>
+                                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F4F1EA]">
+                                      <UserPlus className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                                      <span>{def.label}</span>
+                                    </span>
+                                    <span className="font-mono-num text-[11px] text-[#D4AF37] whitespace-nowrap">
+                                      Taxa de contratação {formatCurrency(def.hiringFee)}
+                                    </span>
                                   </div>
-                                  <div className="font-mono-num text-[11px] text-[#D4AF37] mt-0.5">
-                                    Taxa {formatCurrency(def.hiringFee)}
-                                  </div>
-                                  <div className="font-mono-num text-[10px] text-[#A6A199]">
-                                    {formatCurrency(def.monthlySalary)}/rodada · Competência {def.competence}%
+                                  <div className="font-mono-num text-[11px] text-[#A6A199] mt-0.5">
+                                    Salário de {formatCurrency(def.monthlySalary)} por rodada · Competência {def.competence}%
                                   </div>
                                 </button>
                               );
@@ -429,7 +428,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                                   </span>
                                 </div>
                                 <div className="font-mono-num text-[11px] text-[#A6A199]">
-                                  Custo total: {formatCurrency(getAccountantMonthlyTotalCost(acc))}/rodada · Competência {acc.competence}%
+                                  Custo total de {formatCurrency(getAccountantMonthlyTotalCost(acc))} por rodada · Competência {acc.competence}%
                                 </div>
                               </div>
                             </div>
@@ -495,7 +494,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                                       <span>{ben.label}</span>
                                     </div>
                                     <div className="font-mono-num text-[#9C978E] mt-0.5">
-                                      +{formatCurrency(ben.extraMonthlyCost)}/rodada
+                                      +{formatCurrency(ben.extraMonthlyCost)} por rodada
                                     </div>
                                   </button>
                                 );
@@ -504,17 +503,17 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                           </div>
 
                           {/* Symmetric 3-column Accountant Actions */}
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                          <div className="grid grid-cols-3 gap-1.5 pt-0.5">
                             <button
                               type="button"
                               disabled={imprisoned}
                               onClick={() =>
                                 onBusinessAction({ type: 'raise_accountant_salary', bizId: biz.id })
                               }
-                              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-md border border-[#D4AF37]/40 bg-[#1F1B12] hover:bg-[#2A2417] disabled:opacity-45 text-[11px] font-medium text-[#D4AF37] cursor-pointer"
+                              className="inline-flex items-center justify-center gap-1 px-1.5 py-2 rounded-md border border-[#D4AF37]/40 text-center leading-tight bg-[#1F1B12] hover:bg-[#2A2417] disabled:opacity-45 text-[11px] font-medium text-[#D4AF37] cursor-pointer"
                             >
                               <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" />
-                              <span>+15% Salário</span>
+                              <span>Aumento de 15% no Salário</span>
                             </button>
                             <button
                               type="button"
@@ -522,7 +521,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                               onClick={() =>
                                 onBusinessAction({ type: 'bonus_accountant', bizId: biz.id })
                               }
-                              className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-md border border-emerald-700/50 bg-emerald-950/30 hover:bg-emerald-900/40 disabled:opacity-45 text-[11px] font-medium text-emerald-300 cursor-pointer"
+                              className="inline-flex items-center justify-center gap-1 px-1.5 py-2 rounded-md border border-emerald-700/50 text-center leading-tight bg-emerald-950/30 hover:bg-emerald-900/40 disabled:opacity-45 text-[11px] font-medium text-emerald-300 cursor-pointer"
                             >
                               <Gift className="w-3.5 h-3.5 shrink-0" />
                               <span>Bônus ({formatCurrency(Math.round(acc.monthlySalary * 1.5))})</span>
@@ -533,7 +532,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                               onClick={() =>
                                 onBusinessAction({ type: 'fire_accountant', bizId: biz.id })
                               }
-                              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-md border border-red-900/50 bg-red-950/30 hover:bg-red-900/45 disabled:opacity-45 text-[11px] text-red-200 cursor-pointer"
+                              className="inline-flex items-center justify-center gap-1 px-1.5 py-2 rounded-md border border-red-900/50 text-center leading-tight bg-red-950/30 hover:bg-red-900/45 disabled:opacity-45 text-[11px] text-red-200 cursor-pointer"
                             >
                               <UserMinus className="w-3.5 h-3.5 shrink-0" />
                               <span>Demitir Contador</span>
@@ -544,12 +543,12 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                     </div>
 
                     {/* Symmetric Business Action Footer */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div className="grid grid-cols-3 gap-1.5">
                       <button
                         type="button"
                         disabled={imprisoned || biz.level >= 5}
                         onClick={() => onBusinessAction({ type: 'upgrade', bizId: biz.id })}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#1D1A12] border border-[#D4AF37]/40 hover:bg-[#2A2416] disabled:opacity-40 text-xs font-medium text-[#D4AF37] cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1 px-1.5 py-2 rounded-lg bg-[#1D1A12] border border-[#D4AF37]/40 hover:bg-[#2A2416] disabled:opacity-40 text-[11px] leading-tight text-center font-medium text-[#D4AF37] cursor-pointer"
                       >
                         <TrendingUp className="w-3.5 h-3.5 shrink-0" />
                         <span>{biz.level >= 5 ? 'Nível Máximo' : `Melhorar (${formatCurrency(upgradeCost)})`}</span>
@@ -559,7 +558,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                         type="button"
                         disabled={imprisoned || biz.condition >= 100}
                         onClick={() => onBusinessAction({ type: 'repair', bizId: biz.id })}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#18181F] border border-white/12 hover:border-white/30 disabled:opacity-40 text-xs text-[#E4E0D8] cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1 px-1.5 py-2 rounded-lg bg-[#18181F] border border-white/12 hover:border-white/30 disabled:opacity-40 text-[11px] leading-tight text-center text-[#E4E0D8] cursor-pointer"
                       >
                         <Wrench className="w-3.5 h-3.5 shrink-0" />
                         <span>{biz.condition >= 100 ? 'Conservado (100%)' : 'Reformar'}</span>
@@ -569,7 +568,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                         type="button"
                         disabled={imprisoned}
                         onClick={() => onBusinessAction({ type: 'sell', bizId: biz.id })}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-red-800/70 bg-red-950/40 hover:bg-red-900/60 disabled:opacity-45 text-xs font-semibold text-red-100 cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center justify-center gap-1 px-1.5 py-2 rounded-lg border border-red-800/70 bg-red-950/40 hover:bg-red-900/60 disabled:opacity-45 text-[11px] leading-tight text-center font-semibold text-red-100 cursor-pointer"
                       >
                         <DollarSign className="w-3.5 h-3.5 shrink-0" />
                         <span>Vender ({formatCurrency(biz.value)})</span>
@@ -593,7 +592,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
           className="fixed inset-0 z-50 bg-black/82 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
         >
           <div className="w-full max-w-5xl max-h-[88vh] rounded-xl border border-[#D4AF37]/35 bg-[#101014] shadow-2xl overflow-hidden flex flex-col">
-            <div className="px-5 py-4 border-b border-white/10 bg-[#15151B] flex items-center justify-between gap-3">
+            <div className="px-4 py-3 border-b border-white/10 bg-[#15151B] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <Store className="w-5 h-5 text-[#D4AF37] shrink-0" />
                 <div className="min-w-0">
@@ -618,8 +617,8 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
               </button>
             </div>
 
-            <div className="p-4 sm:p-5 overflow-y-auto">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-3.5 overflow-y-auto">
+              <div className="grid grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-4 gap-3">
                 {BUSINESS_TEMPLATES.map((tpl) => {
                   const custom = customNames[tpl.category] || '';
                   const alreadyOwned = state.businesses.some((b) => b.category === tpl.category);
@@ -637,7 +636,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                       }`}
                     >
                       <div>
-                        <div className="relative h-28 w-full overflow-hidden border-b border-white/8">
+                        <div className="relative h-24 w-full overflow-hidden border-b border-white/8">
                           <MediaThumb
                             src={tpl.image}
                             alt={tpl.category}
@@ -646,7 +645,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-[#121216]/90 via-transparent to-transparent" />
                         </div>
-                        <div className="p-3.5 space-y-1">
+                        <div className="p-3 space-y-1">
                           <div className="text-sm font-bold text-[#F4F1EA]">{tpl.category}</div>
                           <div className="font-mono-num text-sm text-[#D4AF37] font-semibold">
                             {formatCurrency(displayPrice)}
@@ -663,7 +662,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                         </div>
                       </div>
 
-                      <div className="px-3.5 pb-3.5 space-y-2 pt-2 border-t border-white/8">
+                      <div className="px-3 pb-3 space-y-2 pt-2 border-t border-white/8">
                         <GameInput
                           id={`biz_name_${tpl.category}`}
                           label={`Nome de ${tpl.category}`}
@@ -682,7 +681,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                           type="button"
                           disabled={alreadyOwned || imprisoned}
                           onClick={() => handleOpenBuy(tpl.category, tpl.purchasePrice, custom || undefined)}
-                          className={`w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                          className={`w-full inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-xs leading-tight text-center font-semibold transition-colors ${
                             alreadyOwned || imprisoned
                               ? 'bg-[#22222A] text-[#9C978E] cursor-not-allowed'
                               : 'bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F1EA] cursor-pointer'
@@ -723,7 +722,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
           aria-labelledby="laranja-biz-dialog-title"
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-md rounded-xl border border-[#D4AF37]/40 bg-[#141418] p-5 sm:p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-md rounded-xl border border-[#D4AF37]/40 bg-[#141418] p-4 shadow-2xl space-y-3">
             <div className="space-y-1">
               <h3
                 id="laranja-biz-dialog-title"
@@ -748,7 +747,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                     key={opt.name}
                     type="button"
                     onClick={() => setSelectedNominee(opt.name)}
-                    className={`w-full text-left p-3 rounded-lg border transition-colors cursor-pointer flex items-center gap-2.5 ${
+                    className={`w-full text-left px-3 py-2.5 rounded-lg border transition-colors cursor-pointer flex items-center gap-2.5 ${
                       active
                         ? 'border-[#D4AF37] bg-[#211C10]'
                         : 'border-white/10 bg-[#1A1A22] hover:border-white/25'
@@ -768,7 +767,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
               <button
                 type="button"
                 onClick={() => setLaranjaModal(null)}
-                className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg border border-white/15 bg-[#1B1B22] hover:bg-[#24242D] text-xs font-semibold text-[#F4F1EA] cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 py-2 rounded-lg border border-white/15 bg-[#1B1B22] hover:bg-[#24242D] text-xs font-semibold text-[#F4F1EA] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5 shrink-0" />
                 <span>Cancelar</span>
@@ -786,7 +785,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                     nomineeName: selectedNominee,
                   });
                 }}
-                className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] disabled:opacity-45 text-xs font-semibold text-[#F4F1EA] cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] disabled:opacity-45 text-xs font-semibold text-[#F4F1EA] cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5 shrink-0" />
                 <span>Confirmar Compra</span>

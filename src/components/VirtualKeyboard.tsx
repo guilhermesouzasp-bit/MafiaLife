@@ -144,7 +144,7 @@ export const VirtualKeyboardProvider: React.FC<{ children: React.ReactNode }> = 
                   Teclado Mafia Life · {active.label}
                 </div>
                 <div className="mt-0.5 rounded bg-[#181820] border border-white/10 px-2.5 py-1 text-sm text-[#F4F1EA] font-mono-num min-h-[28px] break-all">
-                  {previewText || <span className="text-[#6E6A63]">Vazio...</span>}
+                  {previewText || <span className="text-[#6E6A63]">Vazio</span>}
                 </div>
               </div>
               <button

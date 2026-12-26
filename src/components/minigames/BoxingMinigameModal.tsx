@@ -2745,7 +2745,7 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
                           {guardActive
                             ? 'Ativa'
                             : guardCooldownPct > 0
-                            ? 'Recarga...'
+                            ? 'Recarregando'
                             : `-${BOXING_GUARD_STAMINA_COST} fôlego`}
                         </span>
                       </button>

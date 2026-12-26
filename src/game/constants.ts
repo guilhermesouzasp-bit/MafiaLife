@@ -274,7 +274,7 @@ export const ACCOUNTANT_BENEFITS: Record<
   0: { label: 'Apenas Salário', extraMonthlyCost: 0, loyaltyTargetBonus: -10 },
   1: { label: 'Plano de Saúde', extraMonthlyCost: 180, loyaltyTargetBonus: 8 },
   2: { label: 'Plano + Bônus', extraMonthlyCost: 420, loyaltyTargetBonus: 22 },
-  3: { label: 'Participação VIP', extraMonthlyCost: 820, loyaltyTargetBonus: 36 },
+  3: { label: 'Participação Exclusiva', extraMonthlyCost: 820, loyaltyTargetBonus: 36 },
 };
 
 export const AVATAR_SKIN_TONES = [
@@ -1068,7 +1068,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseRevenue: 115000,
     baseExpense: 19500,
     maxStaff: 20,
-    illicitOperationName: 'Camarote VIP de lavagem de receita e intermediação de favores',
+    illicitOperationName: 'Camarote Exclusivo de lavagem de receita e intermediação de favores',
     image: ENVIRONMENT_IMAGES.nightclubCasino,
   },
   {
@@ -1953,7 +1953,133 @@ export const BODY_PARTS: Array<{
   { id: 'pernas', label: 'Pernas', prepLabel: 'nas pernas', damageMult: 0.95, severityBonus: 0 },
 ];
 
-export const SELECTABLE_LAWYER_TIERS: LawyerTier[] = ['criminalista', 'sindicato'];
+export interface LawyerProfile {
+  id: LawyerTier;
+  name: string;
+  age: number;
+  gender: 'M' | 'F';
+  specialty: string;
+  /** Nível de conhecimento jurídico, de 0 a 100. Acompanha os honorários. */
+  knowledgeLevel: number;
+  knowledgeLabel: string;
+  /** Honorários cobrados por rodada enquanto o contrato estiver ativo. */
+  retainer: number;
+  /** Bônus real de defesa usado em tribunal, fiança e liberdade condicional. */
+  defenseBonus: number;
+  description: string;
+  avatar: AvatarConfig;
+}
+
+function lawyerAvatar(partial: Partial<AvatarConfig> & Pick<AvatarConfig, 'gender' | 'skinTone' | 'hairStyle' | 'hairColor' | 'outfit'>): AvatarConfig {
+  return {
+    ...DEFAULT_AVATAR,
+    facialHair: 'nenhum',
+    facialMark: 'nenhuma',
+    accessory: 'nenhum',
+    agingLevel: 'auto',
+    ...partial,
+  };
+}
+
+/**
+ * Advogados contratáveis, do mais barato ao mais caro. São personagens com
+ * retrato no padrão do jogo; o nível de conhecimento cresce junto com os
+ * honorários e alimenta o bônus de defesa do motor.
+ */
+export const LAWYER_PROFILES: LawyerProfile[] = [
+  {
+    id: 'adv_rafael_mendes',
+    name: 'Rafael Mendes',
+    age: 29,
+    gender: 'M',
+    specialty: 'Defesa criminal inicial',
+    knowledgeLevel: 28,
+    knowledgeLabel: 'Conhecimento básico',
+    retainer: 800,
+    defenseBonus: 8,
+    description: 'Advogado jovem e acessível. Resolve acusações simples, mas ainda aprende os caminhos dos tribunais de New Nort.',
+    avatar: lawyerAvatar({ gender: 'M', skinTone: AVATAR_SKIN_TONES[1], hairStyle: 'curto', hairColor: AVATAR_HAIR_COLORS[1], outfit: 'blazer', bgTone: AVATAR_BG_TONES[3] }),
+  },
+  {
+    id: 'adv_beatriz_almeida',
+    name: 'Beatriz Almeida',
+    age: 34,
+    gender: 'F',
+    specialty: 'Processo penal e audiências',
+    knowledgeLevel: 42,
+    knowledgeLabel: 'Conhecimento intermediário',
+    retainer: 1500,
+    defenseBonus: 14,
+    description: 'Organizada e firme nas audiências. Conhece bem os juízes das varas criminais e prepara a defesa sem deixar pontas soltas.',
+    avatar: lawyerAvatar({ gender: 'F', skinTone: AVATAR_SKIN_TONES[5], hairStyle: 'liso', hairColor: AVATAR_HAIR_COLORS[0], outfit: 'tailleur_vinho', bgTone: AVATAR_BG_TONES[1] }),
+  },
+  {
+    id: 'adv_tomas_ribeiro',
+    name: 'Tomás Ribeiro',
+    age: 41,
+    gender: 'M',
+    specialty: 'Provas, escutas e crime organizado',
+    knowledgeLevel: 58,
+    knowledgeLabel: 'Conhecimento avançado',
+    retainer: 2800,
+    defenseBonus: 20,
+    description: 'Especialista em desmontar provas frágeis e escutas mal conduzidas. Já tirou muitos associados de acusações pesadas.',
+    avatar: lawyerAvatar({ gender: 'M', skinTone: AVATAR_SKIN_TONES[2], hairStyle: 'executivo', hairColor: AVATAR_HAIR_COLORS[0], facialHair: 'barba_curta', outfit: 'terno', bgTone: AVATAR_BG_TONES[0] }),
+  },
+  {
+    id: 'adv_helena_vasconcellos',
+    name: 'Helena Vasconcellos',
+    age: 47,
+    gender: 'F',
+    specialty: 'Tribunal, recursos e liberdade condicional',
+    knowledgeLevel: 72,
+    knowledgeLabel: 'Conhecimento especialista',
+    retainer: 4500,
+    defenseBonus: 26,
+    description: 'Oradora temida no tribunal e paciente nos recursos. Sabe exatamente quando pedir fiança e quando esperar a condicional.',
+    avatar: lawyerAvatar({ gender: 'F', skinTone: AVATAR_SKIN_TONES[0], hairStyle: 'ondulado', hairColor: AVATAR_HAIR_COLORS[2], outfit: 'blazer_offwhite', accessory: 'oculos', bgTone: AVATAR_BG_TONES[4] }),
+  },
+  {
+    id: 'adv_augusto_ferraz',
+    name: 'Augusto Ferraz',
+    age: 55,
+    gender: 'M',
+    specialty: 'Defesa de chefes e proteção do patrimônio',
+    knowledgeLevel: 85,
+    knowledgeLabel: 'Conhecimento mestre',
+    retainer: 6800,
+    defenseBonus: 31,
+    description: 'Advogado das cúpulas. Protege o cliente, a família e o patrimônio com estratégias montadas antes mesmo da acusação.',
+    avatar: lawyerAvatar({ gender: 'M', skinTone: AVATAR_SKIN_TONES[6], hairStyle: 'slicked', hairColor: AVATAR_HAIR_COLORS[4], facialHair: 'bigode', outfit: 'sobretudo', bgTone: AVATAR_BG_TONES[2] }),
+  },
+  {
+    id: 'adv_valentina_moretti',
+    name: 'Valentina Moretti',
+    age: 61,
+    gender: 'F',
+    specialty: 'Estratégia penal completa para grandes chefes',
+    knowledgeLevel: 96,
+    knowledgeLabel: 'Conhecimento lendário',
+    retainer: 9500,
+    defenseBonus: 38,
+    description: 'A defesa mais respeitada de New Nort. Conhece cada lei, cada juiz e cada brecha; promotores pensam duas vezes antes de enfrentá-la.',
+    avatar: lawyerAvatar({ gender: 'F', skinTone: AVATAR_SKIN_TONES[3], hairStyle: 'cacheado', hairColor: AVATAR_HAIR_COLORS[6], outfit: 'vestido_preto_veludo', bgTone: AVATAR_BG_TONES[1] }),
+  },
+];
+
+export const SELECTABLE_LAWYER_TIERS: LawyerTier[] = LAWYER_PROFILES.map((lawyer) => lawyer.id);
+
+export function getLawyerProfile(tier: LawyerTier): LawyerProfile | null {
+  return LAWYER_PROFILES.find((lawyer) => lawyer.id === tier) ?? null;
+}
+
+/** Converte identificadores antigos de advogado para o personagem equivalente. */
+export function migrateLawyerTier(tier: string | undefined): LawyerTier {
+  if (tier === 'criminalista') return 'adv_beatriz_almeida';
+  if (tier === 'elite' || tier === 'sindicato') return 'adv_valentina_moretti';
+  if (tier && getLawyerProfile(tier as LawyerTier)) return tier as LawyerTier;
+  return 'publico';
+}
 
 export const LAWYER_OPTIONS: Record<
   LawyerTier,
@@ -1965,25 +2091,37 @@ export const LAWYER_OPTIONS: Record<
     defenseBonus: 2,
     description: 'Atendimento gratuito do Estado, com pouca influência e recursos limitados.',
   },
+  ...Object.fromEntries(
+    LAWYER_PROFILES.map((lawyer) => [
+      lawyer.id,
+      {
+        name: lawyer.name,
+        retainer: lawyer.retainer,
+        defenseBonus: lawyer.defenseBonus,
+        description: lawyer.description,
+      },
+    ])
+  ),
+  // Equivalentes dos identificadores antigos, apenas para saves não migrados.
   criminalista: {
-    name: 'Advogado Econômico',
+    name: 'Beatriz Almeida',
     retainer: 1500,
-    defenseBonus: 12,
-    description: 'Menor custo · chance moderada',
+    defenseBonus: 14,
+    description: 'Organizada e firme nas audiências.',
   },
   elite: {
-    name: 'Advogado Especialista',
+    name: 'Valentina Moretti',
     retainer: 9500,
-    defenseBonus: 34,
-    description: 'Maior custo · alta chance de defesa',
+    defenseBonus: 38,
+    description: 'A defesa mais respeitada de New Nort.',
   },
   sindicato: {
-    name: 'Advogado Especialista',
+    name: 'Valentina Moretti',
     retainer: 9500,
-    defenseBonus: 34,
-    description: 'Maior custo · alta chance de defesa',
+    defenseBonus: 38,
+    description: 'A defesa mais respeitada de New Nort.',
   },
-};
+} as Record<LawyerTier, { name: string; retainer: number; defenseBonus: number; description: string }>;
 
 export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'primeiro_dinheiro', title: 'Primeiro Pé-de-Meia', description: 'Acumule $10.000 em patrimônio líquido.', category: 'Finanças' },
@@ -2078,7 +2216,7 @@ export const FOOD_PLANS: FoodPlanDef[] = [
   },
   {
     id: 'chef',
-    name: 'Chef Particular & Dieta VIP',
+    name: 'Chef Particular & Dieta Exclusiva',
     monthlyCost: 2600,
     monthlyHealthDelta: 3,
     monthlyHappinessDelta: 3,
@@ -2185,7 +2323,7 @@ export const HEALTH_PLANS: HealthPlanDef[] = [
   },
   {
     id: 'vip',
-    name: 'Plano VIP Hospitalar',
+    name: 'Plano Hospitalar Exclusivo',
     monthlyCost: 1900,
     unlocksSpecialists: true,
     consultationDiscount: 1,

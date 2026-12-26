@@ -4,7 +4,6 @@ import {
   Banknote,
   DoorOpen,
   FileText,
-  FileX2,
   Flag,
   Gavel,
   Landmark,
@@ -12,7 +11,7 @@ import {
   Scale,
   ShieldAlert,
 } from 'lucide-react';
-import { DEFAULT_AVATAR, LAWYER_OPTIONS, SELECTABLE_LAWYER_TIERS } from '../../game/constants';
+import { DEFAULT_AVATAR, LAWYER_OPTIONS, LAWYER_PROFILES, getLawyerProfile, migrateLawyerTier } from '../../game/constants';
 import {
   calculateParoleChance,
   formatCurrency,
@@ -34,10 +33,10 @@ interface PoliciaTabProps {
   onPoliceAction: (
     action:
       | { type: 'hire_lawyer'; tier: LawyerTier }
+      | { type: 'rescind_lawyer' }
       | { type: 'pay_bail' }
       | { type: 'accept_prison_sentence' }
       | { type: 'face_trial' }
-      | { type: 'bribe_reduce_suspicion' }
       | { type: 'surrender_to_police' }
       | { type: 'prison_work_program'; stonesBroken?: number; perfectStrikes?: number }
       | { type: 'prison_serve_food'; servedPlates?: number; targetPlates?: number; spills?: number }
@@ -63,7 +62,8 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
   const paroleElig = getParoleEligibility(state);
   const parolePct = Math.round(calculateParoleChance(state) * 100);
   const isFugitive = Boolean(police.fugitive);
-  const lawyerLockedThisMonth = Boolean(police.lawyerChangedThisMonth);
+  const currentLawyerTier = migrateLawyerTier(police.lawyerTier);
+  const currentLawyer = getLawyerProfile(currentLawyerTier);
   const politicalContacts = getPoliticalContacts(state);
   const monthlyPoliticalRelief = getPoliticalMonthlySuspicionRelief(state);
   const judgeTrialBonus = getPoliticalTrialBonus(state);
@@ -97,17 +97,6 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             </span>
           </div>
 
-          {!police.imprisoned && !isFugitive && Boolean(state.membership) && police.suspicion >= 20 && (
-            <button
-              type="button"
-              disabled={police.suspicion <= 0}
-              onClick={() => onPoliceAction({ type: 'bribe_reduce_suspicion' })}
-              className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#D4AF37]/45 bg-[#1B1810] hover:bg-[#252016] disabled:opacity-45 text-[11px] font-semibold text-[#D4AF37] cursor-pointer shrink-0"
-            >
-              <FileX2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Extraviar Dossiê ($15.000)</span>
-            </button>
-          )}
         </div>
 
         {/* Suspeita Policial (exclusivo do menu Jurídico) */}
@@ -142,13 +131,13 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
           <div className="rounded-lg border border-white/8 bg-[#17171E] px-3 py-2 flex items-center justify-between gap-2">
             <span className="text-[#8E8A82]">Defesa</span>
             <span className="font-semibold text-[#F4F1EA] text-right">
-              {LAWYER_OPTIONS[police.lawyerTier].name}
+              {LAWYER_OPTIONS[currentLawyerTier].name}
             </span>
           </div>
           <div className="rounded-lg border border-white/8 bg-[#17171E] px-3 py-2 flex items-center justify-between gap-2">
             <span className="text-[#8E8A82]">Honorários</span>
             <span className="font-mono-num font-bold text-[#D4AF37] whitespace-nowrap">
-              {currentRetainer === 0 ? '$0/rodada' : `${formatCurrency(currentRetainer)}/rodada`}
+              {currentRetainer === 0 ? 'Sem custo por rodada' : `${formatCurrency(currentRetainer)} por rodada`}
             </span>
           </div>
           <div className="rounded-lg border border-white/8 bg-[#17171E] px-3 py-2 flex items-center justify-between gap-2">
@@ -391,65 +380,124 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             </section>
           )}
 
-          {/* Compact Lawyers Grid (Econômico vs Especialista) */}
-          <section className="rounded-xl border border-white/10 bg-[#121216] p-3.5 sm:p-4 space-y-2.5">
+          {/* Advogados e Honorários: um contratado por vez */}
+          <section className="rounded-xl border border-white/10 bg-[#121216] p-3.5 sm:p-4 space-y-2.5" data-testid="advogados-honorarios">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-display font-bold text-[#F4F1EA] inline-flex items-center gap-1.5">
                 <Scale className="w-4 h-4 text-[#D4AF37]" />
-                Advogados &amp; Honorários
+                Advogados e Honorários
               </span>
-              {police.lawyerTier === 'publico' && (
-                <span className="text-[11px] text-[#9C978E]">
-                  Defesa atual: Defensor Público ($0/rodada)
-                </span>
-              )}
+              <span className="text-[11px] text-[#9C978E] break-words">
+                {currentLawyer
+                  ? 'Somente o advogado contratado aparece. Encerre o contrato para ver os demais.'
+                  : 'Defesa atual: Defensor Público, sem custo por rodada.'}
+              </span>
             </div>
+            <p className="text-[11px] leading-relaxed text-[#A6A199]">
+              Os honorários são cobrados por rodada enquanto o contrato estiver ativo
+              {police.imprisoned ? ', com taxa prisional de cem por cento durante a prisão' : ''}.
+              O nível de conhecimento aumenta a defesa no tribunal, na fiança e na liberdade condicional.
+            </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {SELECTABLE_LAWYER_TIERS.map((tier) => {
-                const opt = LAWYER_OPTIONS[tier];
-                const effectiveCost = getLawyerRetainer(tier, police.imprisoned);
-                const active =
-                  police.lawyerTier === tier ||
-                  (tier === 'sindicato' && police.lawyerTier === 'elite');
-                const disabled = active || lawyerLockedThisMonth;
-                return (
-                  <button
-                    key={tier}
-                    type="button"
-                    data-testid={`lawyer-tier-${tier}`}
-                    disabled={disabled}
-                    onClick={() => onPoliceAction({ type: 'hire_lawyer', tier })}
-                    className={`text-left p-3 rounded-lg border transition-colors ${
-                      active
-                        ? 'border-[#D4AF37] bg-[#1D1A12] cursor-default'
-                        : lawyerLockedThisMonth
-                        ? 'border-white/5 bg-[#141418] opacity-50 cursor-not-allowed'
-                        : 'border-white/10 bg-[#17171D] hover:border-white/30 cursor-pointer'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#F4F1EA] whitespace-nowrap">
-                        {opt.name}
-                      </span>
-                      <span className="font-mono-num text-[11px] font-bold shrink-0 whitespace-nowrap">
-                        {active ? (
-                          <span className="text-[#D4AF37]">Atual</span>
-                        ) : (
-                          <span className="text-red-400">-{formatCurrency(effectiveCost)}/rodada</span>
-                        )}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px] text-[#9C978E]">
-                      <span className="truncate">{opt.description}</span>
-                      <span className="font-mono-num font-bold text-emerald-400 shrink-0 whitespace-nowrap">
-                        +{opt.defenseBonus}%
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            {currentLawyer ? (
+              <article
+                data-testid={`lawyer-contracted-${currentLawyer.id}`}
+                className="rounded-xl border border-[#D4AF37]/60 bg-[#1D1A12] p-3 space-y-3"
+              >
+                <div className="flex items-start gap-3">
+                  <AvatarPortrait
+                    avatar={currentLawyer.avatar}
+                    age={currentLawyer.age}
+                    gender={currentLawyer.gender}
+                    size={64}
+                    transparentBg
+                    className="shrink-0 rounded-xl bg-[#100E0A] ring-1 ring-[#D4AF37]/45"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#D4AF37]">Advogado contratado</p>
+                    <h3 className="font-display text-base font-bold text-[#F4F1EA] break-words">{currentLawyer.name}</h3>
+                    <p className="text-xs text-[#C8C3BA] break-words">
+                      {currentLawyer.age} anos · {currentLawyer.specialty}
+                    </p>
+                    <p className="text-[11px] leading-relaxed text-[#A6A199] break-words">{currentLawyer.description}</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                  <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
+                    <span className="block text-[#9C978E]">Nível de conhecimento</span>
+                    <strong className="text-[#F4F1EA] break-words">{currentLawyer.knowledgeLabel} · {currentLawyer.knowledgeLevel} de cem</strong>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
+                    <span className="block text-[#9C978E]">Honorários</span>
+                    <strong className="font-mono-num text-[#D4AF37]">{formatCurrency(currentRetainer)} por rodada</strong>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
+                    <span className="block text-[#9C978E]">Bônus de defesa</span>
+                    <strong className="font-mono-num text-emerald-400">Mais {currentLawyer.defenseBonus} pontos</strong>
+                  </div>
+                </div>
+                <div className="h-2 rounded-full bg-white/10 overflow-hidden" aria-label={`Nível de conhecimento ${currentLawyer.knowledgeLevel} de cem`}>
+                  <div className="h-full rounded-full bg-gradient-to-r from-[#991B1B] to-[#D4AF37]" style={{ width: `${currentLawyer.knowledgeLevel}%` }} />
+                </div>
+                <button
+                  type="button"
+                  data-testid="lawyer-rescind-btn"
+                  onClick={() => onPoliceAction({ type: 'rescind_lawyer' })}
+                  className="btn-tactile w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border border-red-700/60 bg-red-950/35 hover:bg-red-950/55 text-xs font-bold text-red-100 cursor-pointer"
+                >
+                  Encerrar contrato com {currentLawyer.name}
+                </button>
+              </article>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {LAWYER_PROFILES.map((lawyer) => {
+                  const effectiveCost = getLawyerRetainer(lawyer.id, police.imprisoned);
+                  const affordable = state.finances.cash + state.finances.bankBalance >= effectiveCost;
+                  return (
+                    <article
+                      key={lawyer.id}
+                      data-testid={`lawyer-profile-${lawyer.id}`}
+                      className="rounded-xl border border-white/10 bg-[#17171D] p-3 space-y-2.5"
+                    >
+                      <div className="flex items-start gap-3">
+                        <AvatarPortrait
+                          avatar={lawyer.avatar}
+                          age={lawyer.age}
+                          gender={lawyer.gender}
+                          size={58}
+                          transparentBg
+                          className="shrink-0 rounded-xl bg-[#100E0A] ring-1 ring-white/15"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-bold text-[#F4F1EA] break-words">{lawyer.name}</h3>
+                          <p className="text-[11px] text-[#C8C3BA] break-words">{lawyer.age} anos · {lawyer.specialty}</p>
+                          <p className="text-[11px] font-semibold text-[#D4AF37] break-words">
+                            {lawyer.knowledgeLabel} · nível {lawyer.knowledgeLevel} de cem
+                          </p>
+                        </div>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-white/10 overflow-hidden" aria-label={`Nível de conhecimento ${lawyer.knowledgeLevel} de cem`}>
+                        <div className="h-full rounded-full bg-gradient-to-r from-[#991B1B] to-[#D4AF37]" style={{ width: `${lawyer.knowledgeLevel}%` }} />
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-[#A6A199] break-words">{lawyer.description}</p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="font-mono-num font-bold text-red-300">{formatCurrency(effectiveCost)} por rodada</span>
+                        <span className="font-mono-num font-bold text-emerald-400">Defesa mais {lawyer.defenseBonus} pontos</span>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid={`lawyer-tier-${lawyer.id}`}
+                        disabled={!affordable}
+                        onClick={() => onPoliceAction({ type: 'hire_lawyer', tier: lawyer.id })}
+                        className="btn-tactile w-full px-3 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] disabled:opacity-45 disabled:cursor-not-allowed text-[#09090B] text-xs font-bold cursor-pointer"
+                      >
+                        {affordable ? `Contratar ${lawyer.name}` : `Saldo insuficiente para contratar ${lawyer.name}`}
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </section>
         </div>
       )}

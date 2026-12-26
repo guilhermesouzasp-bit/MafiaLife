@@ -4450,7 +4450,7 @@ export const AvatarPortrait: React.FC<AvatarPortraitProps> = ({
         transparentBg ? '' : 'rounded-xl border border-white/12 shadow-inner '
       }shrink-0 overflow-hidden ${className}`}
       role="img"
-      aria-label="Retrato 3D estilizado do personagem"
+      aria-label="Retrato tridimensional estilizado do personagem"
     >
       <defs>
         <radialGradient id={`${uid}-studioBg`} cx="50%" cy="42%" r="68%">

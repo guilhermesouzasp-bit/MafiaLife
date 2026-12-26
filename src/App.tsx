@@ -17,7 +17,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { DEFAULT_AVATAR, LAWYER_OPTIONS } from './game/constants';
+import { DEFAULT_AVATAR, LAWYER_OPTIONS, migrateLawyerTier } from './game/constants';
 import { getNewNortDistrictById, NEW_NORT_CITY_NAME } from './game/newNortMapData';
 import {
   advanceOneMonth,
@@ -51,14 +51,7 @@ import {
 import { BoxingMatchOutcome, getGymStrengthInfo, isNavTabVisibleForAge } from './game/minigames';
 import { performConsequenceAction } from './game/consequences';
 import type { ConsequenceActionId } from './game/types';
-import {
-  performDiplomacyAction,
-  performMoleAction,
-  performPrisonExtraAction,
-  performSecurityAction,
-  performStreetLoanAction,
-  travelToNewNortDistrict,
-} from './game/sandbox';
+import { performPrisonExtraAction, travelToNewNortDistrict } from './game/sandbox';
 import {
   isSoundMuted,
   playActivitySound,
@@ -754,7 +747,7 @@ export default function App() {
                     playModalOpen();
                     setShowProfileModal(true);
                   }}
-                  className="font-display font-bold text-[13px] text-[#F4F1EA] leading-none text-left hover:text-[#F7DC7F] transition-colors cursor-pointer whitespace-nowrap truncate"
+                  className="font-display font-bold text-[13px] text-[#F4F1EA] leading-none text-left hover:text-[#F7DC7F] transition-colors cursor-pointer whitespace-nowrap break-words"
                 >
                   {character.firstName} {character.lastName}
                 </button>
@@ -837,7 +830,6 @@ export default function App() {
                 state={gameState}
                 recentAttrDeltas={recentAttrDeltas}
                 onNavigateTab={handleSelectTab}
-                onConsequenceAction={handleConsequenceAction}
                 onOpenWellness={() => {
                   setAtividadesCategory('bem_estar');
                   handleSelectTab('atividades');
@@ -996,14 +988,6 @@ export default function App() {
                   }
                   notifyForResult(res.nextState, res.message, res.success);
                 }}
-                onSecurityAction={(tierId) => {
-                  const res = performSecurityAction(gameState, tierId);
-                  setGameState(res.nextState);
-                  triggerDeltaEffects(gameState, res.nextState);
-                  if (!res.success) playError();
-                  else playSuccess();
-                  notifyForResult(res.nextState, res.message, res.success);
-                }}
                 onPrisonExtraAction={(act) => {
                   const res = performPrisonExtraAction(gameState, act);
                   setGameState(res.nextState);
@@ -1065,38 +1049,30 @@ export default function App() {
                   playModalOpen();
                   setShowProfileModal(true);
                 }}
-                onMoleAction={(act) => {
-                  const res = performMoleAction(gameState, act);
-                  setGameState(res.nextState);
-                  triggerDeltaEffects(gameState, res.nextState);
-                  if (!res.success) playError();
-                  else playSuccess();
-                  notifyForResult(res.nextState, res.message, res.success);
-                }}
-                onDiplomacyAction={(act) => {
-                  const res = performDiplomacyAction(gameState, act);
-                  setGameState(res.nextState);
-                  triggerDeltaEffects(gameState, res.nextState);
-                  if (!res.success) playError();
-                  else playSuccess();
-                  const rival = res.nextState.organizations.find((o) => o.id === act.targetOrgId);
-                  const actor = rival?.leaderAvatar
-                    ? { name: rival.leader, avatar: rival.leaderAvatar, gender: 'M' as const, age: 52 }
-                    : undefined;
-                  notifyForResult(res.nextState, res.message, res.success, actor);
-                }}
-                onAbandonFamily={() => {
-                  const res = performActivity(gameState, { type: 'abandon_crime' });
+                onConsequenceAction={handleConsequenceAction}
+                onInteractMember={(act) => {
+                  const res = performRelationshipAction(gameState, act);
                   setGameState(res.nextState);
                   triggerDeltaEffects(gameState, res.nextState);
                   if (!res.success) {
                     playError();
-                  } else if (!gameState.pendingEvent && res.nextState.pendingEvent) {
-                    playEventPopup();
+                  } else if (act.type === 'intimidate' || act.type === 'fight' || act.type === 'kill') {
+                    if (!res.nextState.police.imprisoned) playCrimeAction();
+                  } else if (act.type === 'ask_money' && (res.feedback?.cashGain ?? 0) > 0) {
+                    playCashGain();
+                  } else if (act.type === 'give_money') {
+                    playCashSpend();
                   } else {
-                    playCrimeAction();
+                    playHeartChime();
                   }
-                  notifyForResult(res.nextState, res.message, res.success);
+                  const rel =
+                    res.nextState.relationships.find((relationship) => relationship.id === act.personId) ||
+                    act.personSnapshot;
+                  const actor = rel
+                    ? { name: rel.name, avatar: rel.avatar, gender: rel.gender, age: rel.age, alive: rel.alive }
+                    : undefined;
+                  notifyForResult(res.nextState, res.message, res.success, actor);
+                  return { success: res.success, message: res.message, feedback: res.feedback };
                 }}
               />
             )}
@@ -1124,30 +1100,6 @@ export default function App() {
                   else if (res.nextState.finances.cash > gameState.finances.cash) playCashGain();
                   else if (res.nextState.finances.cash < gameState.finances.cash) playPurchaseChime();
                   else playSuccess();
-                  notifyForResult(res.nextState, res.message, res.success);
-                }}
-                onStreetLoanBorrow={(lenderId, amount) => {
-                  const res = performStreetLoanAction(gameState, {
-                    type: 'borrow_street',
-                    lenderId,
-                    amount,
-                  });
-                  setGameState(res.nextState);
-                  triggerDeltaEffects(gameState, res.nextState);
-                  if (!res.success) playError();
-                  else playCashGain();
-                  notifyForResult(res.nextState, res.message, res.success);
-                }}
-                onStreetLoanRepay={(loanId, amount) => {
-                  const res = performStreetLoanAction(gameState, {
-                    type: 'repay_street',
-                    loanId,
-                    amount,
-                  });
-                  setGameState(res.nextState);
-                  triggerDeltaEffects(gameState, res.nextState);
-                  if (!res.success) playError();
-                  else playPurchaseChime();
                   notifyForResult(res.nextState, res.message, res.success);
                 }}
               />
@@ -1201,7 +1153,7 @@ export default function App() {
                       data: {
                         judgeName: judgeContact?.name || 'Arthur Nóbrega',
                         charge: activeCase.charge,
-                        lawyerName: LAWYER_OPTIONS[gameState.police.lawyerTier].name,
+                        lawyerName: LAWYER_OPTIONS[migrateLawyerTier(gameState.police.lawyerTier)].name,
                         acquitted,
                         sentencedLife,
                         assetsConfiscated: Boolean(!acquitted && !bailGranted && activeCase.isOrganizedCrime),
@@ -1244,7 +1196,7 @@ export default function App() {
                     if (activityClockTimerRef.current) {
                       window.clearTimeout(activityClockTimerRef.current);
                     }
-                    setActivityClock({ active: true, label: `Viajando para ${district.name}...` });
+                    setActivityClock({ active: true, label: `Viajando para ${district.name}` });
                     const savedNextState = res.nextState;
                     const savedMessage = res.message;
                     activityClockTimerRef.current = window.setTimeout(() => {
@@ -1259,17 +1211,6 @@ export default function App() {
                   }
                 }}
                 onDistrictAction={(action, district) => {
-                  if (action === 'war') {
-                    const res = performDiplomacyAction(gameState, {
-                      type: 'declare_war',
-                      targetOrgId: district.ownerOrgId,
-                    });
-                    setGameState(res.nextState);
-                    if (res.success) playSuccess();
-                    else playError();
-                    notifyForResult(res.nextState, res.message, res.success);
-                    return;
-                  }
                   const normName = district.name.toLowerCase();
                   const matchedTerritory =
                     gameState.territories.find(

@@ -114,10 +114,10 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
         <div className="px-4 py-3 border-b border-white/10 bg-[#15151C] flex items-center gap-2">
           <BookOpen className="w-4 h-4 text-[#D4AF37] shrink-0" />
           <div className="min-w-0">
-            <h2 className="font-display text-sm font-bold text-[#F4F1EA] leading-tight truncate">
+            <h2 className="font-display text-sm font-bold text-[#F4F1EA] leading-tight break-words">
               {selectedBook ? selectedBook.title : 'Biblioteca de New Nort'}
             </h2>
-            <p className="text-[11px] text-[#A6A199] leading-tight truncate">
+            <p className="text-[11px] text-[#A6A199] leading-tight break-words">
               {selectedBook
                 ? `${selectedBook.author} · ${selectedBook.category}`
                 : 'Escolha um livro para ler página por página'}
@@ -309,7 +309,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                   }}
                 >
                   <div className="space-y-2">
-                    <div className="text-[8px] font-bold uppercase tracking-[0.06em] text-[#7D5E2A] truncate">
+                    <div className="text-[8px] font-bold uppercase tracking-[0.06em] text-[#7D5E2A] break-words">
                       {selectedBook.category}
                     </div>
                     <div className="h-[1px] bg-[#9E8255]/30" />
@@ -346,7 +346,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                   }}
                 >
                   <div className="space-y-2">
-                    <div className="text-[8px] font-bold uppercase tracking-[0.12em] text-[#7D5E2A] truncate text-right">
+                    <div className="text-[8px] font-bold uppercase tracking-[0.12em] text-[#7D5E2A] break-words text-right">
                       {selectedBook.title}
                     </div>
                     <div className="h-[1px] bg-[#9E8255]/30" />
@@ -420,7 +420,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                       }}
                     >
                       <div className="space-y-2">
-                        <div className="text-[8px] font-bold uppercase tracking-[0.12em] text-[#7D5E2A] truncate text-right">
+                        <div className="text-[8px] font-bold uppercase tracking-[0.12em] text-[#7D5E2A] break-words text-right">
                           {selectedBook.title}
                         </div>
                         <div className="h-[1px] bg-[#9E8255]/30" />
@@ -451,7 +451,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                       }}
                     >
                       <div className="space-y-2">
-                        <div className="text-[8px] font-bold uppercase tracking-[0.06em] text-[#7D5E2A] truncate">
+                        <div className="text-[8px] font-bold uppercase tracking-[0.06em] text-[#7D5E2A] break-words">
                           {selectedBook.category}
                         </div>
                         <div className="h-[1px] bg-[#9E8255]/30" />

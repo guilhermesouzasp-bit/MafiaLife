@@ -44,7 +44,18 @@ export type BusinessCategory =
   | 'Imobiliária'
   | 'Empresa de Segurança';
 
-export type LawyerTier = 'publico' | 'criminalista' | 'elite' | 'sindicato';
+export type LawyerTier =
+  | 'publico'
+  | 'adv_rafael_mendes'
+  | 'adv_beatriz_almeida'
+  | 'adv_tomas_ribeiro'
+  | 'adv_helena_vasconcellos'
+  | 'adv_augusto_ferraz'
+  | 'adv_valentina_moretti'
+  // Identificadores antigos, mantidos apenas para migrar saves existentes.
+  | 'criminalista'
+  | 'elite'
+  | 'sindicato';
 
 export type AccountantTier = 'junior' | 'senior' | 'especialista';
 export type AccountantBenefitsLevel = 0 | 1 | 2 | 3;
@@ -970,18 +981,6 @@ export type SecurityTierId =
   | 'escolta_blindada'
   | 'equipe_tatica';
 
-export interface StreetLoan {
-  id: string;
-  creditorName: string;
-  creditorLabel: string;
-  principal: number;
-  monthlyInterestRate: number; // e.g. 0.18 = 18%/mês
-  monthsOverdue: number;
-  createdRound: number;
-  lastPaidRound: number;
-  retaliationLevel: 0 | 1 | 2 | 3;
-}
-
 export interface MoleSuspect {
   id: string;
   name: string;
@@ -1054,7 +1053,6 @@ export interface SandboxState {
   roundNumber: number;
   startingDistrict?: string;
   currentDistrict?: string;
-  streetLoans: StreetLoan[];
   securityTier: SecurityTierId;
   mole: MoleInvestigationState;
   prisonExtra: PrisonExpansionState;
@@ -1068,7 +1066,6 @@ export type ConsequenceKind =
   | 'investigacao'
   | 'testemunha'
   | 'retaliacao'
-  | 'cobranca'
   | 'confianca_org'
   | 'familia';
 
@@ -1076,7 +1073,7 @@ export type ConsequenceActionId = 'pagar' | 'intimidar' | 'sumir' | 'encarar';
 
 /**
  * Repercussão persistente: o mundo lembra de uma ação/pressão e cobra depois.
- * Fica visível ao jogador (aba Vida) com prazo, para ele mitigar antes do golpe.
+ * Fica visível ao jogador em Família, na área de Repercussões, com prazo, para ele mitigar antes do golpe.
  */
 export interface PendingConsequence {
   id: string;
@@ -1084,7 +1081,7 @@ export interface PendingConsequence {
   title: string;
   /** Aviso em linguagem de jogador: o que está se formando e por quê. */
   description: string;
-  /** De onde veio (evento, calor policial, dívida, território...). */
+  /** De onde veio (evento, calor policial, território...). */
   sourceLabel: string;
   severity: 1 | 2 | 3;
   monthsLeft: number;
@@ -1106,7 +1103,7 @@ export interface GameState {
   roundNumber?: number;
   /** Origem escolhida na criação do personagem */
   startingOrigin?: StartingOriginId;
-  /** Estado consolidado dos sistemas sandbox (agiota, segurança, X-9, prisão, vícios, gangue, diplomacia) */
+  /** Estado consolidado dos sistemas sandbox (prisão, vícios, gangue e sistemas temporariamente desativados) */
   sandbox?: SandboxState;
   monthlyDevActionsUsed: number;
   /** Contador individual de usos mensais por atividade (limite de 1 uso por atividade/mês) */

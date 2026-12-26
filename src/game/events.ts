@@ -2068,7 +2068,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
       );
     }
 
-    // Decisões de guerra/diplomacia territorial, mudança de QG e armação policial contra rivais: exclusivas da alta cúpula (Subchefe / Consigliere / Don)
+    // Decisões territoriais da cúpula, mudança de sede e armação policial contra rivais: exclusivas da alta cúpula (Subchefe / Consigliere / Don)
     if (isTopRank) {
       events.push(
         {
@@ -2076,37 +2076,17 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
           minOrgRank: 'Subchefe',
           title: `Operação de Cúpula em ${territory.name}`,
           category: 'territorio',
-          narrative: `A Polícia Federal grampeou rotas ligadas à ${rivalOrg.name} em ${territory.name}, e a cúpula da ${playerOrg.name} precisa decidir entre ofensiva direta ou tratado com os rivais.`,
+          narrative: `A Polícia Federal grampeou rotas ligadas à ${rivalOrg.name} em ${territory.name}, e a cúpula da ${playerOrg.name} precisa decidir como proteger as rotas sem expor a Família.`,
           choices: [
             {
-              id: 'emboscada',
-              label: 'Autorizar ofensiva direta no distrito',
-              outcomeText: `A operação retomou a rua em ${territory.name} e elevou seu nome entre os líderes.`,
+              id: 'proteger_rotas',
+              label: 'Proteger as rotas e mudar os horários das entregas',
+              outcomeText: `A cúpula protegeu as rotas em ${territory.name} sem transformar a tensão em guerra aberta.`,
               effects: {
-                cash: 28000,
-                reputacao: 9,
-                suspicion: 20,
-                territoryInfluenceDelta: { territoryId: territory.id, amount: 14 },
-              },
-              failChance: 0.35,
-              failOutcomeText: 'As forças policiais cercaram o local durante a ofensiva! Você foi ferido e autuado.',
-              failEffects: {
-                saude: -15,
-                suspicion: 26,
-                cash: -6000,
-                addCharge: 'Associação mafiosa e confronto armado',
-                chargeIsOrganizedCrime: true,
-              },
-            },
-            {
-              id: 'diplomacia',
-              label: `Negociar divisão de lucros com a ${rivalOrg.name}`,
-              outcomeText: 'Você conduziu uma reunião tensa mas produtiva, evitando derramamento de sangue e faturando comissão.',
-              effects: {
-                cash: 16000,
-                reputacao: 7,
-                inteligencia: 5,
-                suspicion: 4,
+                cash: 12000,
+                reputacao: 6,
+                inteligencia: 4,
+                suspicion: 6,
                 territoryInfluenceDelta: { territoryId: territory.id, amount: 7 },
               },
             },
@@ -2130,7 +2110,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
           choices: [
             {
               id: 'trocar_qg_rotas',
-              label: 'Mudar imediatamente o QG e criptografar livros da Família',
+              label: 'Mudar imediatamente a sede e proteger os livros da Família',
               outcomeText: 'A operação policial deu com os burros n’água e não encontrou nenhuma prova.',
               effects: { inteligencia: 5, suspicion: -12, reputacao: 6, lealdade: 4 },
             },

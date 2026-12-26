@@ -12,7 +12,7 @@ import {
 /**
  * Sistema de consequências conectadas.
  *
- * Ações e pressões (calor policial, dívida vencida, conflito territorial,
+ * Ações e pressões (calor policial, conflito territorial,
  * confiança baixa na Família, família magoada) geram repercussões persistentes
  * com prazo visível. O jogador pode mitigar (pagar, intimidar, sumir, encarar)
  * antes do golpe; se ignorar, o golpe conecta sistemas diferentes e pode
@@ -57,7 +57,11 @@ export function ensureConsequences(state: GameState): PendingConsequence[] {
   if (!Array.isArray(state.consequences)) state.consequences = [];
   // Saves antigos/corrompidos: descarta entradas inválidas sem perder o resto.
   state.consequences = state.consequences.filter(
-    (c) => c && typeof c.kind === 'string' && typeof c.monthsLeft === 'number'
+    (c) =>
+      c &&
+      typeof c.kind === 'string' &&
+      c.kind !== ('cobranca' as ConsequenceKind) &&
+      typeof c.monthsLeft === 'number'
   );
   if (state.consequencesResolved === undefined) state.consequencesResolved = 0;
   return state.consequences;
@@ -70,7 +74,6 @@ const KIND_META: Record<
   investigacao: { title: 'Investigação se fechando', category: 'policia', baseCost: 9000 },
   testemunha: { title: 'Testemunha falando demais', category: 'policia', baseCost: 7000 },
   retaliacao: { title: 'Retaliação a caminho', category: 'territorio', baseCost: 8000 },
-  cobranca: { title: 'Cobrança sem paciência', category: 'financas', baseCost: 6000 },
   confianca_org: { title: 'Confiança da Família em risco', category: 'organizacao', baseCost: 7500 },
   familia: { title: 'Família cobrando presença', category: 'relacionamentos', baseCost: 2500 },
 };
@@ -127,7 +130,7 @@ export function scheduleConsequence(
       state,
       meta.category,
       `Repercussão: ${meta.title}`,
-      `${input.description} Você tem ${consequence.monthsLeft} ${consequence.monthsLeft === 1 ? 'rodada' : 'rodadas'} para reagir na aba Vida.`
+      `${input.description} Você tem ${consequence.monthsLeft} ${consequence.monthsLeft === 1 ? 'rodada' : 'rodadas'} para reagir em Família, na área de Repercussões.`
     );
   }
   return consequence;
@@ -286,33 +289,6 @@ function triggerConsequence(
       }
       break;
     }
-    case 'cobranca': {
-      const taken = seize(state, Math.round(c.mitigationCost * 1.2 * scale));
-      // Abate a dívida de rua mais antiga: o cobrador levou, mas a dívida cai.
-      const loan = state.sandbox?.streetLoans?.[0];
-      if (loan && taken > 0) {
-        loan.principal = Math.max(0, loan.principal - taken);
-        if (loan.principal <= 0 && state.sandbox) {
-          state.sandbox.streetLoans = state.sandbox.streetLoans.filter((l) => l.id !== loan.id);
-        }
-      }
-      attr.felicidade = clamp(attr.felicidade - Math.round(6 * scale));
-      const fam = familyTarget(state);
-      if (fam) fam.relation = clamp(fam.relation - Math.round(5 * scale));
-      addOrgRep(state, orgId, -Math.round(3 * scale));
-      message = `O cobrador não esperou: levou ${fmtMoney(taken)} na marra e sua moral na rua caiu.`;
-      if (scale >= 1 && sev >= 2) {
-        scheduleConsequence(state, {
-          kind: 'retaliacao',
-          description: 'Quem cobra na marra espalha que você está fraco. Rivais ouviram.',
-          sourceLabel: 'Cadeia da cobrança',
-          severity: sev,
-          monthsLeft: 2,
-          orgId,
-        });
-      }
-      break;
-    }
     case 'confianca_org': {
       addOrgRep(state, orgId, -Math.round(8 * sev * scale));
       attr.reputacao = clamp(attr.reputacao - Math.round(4 * scale));
@@ -373,7 +349,7 @@ export function tickConsequences(state: GameState): string[] {
       state.consequencesResolved = (state.consequencesResolved ?? 0) + 1;
     } else {
       if (c.monthsLeft === 1) {
-        logs.push(`Última chance: ${c.title.toLowerCase()} cobra na próxima rodada. Reaja na aba Vida.`);
+        logs.push(`Última chance: ${c.title.toLowerCase()} cobra na próxima rodada. Reaja em Família, na área de Repercussões.`);
       }
       remaining.push(c);
     }
@@ -404,7 +380,7 @@ export function seedMonthlyConsequences(state: GameState): string[] {
       monthsLeft: 3,
       orgId,
     });
-    if (created) logs.push('Uma investigação começou a se fechar sobre você. Veja Repercussões na aba Vida.');
+    if (created) logs.push('Uma investigação começou a se fechar sobre você. Veja Repercussões em Família.');
   }
 
   if (age >= 18 && state.activeRivalConflict) {
@@ -417,21 +393,7 @@ export function seedMonthlyConsequences(state: GameState): string[] {
       territoryId: state.activeRivalConflict.territoryId,
       orgId: state.activeRivalConflict.rivalOrgId,
     });
-    if (created) logs.push('Rivais preparam uma resposta. Veja Repercussões na aba Vida.');
-  }
-
-  const overdueLoan = state.sandbox?.streetLoans?.find((l) => l.monthsOverdue >= 1);
-  if (age >= 18 && overdueLoan) {
-    const created = scheduleConsequence(state, {
-      kind: 'cobranca',
-      description: `Você pegou dinheiro com ${overdueLoan.creditorName} (Finanças → Banco → Agiota) e está há ${overdueLoan.monthsOverdue} ${overdueLoan.monthsOverdue === 1 ? 'rodada' : 'rodadas'} sem pagar. Saldo: ${fmtMoney(overdueLoan.principal)}. Pague lá ou resolva aqui antes do prazo.`,
-      sourceLabel: 'Dívida com agiota vencida',
-      severity: Math.min(3, Math.max(1, overdueLoan.monthsOverdue)) as 1 | 2 | 3,
-      monthsLeft: 2,
-      mitigationCost: Math.max(2000, Math.round(overdueLoan.principal * 0.35)),
-      orgId,
-    });
-    if (created) logs.push('O agiota perdeu a paciência. Veja Repercussões na aba Vida.');
+    if (created) logs.push('Rivais preparam uma resposta. Veja Repercussões em Família.');
   }
 
   if (age >= 18 && state.membership && orgId) {
@@ -445,7 +407,7 @@ export function seedMonthlyConsequences(state: GameState): string[] {
         monthsLeft: 3,
         orgId,
       });
-      if (created) logs.push('A Família está de olho em você. Veja Repercussões na aba Vida.');
+      if (created) logs.push('A Família está de olho em você. Veja Repercussões em Família.');
     }
   }
 
@@ -464,7 +426,7 @@ export function seedMonthlyConsequences(state: GameState): string[] {
       monthsLeft: 3,
       relationshipId: strained.id,
     });
-    if (created) logs.push('Em casa, a confiança está por um fio. Veja Repercussões na aba Vida.');
+    if (created) logs.push('Em casa, a confiança está por um fio. Veja Repercussões em Família.');
   }
 
   return logs;
@@ -596,16 +558,6 @@ export function performConsequenceAction(
       state.police.suspicion = clamp(state.police.suspicion - 12, 0, state.police.fugitive ? 200 : 100);
       if (state.police.suspicion < 40) state.police.underInvestigation = false;
       extra = ' Advogado e contatos esfriaram o caso.';
-    } else if (c.kind === 'cobranca') {
-      const loan = state.sandbox?.streetLoans?.[0];
-      if (loan) {
-        loan.principal = Math.max(0, loan.principal - c.mitigationCost);
-        loan.monthsOverdue = 0;
-        if (loan.principal <= 0 && state.sandbox) {
-          state.sandbox.streetLoans = state.sandbox.streetLoans.filter((l) => l.id !== loan.id);
-        }
-      }
-      extra = ' O cobrador aceitou o acordo.';
     } else if (c.kind === 'confianca_org' || c.kind === 'retaliacao') {
       addOrgRep(state, orgId, 6);
       extra = ` ${orgName(state, orgId)} registrou o gesto.`;

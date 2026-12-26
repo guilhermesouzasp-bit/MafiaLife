@@ -1,4 +1,10 @@
 import { getNewNortDistrictById } from './newNortMapData';
+import {
+  RouletteBet,
+  SlotSymbolId,
+  resolveRouletteBet,
+  resolveSlotMachineBet,
+} from './casinoGames';
 import { sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from './timelineFormat';
 import {
   FAMILY_CRIME_TRIBUTE_RATE,
@@ -34,6 +40,8 @@ import {
   KILL_METHODS,
   LAST_NAMES,
   LAWYER_OPTIONS,
+  getLawyerProfile,
+  migrateLawyerTier,
   MAFIA_MISSIONS_BY_RANK,
   MAFIA_RANKS,
   MAFIA_TRIBUTE_RATE,
@@ -153,7 +161,6 @@ import {
   createDefaultSandboxState,
   ensureSandboxState,
   processSandboxMonth,
-  spawnMoleInvestigation,
 } from './sandbox';
 
 function createSeededSchoolRng(seedStr: string): () => number {
@@ -1103,7 +1110,7 @@ export function formatPrisonRemaining(daysLeft: number, isLifeSentence?: boolean
 }
 
 export function getLawyerRetainer(tier: LawyerTier, imprisoned: boolean): number {
-  const base = LAWYER_OPTIONS[tier].retainer;
+  const base = LAWYER_OPTIONS[migrateLawyerTier(tier)].retainer;
   return imprisoned ? base * 2 : base;
 }
 
@@ -1994,9 +2001,7 @@ export function createNewLife(
           state.dynasty.inheritedEnemies = [rival.name];
         }
       }
-      if (rng() < 0.65) {
-        spawnMoleInvestigation(state, rng);
-      }
+      // Investigação interna desativada por enquanto: nenhum caso novo nasce na criação.
       const heirDistDef = getNewNortDistrictById(input.startingDistrict || 'corino');
       state.currentSituationSummary = `Rodada 1 · Herdeiro da ${chosenOrg.name} em ${heirDistDef.name}, New Nort.`;
       addTimeline(
@@ -3864,14 +3869,14 @@ export function advanceOneMonth(
     }
   }
 
-  // 6. Sandbox monthly systems (Round counter, Security upkeep, Agiota, X-9, Vícios, Diplomacia, Gangue)
+  // 6. Sistemas mensais complementares (rodada, vícios e gangue; sistemas desativados não produzem efeitos)
   const sandboxTick = processSandboxMonth(state, rng);
   if (sandboxTick.logs.length > 0) {
     logs.push(...sandboxTick.logs);
   }
 
   // 6b. Repercussões: o mundo cobra o que ficou pendente e novas pressões
-  // (calor policial, dívida vencida, rival, Família, casa) viram ameaças com prazo.
+  // (calor policial, rival, Família e casa) viram ameaças com prazo.
   if (state.character.alive) {
     logs.push(...tickConsequences(state));
     if (state.character.alive) {
@@ -3996,14 +4001,22 @@ export function performActivity(
         baseRewardOverride?: number;
         crimeLabelOverride?: string;
       }
-    | { type: 'gamble'; stake: number; chosenNumber?: number; rolledNumber?: number }
+    | {
+        type: 'gamble';
+        stake: number;
+        chosenNumber?: number;
+        rolledNumber?: number;
+        casinoGame?: 'dados' | 'roleta' | 'caca_niquel';
+        rouletteBet?: RouletteBet;
+        rouletteDrawnNumber?: number;
+        slotSymbols?: [SlotSymbolId, SlotSymbolId, SlotSymbolId];
+      }
     | { type: 'dev_hobby' }
     | { type: 'dev_music' }
     | { type: 'dev_meditate' }
     | { type: 'school_talk_teacher' }
     | { type: 'school_interact_student'; studentId: string; interaction: 'talk' | 'study' | 'hangout' }
     | { type: 'school_befriend_student'; studentId: string }
-    | { type: 'abandon_crime' }
     | { type: 'flee_crime'; crimeType: 'furto' | 'fraude' | 'roubo_carro' | 'contrabando' | 'assalto' },
   rng: () => number = Math.random
 ): { nextState: GameState; message: string; success: boolean } {
@@ -5371,6 +5384,47 @@ export function performActivity(
       if (state.finances.cash < stake) {
         return { nextState: state, message: `Dinheiro vivo insuficiente (${formatCurrency(stake)}).`, success: false };
       }
+      // Cassino é isento de tributos da Máfia em todos os jogos.
+      if (activity.casinoGame === 'roleta' && activity.rouletteBet) {
+        const result = resolveRouletteBet(
+          stake,
+          activity.rouletteBet,
+          typeof activity.rouletteDrawnNumber === 'number' ? activity.rouletteDrawnNumber : rng
+        );
+        state.finances.cash += result.netDelta;
+        attr.felicidade = clamp(attr.felicidade + (result.won ? 7 : -4));
+        addTimeline(
+          state,
+          'vida',
+          'Roleta do Cassino',
+          `${result.summaryText} Resultado financeiro: ${result.netDelta >= 0 ? '+' : '-'}${formatCurrency(Math.abs(result.netDelta))}.`
+        );
+        return {
+          nextState: state,
+          message: `${result.summaryText} ${result.won ? `Você lucrou ${formatCurrency(result.netDelta)}.` : `Você perdeu ${formatCurrency(stake)}.`}`,
+          success: result.won,
+        };
+      }
+      if (activity.casinoGame === 'caca_niquel') {
+        const result = resolveSlotMachineBet(stake, activity.slotSymbols ?? rng);
+        state.finances.cash += result.netDelta;
+        attr.felicidade = clamp(attr.felicidade + (result.won ? 7 : result.refunded ? 1 : -4));
+        addTimeline(
+          state,
+          'vida',
+          'Caça-Níquel do Cassino',
+          `${result.summaryText} Resultado financeiro: ${result.netDelta >= 0 ? '+' : '-'}${formatCurrency(Math.abs(result.netDelta))}.`
+        );
+        return {
+          nextState: state,
+          message: result.won
+            ? `${result.summaryText} Você lucrou ${formatCurrency(result.netDelta)}.`
+            : result.refunded
+            ? result.summaryText
+            : `${result.summaryText} Você perdeu ${formatCurrency(stake)}.`,
+          success: result.won || result.refunded,
+        };
+      }
       if (typeof activity.chosenNumber === 'number') {
         const chosen = Math.max(1, Math.min(6, Math.round(activity.chosenNumber)));
         const rolled =
@@ -5378,7 +5432,6 @@ export function performActivity(
             ? Math.max(1, Math.min(6, Math.round(activity.rolledNumber)))
             : 1 + Math.floor(rng() * 6);
         if (rolled === chosen) {
-          // Cassino é isento de tributos da Máfia
           state.finances.cash += stake;
           attr.felicidade = clamp(attr.felicidade + 7);
           return {
@@ -5396,7 +5449,6 @@ export function performActivity(
         };
       }
       if (rng() < 0.46) {
-        // Cassino é isento de tributos da Máfia
         state.finances.cash += stake;
         attr.felicidade = clamp(attr.felicidade + 5);
         return {
@@ -5631,56 +5683,6 @@ export function performActivity(
       return {
         nextState: state,
         message: `Você fez amizade com ${student.name}! Agora vocês podem interagir em Relacionamentos.`,
-        success: true,
-      };
-    }
-    case 'abandon_crime': {
-      if (!state.membership) {
-        return { nextState: state, message: 'Você não pertence a nenhuma Família.', success: false };
-      }
-      const org = state.organizations.find((o) => o.id === state.membership?.orgId);
-      const orgName = org?.name || 'Família';
-      const orgRelMember = state.relationships.find(
-        (r) => r.alive && r.role === 'Membro da Organização' && r.orgId === org?.id
-      );
-      const callerName = orgRelMember?.name || org?.leader || 'Santino Moretti';
-      state.pendingEvent = {
-        id: 'abandono_familia_emboscada',
-        title: 'Uma Conversa Particular',
-        category: 'organizacao',
-        narrative: `O rumor de que você quer abandonar a ${orgName} chegou imediatamente aos ouvidos da cúpula. Ao cair da noite, ${callerName} telefonou em tom calmo dizendo que ninguém precisava brigar e chamou você para uma conversa particular nos fundos de um antigo depósito da Família.`,
-        choices: [
-          {
-            id: 'aceitar_conversa_abandono',
-            label: 'Ir conversar com ele',
-            detail: 'Atender ao chamado da Família',
-            outcomeText: `Assim que você cruzou a porta do depósito, dois homens trancaram a saída atrás de você. ${callerName} acendeu um cigarro, olhou nos seus olhos e disse com frieza: "Quem entra na Família só sai em um caixão." Os disparos encerraram sua história ali mesmo.`,
-            effects: {
-              lethalBetrayal: true,
-              deathReason: `Executado em uma emboscada por ${callerName} após tentar abandonar a ${orgName}.`,
-            },
-          },
-          {
-            id: 'tentar_recusar_conversa',
-            label: 'Desconfiar e tentar fugir da cidade',
-            detail: 'Recusar o convite e desaparecer',
-            outcomeText: `Você tentou arrumar uma mala às pressas, mas ao sair na rua dois sedãs escuros fecharam o quarteirão. ${callerName} desceu do banco traseiro com uma arma em mãos: "Você jurou sangue à ${orgName}. Não existe saída." Você foi executado antes de conseguir fugir.`,
-            effects: {
-              lethalBetrayal: true,
-              deathReason: `Executado pela ${orgName} ao tentar fugir depois de tentar abandonar a Família.`,
-            },
-          },
-        ],
-      };
-      addTimeline(
-        state,
-        'organizacao',
-        'Pedido para Abandonar Família',
-        `Você comunicou o desejo de abandonar a ${orgName}. Pouco depois, ${callerName} chamou você para uma conversa particular.`
-      );
-      return {
-        nextState: state,
-        message: `${callerName} chamou você para uma conversa particular sobre sua saída da Família.`,
         success: true,
       };
     }
@@ -7429,6 +7431,8 @@ export function performRelationshipAction(
         assaultMethod?: AssaultMethodId;
         bodyPart?: BodyPartId;
         amount?: number;
+        /** Personagem gerado da hierarquia, materializado na primeira interação. */
+        personSnapshot?: RelationshipPerson;
       }
     | { type: 'date_new' }
     | { type: 'make_friend' }
@@ -7458,7 +7462,14 @@ export function performRelationshipAction(
     case 'intimidate':
     case 'fight':
     case 'kill': {
-      const p = state.relationships.find((r) => r.id === action.personId && r.alive);
+      let p = state.relationships.find((r) => r.id === action.personId && r.alive);
+      if (!p && action.personSnapshot && action.personSnapshot.id === action.personId) {
+        // Integrante gerado da hierarquia: entra para Relacionamentos na
+        // primeira interação, preservando família, cargo e retrato.
+        p = JSON.parse(JSON.stringify(action.personSnapshot)) as RelationshipPerson;
+        p.alive = true;
+        state.relationships.push(p);
+      }
       if (!p) return { nextState: state, message: 'Personagem indisponível ou falecido.', success: false };
       const pDisplayName = formatRelativeName(p);
 
@@ -8224,10 +8235,10 @@ export function performPoliceAction(
   prevState: GameState,
   action:
     | { type: 'hire_lawyer'; tier: LawyerTier }
+    | { type: 'rescind_lawyer' }
     | { type: 'pay_bail' }
     | { type: 'accept_prison_sentence' }
     | { type: 'face_trial' }
-    | { type: 'bribe_reduce_suspicion' }
     | { type: 'surrender_to_police' }
     | { type: 'prison_good_behavior' }
     | { type: 'prison_work_program'; stonesBroken?: number; perfectStrikes?: number }
@@ -8245,31 +8256,61 @@ export function performPoliceAction(
 
   switch (action.type) {
     case 'hire_lawyer': {
-      if (state.police.lawyerTier === action.tier) {
-        return { nextState: state, message: 'Esta equipe jurídica já está contratada.', success: false };
+      const profile = getLawyerProfile(action.tier);
+      if (!profile) {
+        return { nextState: state, message: 'Advogado não encontrado.', success: false };
       }
-      if (state.police.lawyerChangedThisMonth) {
+      if (state.police.lawyerTier === action.tier) {
+        return { nextState: state, message: `${profile.name} já é o seu advogado contratado.`, success: false };
+      }
+      if (state.police.lawyerTier !== 'publico') {
+        const currentName = LAWYER_OPTIONS[state.police.lawyerTier].name;
         return {
           nextState: state,
-          message: 'A defesa jurídica só pode ser alterada 1 vez por rodada.',
+          message: `Você já tem ${currentName} contratado. Encerre o contrato atual antes de contratar outro advogado.`,
           success: false,
         };
       }
-      const opt = LAWYER_OPTIONS[action.tier];
       const cost = getLawyerRetainer(action.tier, state.police.imprisoned);
       if (!spendFunds(state, cost)) {
         return {
           nextState: state,
-          message: `Honorários de ${formatCurrency(cost)}/rodada insuficientes${state.police.imprisoned ? ' (taxa prisional +100%)' : ''}.`,
+          message: `Honorários de ${formatCurrency(cost)} por rodada insuficientes${state.police.imprisoned ? ' (taxa prisional de cem por cento)' : ''}.`,
           success: false,
         };
       }
       state.police.lawyerTier = action.tier;
       state.police.lawyerChangedThisMonth = true;
       state.finances.lastYearExpenses = calculateProjectedMonthlyExpenses(state).total * 12;
+      addTimeline(
+        state,
+        'policia',
+        'Advogado Contratado',
+        `${profile.name} (${profile.knowledgeLabel.toLowerCase()}, nível de conhecimento ${profile.knowledgeLevel}) passou a cuidar da sua defesa por ${formatCurrency(cost)} por rodada.`
+      );
       return {
         nextState: state,
-        message: `Contratado: ${opt.name}${cost > 0 ? ` (${formatCurrency(cost)}/rodada)` : ' (Gratuito)'}.`,
+        message: `Contrato assinado com ${profile.name}: ${formatCurrency(cost)} por rodada.`,
+        success: true,
+      };
+    }
+    case 'rescind_lawyer': {
+      if (state.police.lawyerTier === 'publico') {
+        return { nextState: state, message: 'Você não tem advogado particular contratado.', success: false };
+      }
+      const previousName = LAWYER_OPTIONS[state.police.lawyerTier].name;
+      state.police.lawyerTier = 'publico';
+      state.police.lawyerChangedThisMonth = true;
+      state.finances.lastYearExpenses = calculateProjectedMonthlyExpenses(state).total * 12;
+      addTimeline(
+        state,
+        'policia',
+        'Contrato de Advocacia Encerrado',
+        `O contrato com ${previousName} foi encerrado. Sua defesa voltou para o Defensor Público até você contratar outro advogado.`
+      );
+      return {
+        nextState: state,
+        message: `Contrato com ${previousName} encerrado. Agora você pode escolher outro advogado.`,
         success: true,
       };
     }
@@ -8479,32 +8520,6 @@ export function performPoliceAction(
           : `Condenado a ${sentenceLabel} de prisão por "${c.charge}".`,
         success: false,
       };
-    }
-    case 'bribe_reduce_suspicion': {
-      if (!state.membership) {
-        return {
-          nextState: state,
-          message: 'Extraviar dossiê está disponível somente para membros de uma Família.',
-          success: false,
-        };
-      }
-      if (state.police.imprisoned) return { nextState: state, message: 'Indisponível na prisão.', success: false };
-      if (state.police.fugitive) {
-        return {
-          nextState: state,
-          message: 'Foragidos permanecem procurados em 200% constantemente. Só é possível limpar a ficha entregando-se e cumprindo a pena.',
-          success: false,
-        };
-      }
-      if (state.police.suspicion <= 0) return { nextState: state, message: 'Sua suspeita policial já está em 0%.', success: false };
-      const cost = 15000;
-      if (!spendFunds(state, cost)) return { nextState: state, message: 'São necessários $15.000 para extraviar dossiês.', success: false };
-      if (rng() < 0.7) {
-        state.police.suspicion = clamp(state.police.suspicion - 28);
-        return { nextState: state, message: 'Arquivos foram extraviados discretamente (-28 Suspeita).', success: true };
-      }
-      state.police.suspicion = clamp(state.police.suspicion + 18);
-      return { nextState: state, message: 'A tentativa vazou e aumentou sua suspeita policial!', success: false };
     }
     case 'surrender_to_police': {
       if (!state.police.fugitive || state.police.imprisoned) {
@@ -8995,28 +9010,15 @@ export function continueAsHeir(
     addOrgReputation(nextState, prevOrg.id, Math.min(55, 20 + Math.round(nextStreetRespect * 0.25)));
   }
 
-  // Carry over unpaid street loans (dynasty burden) & start fresh sandbox state
-  const inheritedSandbox = createDefaultSandboxState('herdeiro');
-  if (prevState.sandbox?.streetLoans?.length) {
-    inheritedSandbox.streetLoans = prevState.sandbox.streetLoans.map((l) => ({
-      ...l,
-      monthsOverdue: Math.max(0, l.monthsOverdue - 1),
-      lastPaidRound: 1,
-    }));
-  }
   nextState.startingOrigin = 'herdeiro';
   nextState.roundNumber = 1;
-  nextState.sandbox = inheritedSandbox;
+  nextState.sandbox = createDefaultSandboxState('herdeiro');
 
   addTimeline(
     nextState,
     'vida',
     `Legado da Dinastia ${nextState.dynasty.familyName} (Geração ${nextState.careerStats.generation})`,
-    `Você assumiu o sobrenome de ${fallenAncestor.fullName} com ${formatCurrency(inherited)} em herança e ${nextStreetRespect}/100 de respeito nas ruas.${
-      inheritedSandbox.streetLoans.length > 0
-        ? ` Atenção: ${inheritedSandbox.streetLoans.length} dívida(s) de rua vieram junto com o testamento.`
-        : ''
-    }`
+    `Você assumiu o sobrenome de ${fallenAncestor.fullName} com ${formatCurrency(inherited)} em herança e ${nextStreetRespect}/100 de respeito nas ruas.`
   );
 
   return nextState;
@@ -9307,6 +9309,7 @@ function migrateSaveState(parsed: GameState): GameState {
     if (parsed.police.fugitive === undefined) parsed.police.fugitive = false;
     if (parsed.police.fugitiveDaysOwed === undefined) parsed.police.fugitiveDaysOwed = 0;
     if (parsed.police.lawyerChangedThisMonth === undefined) parsed.police.lawyerChangedThisMonth = false;
+    parsed.police.lawyerTier = migrateLawyerTier(parsed.police.lawyerTier as string | undefined);
     if (parsed.police.prisonDaysLeft === undefined) {
       const oldYears = (rawPolice.prisonYearsLeft as number) ?? 0;
       parsed.police.prisonDaysLeft = oldYears * 360;

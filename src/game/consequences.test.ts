@@ -91,7 +91,7 @@ test('pagar resolve e esfria a polícia; sem dinheiro não resolve', () => {
   broke.finances.cash = 10;
   broke.finances.bankBalance = 0;
   const c2 = scheduleConsequence(broke, {
-    kind: 'cobranca',
+    kind: 'retaliacao',
     description: 'teste',
     sourceLabel: 'teste',
     mitigationCost: 5000,
@@ -188,22 +188,35 @@ test('save antigo sem repercussões migra sem perder progresso', () => {
   assert.equal(loaded.version, 11);
 });
 
-test('agiota: empréstimo gera dívida e cobrança só nasce após vencimento', async () => {
-  const { performStreetLoanAction } = await import('./sandbox');
+test('save antigo com dívida de agiota e cobrança migra limpando os dois sem tocar no dinheiro', () => {
   const state = makeBase();
-  const cashBefore = state.finances.cash;
-  const borrowed = performStreetLoanAction(state, { type: 'borrow_street', lenderId: 'toni_dedos', amount: 5000 }, fixedRng);
-  assert.equal(borrowed.success, true);
-  assert.equal(borrowed.nextState.finances.cash, cashBefore + 5000);
-  assert.equal(borrowed.nextState.sandbox?.streetLoans.length, 1);
-  seedMonthlyConsequences(borrowed.nextState);
-  assert.ok(!(borrowed.nextState.consequences ?? []).some((c) => c.kind === 'cobranca'),
-    'sem atraso, sem cobrança');
-  borrowed.nextState.sandbox!.streetLoans[0].monthsOverdue = 1;
-  seedMonthlyConsequences(borrowed.nextState);
-  const cobranca = (borrowed.nextState.consequences ?? []).find((c) => c.kind === 'cobranca');
-  assert.ok(cobranca, 'dívida vencida gera cobrança');
-  assert.ok(cobranca.description.includes('Finanças'), cobranca.description);
+  state.finances.cash = 23456;
+  const raw = JSON.parse(exportGameJson(state)) as Record<string, any>;
+  raw.sandbox = {
+    ...(raw.sandbox ?? {}),
+    streetLoans: [{ id: 'divida_antiga', creditorName: 'Credor antigo', principal: 5000, monthsOverdue: 3 }],
+  };
+  raw.consequences = [
+    {
+      id: 'cobranca_antiga',
+      kind: 'cobranca',
+      title: 'Cobrança sem paciência',
+      description: 'Dívida antiga.',
+      sourceLabel: 'Dívida com agiota vencida',
+      severity: 2,
+      monthsLeft: 2,
+      createdRound: 1,
+      mitigationCost: 2000,
+    },
+  ];
+  const loaded = importGameJson(JSON.stringify(raw));
+  assert.ok(loaded);
+  assert.equal(loaded.finances.cash, 23456);
+  assert.equal('streetLoans' in (loaded.sandbox ?? {}), false);
+  assert.deepEqual(loaded.consequences, []);
+  loaded.police.suspicion = 0;
+  seedMonthlyConsequences(loaded);
+  assert.ok(!((loaded.consequences ?? []) as Array<{ title: string }>).some((consequence) => consequence.title === 'Cobrança sem paciência'));
 });
 
 test('itens removidos do catálogo convertem para equivalentes novos sem perder valor', () => {

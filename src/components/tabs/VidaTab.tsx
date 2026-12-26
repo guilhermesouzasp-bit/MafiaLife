@@ -29,20 +29,15 @@ import {
 import { getMedicalSpecialist } from '../../game/constants';
 import { ensureHealthState } from '../../game/engine';
 import { sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from '../../game/timelineFormat';
-import {
-  getSecurityTierDef,
-  getTotalStreetDebt,
-} from '../../game/sandbox';
 import { playUiClick } from '../../game/sound';
 import { AttributeDeltaMap, computeLifeStageMeta } from '../../game/uiDeltas';
-import { ConsequenceActionId, GameState, NavTab, TimelineCategory, TimelineEntry } from '../../game/types';
+import { GameState, NavTab, TimelineCategory, TimelineEntry } from '../../game/types';
 
 interface VidaTabProps {
   state: GameState;
   recentAttrDeltas?: AttributeDeltaMap;
   onNavigateTab?: (tab: NavTab) => void;
   onOpenWellness?: () => void;
-  onConsequenceAction?: (consequenceId: string, action: ConsequenceActionId) => void;
 }
 
 const ATTR_CONFIG: Array<{
@@ -181,7 +176,7 @@ function getTimelineCategoryMeta(entry: TimelineEntry): {
   }
 }
 
-export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNavigateTab, onOpenWellness, onConsequenceAction }) => {
+export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNavigateTab, onOpenWellness }) => {
   const [filterIndex, setFilterIndex] = useState(0);
   const timelineScrollRef = useRef<HTMLDivElement | null>(null);
   const { character } = state;
@@ -242,11 +237,8 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
       <div className="space-y-3">
       {/* Urgent Alerts (active illness / urgent alert / sandbox alerts) */}
       {(() => {
-        const streetDebt = getTotalStreetDebt(state);
-        const moleActive = Boolean(state.sandbox?.mole?.active);
-        const secDef = getSecurityTierDef(state.sandbox?.securityTier || 'nenhuma');
         const roundNum = state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1);
-        const showBox = activeIllness || meta.urgentAlert || streetDebt > 0 || moleActive || secDef.monthlyCost > 0;
+        const showBox = activeIllness || meta.urgentAlert;
         if (!showBox) return null;
         return (
           <section
@@ -259,42 +251,7 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                 <span className="font-mono-num">
                   Rodada <strong className="text-[#D4AF37]">{roundNum}</strong> · New Nort
                 </span>
-                {secDef.monthlyCost > 0 && (
-                  <span className="text-emerald-400 font-medium">
-                    Segurança ativa: {secDef.protectionPct}%
-                  </span>
-                )}
               </div>
-              {moleActive && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab?.('organizacao')}
-                  className="btn-tactile w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-red-500/45 bg-red-950/30 hover:bg-red-950/50 text-left text-xs text-red-100 cursor-pointer"
-                >
-                  <span className="flex flex-wrap items-center gap-x-2 min-w-0">
-                    <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
-                    <span className="font-bold text-red-300">Alerta de X-9</span>
-                    <span className="text-white/30">·</span>
-                    <span>Possível infiltrado na Família ({state.sandbox?.mole?.exposureRisk ?? 0}/100)</span>
-                  </span>
-                  <ChevronRight className="w-4 h-4 shrink-0" />
-                </button>
-              )}
-              {streetDebt > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab?.('financas')}
-                  className="btn-tactile w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-amber-500/40 bg-amber-950/25 hover:bg-amber-950/40 text-left text-xs text-amber-100 cursor-pointer"
-                >
-                  <span className="flex flex-wrap items-center gap-x-2 min-w-0">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span className="font-bold text-amber-300">Dívida com Agiota</span>
-                    <span className="text-white/30">·</span>
-                    <span className="font-mono-num">${streetDebt.toLocaleString('pt-BR')}</span>
-                  </span>
-                  <ChevronRight className="w-4 h-4 shrink-0" />
-                </button>
-              )}
             {activeIllness && (
               <button
                 type="button"
@@ -346,85 +303,6 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
         );
       })()}
 
-
-      {/* Repercussões ativas: o mundo lembra e cobra com prazo visível */}
-      {(state.consequences?.length ?? 0) > 0 && (
-        <section
-          data-testid="vida-consequences-panel"
-          className="noir-surface rounded-2xl border border-red-500/35 overflow-hidden"
-        >
-          <div className="h-px w-full bg-gradient-to-r from-transparent via-red-500/70 to-transparent" />
-          <div className="px-3.5 py-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-xs sm:text-sm font-bold text-red-200 uppercase tracking-wider inline-flex items-center gap-1.5">
-                <ShieldAlert className="w-4 h-4 text-red-400" />
-                Repercussões
-              </h2>
-              <span className="text-[10px] text-[#A6A199]">
-                {state.consequences!.length} ativa{state.consequences!.length > 1 ? 's' : ''} · reaja antes do prazo
-              </span>
-            </div>
-            {state.consequences!.map((c) => (
-              <article
-                key={c.id}
-                data-testid="consequence-card"
-                className="rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 space-y-2"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#F4F1EA]">{c.title}</p>
-                    <p className="text-[11px] leading-snug text-[#C8C3BA]">{c.description}</p>
-                    <p className="text-[10px] text-[#8E8A82] mt-0.5">Origem: {c.sourceLabel}</p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className={`text-[11px] font-bold ${c.monthsLeft <= 1 ? 'text-red-300' : 'text-amber-300'}`}>
-                      {c.monthsLeft <= 1 ? 'Cobra na próxima rodada' : `${c.monthsLeft} rodadas`}
-                    </p>
-                    <p className="text-[10px] text-red-400" aria-label={`Gravidade ${c.severity} de 3`}>
-                      {'●'.repeat(c.severity)}
-                      <span className="text-white/20">{'●'.repeat(3 - c.severity)}</span>
-                    </p>
-                  </div>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => { playUiClick(); onConsequenceAction?.(c.id, 'pagar'); }}
-                    className="btn-tactile rounded-lg border border-[#D4AF37]/50 bg-[#231C0D] px-1 py-1.5 text-[10px] font-bold text-[#F5DF98] cursor-pointer"
-                  >
-                    Pagar
-                    <span className="block font-mono-num font-medium">${c.mitigationCost.toLocaleString('pt-BR')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { playUiClick(); onConsequenceAction?.(c.id, 'intimidar'); }}
-                    className="btn-tactile rounded-lg border border-red-500/45 bg-red-950/30 px-1 py-1.5 text-[10px] font-bold text-red-100 cursor-pointer"
-                  >
-                    Intimidar
-                    <span className="block font-medium opacity-75">arriscado</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { playUiClick(); onConsequenceAction?.(c.id, 'sumir'); }}
-                    className="btn-tactile rounded-lg border border-white/15 bg-white/5 px-1 py-1.5 text-[10px] font-bold text-[#E4E0D8] cursor-pointer"
-                  >
-                    Sumir
-                    <span className="block font-mono-num font-medium opacity-75">${Math.round(c.mitigationCost / 2).toLocaleString('pt-BR')} · +2</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { playUiClick(); onConsequenceAction?.(c.id, 'encarar'); }}
-                    className="btn-tactile rounded-lg border border-white/15 bg-white/5 px-1 py-1.5 text-[10px] font-bold text-[#E4E0D8] cursor-pointer"
-                  >
-                    Encarar
-                    <span className="block font-medium opacity-75">golpe menor</span>
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
 
       {/* Upgraded Core Attributes Card */}
       <section
@@ -530,7 +408,7 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
         <div className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2 min-w-0">
           <div className="flex items-center gap-1 sm:gap-2 min-w-0">
             <Calendar className="w-4 h-4 text-[#D4AF37] shrink-0" />
-            <h3 className="font-display text-xs sm:text-base font-bold text-[#F4F1EA] truncate">
+            <h3 className="font-display text-xs sm:text-base font-bold text-[#F4F1EA] break-words">
               Linha do Tempo
             </h3>
             <span className="font-mono-num text-[11px] text-[#8E8A82] whitespace-nowrap shrink-0">

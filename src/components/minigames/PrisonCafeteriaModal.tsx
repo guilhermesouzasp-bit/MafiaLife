@@ -57,7 +57,7 @@ export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
     }
 
     setPouring(true);
-    setFeedback(`Servindo ${currentPrisoner.name}...`);
+    setFeedback(`Servindo ${currentPrisoner.name}`);
 
     window.setTimeout(() => {
       setPouring(false);
@@ -70,7 +70,7 @@ export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
       setFeedback(
         nextServed >= PRISON_CAFETERIA_TARGET_PLATES
           ? 'Todos os presos da fila foram servidos!'
-          : `Prato servido para ${currentPrisoner.name}! Próximo preso chegando...`
+          : `Prato servido para ${currentPrisoner.name}! Próximo preso chegando`
       );
 
       window.setTimeout(() => {

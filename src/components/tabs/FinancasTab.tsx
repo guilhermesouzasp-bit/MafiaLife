@@ -53,7 +53,6 @@ import {
 import { playUiClick } from '../../game/sound';
 import { GameState, MonthlyFinancialLineItem } from '../../game/types';
 import { GameInput, useVirtualKeyboard } from '../VirtualKeyboard';
-import { StreetLoanPanel } from '../sandbox/StreetLoanPanel';
 import { NegociosTab } from './NegociosTab';
 import { PatrimonioTab } from './PatrimonioTab';
 
@@ -98,8 +97,6 @@ interface FinancasTabProps {
   onGoToLoja: () => void;
   onFinanceAction: (action: Parameters<typeof performFinanceAction>[1]) => void;
   onBusinessAction: (action: Parameters<typeof performBusinessAction>[1]) => void;
-  onStreetLoanBorrow?: (lenderId: string, amount: number) => void;
-  onStreetLoanRepay?: (loanId: string, amount?: number) => void;
 }
 
 export const FinancasTab: React.FC<FinancasTabProps> = ({
@@ -109,8 +106,6 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
   onGoToLoja,
   onFinanceAction,
   onBusinessAction,
-  onStreetLoanBorrow,
-  onStreetLoanRepay,
 }) => {
   const [subTab, setSubTab] = useState<FinancasSubTab>(initialSubTab);
 
@@ -250,7 +245,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
             >
               <span className="inline-flex items-center gap-2 min-w-0">
                 <CurrentIcon className="w-4 h-4 shrink-0 text-[#D4AF37]" />
-                <span className="font-display text-sm font-bold text-[#F4F1EA] truncate whitespace-nowrap">
+                <span className="font-display text-sm font-bold text-[#F4F1EA] break-words leading-snug">
                   {currentCat.label}
                 </span>
               </span>
@@ -293,7 +288,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                             isActive ? 'text-[#D4AF37]' : 'text-[#A6A199]'
                           }`}
                         />
-                        <span className="truncate whitespace-nowrap">{cat.label}</span>
+                        <span className="break-words leading-snug">{cat.label}</span>
                       </span>
                       {isActive && <Check className="w-4 h-4 text-[#D4AF37] shrink-0" />}
                     </button>
@@ -325,8 +320,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
 
       {/* Visão Geral Padronizada */}
       <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
-        <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
-          <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+        <div className="px-3.5 py-2.5 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+          <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 min-w-0 leading-snug">
             <Wallet className="w-4 h-4 text-[#D4AF37] shrink-0" />
             <span>Visão Geral</span>
           </h3>
@@ -336,8 +331,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
         </div>
 
         <div className="divide-y divide-white/6">
-          <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs bg-[#18150E]/60">
-            <span className="inline-flex items-center gap-2 text-[#F4F1EA] font-semibold whitespace-nowrap truncate min-w-0">
+          <div className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs bg-[#18150E]/60">
+            <span className="inline-flex items-center gap-2 text-[#F4F1EA] font-semibold min-w-0 break-words leading-snug">
               <Wallet className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
               <span>Patrimônio Líquido</span>
             </span>
@@ -350,8 +345,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
             </span>
           </div>
 
-          <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-            <span className="inline-flex items-center gap-2 text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+          <div className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
+            <span className="inline-flex items-center gap-2 text-[#C5C0B8] min-w-0 break-words leading-snug">
               <Banknote className="w-3.5 h-3.5 text-[#A6A199] shrink-0" />
               <span>Dinheiro Vivo</span>
             </span>
@@ -360,8 +355,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
             </span>
           </div>
 
-          <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-            <span className="inline-flex items-center gap-2 text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+          <div className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
+            <span className="inline-flex items-center gap-2 text-[#C5C0B8] min-w-0 break-words leading-snug">
               <Landmark className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
               <span>Conta Bancária</span>
             </span>
@@ -375,8 +370,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
             </span>
           </div>
 
-          <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-            <span className="inline-flex items-center gap-2 text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+          <div className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
+            <span className="inline-flex items-center gap-2 text-[#C5C0B8] min-w-0 break-words leading-snug">
               <CreditCard className="w-3.5 h-3.5 text-red-400/80 shrink-0" />
               <span>Dívidas Ativas</span>
             </span>
@@ -385,8 +380,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
             </span>
           </div>
 
-          <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-            <span className="inline-flex items-center gap-2 text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+          <div className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
+            <span className="inline-flex items-center gap-2 text-[#C5C0B8] min-w-0 break-words leading-snug">
               <Receipt className="w-3.5 h-3.5 text-red-400/80 shrink-0" />
               <span>Gastos por Rodada</span>
             </span>
@@ -440,8 +435,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
           <div data-testid="financas-dados-panel" className="space-y-4">
             {/* 1. Indicadores Financeiros */}
             <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
-              <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
-                <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+              <div className="px-3.5 py-2.5 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 min-w-0 leading-snug">
                   <BarChart3 className="w-4 h-4 text-[#D4AF37] shrink-0" />
                   <span>Indicadores Financeiros</span>
                 </h3>
@@ -451,14 +446,14 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               </div>
 
               <div className="divide-y divide-white/6">
-                <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-                  <span className="text-[#C5C0B8] whitespace-nowrap truncate min-w-0">Renda Passiva</span>
+                <div className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-[#C5C0B8] min-w-0 break-words leading-snug">Renda Passiva</span>
                   <span className="font-mono-num font-bold text-emerald-400 whitespace-nowrap shrink-0">
                     +{formatCurrency(estPassiveMonthly)}
                   </span>
                 </div>
-                <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-                  <span className="text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+                <div className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-[#C5C0B8] min-w-0 break-words leading-snug">
                     Negócios ({state.businesses.length})
                   </span>
                   <span
@@ -470,20 +465,20 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                     {formatCurrency(estBusinessNetMonthly)}
                   </span>
                 </div>
-                <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-                  <span className="text-[#C5C0B8] whitespace-nowrap truncate min-w-0">Total em Ativos</span>
+                <div className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-[#C5C0B8] min-w-0 break-words leading-snug">Total em Ativos</span>
                   <span className="font-mono-num font-bold text-[#D4AF37] whitespace-nowrap shrink-0">
                     {formatCurrency(totalAssetsValue)}
                   </span>
                 </div>
-                <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-                  <span className="text-[#C5C0B8] whitespace-nowrap truncate min-w-0">Entradas Anteriores</span>
+                <div className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-[#C5C0B8] min-w-0 break-words leading-snug">Entradas Anteriores</span>
                   <span className="font-mono-num font-bold text-emerald-400 whitespace-nowrap shrink-0">
                     +{formatCurrency(lastRoundIncome)}
                   </span>
                 </div>
-                <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-                  <span className="text-[#C5C0B8] whitespace-nowrap truncate min-w-0">Saídas Anteriores</span>
+                <div className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-[#C5C0B8] min-w-0 break-words leading-snug">Saídas Anteriores</span>
                   <span className="font-mono-num font-bold text-red-400 whitespace-nowrap shrink-0">
                     -{formatCurrency(lastRoundExpenses)}
                   </span>
@@ -493,8 +488,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
 
             {/* 2. Composição Patrimonial */}
             <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
-              <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
-                <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+              <div className="px-3.5 py-2.5 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 min-w-0 leading-snug">
                   <Coins className="w-4 h-4 text-[#D4AF37] shrink-0" />
                   <span>Composição Patrimonial</span>
                 </h3>
@@ -524,9 +519,9 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                   return (
                     <div
                       key={item.label}
-                      className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                      className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs"
                     >
-                      <span className="inline-flex items-center gap-2 text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+                      <span className="inline-flex items-center gap-2 text-[#C5C0B8] min-w-0 break-words leading-snug">
                         <span className={`w-2 h-2 rounded-full shrink-0 ${item.color}`} />
                         <span>{item.label}</span>
                       </span>
@@ -544,8 +539,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               data-testid="financas-last-monthly-summary"
               className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden"
             >
-              <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
-                <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+              <div className="px-3.5 py-2.5 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 min-w-0 leading-snug">
                   <Calendar className="w-4 h-4 text-[#D4AF37] shrink-0" />
                   <span>Último Fechamento</span>
                 </h3>
@@ -557,24 +552,24 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               </div>
 
               {!lastSummary ? (
-                <div className="px-4 py-3 text-xs text-[#9C978E] whitespace-nowrap truncate">
+                <div className="px-3.5 py-2.5 text-xs text-[#9C978E] break-words leading-snug">
                   Avance 1 rodada para ver o fechamento.
                 </div>
               ) : (
                 <div className="divide-y divide-white/6">
-                  <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
                     <span className="text-[#C5C0B8] whitespace-nowrap">Entradas</span>
                     <span className="font-mono-num font-bold text-emerald-400 whitespace-nowrap shrink-0">
                       +{formatCurrency(lastSummary.totalIncome)}
                     </span>
                   </div>
-                  <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
                     <span className="text-[#C5C0B8] whitespace-nowrap">Saídas</span>
                     <span className="font-mono-num font-bold text-red-400 whitespace-nowrap shrink-0">
                       -{formatCurrency(lastSummary.totalExpenses)}
                     </span>
                   </div>
-                  <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs bg-white/[0.02]">
+                  <div className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs bg-white/[0.02]">
                     <span className="font-semibold text-[#F4F1EA] whitespace-nowrap">Resultado</span>
                     <span
                       className={`font-mono-num font-bold whitespace-nowrap shrink-0 ${
@@ -594,15 +589,15 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                         return (
                           <div
                             key={item.id}
-                            className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                            className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs"
                           >
-                            <span className="inline-flex items-center gap-2 text-[#D5D0C8] whitespace-nowrap truncate min-w-0">
+                            <span className="inline-flex items-center gap-2 text-[#D5D0C8] min-w-0 break-words leading-snug">
                               <Icon
                                 className={`w-3.5 h-3.5 shrink-0 ${
                                   positive ? 'text-[#D4AF37]' : 'text-red-400'
                                 }`}
                               />
-                              <span className="truncate">{item.label}</span>
+                              <span className="break-words leading-snug">{item.label}</span>
                             </span>
                             <span
                               className={`font-mono-num font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-0.5 ${
@@ -630,8 +625,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
 
             {/* 4. Gastos Previstos */}
             <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
-              <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
-                <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+              <div className="px-3.5 py-2.5 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 min-w-0 leading-snug">
                   <Receipt className="w-4 h-4 text-[#D4AF37] shrink-0" />
                   <span>Gastos Previstos</span>
                 </h3>
@@ -641,7 +636,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               </div>
 
               {projectedBreakdown.length === 0 ? (
-                <div className="px-4 py-3 text-xs text-[#9C978E] whitespace-nowrap truncate">
+                <div className="px-3.5 py-2.5 text-xs text-[#9C978E] break-words leading-snug">
                   Nenhum custo fixo previsto.
                 </div>
               ) : (
@@ -649,9 +644,9 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                   {projectedBreakdown.map((row) => (
                     <div
                       key={row.label}
-                      className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                      className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs"
                     >
-                      <span className="text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+                      <span className="text-[#C5C0B8] min-w-0 break-words leading-snug">
                         {row.label}
                       </span>
                       <span className="font-mono-num font-bold text-red-400 whitespace-nowrap shrink-0">
@@ -669,8 +664,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                 data-testid="financas-monthly-history"
                 className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden"
               >
-                <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
-                  <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+                <div className="px-3.5 py-2.5 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+                  <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 min-w-0 leading-snug">
                     <BarChart3 className="w-4 h-4 text-[#D4AF37] shrink-0" />
                     <span>Histórico</span>
                   </h3>
@@ -688,9 +683,9 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                       return (
                         <div
                           key={`${entry.dateLabel}-${idx}`}
-                          className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                          className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs"
                         >
-                          <span className="font-mono-num text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+                          <span className="font-mono-num text-[#C5C0B8] min-w-0 break-words leading-snug">
                             {formatFinanceRoundLabel(entry.dateLabel, history.length - idx)}
                           </span>
                           <span
@@ -729,8 +724,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
       {subTab === 'banco' && (
         <div className="space-y-4">
           <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
-            <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
-              <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+            <div className="px-3.5 py-2.5 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 min-w-0 leading-snug">
                 <Banknote className="w-4 h-4 text-[#D4AF37] shrink-0" />
                 <span>Movimentação Bancária</span>
               </h3>
@@ -772,7 +767,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                 </button>
               </div>
             </div>
-            <p className="text-xs text-[#9C978E] whitespace-nowrap truncate">
+            <p className="text-xs text-[#9C978E] break-words leading-snug">
               Heranças recebidas:{' '}
               <span className="font-mono-num text-[#D4AF37]">{formatCurrency(finances.inheritanceReceived)}</span>
             </p>
@@ -780,10 +775,10 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
           </section>
 
           <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
-            <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
-              <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+            <div className="px-3.5 py-2.5 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 min-w-0 leading-snug">
                 <CreditCard className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                <span>Empréstimos &amp; Dívidas</span>
+                <span>Empréstimos e Dívidas</span>
               </h3>
               <span className="text-[11px] text-[#9C978E] font-mono-num whitespace-nowrap shrink-0">
                 {finances.debts.length}/4 ativos
@@ -792,20 +787,20 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
             <div className="p-4 space-y-3">
 
             <div className="space-y-2.5">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-4 gap-1.5">
                 {[10000, 25000, 100000, 250000].map((preset) => (
                   <button
                     key={preset}
                     type="button"
                     disabled={bankBlocked}
                     onClick={() => setLoanAmt(String(preset))}
-                    className={`inline-flex items-center justify-center gap-1 py-1.5 rounded text-xs font-mono-num border cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                    className={`inline-flex items-center justify-center gap-1 px-1 py-1.5 rounded text-[11px] font-mono-num whitespace-nowrap border cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                       Number(loanAmt) === preset
                         ? 'border-[#D4AF37] bg-[#1F1B12] text-[#D4AF37]'
                         : 'border-white/10 bg-[#18181F] text-[#B5B0A8] hover:text-[#F4F1EA]'
                     }`}
                   >
-                    <Banknote className="w-3 h-3 shrink-0" />
+                    <Banknote className="hidden min-[420px]:block w-3 h-3 shrink-0" />
                     <span>{formatCurrency(preset)}</span>
                   </button>
                 ))}
@@ -855,7 +850,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                   <div
                     key={d.id}
                     data-testid="active-debt-row"
-                    className="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#17171D] p-3 rounded-lg border border-white/8"
+                    className="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#17171D] p-2.5 rounded-lg border border-white/8"
                   >
                     <div>
                       <div className="font-semibold text-[#F4F1EA]">{d.creditor}</div>
@@ -882,13 +877,6 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
             </div>
           </section>
 
-          {onStreetLoanBorrow && onStreetLoanRepay && (
-            <StreetLoanPanel
-              state={state}
-              onBorrow={onStreetLoanBorrow}
-              onRepay={onStreetLoanRepay}
-            />
-          )}
         </div>
       )}
 
@@ -896,7 +884,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
         <div className="space-y-4">
           {finances.investments.length > 0 && (
             <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
-              <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+              <div className="px-3.5 py-2.5 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
                 <h3 className="font-display text-sm font-bold text-[#F4F1EA] whitespace-nowrap">
                   Carteira Ativa
                 </h3>
@@ -910,7 +898,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                   return (
                     <div
                       key={inv.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-lg border border-white/10 bg-[#17171D]"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg border border-white/10 bg-[#17171D]"
                     >
                       <div>
                         <div className="text-sm font-semibold text-[#F4F1EA]">{inv.name}</div>
@@ -938,8 +926,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
           )}
 
           <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
-            <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
-              <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+            <div className="px-3.5 py-2.5 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 min-w-0 leading-snug">
                 <TrendingUp className="w-4 h-4 text-[#D4AF37] shrink-0" />
                 <span>Aplicar Capital</span>
               </h3>
@@ -951,12 +939,12 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               </span>
             </div>
 
-            <div data-testid="investments-grid" className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div data-testid="investments-grid" className="p-3.5 grid grid-cols-1 min-[480px]:grid-cols-2 gap-2.5">
               {availableInvestments.map((item) => (
                 <div
                   key={item.id}
                   data-testid={`investment-card-${item.id}`}
-                  className="p-4 rounded-lg border border-white/10 bg-[#17171D] flex flex-col justify-between gap-3"
+                  className="p-3.5 rounded-lg border border-white/10 bg-[#17171D] flex flex-col justify-between gap-2.5"
                 >
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -989,15 +977,15 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
       )}
 
       {subTab === 'estilo_vida' && (
-        <div data-testid="financas-estilo-vida-panel" className="space-y-5">
+        <div data-testid="financas-estilo-vida-panel" className="space-y-3">
           {/* Resumo Mensal de Estilo de Vida */}
-          <section className="rounded-xl border border-[#D4AF37]/25 bg-[#131319] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+          <section className="rounded-xl border border-[#D4AF37]/25 bg-[#131319] p-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-2 text-[#D4AF37] font-display text-sm sm:text-base font-bold">
                 <Sparkles className="w-4 h-4 shrink-0" />
                 <span>Plano de Estilo de Vida</span>
               </div>
-              <p className="text-xs text-[#9C978E]">
+              <p className="text-[11px] text-[#9C978E] leading-snug">
                 Defina sua alimentação, academia e plano de saúde. Os valores são debitados automaticamente a cada rodada.
               </p>
             </div>
@@ -1005,9 +993,9 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               <div className="text-[11px] text-[#9C978E]">Custo Total por Rodada</div>
               <div
                 data-testid="lifestyle-monthly-total"
-                className="font-mono-num text-base sm:text-lg font-bold text-[#D4AF37]"
+                className="font-mono-num text-base font-bold text-[#D4AF37] whitespace-nowrap"
               >
-                {formatCurrency(totalLifestyleMonthlyCost)}/rodada
+                {formatCurrency(totalLifestyleMonthlyCost)}
               </div>
             </div>
           </section>
@@ -1034,12 +1022,12 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                   }}
                   className="btn-tactile w-full flex items-center justify-between gap-2.5 rounded-xl border border-[#D4AF37]/40 bg-[#14141B] hover:border-[#D4AF37]/75 px-3.5 py-2.5 text-left cursor-pointer shadow-sm"
                 >
-                  <span className="inline-flex items-center gap-2 min-w-0">
+                  <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                     <CurrentIcon className="w-4 h-4 shrink-0 text-[#D4AF37]" />
-                    <span className="font-display text-sm font-bold text-[#F4F1EA] truncate">
+                    <span className="font-display text-sm font-bold text-[#F4F1EA] break-words leading-snug">
                       {currentCat.label}
                     </span>
-                    <span className="text-[11px] text-[#9C978E] truncate">
+                    <span className="text-[11px] text-[#9C978E] break-words leading-snug">
                       · {currentCat.activeName}
                     </span>
                   </span>
@@ -1077,14 +1065,14 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                               : 'text-[#D6D2CA] hover:bg-white/5 hover:text-[#F4F1EA]'
                           }`}
                         >
-                          <span className="inline-flex items-center gap-2.5 min-w-0">
+                          <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
                             <Icon
                               className={`w-4 h-4 shrink-0 ${
                                 isActive ? 'text-[#D4AF37]' : 'text-[#A6A199]'
                               }`}
                             />
-                            <span className="truncate">{cat.label}</span>
-                            <span className="text-[11px] font-normal text-[#9C978E] truncate">
+                            <span className="break-words leading-snug">{cat.label}</span>
+                            <span className="text-[11px] font-normal text-[#9C978E] break-words leading-snug">
                               ({cat.activeName})
                             </span>
                           </span>
@@ -1102,7 +1090,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
           {selectedLifestyleCat === 'alimentacao' && (
           <section
             data-testid="lifestyle-section-alimentacao"
-            className="rounded-xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3.5"
+            className="rounded-xl border border-white/10 bg-[#121216] p-3 sm:p-4 space-y-2.5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1116,7 +1104,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-2">
               {FOOD_PLANS.map((plan) => {
                 const isActive = lifestylePlans.foodPlanId === plan.id;
                 return (
@@ -1132,7 +1120,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                         planId: plan.id,
                       })
                     }
-                    className={`text-left rounded-xl border p-3.5 flex flex-col justify-between gap-3 transition-colors ${
+                    className={`text-left rounded-xl border p-3 flex flex-col justify-between gap-2 transition-colors ${
                       isActive
                         ? 'border-[#D4AF37] bg-[#1D1910] cursor-default'
                         : imprisoned
@@ -1140,7 +1128,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                         : 'border-white/10 bg-[#17171D] hover:border-[#D4AF37]/55 cursor-pointer'
                     }`}
                   >
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs sm:text-sm font-bold text-[#F4F1EA] leading-snug">
                           {plan.name}
@@ -1151,14 +1139,14 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="font-mono-num text-sm font-bold text-[#D4AF37]">
-                        {formatCurrency(plan.monthlyCost)}/rodada
+                      <div className="font-mono-num text-[13px] font-bold text-[#D4AF37]">
+                        {formatCurrency(plan.monthlyCost)} por rodada
                       </div>
                       <p className="text-[11px] text-[#A6A199] leading-snug">{plan.tagline}</p>
                     </div>
-                    <div className="pt-2 border-t border-white/8 text-[11px] font-mono-num space-y-0.5 text-[#C5C0B8]">
+                    <div className="pt-1.5 border-t border-white/8 text-[11px] font-mono-num space-y-0.5 text-[#C5C0B8]">
                       <div>
-                        Saúde:{' '}
+                        Saúde por rodada:{' '}
                         <span
                           className={
                             plan.monthlyHealthDelta > 0
@@ -1168,11 +1156,11 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                               : 'text-[#A6A199]'
                           }
                         >
-                          {plan.monthlyHealthDelta >= 0 ? `+${plan.monthlyHealthDelta}` : plan.monthlyHealthDelta}/rodada
+                          {plan.monthlyHealthDelta >= 0 ? `+${plan.monthlyHealthDelta}` : plan.monthlyHealthDelta}
                         </span>
                       </div>
                       <div>
-                        Felicidade:{' '}
+                        Felicidade por rodada:{' '}
                         <span
                           className={
                             plan.monthlyHappinessDelta > 0
@@ -1185,7 +1173,6 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                           {plan.monthlyHappinessDelta >= 0
                             ? `+${plan.monthlyHappinessDelta}`
                             : plan.monthlyHappinessDelta}
-                          /rodada
                         </span>
                       </div>
                     </div>
@@ -1200,7 +1187,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
           {selectedLifestyleCat === 'academia' && (
           <section
             data-testid="lifestyle-section-academia"
-            className="rounded-xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3.5"
+            className="rounded-xl border border-white/10 bg-[#121216] p-3 sm:p-4 space-y-2.5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1214,7 +1201,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-2">
               {GYM_PLANS.map((plan) => {
                 const isActive = lifestylePlans.gymPlanId === plan.id;
                 return (
@@ -1230,7 +1217,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                         planId: plan.id,
                       })
                     }
-                    className={`text-left rounded-xl border p-3.5 flex flex-col justify-between gap-3 transition-colors ${
+                    className={`text-left rounded-xl border p-3 flex flex-col justify-between gap-2 transition-colors ${
                       isActive
                         ? 'border-emerald-500/80 bg-[#101E17] cursor-default'
                         : imprisoned
@@ -1238,7 +1225,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                         : 'border-white/10 bg-[#17171D] hover:border-emerald-500/50 cursor-pointer'
                     }`}
                   >
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs sm:text-sm font-bold text-[#F4F1EA] leading-snug">
                           {plan.name}
@@ -1250,15 +1237,15 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                         )}
                       </div>
                       <div className="font-mono-num text-sm font-bold text-[#D4AF37]">
-                        {plan.monthlyCost === 0 ? 'Grátis ($0)' : `${formatCurrency(plan.monthlyCost)}/rodada`}
+                        {plan.monthlyCost === 0 ? 'Grátis ($0)' : `${formatCurrency(plan.monthlyCost)} por rodada`}
                       </div>
                       <p className="text-[11px] text-[#A6A199] leading-snug">{plan.tagline}</p>
                     </div>
-                    <div className="pt-2 border-t border-white/8 text-[11px] font-mono-num space-y-0.5 text-[#C5C0B8]">
+                    <div className="pt-1.5 border-t border-white/8 text-[11px] font-mono-num space-y-0.5 text-[#C5C0B8]">
                       <div>
-                        Saúde:{' '}
+                        Saúde por rodada:{' '}
                         <span className={plan.monthlyHealthDelta > 0 ? 'text-emerald-400 font-semibold' : 'text-[#A6A199]'}>
-                          +{plan.monthlyHealthDelta}/rodada
+                          +{plan.monthlyHealthDelta}
                         </span>
                       </div>
                       <div>
@@ -1279,7 +1266,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
           {selectedLifestyleCat === 'saude' && (
           <section
             data-testid="lifestyle-section-plano-saude"
-            className="rounded-xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3.5"
+            className="rounded-xl border border-white/10 bg-[#121216] p-3 sm:p-4 space-y-2.5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1293,7 +1280,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-2">
               {HEALTH_PLANS.map((plan) => {
                 const isActive = lifestylePlans.healthPlanId === plan.id;
                 return (
@@ -1309,7 +1296,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                         planId: plan.id,
                       })
                     }
-                    className={`text-left rounded-xl border p-3.5 flex flex-col justify-between gap-3 transition-colors ${
+                    className={`text-left rounded-xl border p-3 flex flex-col justify-between gap-2 transition-colors ${
                       isActive
                         ? 'border-sky-400/80 bg-[#101923] cursor-default'
                         : imprisoned
@@ -1317,7 +1304,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                         : 'border-white/10 bg-[#17171D] hover:border-sky-400/50 cursor-pointer'
                     }`}
                   >
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs sm:text-sm font-bold text-[#F4F1EA] leading-snug">
                           {plan.name}
@@ -1329,11 +1316,11 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                         )}
                       </div>
                       <div className="font-mono-num text-sm font-bold text-[#D4AF37]">
-                        {plan.monthlyCost === 0 ? 'Sem custo por rodada' : `${formatCurrency(plan.monthlyCost)}/rodada`}
+                        {plan.monthlyCost === 0 ? 'Sem custo por rodada' : `${formatCurrency(plan.monthlyCost)} por rodada`}
                       </div>
                       <p className="text-[11px] text-[#A6A199] leading-snug">{plan.tagline}</p>
                     </div>
-                    <div className="pt-2 border-t border-white/8 text-[11px] font-mono-num space-y-0.5 text-[#C5C0B8]">
+                    <div className="pt-1.5 border-t border-white/8 text-[11px] font-mono-num space-y-0.5 text-[#C5C0B8]">
                       <div>
                         Especialistas:{' '}
                         <span className={plan.unlocksSpecialists ? 'text-emerald-400 font-semibold' : 'text-amber-300'}>

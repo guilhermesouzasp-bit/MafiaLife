@@ -12,7 +12,7 @@ import { NewNort3DMap } from '../NewNort3DMap';
 interface TerritoriosTabProps {
   state: GameState;
   onTravelDistrict?: (district: NewNortDistrictDef) => void;
-  onDistrictAction?: (action: 'invest' | 'fortify' | 'war', district: NewNortDistrictDef) => void;
+  onDistrictAction?: (action: 'invest' | 'fortify', district: NewNortDistrictDef) => void;
 }
 
 export const TerritoriosTab: React.FC<TerritoriosTabProps> = ({

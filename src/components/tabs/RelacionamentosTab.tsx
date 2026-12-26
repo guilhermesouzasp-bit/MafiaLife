@@ -251,14 +251,14 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
       {/* Divisórias Separadas: Parentes / Família, Romance, Amigos, Outros Contatos */}
       {renderGroupSection(
         'rel-group-family',
-        'Parentes & Família',
+        'Parentes e Família',
         <Home className="w-3.5 h-3.5 text-[#D4AF37]" />,
         familyContacts
       )}
 
       {renderGroupSection(
         'rel-group-romance',
-        'Romance & Cônjuge',
+        'Romance e Cônjuge',
         <Heart className="w-3.5 h-3.5 text-rose-400" />,
         romanceContacts
       )}
@@ -273,7 +273,7 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
 
       {renderGroupSection(
         'rel-group-others',
-        'Aliados & Contatos',
+        'Aliados e Contatos',
         <Shield className="w-3.5 h-3.5 text-amber-400" />,
         otherContacts
       )}

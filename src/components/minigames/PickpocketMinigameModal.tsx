@@ -1029,7 +1029,7 @@ export const PickpocketMinigameModal: React.FC<PickpocketMinigameModalProps> = (
                 {npcPhase === 'looking'
                   ? 'OLHANDO! PARE!'
                   : npcPhase === 'telegraph'
-                  ? 'Virando...'
+                  ? 'Virando'
                   : 'Distraído'}
               </span>
             </span>
@@ -1207,7 +1207,7 @@ export const PickpocketMinigameModal: React.FC<PickpocketMinigameModalProps> = (
               }`}
             >
               <Hand className="w-4 h-4" />
-              <span>{isHoldingPull ? 'Puxando Carteira... (Solte se olhar!)' : 'Segurar para Puxar Carteira'}</span>
+              <span>{isHoldingPull ? 'Puxando Carteira (Solte se olhar!)' : 'Segurar para Puxar Carteira'}</span>
             </button>
 
             <button

@@ -21,16 +21,16 @@ const TUTORIAL_STEPS: TutorialStepDef[] = [
   {
     id: 'vida',
     selector: '[data-testid="nav-vida"]',
-    title: 'Vida & Linha do Tempo',
+    title: 'Vida e Linha do Tempo',
     description:
       'Acompanhe toda a sua trajetória desde a chegada a New Nort: distrito natal, situação familiar, decisões, eventos e progresso dos seus 4 atributos.',
   },
   {
     id: 'atividades',
     selector: '[data-testid="nav-atividades"]',
-    title: 'Atividades & Ações',
+    title: 'Atividades e Ações',
     description:
-      'Use o seletor de categorias para acessar Social, Lazer & Mente, Corpo & Combate (Academia e Boxe), Educação, Bem-estar, Relacionamentos, Carreira, Crimes e Cassino.',
+      'Use o seletor de categorias para acessar Social, Lazer e Mente, Corpo e Combate (Academia e Boxe), Educação, Bem-estar, Relacionamentos, Carreira, Crimes e Cassino.',
   },
   {
     id: 'avancar',
@@ -44,19 +44,19 @@ const TUTORIAL_STEPS: TutorialStepDef[] = [
     selector: '[data-testid="nav-organizacao"]',
     title: 'Menu da Família',
     description:
-      'Use o seletor de menus para alternar entre Resumo (promoções e notoriedade), Hierarquia (gráfico de comando e rivais) e Diplomacia (X-9, tréguas, alianças e guerras).',
+      'Use o seletor de menus para alternar entre Resumo (promoções e notoriedade), Hierarquia (gráfico de comando e rivais) e Repercussões (ameaças com prazo para reagir).',
   },
   {
     id: 'menus',
     selector: '[data-testid="mobile-menus-btn"]',
-    title: 'Menus & Navegação',
+    title: 'Menus e Navegação',
     description:
       'Abra para acessar Finanças, Loja, Mapa, Jurídico e Estatísticas.',
   },
   {
     id: 'config',
     selector: '[data-testid="mobile-menus-btn"]',
-    title: 'Configurações & Tutorial',
+    title: 'Configurações e Tutorial',
     description:
       'Toque em Menus e selecione Configurações para controlar o áudio, salvar ou exportar seu progresso, acessar o Modo Teste e rever este tutorial quando quiser.',
   },

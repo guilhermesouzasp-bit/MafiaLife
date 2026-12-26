@@ -365,7 +365,7 @@ export const CarTheftModal: React.FC<CarTheftModalProps> = ({
               <h2 className="font-display text-sm font-bold text-[#F4F1EA] leading-tight">
                 Roubo de Carros
               </h2>
-              <p className="text-[11px] text-[#A6A199] leading-tight truncate">
+              <p className="text-[11px] text-[#A6A199] leading-tight break-words">
                 {status === 'select'
                   ? 'Escolha o veículo alvo em New Nort'
                   : selectedCar
@@ -399,7 +399,7 @@ export const CarTheftModal: React.FC<CarTheftModalProps> = ({
                     />
                   </div>
                   <div className="space-y-0.5 min-w-0">
-                    <div className="text-xs font-bold text-[#F4F1EA] leading-tight truncate">
+                    <div className="text-xs font-bold text-[#F4F1EA] leading-tight break-words">
                       {car.name}
                     </div>
                     <div className="text-[10px] text-[#9C978E] leading-tight">
@@ -438,7 +438,7 @@ export const CarTheftModal: React.FC<CarTheftModalProps> = ({
                 />
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="text-xs font-bold text-[#F4F1EA] truncate">
+                <div className="text-xs font-bold text-[#F4F1EA] leading-tight break-words">
                   {selectedCar.name} {selectedCar.year}
                 </div>
                 <div className="text-[11px] font-mono-num text-emerald-400 font-semibold">

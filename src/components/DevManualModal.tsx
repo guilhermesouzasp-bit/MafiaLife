@@ -21,7 +21,6 @@ import {
   GIFT_CATALOG,
   INITIAL_ORGANIZATIONS,
   KILL_METHODS,
-  LAWYER_OPTIONS,
   MAFIA_RANKS,
   MAFIA_TRIBUTE_RATE,
   PROPERTY_CATALOG,
@@ -44,7 +43,7 @@ import {
   computeCrimePayout,
 } from '../game/minigames';
 import { NEW_NORT_DISTRICTS } from '../game/newNortMapData';
-import { PRISON_FACTIONS, SECURITY_TIERS } from '../game/sandbox';
+import { PRISON_FACTIONS } from '../game/sandbox';
 import { playUiClick } from '../game/sound';
 import { EventEffects, GameState } from '../game/types';
 import { CAR_THEFT_TARGETS } from './minigames/CarTheftModal';
@@ -220,8 +219,6 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
     });
   }, [activeDecisionEvents, eventQuery, stageFilter]);
 
-  const lawyerEntries = Object.entries(LAWYER_OPTIONS);
-
   const modal = (
     <div
       role="dialog"
@@ -333,8 +330,15 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     interativo reinicia do passo 1.
                   </li>
                   <li>
-                    <strong>Sistemas removidos:</strong> Educação, faculdades, carreiras profissionais
-                    e o antigo menu de Agiota e Dívidas de Rua não fazem parte da versão atual.
+                    <strong>Sistemas removidos:</strong> Educação, faculdades, carreiras profissionais,
+                    o empréstimo com agiota e a repercussão de cobrança foram removidos do jogo.
+                    Também foram removidos a opção de abandonar a família e a opção de extraviar
+                    dossiê do Jurídico.
+                  </li>
+                  <li>
+                    <strong>Repercussões na Família:</strong> As Repercussões ficam na Família.
+                    Diplomacia, guerras de rua, investigação interna e segurança pessoal com
+                    guarda-costas estão desativados por enquanto.
                   </li>
                   <li>
                     <strong>Sucessão:</strong> Caso forme família e tenha filhos vivos durante a partida,
@@ -349,11 +353,13 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   <span>2. Mapa de New Nort e os 5 Distritos</span>
                 </h3>
                 <p className="text-xs text-[#C5C0B8] leading-relaxed">
-                  O mapa ocupa a área inteira do painel com balões interativos para ações como{' '}
-                  <strong>Fazer Viagem</strong> (exibe animação de relógio indicando o deslocamento
-                  entre distritos), <strong>Investir</strong>, <strong>Fortificar</strong> e{' '}
-                  <strong>Declarar Guerra</strong>. Distritos ainda restritos para Associados ficam
-                  visíveis com cadeado até liberar o cargo <strong>{TERRITORY_MIN_RANK}</strong>.
+                  New Nort é a única cidade do jogo: não existem outras cidades nem territórios
+                  com nomes antigos. O mapa ocupa a área inteira do painel com balões interativos
+                  para ações como <strong>Fazer Viagem</strong> (exibe animação de relógio indicando
+                  o deslocamento entre distritos), <strong>Investir</strong> e{' '}
+                  <strong>Fortificar</strong>. As guerras de rua e a diplomacia estão desativadas
+                  por enquanto. Distritos ainda restritos para Associados ficam visíveis com
+                  cadeado até liberar o cargo <strong>{TERRITORY_MIN_RANK}</strong>.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                   {NEW_NORT_DISTRICTS.map((dist) => (
@@ -424,25 +430,12 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37] inline-flex items-center gap-1.5">
                   <Shield className="w-4 h-4" />
-                  <span>4. Segurança Pessoal ({SECURITY_TIERS.length} Níveis)</span>
+                  <span>4. Segurança Pessoal e Guarda-Costas (Desativados por Enquanto)</span>
                 </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {SECURITY_TIERS.map((tier) => (
-                    <div
-                      key={tier.id}
-                      className="rounded-lg border border-white/10 bg-[#121218] p-2.5 space-y-0.5"
-                    >
-                      <div className="flex items-center justify-between gap-2 font-bold text-[#F4F1EA]">
-                        <span>{tier.name}</span>
-                        <span className="font-mono-num text-[11px] text-[#D4AF37]">
-                          {tier.protectionPct}% ·{' '}
-                          {tier.monthlyCost > 0 ? `${formatCurrency(tier.monthlyCost)} por rodada` : 'Grátis'}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#9C978E] leading-snug">{tier.summary}</p>
-                    </div>
-                  ))}
-                </div>
+                <p className="leading-relaxed">
+                  A segurança pessoal e os guarda-costas estão desativados por enquanto e não
+                  aparecem como opção de contratação na versão atual.
+                </p>
               </section>
 
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
@@ -466,10 +459,13 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     permanece inativo e tocar nele exibe o aviso explicando o motivo.
                   </li>
                   <li>
-                    <strong>Advogados e fiança:</strong> Escolha entre o advogado econômico ou o
-                    especialista (honorários por rodada) para ampliar a defesa no tribunal. A fiança
-                    só fica disponível após o julgamento, caso o juiz conceda esse direito na
-                    sentença. Todo crime que resultar em prisão é levado a julgamento.
+                    <strong>Advogados e fiança:</strong> Os advogados são personagens com nível de
+                    conhecimento e honorários por rodada para ampliar a defesa no tribunal.
+                    Somente um advogado pode estar contratado por vez; outros candidatos só
+                    aparecem depois de rescindir o contrato atual. A opção de extraviar dossiê foi
+                    removida do Jurídico. A fiança só fica disponível após o julgamento, caso o
+                    juiz conceda esse direito na sentença. Todo crime que resultar em prisão é
+                    levado a julgamento.
                   </li>
                 </ul>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
@@ -511,7 +507,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                         Don: {cleanDonName(org.leader)}
                       </div>
                       <div className="text-[11px] text-[#C5C0B8]">
-                        Territórios: {org.territory} · Membros: {org.membersCount}
+                        Distritos de New Nort: {org.territory} · Membros: {org.membersCount}
                       </div>
                       <div className="text-[11px] text-[#9C978E]">{org.specialty}</div>
                     </div>
@@ -576,12 +572,12 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     de <strong>Subchefe</strong>.
                   </li>
                   <li>
-                    O botão <strong>Abandonar Família</strong> fica no menu da Família e abre uma
-                    confirmação antes da saída: <em>&ldquo;Tem certeza disso? Deixar a Família pode provocar uma retaliação fatal...&rdquo;</em>
+                    Não existe opção de <strong>abandonar a família</strong>: o objetivo do jogo é
+                    viver uma vida de mafioso dentro da Família.
                   </li>
                   <li>
-                    Dentro da Família também existem sistemas de <strong>Investigação Interna (X-9)</strong>{' '}
-                    e <strong>Diplomacia e Guerras</strong> (tréguas, alianças e conflitos).
+                    As <strong>Repercussões</strong> ficam na Família. A investigação interna, a
+                    diplomacia e as guerras de rua estão desativadas por enquanto.
                   </li>
                 </ul>
               </section>
@@ -746,22 +742,23 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   <li>
                     <strong>Luta de Boxe:</strong> Combate equilibrado por energia (estamina), guarda
                     com tempo de recarga, hematomas progressivos realistas, lutadores com anatomia
-                    orgânica e opções para sair ou encerrar a luta sem botão X.
+                    orgânica e opções para sair ou encerrar a luta sem botão de fechar.
                   </li>
                   <li>
-                    <strong>Leitura de Livros (3D):</strong> Livro modelado em 3D com capa dura,
+                    <strong>Leitura de Livros (tridimensional):</strong> Livro modelado em três dimensões com capa dura,
                     pilha de folhas dinâmica e animação realista de virar cada folha (1 clique = 1
                     página) para evoluir Inteligência.
                   </li>
                   <li>
                     <strong>Clube de Xadrez:</strong> Partidas completas em tabuleiro 8×8 contra 3
-                    níveis de IA (Amador do Bar, Enxadrista do Clube e Mestre de New Nort) para
+                    níveis de inteligência artificial (Amador do Bar, Enxadrista do Clube e Mestre de New Nort) para
                     evoluir <strong>Inteligência</strong>.
                   </li>
                   <li>
-                    <strong>Cassino (Dados Clandestinos) e Prisão:</strong> Apostas de dados 100%
-                    isentas de tributo da Máfia, além da oficina e refeitório dentro da prisão.
-                    Nenhum mini-game utiliza botão X no canto superior direito.
+                    <strong>Cassino e Prisão:</strong> O cassino reúne dados, roleta e
+                    caça-níquel tridimensional, com apostas 100% isentas de tributo da Máfia,
+                    além da oficina e do refeitório dentro da prisão. Nenhum mini-game utiliza
+                    botão de fechar no canto superior direito.
                   </li>
                 </ul>
               </section>
@@ -847,30 +844,12 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                 </section>
 
                 <section className="rounded-xl border border-white/10 bg-[#16161E] p-3.5 space-y-2 md:col-span-2">
-                  <h4 className="font-bold text-[#D4AF37]">
-                    Advogados ({lawyerEntries.length})
-                  </h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                    {lawyerEntries.map(([key, lw]) => (
-                      <div
-                        key={key}
-                        className="rounded-lg border border-white/8 bg-[#121218] p-2.5 space-y-0.5"
-                      >
-                        <div className="flex justify-between gap-2 font-semibold text-[#F4F1EA]">
-                          <span>{lw.name}</span>
-                          <span className="font-mono-num text-[#D4AF37] shrink-0">
-                            {lw.retainer > 0
-                              ? `${formatCurrency(lw.retainer)} por rodada`
-                              : 'Gratuito'}
-                          </span>
-                        </div>
-                        <div className="text-[10px] text-emerald-400">
-                          Bônus de defesa: +{lw.defenseBonus}%
-                        </div>
-                        <p className="text-[11px] text-[#9C978E] leading-snug">{lw.description}</p>
-                      </div>
-                    ))}
-                  </div>
+                  <h4 className="font-bold text-[#D4AF37]">Advogados</h4>
+                  <p className="text-[11px] leading-relaxed">
+                    Os advogados são personagens, cada um com o seu nível de conhecimento e os
+                    seus honorários por rodada. Somente um advogado pode estar contratado por
+                    vez; outros candidatos só aparecem depois de rescindir o contrato atual.
+                  </p>
                 </section>
               </div>
             </div>
@@ -887,7 +866,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     data-testid="manual-events-search"
                     value={eventQuery}
                     onChange={(e) => setEventQuery(e.target.value)}
-                    placeholder="Buscar evento por título, texto, escolha ou código..."
+                    placeholder="Buscar evento por título, texto, escolha ou código"
                     className="w-full pl-8 pr-3 py-2 rounded-lg bg-[#16161E] border border-white/12 text-xs text-[#F4F1EA] placeholder:text-[#7F7A72]"
                   />
                 </div>

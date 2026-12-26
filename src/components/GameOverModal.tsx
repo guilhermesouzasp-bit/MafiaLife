@@ -8,7 +8,6 @@ import {
   getCareerTrajectory,
   getDynastyState,
 } from '../game/engine';
-import { getTotalStreetDebt } from '../game/sandbox';
 import { AvatarPortrait } from './AvatarPortrait';
 import { OrgFlag } from './OrgFlag';
 
@@ -30,7 +29,6 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   const hasLivingChild = livingChildren.length > 0;
   const netWorth = calculateNetWorth(state);
   const inheritedEstimate = Math.round(Math.max(0, netWorth) * 0.65);
-  const inheritedStreetDebt = getTotalStreetDebt(state);
   const dynasty = getDynastyState(state);
   const trajectory = getCareerTrajectory(state);
   const orgObj = state.membership
@@ -113,11 +111,6 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               Escolha o herdeiro que assumirá cerca de{' '}
               <strong className="font-mono-num text-[#F4F1EA]">{formatCurrency(inheritedEstimate)}</strong>{' '}
               em herança, o respeito nas ruas e os inimigos da família.
-              {inheritedStreetDebt > 0 && (
-                <span className="text-red-300 font-semibold">
-                  {' '}Atenção: {formatCurrency(inheritedStreetDebt)} em dívidas de agiota serão transferidos.
-                </span>
-              )}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

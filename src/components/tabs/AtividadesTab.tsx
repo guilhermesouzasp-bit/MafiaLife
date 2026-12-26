@@ -93,7 +93,9 @@ import { PrisonCafeteriaModal } from '../minigames/PrisonCafeteriaModal';
 import { PrisonWorkshopModal } from '../minigames/PrisonWorkshopModal';
 import { SafeCrackModal } from '../minigames/SafeCrackModal';
 import { OrgFlag } from '../OrgFlag';
-import { SecurityHabitsPanel } from '../sandbox/SandboxLifestylePanels';
+import { RouletteBetModal } from '../minigames/RouletteBetModal';
+import { SlotMachineBetModal } from '../minigames/SlotMachineBetModal';
+import { RouletteBet, SlotSymbolId } from '../../game/casinoGames';
 import { RelacionamentosTab, RelActionPayload } from './RelacionamentosTab';
 
 export type ActivityCategoryId =
@@ -191,8 +193,16 @@ interface AtividadesTabProps {
           baseRewardOverride?: number;
           crimeLabelOverride?: string;
         }
-      | { type: 'gamble'; stake: number; chosenNumber?: number; rolledNumber?: number }
-      | { type: 'abandon_crime' }
+      | {
+          type: 'gamble';
+          stake: number;
+          chosenNumber?: number;
+          rolledNumber?: number;
+          casinoGame?: 'dados' | 'roleta' | 'caca_niquel';
+          rouletteBet?: RouletteBet;
+          rouletteDrawnNumber?: number;
+          slotSymbols?: [SlotSymbolId, SlotSymbolId, SlotSymbolId];
+        }
       | { type: 'flee_crime'; crimeType: 'furto' | 'fraude' | 'roubo_carro' | 'contrabando' | 'assalto' }
   ) => void;
   onOrgAction: (
@@ -219,7 +229,6 @@ interface AtividadesTabProps {
       | { type: 'prison_work_program'; stonesBroken?: number; perfectStrikes?: number }
       | { type: 'prison_serve_food'; servedPlates?: number; targetPlates?: number; spills?: number }
   ) => void;
-  onSecurityAction?: (tierId: SecurityTierId) => void;
   onPrisonExtraAction?: (
     action:
       | { type: 'join_prison_faction'; factionId: PrisonFactionId }
@@ -241,7 +250,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   onRelAction,
   onSelectPerson,
   onSelectSpecialist,
-  onSecurityAction,
   onPrisonExtraAction,
 }) => {
   const [activeCategory, setActiveCategoryState] = useState<ActivityCategoryId>(
@@ -265,6 +273,8 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   const [showGymModal, setShowGymModal] = useState(false);
   const [showBoxingModal, setShowBoxingModal] = useState(false);
   const [showDiceModal, setShowDiceModal] = useState(false);
+  const [showRouletteModal, setShowRouletteModal] = useState(false);
+  const [showSlotMachineModal, setShowSlotMachineModal] = useState(false);
   const [showSafeCrackModal, setShowSafeCrackModal] = useState(false);
   const [showPickpocketModal, setShowPickpocketModal] = useState(false);
   const [showDocumentFraudModal, setShowDocumentFraudModal] = useState(false);
@@ -369,7 +379,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                 currentCat.id === 'crimes' ? 'text-red-400' : 'text-[#D4AF37]'
               }`}
             />
-            <span className="font-display text-sm font-bold text-[#F4F1EA] truncate">
+            <span className="font-display text-sm font-bold text-[#F4F1EA] break-words">
               {currentCat.label}
             </span>
           </span>
@@ -434,7 +444,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                         }`}
                       />
                     )}
-                    <span className="truncate">{cat.label}</span>
+                    <span className="break-words">{cat.label}</span>
                   </span>
                   {isActive && <Check className="w-4 h-4 text-[#D4AF37] shrink-0" />}
                 </button>
@@ -1252,10 +1262,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               </>
           </section>
 
-          <SecurityHabitsPanel
-            state={state}
-            onSelectSecurity={(tierId) => onSecurityAction?.(tierId)}
-          />
         </div>
       )}
 
@@ -1326,16 +1332,16 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
             return (
               <div data-testid={membership && currentOrg ? 'family-crimes-section' : 'street-crimes-section'}>
                 <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-2 min-w-0 text-xs font-bold text-[#F4F1EA] whitespace-nowrap truncate">
+                  <div className="inline-flex items-center gap-2 min-w-0 text-xs font-bold text-[#F4F1EA] whitespace-nowrap break-words">
                     {membership && currentOrg ? (
                       <>
                         <OrgFlag orgId={currentOrg.id} countryCode={currentOrg.countryCode} size="xs" />
-                        <span className="truncate">{currentOrg.name}</span>
+                        <span className="break-words">{currentOrg.name}</span>
                       </>
                     ) : (
                       <>
                         <Crosshair className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                        <span className="truncate">Crimes de Rua</span>
+                        <span className="break-words">Crimes de Rua</span>
                       </>
                     )}
                   </div>
@@ -1357,20 +1363,20 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                         className="w-full px-4 py-3 bg-[#121216] hover:bg-white/[0.04] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer text-left space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2 whitespace-nowrap">
-                          <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#F4F1EA] min-w-0 truncate">
+                          <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#F4F1EA] min-w-0 break-words">
                             {op.id === 'roubo_carro' ? (
                               <Car className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
                             ) : (
                               <Crosshair className="w-3.5 h-3.5 text-[#B91C1C] shrink-0" />
                             )}
-                            <span className="truncate">{op.title}</span>
+                            <span className="break-words">{op.title}</span>
                           </span>
                           <span className="font-mono-num text-[11px] font-bold text-[#D4AF37] shrink-0">
                             {op.reward}
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-2 text-[11px] whitespace-nowrap">
-                          <span className="text-[#9C978E] truncate">{op.risk}</span>
+                          <span className="text-[#9C978E] break-words">{op.risk}</span>
                           <span className="font-semibold text-emerald-400 shrink-0">
                             +{op.repPoints} Reputação
                           </span>
@@ -1399,7 +1405,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                   Cassino Clandestino
                 </h2>
                 <p className="text-[11px] text-[#A6A199]">
-                  Acerte o número do dado (1 a 6) e receba o dobro da sua aposta.
+                  Dados, roleta europeia e caça-níquel tridimensional, com regras e prêmios exibidos em cada mesa.
                 </p>
               </div>
             </div>
@@ -1461,6 +1467,45 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                 <Dices className="w-4 h-4 shrink-0" />
                 <span>Jogar Dados ({formatCurrency(betStake)} → {formatCurrency(betStake * 2)})</span>
               </button>
+            </div>
+          )}
+
+          {!police.imprisoned && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold text-[#E4E0D8]">Roleta Europeia Tridimensional</span>
+                  <p className="text-[11px] leading-relaxed text-[#A6A199]">
+                    Aposte em vermelho, preto, par, ímpar ou em um número exato de zero a trinta e seis. Cor e paridade retornam duas vezes; número exato retorna trinta e seis vezes.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="open-roulette-bet-btn"
+                  onClick={() => setShowRouletteModal(true)}
+                  className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-xs sm:text-sm font-bold text-[#F4F1EA] cursor-pointer transition-colors"
+                >
+                  <Dices className="w-4 h-4 shrink-0" />
+                  <span>Jogar Roleta com {formatCurrency(betStake)}</span>
+                </button>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold text-[#E4E0D8]">Caça-Níquel Tridimensional</span>
+                  <p className="text-[11px] leading-relaxed text-[#A6A199]">
+                    Três cilindros giram e param nos símbolos. Trinca paga conforme a tabela exibida na máquina; qualquer par devolve exatamente o valor apostado.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="open-slot-machine-bet-btn"
+                  onClick={() => setShowSlotMachineModal(true)}
+                  className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-xs sm:text-sm font-bold text-[#09090B] cursor-pointer transition-colors"
+                >
+                  <Dices className="w-4 h-4 shrink-0" />
+                  <span>Jogar Caça-Níquel com {formatCurrency(betStake)}</span>
+                </button>
+              </div>
             </div>
           )}
         </section>
@@ -1554,6 +1599,41 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
           onResolveBet={(stake, chosenNumber, rolledNumber) => {
             setBetStake(stake);
             onAction({ type: 'gamble', stake, chosenNumber, rolledNumber });
+          }}
+        />
+      )}
+
+      {showRouletteModal && isAdult && !police.imprisoned && (
+        <RouletteBetModal
+          cash={state.finances.cash}
+          initialStake={betStake}
+          onClose={() => setShowRouletteModal(false)}
+          onResolveBet={(stake, result) => {
+            setBetStake(stake);
+            onAction({
+              type: 'gamble',
+              stake,
+              casinoGame: 'roleta',
+              rouletteBet: result.bet,
+              rouletteDrawnNumber: result.drawnNumber,
+            });
+          }}
+        />
+      )}
+
+      {showSlotMachineModal && isAdult && !police.imprisoned && (
+        <SlotMachineBetModal
+          cash={state.finances.cash}
+          initialStake={betStake}
+          onClose={() => setShowSlotMachineModal(false)}
+          onResolveBet={(stake, result) => {
+            setBetStake(stake);
+            onAction({
+              type: 'gamble',
+              stake,
+              casinoGame: 'caca_niquel',
+              slotSymbols: result.symbols,
+            });
           }}
         />
       )}

@@ -367,7 +367,7 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
           }`}
         >
           {character.age < 18 ? <Lock className="w-3.5 h-3.5 shrink-0" /> : <Bike className="w-3.5 h-3.5 shrink-0" />}
-          <span>Motos</span>
+          <span>Motocicletas</span>
         </button>
 
         <button
@@ -463,9 +463,9 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                         {formatCurrency(displayPrice)}
                         {fugitive && <span className="text-[10px] text-amber-300 ml-1">(Laranja)</span>}
                       </div>
-                      <div className="text-[11px] text-[#A6A199] whitespace-nowrap">
+                      <div className="text-[11px] text-[#A6A199] text-right leading-snug">
                         <span className="font-mono-num text-emerald-400 font-semibold">
-                          +{formatCurrency(Math.round(prop.annualRentIncome / 12))}/rodada
+                          +{formatCurrency(Math.round(prop.annualRentIncome / 12))} por rodada
                         </span>
                       </div>
                     </div>
@@ -685,7 +685,7 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                       ) : (
                         <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
                       )}
-                      <span>{imprisoned ? 'Bloqueado' : 'Comprar Moto'}</span>
+                      <span>{imprisoned ? 'Bloqueado' : 'Comprar Motocicleta'}</span>
                     </button>
                   </div>
                 </div>
