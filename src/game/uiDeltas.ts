@@ -144,7 +144,7 @@ export function computeLifeStageMeta(state: GameState): LifeStageMeta {
     const monthsLeft = Math.max(1, Math.ceil((police.prisonDaysLeft || 30) / 30));
     urgentAlert = {
       label: 'Cumprindo Pena',
-      detail: `${monthsLeft} ${monthsLeft === 1 ? 'mês restante' : 'meses restantes'}`,
+      detail: `${monthsLeft} ${monthsLeft === 1 ? 'rodada restante' : 'rodadas restantes'}`,
       targetTab: 'policia',
       severity: 'danger',
     };

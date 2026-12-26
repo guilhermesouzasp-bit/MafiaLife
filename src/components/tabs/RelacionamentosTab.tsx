@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Baby,
   Briefcase,
   Crown,
   Heart,
@@ -20,11 +19,8 @@ import {
   NpcInteractionFeedback,
   RelationshipPerson,
 } from '../../game/types';
-import {
-  formatPersonalityForGender,
-  formatRelativeName,
-  formatRoleForGender,
-} from '../../game/grammar';
+import { getRelationshipWealth } from '../../game/engine';
+import { formatPersonalityForGender } from '../../game/grammar';
 import { AvatarPortrait } from '../AvatarPortrait';
 import { NpcInteractionModal } from '../NpcInteractionModal';
 
@@ -71,9 +67,8 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
   const [activePersonId, setActivePersonId] = useState<string | null>(null);
   const [lastFeedback, setLastFeedback] = useState<NpcInteractionFeedback | null>(null);
 
-  const { relationships, character, police, organizations } = state;
+  const { relationships, character, organizations } = state;
   const interactionsLockedByAge = character.age <= 3;
-  const hasSpouse = relationships.some((r) => r.role === 'Esposa' && r.alive);
   const aliveContacts = relationships.filter((r) => r.alive);
   const deceasedContacts = relationships.filter((r) => !r.alive);
 
@@ -108,7 +103,7 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
         <button
           type="button"
           onClick={() => onSelectPerson(person)}
-          aria-label={`Ver ficha completa de ${formatRelativeName(person)}`}
+          aria-label={`Ver ficha completa de ${person.name}`}
           title="Clique para abrir a ficha completa"
           className="w-full flex items-start justify-between gap-3 text-left rounded-lg p-1.5 -m-1.5 hover:bg-white/5 transition-colors cursor-pointer"
         >
@@ -123,15 +118,11 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
             <div className="min-w-0 flex-1 space-y-0.5">
               <div className="flex flex-wrap items-center justify-between gap-1.5">
                 <span className="text-xs text-[#D4AF37] font-medium leading-snug">
-                  {formatRoleForGender(person.role, person.gender)} ·{' '}
                   {formatPersonalityForGender(person.personality, person.gender)}
-                </span>
-                <span className="font-mono-num text-xs text-[#A6A199] shrink-0">
-                  {person.age} {person.age === 1 ? 'ano' : 'anos'}
                 </span>
               </div>
               <h3 className="font-display text-base sm:text-lg font-bold text-[#F4F1EA] leading-tight break-words">
-                {formatRelativeName(person)}
+                {person.name}
               </h3>
               <div
                 data-testid={`npc-profession-${person.id}`}
@@ -150,13 +141,13 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
           </div>
         </button>
 
-        <div className="grid grid-cols-2 gap-3 text-xs">
-          <div className="space-y-1">
-            <div className="flex justify-between">
+        <div className="mt-5 space-y-1.5 text-[11px] px-2 py-2 mx-1 rounded-lg bg-white/[0.02]" data-testid={`npc-stats-${person.id}`}>
+          <div className="space-y-0.5">
+            <div className="flex justify-between leading-tight">
               <span className="text-[#9C978E]">Relação</span>
               <span className="font-mono-num text-[#F4F1EA]">{person.relation}/100</span>
             </div>
-            <div className="h-1.5 rounded-full bg-white/8 overflow-hidden">
+            <div className="h-1 rounded-full bg-white/8 overflow-hidden">
               <div
                 className="h-full bg-[#991B1B] rounded-full"
                 style={{ width: `${person.relation}%` }}
@@ -164,15 +155,28 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
             </div>
           </div>
 
-          <div className="space-y-1">
-            <div className="flex justify-between">
+          <div className="space-y-0.5">
+            <div className="flex justify-between leading-tight">
               <span className="text-[#9C978E]">Confiança</span>
               <span className="font-mono-num text-[#F4F1EA]">{person.trust}/100</span>
             </div>
-            <div className="h-1.5 rounded-full bg-white/8 overflow-hidden">
+            <div className="h-1 rounded-full bg-white/8 overflow-hidden">
               <div
                 className="h-full bg-[#D4AF37] rounded-full"
                 style={{ width: `${person.trust}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-0.5">
+            <div className="flex justify-between leading-tight">
+              <span className="text-[#9C978E]">Riqueza</span>
+              <span className="font-mono-num text-[#F4F1EA]">{getRelationshipWealth(person)}/100</span>
+            </div>
+            <div className="h-1 rounded-full bg-white/8 overflow-hidden">
+              <div
+                className="h-full bg-emerald-500 rounded-full"
+                style={{ width: `${getRelationshipWealth(person)}%` }}
               />
             </div>
           </div>
@@ -244,28 +248,6 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
 
   return (
     <div className="space-y-5" data-testid="relacionamentos-panel">
-      {/* Social Quick Actions (Procurar Romance em Atividades) */}
-      {hasSpouse && (
-        <section className="rounded-xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3.5">
-          <div className="flex items-center gap-2 min-w-0">
-            <Users className="w-5 h-5 text-[#D4AF37] shrink-0" />
-            <h2 className="font-display text-sm sm:text-base font-bold text-[#F4F1EA]">
-              Relacionamentos &amp; Círculo Social
-            </h2>
-          </div>
-
-          <button
-            type="button"
-            disabled={police.imprisoned}
-            onClick={() => onRelAction({ type: 'have_child' })}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] disabled:opacity-45 text-xs font-semibold text-[#09090B] cursor-pointer"
-          >
-            <Baby className="w-4 h-4 shrink-0" />
-            <span>Ter Filho(a)</span>
-          </button>
-        </section>
-      )}
-
       {/* Divisórias Separadas: Parentes / Família, Romance, Amigos, Outros Contatos */}
       {renderGroupSection(
         'rel-group-family',
@@ -326,7 +308,7 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
               >
                 <User className="w-3.5 h-3.5 text-[#D4AF37]/70 shrink-0" />
                 <span>
-                  {formatRelativeName(p)} ({p.age} {p.age === 1 ? 'ano' : 'anos'})
+                  {p.name}
                 </span>
               </button>
             ))}

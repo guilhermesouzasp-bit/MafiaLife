@@ -77,5 +77,5 @@ test('computeLifeStageMeta computes life stage, annual progress, and urgent lega
   const prisonMeta = computeLifeStageMeta(imprisonedState);
   assert.equal(prisonMeta.urgentAlert?.targetTab, 'policia');
   assert.equal(prisonMeta.urgentAlert?.severity, 'danger');
-  assert.match(prisonMeta.urgentAlert?.detail || '', /3 meses restantes/);
+  assert.match(prisonMeta.urgentAlert?.detail || '', /3 rodadas restantes/);
 });

@@ -283,163 +283,84 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <div className="hidden lg:block absolute inset-6 rounded-3xl border border-white/[0.04]" />
       </div>
 
-      {/* Main Content */}
-      <div className="relative z-10 flex-1 flex items-center justify-center px-4 py-4 sm:py-6 sm:px-8 lg:px-14 landscape:max-h-[100dvh]">
-        <div
-          className={`w-full ${
-            hasSavedGames
-              ? 'max-w-5xl grid grid-cols-1 sm:grid-cols-12 gap-5 lg:gap-10 items-center'
-              : 'max-w-4xl grid grid-cols-1 sm:grid-cols-12 gap-6 sm:gap-10 lg:gap-14 items-center'
-          }`}
-        >
-          {/* Brand Column: Gun Logo + Title (+ Actions when saved lives exist) */}
-          <div
-            className={`${
-              hasSavedGames
-                ? 'sm:col-span-6'
-                : 'sm:col-span-7'
-            } flex flex-col items-center sm:items-start text-center sm:text-left space-y-3 sm:space-y-4`}
-          >
-            {/* Bespoke Gun Logo & Typography Lockup */}
-            <div className="space-y-2 sm:space-y-3 animate-title-reveal flex flex-col items-center sm:items-start">
-              <div className="scale-90 sm:scale-100 origin-center sm:origin-left">
-                <MafiaGunLogo />
+      {/* Main Content (Vertical Portrait Focus) */}
+      <div className="relative z-10 flex-1 flex items-center justify-center px-4 py-8">
+        <div className="w-full max-w-[440px] flex flex-col items-center text-center gap-6">
+          {/* Brand Lockup */}
+          <div className="space-y-3 animate-title-reveal flex flex-col items-center text-center">
+            <MafiaGunLogo />
+
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-3 text-[11px] uppercase tracking-[0.24em] text-[#D4AF37]/85 font-semibold justify-center">
+                <span className="h-px w-6 bg-[#D4AF37]/45" />
+                <span>Crônica de Poder e Honra</span>
+                <span className="h-px w-6 bg-[#D4AF37]/45" />
               </div>
 
-              <div className="space-y-1.5 text-center sm:text-left">
-                <div className="flex items-center gap-3 text-[11px] uppercase tracking-[0.24em] text-[#D4AF37]/85 font-semibold justify-center sm:justify-start">
-                  <span className="h-px w-6 bg-[#D4AF37]/45" />
-                  <span>Crônica de Poder e Honra</span>
-                  <span className="h-px w-6 bg-[#D4AF37]/45" />
-                </div>
+              <h1 className="font-display text-4xl font-bold tracking-tight text-[#F4F1EA] leading-[1.04]">
+                Mafia Life
+                <span className="block text-xl font-semibold text-[#D4AF37] mt-1">
+                  O Império do Crime
+                </span>
+              </h1>
 
-                <h1 className="font-display text-3xl sm:text-4xl lg:text-6xl font-bold tracking-tight text-[#F4F1EA] leading-[1.04]">
-                  Mafia Life
-                  <span className="block text-lg sm:text-xl lg:text-3xl font-semibold text-[#D4AF37] mt-1">
-                    O Império do Crime
-                  </span>
-                </h1>
-
-                <p className="text-xs sm:text-sm text-[#B8B3AA] leading-relaxed max-w-md mx-auto sm:mx-0">
-                  Escolha sua origem adulta — Civil, Associado ou Herdeiro — e construa seu império rodada após rodada entre negócios, alianças, justiça e disputas de rua.
-                </p>
-              </div>
+              <p className="text-xs sm:text-sm text-[#B8B3AA] leading-relaxed max-w-sm mx-auto">
+                Comece em New Nort como Associado de Rua ou Herdeiro e construa seu império rodada após rodada entre Orkle, Nort Dange, Corino, Bronx e Atlantic.
+              </p>
             </div>
-
-            {/* Action Buttons inline only when saved lives occupy the right column */}
-            {hasSavedGames && (
-              <div
-                style={{ animationDelay: '100ms' }}
-                className="animate-title-reveal w-full max-w-md space-y-2.5 mx-auto sm:mx-0"
-              >
-                <button
-                  type="button"
-                  data-start={!primaryAliveSave ? 'true' : undefined}
-                  data-testid="start-new-life-btn"
-                  onClick={onStartNew}
-                  className={`btn-tactile w-full min-h-[46px] inline-flex items-center justify-center gap-2.5 px-6 py-3 rounded-xl font-semibold text-sm text-center leading-tight cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D4AF37] ${
-                    primaryAliveSave
-                      ? 'border border-[#D4AF37]/50 bg-[#15151B] hover:bg-[#1E1E27] text-[#F1D579]'
-                      : 'bg-gradient-to-b from-[#B91C1C] to-[#871414] hover:from-[#CC2424] hover:to-[#991B1B] border border-[#D4AF37]/45 shadow-lg shadow-[#991B1B]/30 text-[#F4F1EA]'
-                  }`}
-                >
-                  <Plus className="w-4 h-4 shrink-0" />
-                  <span>Criar Nova Vida</span>
-                </button>
-
-                <div className="flex flex-wrap items-stretch justify-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="btn-tactile flex-1 min-w-[160px] min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-white/12 bg-[#121218] hover:bg-[#1B1B24] hover:border-[#D4AF37]/35 text-[#E4E0D8] text-xs sm:text-sm font-medium text-center leading-tight cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
-                  >
-                    <FolderOpen className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                    <span>Importar Arquivo</span>
-                  </button>
-
-                  <PWAInstallButton variant="title" />
-                </div>
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="application/json,.json"
-                  onChange={handleFileChange}
-                  className="hidden"
-                  aria-label="Importar arquivo de progresso"
-                />
-
-                {importError && (
-                  <p className="text-xs sm:text-sm text-red-400 pt-1" role="alert">
-                    {importError}
-                  </p>
-                )}
-              </div>
-            )}
           </div>
 
-          {/* Right Action Panel when no saved lives exist */}
-          {!hasSavedGames && (
-            <section
-              style={{ animationDelay: '100ms' }}
-              className="sm:col-span-5 animate-title-reveal w-full max-w-sm sm:max-w-none mx-auto rounded-2xl border border-white/10 bg-[#101015]/92 p-5 sm:p-6 shadow-2xl space-y-3"
+          {/* Primary Action Stack */}
+          <section
+            style={{ animationDelay: '90ms' }}
+            className="animate-title-reveal w-full rounded-2xl border border-white/10 bg-[#101015]/92 p-4 sm:p-5 shadow-2xl space-y-2.5"
+          >
+            <button
+              type="button"
+              data-start="true"
+              data-testid="start-new-life-btn"
+              onClick={onStartNew}
+              className="btn-tactile w-full min-h-[48px] inline-flex items-center justify-center gap-2.5 px-6 py-3 rounded-xl font-semibold text-sm text-center leading-tight cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D4AF37] bg-gradient-to-b from-[#B91C1C] to-[#871414] hover:from-[#CC2424] hover:to-[#991B1B] border border-[#D4AF37]/45 shadow-lg shadow-[#991B1B]/30 text-[#F4F1EA]"
             >
-              <div className="border-b border-white/8 pb-2.5 space-y-0.5 text-center sm:text-left">
-                <div className="text-xs uppercase tracking-[0.16em] text-[#D4AF37] font-semibold">
-                  Começar Campanha
-                </div>
-                <p className="text-[11px] text-[#9C978E]">
-                  Inicie uma nova trajetória ou recupere um arquivo local.
-                </p>
-              </div>
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Criar Nova Vida</span>
+            </button>
 
+            <div className="flex flex-col gap-2">
               <button
                 type="button"
-                data-start="true"
-                data-testid="start-new-life-btn"
-                onClick={onStartNew}
-                className="btn-tactile w-full min-h-[48px] inline-flex items-center justify-center gap-2.5 px-6 py-3 rounded-xl font-semibold text-sm text-center leading-tight cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D4AF37] bg-gradient-to-b from-[#B91C1C] to-[#871414] hover:from-[#CC2424] hover:to-[#991B1B] border border-[#D4AF37]/45 shadow-lg shadow-[#991B1B]/30 text-[#F4F1EA]"
+                onClick={() => fileInputRef.current?.click()}
+                className="btn-tactile w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-white/12 bg-[#121218] hover:bg-[#1B1B24] hover:border-[#D4AF37]/35 text-[#E4E0D8] text-xs sm:text-sm font-medium text-center leading-tight cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
               >
-                <Plus className="w-4 h-4 shrink-0" />
-                <span>Criar Nova Vida</span>
+                <FolderOpen className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                <span>Importar Arquivo</span>
               </button>
 
-              <div className="flex flex-col gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="btn-tactile w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-white/12 bg-[#121218] hover:bg-[#1B1B24] hover:border-[#D4AF37]/35 text-[#E4E0D8] text-xs sm:text-sm font-medium text-center leading-tight cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
-                >
-                  <FolderOpen className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                  <span>Importar Arquivo</span>
-                </button>
+              <PWAInstallButton variant="title" />
+            </div>
 
-                <PWAInstallButton variant="title" />
-              </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleFileChange}
+              className="hidden"
+              aria-label="Importar arquivo de progresso"
+            />
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/json,.json"
-                onChange={handleFileChange}
-                className="hidden"
-                aria-label="Importar arquivo de progresso"
-              />
+            {importError && (
+              <p className="text-xs text-red-400 pt-1 text-center" role="alert">
+                {importError}
+              </p>
+            )}
+          </section>
 
-              {importError && (
-                <p className="text-xs sm:text-sm text-red-400 pt-1 text-center sm:text-left" role="alert">
-                  {importError}
-                </p>
-              )}
-            </section>
-          )}
-
-          {/* Saved Lives Panel (right column on landscape/desktop) */}
+          {/* Saved Lives Panel (below actions in vertical stack) */}
           {hasSavedGames && (
             <section
               data-testid="saved-lives-list"
-              style={{ animationDelay: '70ms' }}
-              className="sm:col-span-6 animate-title-reveal w-full max-w-md sm:max-w-none mx-auto rounded-2xl border border-white/10 bg-[#101015]/95 p-4 sm:p-5 shadow-2xl space-y-3"
+              style={{ animationDelay: '130ms' }}
+              className="animate-title-reveal w-full rounded-2xl border border-white/10 bg-[#101015]/95 p-4 shadow-2xl space-y-3 text-left"
             >
               <div className="flex items-center justify-between gap-2 border-b border-white/8 pb-2.5">
                 <span className="text-xs uppercase tracking-[0.16em] text-[#D4AF37] font-semibold">
@@ -483,9 +404,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                                 <OrgFlag orgId={savedOrg.id} className="w-4 h-3 shrink-0" />
                               )}
                               <span className="break-words">
-                                {save.character.age}{' '}
-                                {save.character.age === 1 ? 'ano' : 'anos'} ·{' '}
-                                {save.character.birthCity}
+                                Rodada {save.roundNumber ?? Math.max(1, (save.fortnightsElapsed || 0) + 1)} · New Nort
                                 {save.membership
                                   ? ` · ${getOrgRankLabel(save.membership.rank, save.membership.orgId)}`
                                   : ''}

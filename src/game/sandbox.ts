@@ -1,9 +1,8 @@
 import { FEMALE_NAMES, LAST_NAMES, MALE_NAMES } from './constants';
+import { sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from './timelineFormat';
 import {
   FamilyDiplomacyTreaty,
   GameState,
-  HabitId,
-  HabitLevel,
   MoleInvestigationState,
   MoleSuspect,
   PrisonContrabandId,
@@ -40,10 +39,11 @@ function pushTimeline(
     day: state.character.currentDay || 1,
     month: state.character.currentMonth || 1,
     year,
+    round: state.sandbox?.roundNumber ?? state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1),
     category,
     title,
-    description,
-    impact,
+    description: stripAttributeLossesFromTimeline(description),
+    impact: sanitizeTimelineImpact(impact),
   });
   if (state.timeline.length > 260) {
     state.timeline = state.timeline.slice(0, 260);
@@ -80,54 +80,20 @@ export interface StartingOriginDef {
 
 export const STARTING_ORIGINS: StartingOriginDef[] = [
   {
-    id: 'civil',
-    title: 'Civil (Do Zero)',
-    subtitle: 'Ficha limpa e liberdade total',
-    description:
-      'Comece como um cidadão comum sem ficha criminal. Siga um caminho honesto, abra negócios legítimos, funde sua própria gangue de bairro ou conquiste respeito até entrar em uma Família.',
-    startingCash: 4500,
-    startingBank: 2000,
-    startingSuspicion: 0,
-    startingRep: 18,
-    startingRespect: 8,
-    highlights: [
-      'Ficha limpa e zero suspeita policial',
-      'Pode fundar sua própria gangue de rua',
-      'Liberdade total entre lei e crime',
-    ],
-  },
-  {
     id: 'associado',
-    title: 'Associado de Rua',
+    title: 'Associado',
     subtitle: 'Pé na rua dentro de uma Família',
     description:
       'Você já presta serviços para uma Família local. Começa com acesso imediato a missões, contatos criminosos e dinheiro em mãos, mas já carrega vigilância da polícia.',
-    startingCash: 9500,
-    startingBank: 3500,
+    startingCash: 500,
+    startingBank: 0,
     startingSuspicion: 14,
-    startingRep: 38,
+    startingRep: 0,
     startingRespect: 22,
     highlights: [
-      'Inicia como Associado em Família escolhida',
-      'Missões e operações liberadas desde a Rodada 1',
-      'Suspeita policial inicial de 14/100',
-    ],
-  },
-  {
-    id: 'herdeiro',
-    title: 'Herdeiro de Família Mafiosa',
-    subtitle: 'Sangue nobre, capital alto e inimigos',
-    description:
-      'Você assume a vida adulta sob o sobrenome de uma Família respeitada. Começa como Soldado com dinheiro, patrimônio inicial e influência policial, mas atrai rivalidades e cobiça interna desde cedo.',
-    startingCash: 38000,
-    startingBank: 25000,
-    startingSuspicion: 22,
-    startingRep: 56,
-    startingRespect: 44,
-    highlights: [
-      'Capital alto e patente de Soldado',
-      'Respeito familiar e contato com Delegado',
-      'Rivalidades ativas e risco de infiltrado',
+      'Inicia como Associado no distrito escolhido',
+      'Começa completamente sozinho',
+      'Operações criminosas liberadas desde a Rodada 1',
     ],
   },
 ];
@@ -294,60 +260,6 @@ export const PRISON_CONTRABAND_ITEMS: Array<{
   },
 ];
 
-export const HABIT_CATALOG: Array<{
-  id: HabitId;
-  name: string;
-  cost: number;
-  happinessGain: number;
-  addictionGain: number;
-  healthRisk: number;
-  monthlyDrainAtHigh: number;
-  rehabCost: number;
-  summary: string;
-}> = [
-  {
-    id: 'alcool',
-    name: 'Noitada de Álcool',
-    cost: 450,
-    happinessGain: 14,
-    addictionGain: 16,
-    healthRisk: 3,
-    monthlyDrainAtHigh: 900,
-    rehabCost: 4800,
-    summary: 'Alivia a cabeça rápido após um mês pesado, mas cobra caro da saúde se virar rotina.',
-  },
-  {
-    id: 'jogatina',
-    name: 'Jogatina Clandestina',
-    cost: 1200,
-    happinessGain: 18,
-    addictionGain: 20,
-    healthRisk: 1,
-    monthlyDrainAtHigh: 2600,
-    rehabCost: 6500,
-    summary: 'Adrenalina pura nas mesas de carta. O vício gera perdas escondidas todo mês.',
-  },
-  {
-    id: 'festas',
-    name: 'Festas de Luxo',
-    cost: 2400,
-    happinessGain: 23,
-    addictionGain: 14,
-    healthRisk: 2,
-    monthlyDrainAtHigh: 2100,
-    rehabCost: 5600,
-    summary: 'Eleva moral e status instantaneamente, mas pode se tornar um gasto compulsivo.',
-  },
-];
-
-export function createDefaultHabits(): Record<HabitId, HabitLevel> {
-  return {
-    alcool: { id: 'alcool', level: 0, timesUsed: 0, lastUsedRound: 0 },
-    jogatina: { id: 'jogatina', level: 0, timesUsed: 0, lastUsedRound: 0 },
-    festas: { id: 'festas', level: 0, timesUsed: 0, lastUsedRound: 0 },
-  };
-}
-
 export function createEmptyMoleState(): MoleInvestigationState {
   return {
     active: false,
@@ -359,10 +271,11 @@ export function createEmptyMoleState(): MoleInvestigationState {
   };
 }
 
-export function createDefaultSandboxState(startingOrigin: StartingOriginId = 'classic'): SandboxState {
+export function createDefaultSandboxState(startingOrigin: StartingOriginId = 'associado'): SandboxState {
   return {
     startingOrigin,
     roundNumber: 1,
+    currentDistrict: 'corino',
     streetLoans: [],
     securityTier: 'nenhuma',
     mole: createEmptyMoleState(),
@@ -373,7 +286,11 @@ export function createDefaultSandboxState(startingOrigin: StartingOriginId = 'cl
       lastOrderRound: 0,
       lastContrabandRound: 0,
     },
-    habits: createDefaultHabits(),
+    habits: {
+      alcool: { id: 'alcool', level: 0, timesUsed: 0, lastUsedRound: 0 },
+      jogatina: { id: 'jogatina', level: 0, timesUsed: 0, lastUsedRound: 0 },
+      festas: { id: 'festas', level: 0, timesUsed: 0, lastUsedRound: 0 },
+    },
     streetGang: null,
     diplomacy: {},
     lastHabitLogRound: 0,
@@ -382,8 +299,9 @@ export function createDefaultSandboxState(startingOrigin: StartingOriginId = 'cl
 
 export function ensureSandboxState(state: GameState): SandboxState {
   if (!state.sandbox) {
-    state.sandbox = createDefaultSandboxState(state.startingOrigin || 'classic');
+    state.sandbox = createDefaultSandboxState(state.startingOrigin || 'associado');
   }
+  if (!state.sandbox.currentDistrict) state.sandbox.currentDistrict = 'corino';
   if (!Array.isArray(state.sandbox.streetLoans)) state.sandbox.streetLoans = [];
   if (!state.sandbox.securityTier) state.sandbox.securityTier = 'nenhuma';
   if (!state.sandbox.mole) state.sandbox.mole = createEmptyMoleState();
@@ -396,7 +314,6 @@ export function ensureSandboxState(state: GameState): SandboxState {
       lastContrabandRound: 0,
     };
   }
-  if (!state.sandbox.habits) state.sandbox.habits = createDefaultHabits();
   if (!state.sandbox.diplomacy) state.sandbox.diplomacy = {};
   if (!state.sandbox.roundNumber || state.sandbox.roundNumber < 1) {
     state.sandbox.roundNumber = state.roundNumber || Math.max(1, (state.fortnightsElapsed || 0) + 1);
@@ -421,15 +338,6 @@ export function getTotalStreetDebt(state: GameState): number {
   return state.sandbox.streetLoans.reduce((sum, l) => sum + Math.round(l.principal), 0);
 }
 
-export function getHighestHabitLevel(state: GameState): number {
-  if (!state.sandbox?.habits) return 0;
-  return Math.max(
-    state.sandbox.habits.alcool.level,
-    state.sandbox.habits.jogatina.level,
-    state.sandbox.habits.festas.level
-  );
-}
-
 export function getStreetGangTierLabel(tier: 1 | 2 | 3): string {
   if (tier === 3) return 'Sindicato Independente';
   if (tier === 2) return 'Quadrilha do Bairro';
@@ -451,7 +359,7 @@ export function spawnMoleInvestigation(
   const alibis = [
     'Estava no porto conferindo caixas sem testemunhas.',
     'Foi visto perto de uma viatura no bairro vizinho.',
-    'Trocou de telefone duas vezes no último mês.',
+    'Trocou de telefone duas vezes na última rodada.',
     'Faltou na reunião alegando problema de família.',
     'Reclamou em bar sobre o valor do tributo cobrado.',
   ];
@@ -563,13 +471,13 @@ export function performStreetLoanAction(
       state,
       'financas',
       'Dívida com Agiota',
-      `Você pegou ${fmtMoney(amount)} com ${lender.name} (${Math.round(lender.monthlyRate * 100)}% ao mês). Atrasos trazem cobrança violenta.`,
+      `Você pegou ${fmtMoney(amount)} com ${lender.name} (${Math.round(lender.monthlyRate * 100)}% por rodada). Atrasos trazem cobrança violenta.`,
       `+${fmtMoney(amount)}`
     );
     return {
       nextState: state,
       success: true,
-      message: `${lender.name} entregou ${fmtMoney(amount)} em dinheiro vivo. Juros de ${Math.round(lender.monthlyRate * 100)}% ao mês.`,
+      message: `${lender.name} entregou ${fmtMoney(amount)} em dinheiro vivo. Juros de ${Math.round(lender.monthlyRate * 100)}% por rodada.`,
     };
   }
 
@@ -657,7 +565,7 @@ export function performSecurityAction(
     tierId === 'nenhuma'
       ? 'Você dispensou sua segurança pessoal e voltou a circular desprotegido.'
       : `Contratado: ${tier.name} (${tier.protectionPct}% de proteção contra emboscadas e cobranças).`,
-    tier.monthlyCost > 0 ? `-${fmtMoney(tier.monthlyCost)}/mês` : undefined
+    tier.monthlyCost > 0 ? `-${fmtMoney(tier.monthlyCost)}/rodada` : undefined
   );
   return {
     nextState: state,
@@ -829,94 +737,6 @@ export function performMoleAction(
   };
 }
 
-export function performHabitAction(
-  prevState: GameState,
-  action:
-    | { type: 'indulge_habit'; habitId: HabitId }
-    | { type: 'rehab_habit'; habitId: HabitId },
-  rng: () => number = Math.random
-): { nextState: GameState; success: boolean; message: string } {
-  const state = JSON.parse(JSON.stringify(prevState)) as GameState;
-  const sb = ensureSandboxState(state);
-  const def = HABIT_CATALOG.find((h) => h.id === action.habitId);
-  if (!def) {
-    return { nextState: prevState, success: false, message: 'Hábito inválido.' };
-  }
-  if (state.police.imprisoned) {
-    return { nextState: prevState, success: false, message: 'Indisponível enquanto cumpre pena.' };
-  }
-  const slot = sb.habits[action.habitId];
-
-  if (action.type === 'indulge_habit') {
-    if (!spendAnyFunds(state, def.cost)) {
-      return {
-        nextState: prevState,
-        success: false,
-        message: `Saldo insuficiente. Você precisa de ${fmtMoney(def.cost)}.`,
-      };
-    }
-    let extraWin = 0;
-    if (action.habitId === 'jogatina') {
-      const win = rng() < 0.36;
-      if (win) {
-        extraWin = Math.round(def.cost * (1.2 + rng() * 1.4));
-        state.finances.cash += extraWin;
-      }
-    }
-    state.character.attributes.felicidade = clamp(
-      state.character.attributes.felicidade + def.happinessGain
-    );
-    state.character.attributes.saude = clamp(state.character.attributes.saude - def.healthRisk);
-    slot.level = clamp(slot.level + def.addictionGain);
-    slot.timesUsed += 1;
-    slot.lastUsedRound = sb.roundNumber;
-    pushTimeline(
-      state,
-      'vida',
-      def.name,
-      extraWin > 0
-        ? `Você aproveitou ${def.name.toLowerCase()} e ainda embolsou ${fmtMoney(extraWin)} nas cartas.`
-        : `Você buscou alívio rápido em ${def.name.toLowerCase()}. Dependência atual: ${slot.level}%.`,
-      extraWin > 0 ? `+${fmtMoney(extraWin - def.cost)}` : `-${fmtMoney(def.cost)}`
-    );
-    return {
-      nextState: state,
-      success: true,
-      message:
-        extraWin > 0
-          ? `Felicidade +${def.happinessGain} e você ganhou ${fmtMoney(extraWin)} na mesa! Dependência: ${slot.level}%.`
-          : `Felicidade +${def.happinessGain}, Saúde -${def.healthRisk}. Dependência em ${def.name}: ${slot.level}%.`,
-    };
-  }
-
-  // rehab_habit
-  if (slot.level <= 0) {
-    return { nextState: prevState, success: false, message: 'Você não possui dependência nesse hábito.' };
-  }
-  if (!spendAnyFunds(state, def.rehabCost)) {
-    return {
-      nextState: prevState,
-      success: false,
-      message: `O tratamento custa ${fmtMoney(def.rehabCost)}.`,
-    };
-  }
-  slot.level = clamp(slot.level - 55);
-  state.character.attributes.saude = clamp(state.character.attributes.saude + 8);
-  state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + 4);
-  pushTimeline(
-    state,
-    'saude',
-    `Tratamento: ${def.name}`,
-    `Você concluiu uma etapa de reabilitação. Dependência reduzida para ${slot.level}%.`,
-    `-${fmtMoney(def.rehabCost)}`
-  );
-  return {
-    nextState: state,
-    success: true,
-    message: `Tratamento concluído! Dependência caiu para ${slot.level}% (+8 Saúde).`,
-  };
-}
-
 export function performPrisonExtraAction(
   prevState: GameState,
   action:
@@ -979,13 +799,13 @@ export function performPrisonExtraAction(
         state,
         'policia',
         'Flagrante na Cela',
-        `Os agentes interceptaram ${item.name}. Você perdeu conduta e ganhou +3 meses de pena.`,
+        `Os agentes interceptaram ${item.name}. Você perdeu conduta e ganhou +3 rodadas de pena.`,
         `-${fmtMoney(cost)}`
       );
       return {
         nextState: state,
         success: false,
-        message: `Revista surpresa! ${item.name} confiscado (+3 meses de pena, -16 Boa Conduta).`,
+        message: `Revista surpresa! ${item.name} confiscado (+3 rodadas de pena, -16 Boa Conduta).`,
       };
     }
     if (!sb.prisonExtra.contrabandOwned.includes(item.id)) {
@@ -1068,13 +888,13 @@ export function performPrisonExtraAction(
       state,
       'crime',
       'Ordem da Cela Interceptada',
-      `Sua operação de dentro rendeu ${fmtMoney(payout)}, mas o grampo descobriu sua voz (+6 meses de pena).`,
+      `Sua operação de dentro rendeu ${fmtMoney(payout)}, mas o grampo descobriu sua voz (+6 rodadas de pena).`,
       `+${fmtMoney(payout)}`
     );
     return {
       nextState: state,
       success: true,
-      message: `Lucrou ${fmtMoney(payout)}, mas a ligação foi descoberta (+6 meses de pena).`,
+      message: `Lucrou ${fmtMoney(payout)}, mas a ligação foi descoberta (+6 rodadas de pena).`,
     };
   }
   pushTimeline(
@@ -1326,13 +1146,13 @@ export function performDiplomacyAction(
       state,
       'organizacao',
       `Aliança Secreta: ${targetOrg.name}`,
-      `Acordo fechado por 6 rodadas. Rotas conjuntas rendem bônus mensal direto no caixa.`,
+      `Acordo fechado por 6 rodadas. Rotas conjuntas rendem bônus por rodada direto no caixa.`,
       `-${fmtMoney(cost)}`
     );
     return {
       nextState: state,
       success: true,
-      message: `Aliança secreta selada com ${targetOrg.name} (+$2.200/mês por 6 rodadas)!`,
+      message: `Aliança secreta selada com ${targetOrg.name} (+$2.200/rodada por 6 rodadas)!`,
     };
   }
 
@@ -1397,7 +1217,7 @@ export function processSandboxMonth(
         state,
         'financas',
         'Segurança Dispensada',
-        `Por falta de saldo (${fmtMoney(secTier.monthlyCost)}/mês), ${secTier.name} deixou seu posto.`
+        `Por falta de saldo (${fmtMoney(secTier.monthlyCost)}/rodada), ${secTier.name} deixou seu posto.`
       );
     }
   }
@@ -1477,36 +1297,7 @@ export function processSandboxMonth(
     }
   }
 
-  // 4. Habits & Addiction monthly drain
-  if (state.character.age >= 18 && !state.police.imprisoned) {
-    let totalDrain = 0;
-    let totalHealthHit = 0;
-    for (const def of HABIT_CATALOG) {
-      const slot = sb.habits[def.id];
-      if (!slot) continue;
-      if (slot.level >= 35) {
-        const factor = slot.level >= 70 ? 1 : 0.45;
-        totalDrain += Math.round(def.monthlyDrainAtHigh * factor);
-        totalHealthHit += def.healthRisk * (slot.level >= 70 ? 1 : 0.5);
-      } else if (slot.level > 0 && sb.roundNumber - slot.lastUsedRound >= 2) {
-        slot.level = clamp(slot.level - 5);
-      }
-    }
-    if (totalDrain > 0) {
-      const paid = Math.min(Math.max(0, state.finances.cash), totalDrain);
-      state.finances.cash = Math.max(0, state.finances.cash - paid);
-      netCashDelta -= paid;
-      const healthLoss = Math.max(1, Math.round(totalHealthHit));
-      state.character.attributes.saude = clamp(state.character.attributes.saude - healthLoss);
-      state.character.attributes.felicidade = clamp(state.character.attributes.felicidade - 2);
-      if (sb.roundNumber - (sb.lastHabitLogRound || 0) >= 2) {
-        sb.lastHabitLogRound = sb.roundNumber;
-        logs.push(`Vícios ativos drenaram ${fmtMoney(paid)} e causaram -${healthLoss} Saúde. Procure reabilitação em Bem-estar.`);
-      }
-    }
-  }
-
-  // 5. Family Diplomacy countdowns & alliance payouts
+  // 4. Family Diplomacy countdowns & alliance payouts
   if (state.membership && !state.police.imprisoned) {
     for (const [orgId, treaty] of Object.entries(sb.diplomacy)) {
       if (treaty.status === 'alliance') {
@@ -1535,3 +1326,55 @@ export function processSandboxMonth(
 
   return { logs, netCashDelta };
 }
+
+const SOLDADO_PLUS_RANKS = new Set([
+  'Soldado',
+  'Caporegime',
+  'Subchefe',
+  'Conselheiro',
+  'Chefe',
+]);
+
+export function canTravelNewNortDistricts(state: GameState): boolean {
+  if (!state.membership) return false;
+  return SOLDADO_PLUS_RANKS.has(state.membership.rank);
+}
+
+export function travelToNewNortDistrict(
+  state: GameState,
+  districtId: string,
+  districtName: string
+): { nextState: GameState; success: boolean; message: string } {
+  const next = JSON.parse(JSON.stringify(state)) as GameState;
+  const sb = ensureSandboxState(next);
+  const homeDistrict = sb.startingDistrict || sb.currentDistrict || 'corino';
+  if (!sb.startingDistrict) sb.startingDistrict = homeDistrict;
+
+  if (sb.currentDistrict === districtId) {
+    return {
+      nextState: next,
+      success: true,
+      message: `Você já está em ${districtName}, New Nort.`,
+    };
+  }
+  if (!canTravelNewNortDistricts(next) && districtId !== homeDistrict) {
+    return {
+      nextState: next,
+      success: false,
+      message: `Acesso bloqueado: você precisa se tornar Soldado para acessar ${districtName} e outros distritos de New Nort.`,
+    };
+  }
+  sb.currentDistrict = districtId;
+  pushTimeline(
+    next,
+    'territorio',
+    `Deslocamento para ${districtName}`,
+    `Você se deslocou pelo mapa de New Nort até o distrito de ${districtName}.`
+  );
+  return {
+    nextState: next,
+    success: true,
+    message: `Você se deslocou para ${districtName}, New Nort.`,
+  };
+}
+

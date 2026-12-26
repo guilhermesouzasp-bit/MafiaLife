@@ -60,8 +60,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               {state.character.firstName} {state.character.lastName}
             </h2>
             <p className="text-xs text-[#A6A199] mt-0.5">
-              {state.character.age} {state.character.age === 1 ? 'ano' : 'anos'} · Rodada{' '}
-              {state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1)} · Geração #
+              Rodada {state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1)} · Geração #
               {state.careerStats.generation}
             </p>
           </div>
@@ -140,7 +139,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
                     <div className="min-w-0">
                       <div className="font-semibold text-[#F4F1EA] leading-snug">{child.name}</div>
                       <div className="text-[11px] text-[#A6A199]">
-                        {child.age} anos · Vínculo {child.relation}%
+                        Herdeiro · Vínculo {child.relation}%
                       </div>
                     </div>
                   </button>

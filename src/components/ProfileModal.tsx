@@ -18,14 +18,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ state, onClose }) =>
   const isMinor = character.age < 18;
   const schoolPeriod = getSchoolPeriodInfo(character.age);
   const fullName = `${character.firstName} ${character.lastName}`.trim();
-  const youthPhaseLabel =
-    character.age <= 3
-      ? 'Bebê (1–3 anos)'
-      : character.age <= 8
-      ? 'Criança (4–8 anos)'
-      : character.age <= 13
-      ? 'Pré-Adolescente (9–13 anos)'
-      : 'Adolescente (14–17 anos)';
+  const roundLabel = `Rodada ${state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1)}`;
   const playerProfession = character.job
     ? character.job.title
     : org && membership
@@ -77,9 +70,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ state, onClose }) =>
                 {fullName}
               </h2>
               <div className="text-xs text-[#C5C0B8] break-words">
-                {isMinor ? youthPhaseLabel : getCharacterCargoLabel(state)} ·{' '}
+                {getCharacterCargoLabel(state)} ·{' '}
                 <span className="font-mono-num text-[#D4AF37]">
-                  {character.age} {character.age === 1 ? 'ano' : 'anos'}
+                  {roundLabel}
                 </span>
               </div>
             </div>

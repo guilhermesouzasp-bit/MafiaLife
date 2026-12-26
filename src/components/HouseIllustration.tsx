@@ -256,7 +256,7 @@ export const HouseIllustration: React.FC<HouseIllustrationProps> = ({
   return (
     <div
       data-testid={variantId ? `house-illustration-${variantId}` : 'house-illustration'}
-      className={`relative overflow-hidden rounded-xl border border-[#D4AF37]/20 bg-[radial-gradient(circle_at_50%_50%,rgba(212,175,55,0.10),rgba(17,15,14,0.96)_76%)] flex items-center justify-center ${className}`}
+      className={`relative overflow-hidden rounded-xl border border-[#D4AF37]/20 bg-[#23232C] flex items-center justify-center ${className}`}
     >
       {!imgFailed ? (
         <img
@@ -265,7 +265,7 @@ export const HouseIllustration: React.FC<HouseIllustrationProps> = ({
           loading="lazy"
           decoding="async"
           onError={() => setImgFailed(true)}
-          className="w-full h-full object-contain select-none pointer-events-none p-2 drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)] transition-transform duration-300"
+          className="w-full h-full object-contain select-none pointer-events-none py-1 px-0 drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)] transition-transform duration-300"
         />
       ) : (
         <div className="text-[11px] text-[#A8A39A] text-center px-3">

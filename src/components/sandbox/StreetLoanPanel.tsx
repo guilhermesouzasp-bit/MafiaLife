@@ -42,7 +42,7 @@ export const StreetLoanPanel: React.FC<StreetLoanPanelProps> = ({
             <span>Agiota &amp; Dívidas de Rua</span>
           </h3>
           <p className="text-xs text-[#B5A9AA] leading-relaxed">
-            Sem exigência de renda, mas com juros mensais pesados. Atrasos geram cobrança violenta nas ruas.
+            Sem exigência de renda, mas com juros pesados por rodada. Atrasos geram cobrança violenta nas ruas.
           </p>
         </div>
         <div className="text-right font-mono-num shrink-0">
@@ -74,7 +74,7 @@ export const StreetLoanPanel: React.FC<StreetLoanPanelProps> = ({
               <div className="text-[11px] text-[#A69C9D] mt-0.5">
                 {lender.label} ·{' '}
                 <span className="font-mono-num font-semibold text-red-300">
-                  {Math.round(lender.monthlyRate * 100)}%/mês
+                  {Math.round(lender.monthlyRate * 100)}% por rodada
                 </span>
               </div>
               <div className="text-[11px] font-mono-num text-[#D4AF37] mt-1">
@@ -160,7 +160,7 @@ export const StreetLoanPanel: React.FC<StreetLoanPanelProps> = ({
                     <span>{loan.creditorName}</span>
                     <span className="text-[#8E8A82] font-normal">·</span>
                     <span className="font-mono-num text-red-300">
-                      {Math.round(loan.monthlyInterestRate * 100)}%/mês
+                      {Math.round(loan.monthlyInterestRate * 100)}% por rodada
                     </span>
                   </div>
                   <div className="text-xs font-mono-num text-[#D6D2CA]">

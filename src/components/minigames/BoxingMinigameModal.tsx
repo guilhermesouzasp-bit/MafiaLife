@@ -2,9 +2,23 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Award, Flame, Shield, Swords, Trophy, X, Zap } from 'lucide-react';
 import {
+  BOXING_GUARD_COOLDOWN_MS,
+  BOXING_GUARD_DRAIN_PER_SEC,
+  BOXING_GUARD_DURATION_MS,
+  BOXING_GUARD_STAMINA_COST,
+  BOXING_GUARD_BREAK_STUN_MS,
   BOXING_OPPONENTS,
+  BOXING_PUNCH_COOLDOWN_MS,
+  BOXING_STAMINA_COST,
+  BOXING_STAMINA_REGEN_PER_SEC,
   BoxingMatchOutcome,
   BoxingOpponent,
+  canActivateBoxingGuard,
+  canThrowBoxingPunch,
+  getArmMuscleFactor,
+  getArmMuscleFactorForLevel,
+  resolveBoxingGuardHit,
+  resolveBoxingTelegraphDefense,
   summarizeBoxingMatch,
 } from '../../game/minigames';
 import { playError, playSuccess, playUiClick } from '../../game/sound';
@@ -16,12 +30,13 @@ interface BoxingMinigameModalProps {
   playerAvatar: AvatarConfig;
   playerAge: number;
   playerStrengthLevel: number;
+  playerStrengthScore?: number;
   isAdult: boolean;
   onComplete: (outcome: BoxingMatchOutcome) => void;
   onClose: () => void;
 }
 
-type FighterAnim = 'idle' | 'jab' | 'cross' | 'hook' | 'guard' | 'hit' | 'ko' | 'win';
+type FighterAnim = 'idle' | 'jab' | 'cross' | 'hook' | 'guard' | 'dodge' | 'hit' | 'ko' | 'win';
 
 interface RingParticle {
   active: boolean;
@@ -86,9 +101,10 @@ function drawBoxingGlove3D(
     glowColor?: string;
     showForearm?: boolean;
     skinTone?: string;
+    muscleFactor?: number;
   }
 ) {
-  const { x, y, scale, rotation, color, side, glowColor, showForearm, skinTone } = opts;
+  const { x, y, scale, rotation, color, side, glowColor, showForearm, skinTone, muscleFactor = 0 } = opts;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rotation);
@@ -99,24 +115,60 @@ function drawBoxingGlove3D(
     ctx.shadowBlur = 18;
   }
 
-  // Antebraço muscular em perspectiva (somente para as luvas em 1ª pessoa do jogador)
+  // Antebraço anatômico arredondado em perspectiva — começa fino no nível 1 e ganha volume/definição muscular com força e academia
   if (showForearm) {
+    const mf = Math.max(0, Math.min(1, muscleFactor));
+    const wristHalfW = 10.5 + mf * 8.5; // 10.5px fino -> 19px forte
+    const midHalfW = 12.0 + mf * 16.5; // 12px fino -> 28.5px musculoso
+    const baseHalfW = 13.5 + mf * 14.0; // 13.5px fino -> 27.5px musculoso
+
     const armSkin = skinTone || '#C9976B';
-    const armGrad = ctx.createLinearGradient(-22, 34, 24, 108);
-    armGrad.addColorStop(0, shadeHex(armSkin, 14));
-    armGrad.addColorStop(0.55, armSkin);
-    armGrad.addColorStop(1, shadeHex(armSkin, -44));
+    const armGrad = ctx.createLinearGradient(-baseHalfW, 52, baseHalfW, 52);
+    armGrad.addColorStop(0, shadeHex(armSkin, -36 - mf * 10));
+    armGrad.addColorStop(0.32, shadeHex(armSkin, 18 + mf * 10));
+    armGrad.addColorStop(0.68, armSkin);
+    armGrad.addColorStop(1, shadeHex(armSkin, -42 - mf * 10));
     ctx.fillStyle = armGrad;
     ctx.beginPath();
-    ctx.moveTo(-21, 36);
-    ctx.lineTo(19, 36);
-    ctx.lineTo(30, 118);
-    ctx.lineTo(-30, 118);
+    ctx.moveTo(-wristHalfW, 30);
+    ctx.bezierCurveTo(-midHalfW * 0.92, 50, -midHalfW, 82, -baseHalfW, 118);
+    ctx.lineTo(baseHalfW, 118);
+    ctx.bezierCurveTo(midHalfW, 82, midHalfW * 0.94, 50, wristHalfW, 30);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(0,0,0,0.42)';
+    ctx.lineWidth = 1.4;
     ctx.stroke();
+
+    // Brilho muscular no dorso do antebraço (aumenta com a definição física)
+    ctx.fillStyle = shadeHex(armSkin, 32);
+    ctx.globalAlpha = 0.12 + mf * 0.2;
+    ctx.beginPath();
+    ctx.ellipse(-3.5, 68, 3.6 + mf * 5.2, 22 + mf * 6, -0.05, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sulcos de definição muscular e veias sutis em níveis avançados
+    if (mf > 0.35) {
+      ctx.globalAlpha = (mf - 0.35) * 0.42;
+      ctx.strokeStyle = shadeHex(armSkin, -55);
+      ctx.lineWidth = 1.2 + mf * 0.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(2, 42);
+      ctx.quadraticCurveTo(5 + mf * 3, 72, 3, 108);
+      ctx.stroke();
+      if (mf > 0.6) {
+        ctx.globalAlpha = (mf - 0.6) * 0.45;
+        ctx.strokeStyle = '#3B4252';
+        ctx.lineWidth = 0.95;
+        ctx.beginPath();
+        ctx.moveTo(-6, 44);
+        ctx.quadraticCurveTo(-9, 64, -5, 82);
+        ctx.quadraticCurveTo(-8, 92, -6, 104);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
   }
 
   // Punho com bandagem branca + faixa dourada
@@ -220,7 +272,12 @@ function computeOpponentKinematics(opts: {
   let headRotate = 0;
   let bustScale = 1.0;
 
-  if (pose.anim === 'hit') {
+  if (pose.anim === 'dodge') {
+    headOffsetX = pose.side * 44 * punchCurve;
+    headOffsetY = 12 * punchCurve;
+    headRotate = pose.side * 0.28 * punchCurve;
+    bustScale = 1 - 0.04 * punchCurve;
+  } else if (pose.anim === 'hit') {
     headOffsetX = pose.side * 16 * punchCurve;
     headOffsetY = -8 * punchCurve;
     headRotate = pose.side * 0.24 * punchCurve;
@@ -236,16 +293,16 @@ function computeOpponentKinematics(opts: {
     bustScale = 1 + 0.04 * telegraphProgress;
   } else if (isKnockedOut) {
     const koProg = Math.min(1, progress * 1.45);
-    headOffsetY = 74 * koProg;
-    headOffsetX = 24 * koProg;
-    headRotate = 0.56 * koProg;
-    bustScale = 1 - 0.12 * koProg;
+    headOffsetY = 58 * koProg;
+    headOffsetX = 18 * koProg;
+    headRotate = 0.48 * koProg;
+    bustScale = 1 - 0.1 * koProg;
   } else if (pose.anim === 'win') {
-    headOffsetY = -Math.abs(Math.sin(t * 6)) * 7;
+    headOffsetY = -Math.abs(Math.sin(t * 6)) * 6;
   }
 
   const cx = LOGICAL_W / 2 + weaveX + headOffsetX * 0.52;
-  const cy = 114 + bobY + headOffsetY;
+  const cy = 104 + bobY + headOffsetY;
 
   return {
     cx,
@@ -259,9 +316,269 @@ function computeOpponentKinematics(opts: {
   };
 }
 
+function getOpponentBodyMetrics(isFemale: boolean, tier?: string) {
+  const tierBoost =
+    tier === 'Profissional' ? 1.07 : tier === 'Semiprofissional' ? 1.02 : 0.96;
+  return {
+    shoulderW: (isFemale ? 52 : 62) * tierBoost,
+    chestW: (isFemale ? 39 : 47) * tierBoost,
+    waistW: (isFemale ? 29.5 : 35.5) * tierBoost,
+    hipW: (isFemale ? 35.5 : 40.5) * tierBoost,
+    neckW: (isFemale ? 10.8 : 13.8) * tierBoost,
+    shoulderSocketX: (isFemale ? 46 : 55) * tierBoost,
+    shoulderSocketY: 49,
+    upperArmR: (isFemale ? 10.2 : 12.6) * tierBoost,
+    elbowR: (isFemale ? 7.8 : 9.4) * tierBoost,
+    forearmPeakR: (isFemale ? 8.6 : 10.4) * tierBoost,
+    wristR: (isFemale ? 6.6 : 7.8) * tierBoost,
+  };
+}
+
 /**
- * Desenha o corpo atlético realista do adversário (pescoço anatômico, trapézios, deltoides,
- * peitoral/top esportivo, bíceps e cintura) atrás do rosto SVG exato do perfil.
+ * Desenha um segmento muscular orgânico e contornado (sem bordas rígidas nem aspecto cilíndrico).
+ */
+function drawOrganicMuscleSegment(
+  ctx: CanvasRenderingContext2D,
+  opts: {
+    x1: number;
+    y1: number;
+    r1: number;
+    x2: number;
+    y2: number;
+    r2: number;
+    bulge?: number;
+    bulgeT?: number;
+    side?: -1 | 1;
+    skin: string;
+  }
+) {
+  const { x1, y1, r1, x2, y2, r2, bulge = 0, bulgeT = 0.42, side = 1, skin } = opts;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+
+  const skinLight = shadeHex(skin, 28);
+  const skinMid = shadeHex(skin, -4);
+  const skinShadow = shadeHex(skin, -40);
+
+  const grad = ctx.createLinearGradient(
+    (x1 + x2) * 0.5 - nx * Math.max(r1, r2) * 1.15,
+    (y1 + y2) * 0.5 - ny * Math.max(r1, r2) * 1.15,
+    (x1 + x2) * 0.5 + nx * Math.max(r1, r2) * 1.15,
+    (y1 + y2) * 0.5 + ny * Math.max(r1, r2) * 1.15
+  );
+  grad.addColorStop(0, skinLight);
+  grad.addColorStop(0.42, skin);
+  grad.addColorStop(0.75, skinMid);
+  grad.addColorStop(1, skinShadow);
+
+  const p1Ax = x1 + nx * r1;
+  const p1Ay = y1 + ny * r1;
+  const p1Bx = x1 - nx * r1;
+  const p1By = y1 - ny * r1;
+
+  const p2Ax = x2 + nx * r2;
+  const p2Ay = y2 + ny * r2;
+  const p2Bx = x2 - nx * r2;
+  const p2By = y2 - ny * r2;
+
+  const midX = x1 + dx * bulgeT;
+  const midY = y1 + dy * bulgeT;
+  const midRA = r1 + (r2 - r1) * bulgeT + (side === 1 ? bulge : bulge * 0.55);
+  const midRB = r1 + (r2 - r1) * bulgeT + (side === -1 ? bulge : bulge * 0.55);
+
+  const cAx = midX + nx * midRA;
+  const cAy = midY + ny * midRA;
+  const cBx = midX - nx * midRB;
+  const cBy = midY - ny * midRB;
+
+  const baseAngle = Math.atan2(dy, dx);
+
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(p1Ax, p1Ay);
+  ctx.quadraticCurveTo(cAx, cAy, p2Ax, p2Ay);
+  ctx.arc(x2, y2, r2, baseAngle + Math.PI * 0.5, baseAngle - Math.PI * 0.5, true);
+  ctx.quadraticCurveTo(cBx, cBy, p1Bx, p1By);
+  ctx.arc(x1, y1, r1, baseAngle - Math.PI * 0.5, baseAngle + Math.PI * 0.5, true);
+  ctx.closePath();
+  ctx.fill();
+
+  // Reflexo sutil no ventre muscular (dá volume realista sem contorno artificial)
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 240, 220, 0.22)';
+  ctx.lineWidth = Math.max(1.2, (r1 + r2) * 0.14);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x1 + dx * 0.16 - nx * r1 * 0.28, y1 + dy * 0.16 - ny * r1 * 0.28);
+  ctx.quadraticCurveTo(
+    midX - nx * Math.max(r1, r2) * 0.36,
+    midY - ny * Math.max(r1, r2) * 0.36,
+    x2 - dx * 0.16 - nx * r2 * 0.22,
+    y2 - dy * 0.16 - ny * r2 * 0.22
+  );
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Desenha um braço completo orgânico (deltoide -> bíceps/tríceps -> dobra suave do cotovelo
+ * -> antebraço afilado -> punho -> luva 3D) sem costuras nem juntas tipo boneco articulado.
+ */
+function drawOpponentArticulatedArm(
+  ctx: CanvasRenderingContext2D,
+  opts: {
+    dir: -1 | 1;
+    shoulderX: number;
+    shoulderY: number;
+    elbowX: number;
+    elbowY: number;
+    gloveX: number;
+    gloveY: number;
+    gloveScale: number;
+    gloveRot: number;
+    gloveColor: string;
+    glowColor?: string;
+    skin: string;
+    isFemale: boolean;
+    tier?: string;
+    upperArmFirst?: boolean;
+  }
+) {
+  const {
+    dir,
+    shoulderX,
+    shoulderY,
+    elbowX,
+    elbowY,
+    gloveX,
+    gloveY,
+    gloveScale,
+    gloveRot,
+    gloveColor,
+    glowColor,
+    skin,
+    isFemale,
+    tier,
+  } = opts;
+
+  const m = getOpponentBodyMetrics(isFemale, tier);
+  const deltoidR = m.upperArmR * 1.1;
+  const elbowR = m.elbowR;
+  const wristR = m.wristR * Math.min(1.4, Math.max(0.84, gloveScale));
+
+  // Ponto do punho ancorado exatamente na base central do punho branco da luva
+  const gdx = elbowX - gloveX;
+  const gdy = elbowY - gloveY;
+  const glen = Math.hypot(gdx, gdy) || 1;
+  const cuffBottomX = gloveX - Math.sin(gloveRot) * (18 * gloveScale);
+  const cuffBottomY = gloveY + Math.cos(gloveRot) * (18 * gloveScale);
+  const wristDist = Math.min(4 * gloveScale, glen * 0.24);
+  const wristX = cuffBottomX + (gdx / glen) * wristDist;
+  const wristY = cuffBottomY + (gdy / glen) * wristDist;
+
+  // 1) Sombra sutil do braço sobre a lateral do tronco
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+  ctx.lineWidth = deltoidR * 1.45;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(shoulderX - dir * 1.5, shoulderY + 3);
+  ctx.lineTo(elbowX - dir * 1.2, elbowY + 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // 2) Segmento superior contínuo com volume natural de bíceps/tríceps
+  drawOrganicMuscleSegment(ctx, {
+    x1: shoulderX,
+    y1: shoulderY,
+    r1: m.upperArmR,
+    x2: elbowX,
+    y2: elbowY,
+    r2: elbowR * 0.96,
+    bulge: isFemale ? 1.8 : 3.2,
+    bulgeT: 0.44,
+    side: dir,
+    skin,
+  });
+
+  // 3) Deltoide esculpido fundido organicamente ao ombro (formato gota, sem bola solta)
+  ctx.save();
+  const deltGrad = ctx.createRadialGradient(
+    shoulderX + dir * 2.5,
+    shoulderY - 4.5,
+    2,
+    shoulderX,
+    shoulderY + 1,
+    deltoidR + 3
+  );
+  deltGrad.addColorStop(0, shadeHex(skin, 28));
+  deltGrad.addColorStop(0.58, skin);
+  deltGrad.addColorStop(1, shadeHex(skin, -26));
+  ctx.fillStyle = deltGrad;
+  ctx.beginPath();
+  ctx.ellipse(shoulderX + dir * 0.5, shoulderY + 1, deltoidR * 0.92, deltoidR * 1.12, dir * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 4) Antebraço anatômico (mais cheio próximo ao cotovelo, afinando suavemente até o punho)
+  drawOrganicMuscleSegment(ctx, {
+    x1: elbowX,
+    y1: elbowY,
+    r1: m.forearmPeakR * 0.92,
+    x2: wristX,
+    y2: wristY,
+    r2: wristR * 0.94,
+    bulge: isFemale ? 1.4 : 2.3,
+    bulgeT: 0.28,
+    side: dir,
+    skin,
+  });
+
+  // 5) Dobra suave e realista no interior do cotovelo (substitui a bolinha escura tipo Lego)
+  const ux = elbowX - shoulderX;
+  const uy = elbowY - shoulderY;
+  const ulen = Math.hypot(ux, uy) || 1;
+  const fx = wristX - elbowX;
+  const fy = wristY - elbowY;
+  const flen = Math.hypot(fx, fy) || 1;
+  const bisectX = -ux / ulen + fx / flen;
+  const bisectY = -uy / ulen + fy / flen;
+  const blen = Math.hypot(bisectX, bisectY) || 1;
+
+  ctx.save();
+  ctx.strokeStyle = shadeHex(skin, -42);
+  ctx.globalAlpha = 0.28;
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(
+    elbowX + (bisectX / blen) * (elbowR * 0.3),
+    elbowY + (bisectY / blen) * (elbowR * 0.3),
+    elbowR * 0.42,
+    Math.atan2(uy, ux) - 0.65,
+    Math.atan2(uy, ux) + 0.65
+  );
+  ctx.stroke();
+  ctx.restore();
+
+  // 6) Luva 3D profissional
+  drawBoxingGlove3D(ctx, {
+    x: gloveX,
+    y: gloveY,
+    scale: gloveScale,
+    rotation: gloveRot,
+    color: gloveColor,
+    side: dir === -1 ? 1 : -1,
+    glowColor,
+  });
+}
+
+/**
+ * Desenha o tronco atlético esculpido do adversário (pescoço, trapézio inclinado natural,
+ * peitoral/top sombreado em volume, oblíquos suaves, calção de cetim curvado e coxas musculosas).
  */
 function drawRealisticOpponentTorso(
   ctx: CanvasRenderingContext2D,
@@ -276,278 +593,316 @@ function drawRealisticOpponentTorso(
   const avatar = opponent.avatar;
   const isFemale = avatar.gender === 'F';
   const skin = avatar.skinTone || '#D4A173';
-  const skinLight = shadeHex(skin, 26);
-  const skinMid = shadeHex(skin, -10);
+  const skinLight = shadeHex(skin, 28);
+  const skinMid = shadeHex(skin, -9);
   const skinShadow = shadeHex(skin, -36);
-  const skinDeep = shadeHex(skin, -60);
+  const skinDeep = shadeHex(skin, -58);
   const trunkCol = opponent.shortsColor || opponent.glovesColor || '#991B1B';
-  const trunkLight = shadeHex(trunkCol, 28);
-  const trunkDark = shadeHex(trunkCol, -36);
-  const breath = kin.isKnockedOut ? 0 : Math.sin(t * 4.4) * 1.6;
+  const trunkLight = shadeHex(trunkCol, 32);
+  const trunkDark = shadeHex(trunkCol, -38);
+  const breath = kin.isKnockedOut ? 0 : Math.sin(t * 4.4) * 1.4;
 
-  // Dimensões anatômicas proporcionais (ombros/cintura realistas)
-  const shoulderW = isFemale ? 64 : 78;
-  const chestW = isFemale ? 46 : 56;
-  const waistW = isFemale ? 36 : 43;
-  const neckW = isFemale ? 14 : 18;
+  const { shoulderW, chestW, waistW, hipW, neckW } = getOpponentBodyMetrics(isFemale, opponent.tierLabel);
 
   ctx.save();
   ctx.translate(kin.cx, kin.cy);
   ctx.scale(kin.bustScale, kin.bustScale);
   ctx.rotate(kin.headRotate * 0.28);
 
-  // Sombra projetada no ringue atrás do torso
-  const auraGrad = ctx.createRadialGradient(0, 74, 18, 0, 78, 108);
-  auraGrad.addColorStop(0, 'rgba(0, 0, 0, 0.42)');
+  // Sombra atmosférica suave atrás do lutador
+  const auraGrad = ctx.createRadialGradient(0, 74, 14, 0, 76, 94);
+  auraGrad.addColorStop(0, 'rgba(0, 0, 0, 0.44)');
   auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = auraGrad;
   ctx.beginPath();
-  ctx.ellipse(0, 86, 102, 74, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 78, 86, 68, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Braços superiores (deltoides + bíceps/tríceps)
-  const drawUpperArm = (dir: -1 | 1) => {
-    const sx = dir * (shoulderW - 6);
-    const armGrad = ctx.createLinearGradient(sx - dir * 18, 42, sx + dir * 24, 146);
-    armGrad.addColorStop(0, skinLight);
-    armGrad.addColorStop(0.55, skin);
-    armGrad.addColorStop(1, skinShadow);
-
-    ctx.fillStyle = armGrad;
-    ctx.beginPath();
-    ctx.moveTo(dir * (shoulderW - 22), 38);
-    ctx.bezierCurveTo(
-      dir * (shoulderW + 8),
-      40,
-      dir * (shoulderW + 18),
-      64,
-      dir * (shoulderW + 14),
-      98
-    );
-    ctx.bezierCurveTo(
-      dir * (shoulderW + 12),
-      128,
-      dir * (shoulderW + 6),
-      152,
-      dir * (shoulderW - 10),
-      166
-    );
-    ctx.lineTo(dir * (chestW - 4), 156);
-    ctx.bezierCurveTo(
-      dir * (chestW + 2),
-      126,
-      dir * (chestW + 6),
-      96,
-      dir * (chestW - 2),
-      72
-    );
-    ctx.closePath();
-    ctx.fill();
-
-    // Contorno do deltoide (cabeça lateral do ombro)
-    ctx.strokeStyle = skinDeep;
-    ctx.lineWidth = 1.4;
-    ctx.globalAlpha = 0.42;
-    ctx.beginPath();
-    ctx.moveTo(dir * (shoulderW - 20), 42);
-    ctx.quadraticCurveTo(dir * (shoulderW + 4), 56, dir * (shoulderW - 10), 86);
-    ctx.stroke();
-
-    // Brilho muscular no ombro
-    ctx.globalAlpha = 0.28;
-    ctx.fillStyle = skinLight;
-    ctx.beginPath();
-    ctx.ellipse(dir * (shoulderW - 6), 58, 10, 18, dir * 0.22, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  };
-  drawUpperArm(-1);
-  drawUpperArm(1);
-
-  // Tronco (trapézio -> ombros -> dorsais -> cintura)
-  const torsoGrad = ctx.createLinearGradient(0, 18, 0, 174);
+  // Silhueta contínua atlética (pescoço -> trapézio inclinado -> ombros arredondados -> dorsais -> cintura)
+  const torsoGrad = ctx.createLinearGradient(0, 20, 0, 118);
   torsoGrad.addColorStop(0, skinLight);
   torsoGrad.addColorStop(0.28, skin);
-  torsoGrad.addColorStop(0.75, skinMid);
+  torsoGrad.addColorStop(0.72, skinMid);
   torsoGrad.addColorStop(1, skinShadow);
 
   ctx.fillStyle = torsoGrad;
   ctx.beginPath();
-  ctx.moveTo(-neckW - 3, 20);
-  ctx.bezierCurveTo(-neckW - 18, 28, -shoulderW + 14, 32, -shoulderW, 46);
-  ctx.bezierCurveTo(-shoulderW - 4, 62, -chestW - 8, 86, -chestW, 108);
-  ctx.bezierCurveTo(-chestW + 5, 128, -waistW - 4, 146, -waistW, 174);
-  ctx.lineTo(waistW, 174);
-  ctx.bezierCurveTo(waistW + 4, 146, chestW - 5, 128, chestW, 108);
-  ctx.bezierCurveTo(chestW + 8, 86, shoulderW + 4, 62, shoulderW, 46);
-  ctx.bezierCurveTo(shoulderW - 14, 32, neckW + 18, 28, neckW + 3, 20);
+  ctx.moveTo(-neckW - 1, 22);
+  ctx.bezierCurveTo(-neckW - 8, 33, -shoulderW + 17, 34, -shoulderW + 5, 45);
+  ctx.bezierCurveTo(-shoulderW - 2, 56, -chestW - 6, 69, -chestW + 1, 82);
+  ctx.bezierCurveTo(-chestW + 5, 95, -waistW - 4, 105, -waistW, 116);
+  // Transição curva natural da cintura/ilíaco para dentro do cós
+  ctx.quadraticCurveTo(0, 121, waistW, 116);
+  ctx.bezierCurveTo(waistW + 4, 105, chestW - 5, 95, chestW - 1, 82);
+  ctx.bezierCurveTo(chestW + 6, 69, shoulderW + 2, 56, shoulderW - 5, 45);
+  ctx.bezierCurveTo(shoulderW - 17, 34, neckW + 8, 33, neckW + 1, 22);
   ctx.closePath();
   ctx.fill();
 
-  // Sombreamento lateral do torso (volume cilíndrico realista)
-  const sideShadeL = ctx.createLinearGradient(-shoulderW, 80, -waistW + 14, 80);
-  sideShadeL.addColorStop(0, 'rgba(0,0,0,0.28)');
-  sideShadeL.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = sideShadeL;
-  ctx.fill();
+  // Sombreamento cilíndrico lateral para volume tridimensional real
+  ctx.save();
+  ctx.clip();
+  const cylGrad = ctx.createLinearGradient(-shoulderW, 64, shoulderW, 64);
+  cylGrad.addColorStop(0, 'rgba(0,0,0,0.34)');
+  cylGrad.addColorStop(0.2, 'rgba(0,0,0,0.06)');
+  cylGrad.addColorStop(0.5, 'rgba(255,244,225,0.1)');
+  cylGrad.addColorStop(0.8, 'rgba(0,0,0,0.06)');
+  cylGrad.addColorStop(1, 'rgba(0,0,0,0.34)');
+  ctx.fillStyle = cylGrad;
+  ctx.fillRect(-shoulderW - 6, 20, (shoulderW + 6) * 2, 106);
 
-  const sideShadeR = ctx.createLinearGradient(shoulderW, 80, waistW - 14, 80);
-  sideShadeR.addColorStop(0, 'rgba(0,0,0,0.28)');
-  sideShadeR.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = sideShadeR;
-  ctx.fill();
+  // Sombra suave sob a axila/peitoral e oblíquos
+  for (const s of [-1, 1] as const) {
+    const latShade = ctx.createRadialGradient(s * (chestW - 2), 86, 2, s * (chestW - 2), 86, 24);
+    latShade.addColorStop(0, 'rgba(0,0,0,0.2)');
+    latShade.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = latShade;
+    ctx.beginPath();
+    ctx.ellipse(s * (chestW - 2), 86, 18, 28, s * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 
-  // Clavículas e fossa supraesternal
+  // Clavículas suaves e fossa supraesternal
   ctx.strokeStyle = skinShadow;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.6;
   ctx.lineCap = 'round';
-  ctx.globalAlpha = 0.62;
+  ctx.globalAlpha = 0.48;
   ctx.beginPath();
-  ctx.moveTo(-6, 36 + breath * 0.4);
-  ctx.quadraticCurveTo(-28, 34 + breath * 0.4, -shoulderW + 16, 44);
-  ctx.moveTo(6, 36 + breath * 0.4);
-  ctx.quadraticCurveTo(28, 34 + breath * 0.4, shoulderW - 16, 44);
+  ctx.moveTo(-5, 36 + breath * 0.3);
+  ctx.quadraticCurveTo(-21, 33.5 + breath * 0.3, -shoulderW + 14, 43);
+  ctx.moveTo(5, 36 + breath * 0.3);
+  ctx.quadraticCurveTo(21, 33.5 + breath * 0.3, shoulderW - 14, 43);
   ctx.stroke();
 
   ctx.fillStyle = skinShadow;
-  ctx.globalAlpha = 0.32;
+  ctx.globalAlpha = 0.26;
   ctx.beginPath();
-  ctx.ellipse(0, 38 + breath * 0.4, 6, 3.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 38 + breath * 0.3, 4.5, 2.5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
 
   if (isFemale) {
-    // Top esportivo atlético feminino no ringue
-    const topGrad = ctx.createLinearGradient(0, 44, 0, 108);
-    topGrad.addColorStop(0, trunkLight);
-    topGrad.addColorStop(0.55, trunkCol);
+    // Top esportivo atlético feminino com brilho suave de tecido
+    const topGrad = ctx.createLinearGradient(-chestW, 44, chestW, 76);
+    topGrad.addColorStop(0, trunkDark);
+    topGrad.addColorStop(0.32, trunkLight);
+    topGrad.addColorStop(0.68, trunkCol);
     topGrad.addColorStop(1, trunkDark);
     ctx.fillStyle = topGrad;
     ctx.beginPath();
-    ctx.moveTo(-36, 36);
-    ctx.lineTo(-24, 34);
-    ctx.quadraticCurveTo(0, 62, 24, 34);
-    ctx.lineTo(36, 36);
-    ctx.quadraticCurveTo(chestW + 2, 72, chestW - 4, 104);
-    ctx.quadraticCurveTo(0, 112, -chestW + 4, 104);
-    ctx.quadraticCurveTo(-chestW - 2, 72, -36, 36);
+    ctx.moveTo(-27, 35);
+    ctx.lineTo(-18, 34);
+    ctx.quadraticCurveTo(0, 52, 18, 34);
+    ctx.lineTo(27, 35);
+    ctx.quadraticCurveTo(chestW + 1, 58, chestW - 2, 78);
+    ctx.quadraticCurveTo(0, 84, -chestW + 2, 78);
+    ctx.quadraticCurveTo(-chestW - 1, 58, -27, 35);
     ctx.closePath();
     ctx.fill();
 
-    // Faixa elástica inferior do top
-    ctx.fillStyle = 'rgba(212, 175, 55, 0.78)';
-    ctx.fillRect(-chestW + 6, 101, (chestW - 6) * 2, 4.5);
-
-    // Linhas sutis do abdômen
-    ctx.strokeStyle = skinShadow;
-    ctx.lineWidth = 1.4;
-    ctx.globalAlpha = 0.36;
+    // Faixa elástica dourada curvada acompanhando a anatomia
+    ctx.strokeStyle = 'rgba(212, 175, 55, 0.85)';
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
-    ctx.moveTo(0, 114);
-    ctx.lineTo(0, 146);
+    ctx.moveTo(-chestW + 3, 76);
+    ctx.quadraticCurveTo(0, 81, chestW - 3, 76);
+    ctx.stroke();
+
+    // Linha alba suave
+    ctx.strokeStyle = skinShadow;
+    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = 0.26;
+    ctx.beginPath();
+    ctx.moveTo(0, 86);
+    ctx.lineTo(0, 108);
     ctx.stroke();
     ctx.globalAlpha = 1;
   } else {
-    // Anatomia peitoral masculina realista + linha alba + abdômen definido
-    const pecY = 84 + breath * 0.6;
+    // Peitoral masculino volumétrico com sombras suaves (sem traços retos artificiais)
+    const pecY = 67 + breath * 0.45;
+    for (const s of [-1, 1] as const) {
+      const pecShade = ctx.createRadialGradient(s * 17, pecY - 12, 3, s * 17, pecY - 8, 22);
+      pecShade.addColorStop(0, 'rgba(255,244,225,0.22)');
+      pecShade.addColorStop(0.65, 'rgba(0,0,0,0)');
+      pecShade.addColorStop(1, 'rgba(0,0,0,0.24)');
+      ctx.fillStyle = pecShade;
+      ctx.beginPath();
+      ctx.ellipse(s * 18, pecY - 10, 19, 12, s * -0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.strokeStyle = skinDeep;
-    ctx.lineWidth = 2.1;
-    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 1.6;
+    ctx.globalAlpha = 0.34;
     ctx.beginPath();
-    ctx.moveTo(-2, 54);
-    ctx.lineTo(-2, pecY - 2);
-    ctx.quadraticCurveTo(-24, pecY + 7, -chestW + 6, pecY - 12);
-    ctx.moveTo(2, 54);
-    ctx.lineTo(2, pecY - 2);
-    ctx.quadraticCurveTo(24, pecY + 7, chestW - 6, pecY - 12);
+    ctx.moveTo(-1, 47);
+    ctx.quadraticCurveTo(-2, 57, -2.5, pecY - 2);
+    ctx.quadraticCurveTo(-18, pecY + 4, -chestW + 5, pecY - 7);
+    ctx.moveTo(1, 47);
+    ctx.quadraticCurveTo(2, 57, 2.5, pecY - 2);
+    ctx.quadraticCurveTo(18, pecY + 4, chestW - 5, pecY - 7);
     ctx.stroke();
 
-    // Brilho superior do peitoral
-    ctx.fillStyle = skinLight;
-    ctx.globalAlpha = 0.22;
-    ctx.beginPath();
-    ctx.ellipse(-22, 66 + breath * 0.4, 16, 8, -0.15, 0, Math.PI * 2);
-    ctx.ellipse(22, 66 + breath * 0.4, 16, 8, 0.15, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Sombras sutis do abdômen (3 pares de gomos)
+    // Relevo abdominal natural em gradiente (suave e realista)
+    ctx.globalAlpha = 0.24;
     ctx.strokeStyle = skinShadow;
-    ctx.lineWidth = 1.6;
-    ctx.globalAlpha = 0.4;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(0, pecY + 4);
-    ctx.lineTo(0, 152);
-    for (const ay of [106, 124, 142]) {
-      ctx.moveTo(-20, ay);
-      ctx.quadraticCurveTo(-10, ay + 4, -2, ay);
-      ctx.moveTo(2, ay);
-      ctx.quadraticCurveTo(10, ay + 4, 20, ay);
-    }
+    ctx.lineTo(0, 108);
+    // Linhas suaves dos oblíquos em V (cintura atlética)
+    ctx.moveTo(-waistW + 4, 89);
+    ctx.quadraticCurveTo(-waistW + 9, 101, -waistW + 13, 110);
+    ctx.moveTo(waistW - 4, 89);
+    ctx.quadraticCurveTo(waistW - 9, 101, waistW - 13, 110);
     ctx.stroke();
+
+    for (const s of [-1, 1] as const) {
+      for (const ay of [78, 91, 103]) {
+        const abGrad = ctx.createRadialGradient(s * 9, ay, 1, s * 9, ay, 9);
+        abGrad.addColorStop(0, 'rgba(255,244,225,0.14)');
+        abGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = abGrad;
+        ctx.beginPath();
+        ctx.ellipse(s * 9, ay, 7.5, 4.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     ctx.globalAlpha = 1;
   }
 
-  // Cós do calção de boxe com faixa dourada na parte inferior do quadro
-  const waistGrad = ctx.createLinearGradient(0, 148, 0, 178);
-  waistGrad.addColorStop(0, trunkLight);
-  waistGrad.addColorStop(0.5, trunkCol);
-  waistGrad.addColorStop(1, trunkDark);
-  ctx.fillStyle = waistGrad;
+  // Coxas musculosas contornadas (substitui os cilindros retos tipo Lego)
+  for (const s of [-1, 1] as const) {
+    const legGrad = ctx.createLinearGradient(s * 6, 148, s * (hipW + 1), 148);
+    legGrad.addColorStop(0, skinShadow);
+    legGrad.addColorStop(0.45, skinLight);
+    legGrad.addColorStop(1, skinShadow);
+    ctx.fillStyle = legGrad;
+    ctx.beginPath();
+    ctx.moveTo(s * 6, 140);
+    ctx.quadraticCurveTo(s * 5, 160, s * 9, 178);
+    ctx.lineTo(s * (hipW - 4), 178);
+    ctx.quadraticCurveTo(s * (hipW + 2), 158, s * (hipW - 2), 140);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Calção de boxe em cetim com dobras suaves e contorno anatômico do quadril
+  const shortsGrad = ctx.createLinearGradient(-hipW, 112, hipW, 146);
+  shortsGrad.addColorStop(0, trunkDark);
+  shortsGrad.addColorStop(0.28, trunkLight);
+  shortsGrad.addColorStop(0.55, trunkCol);
+  shortsGrad.addColorStop(0.82, trunkLight);
+  shortsGrad.addColorStop(1, trunkDark);
+  ctx.fillStyle = shortsGrad;
   ctx.beginPath();
-  ctx.roundRect(-waistW - 2, 150, (waistW + 2) * 2, 28, 6);
+  ctx.moveTo(-waistW - 1, 111);
+  ctx.quadraticCurveTo(0, 117, waistW + 1, 111);
+  ctx.bezierCurveTo(hipW + 3, 124, hipW + 4, 136, hipW + 1, 148);
+  ctx.quadraticCurveTo(hipW * 0.55, 152, 6, 147);
+  ctx.quadraticCurveTo(0, 139, -6, 147);
+  ctx.quadraticCurveTo(-hipW * 0.55, 152, -hipW - 1, 148);
+  ctx.bezierCurveTo(-hipW - 4, 136, -hipW - 3, 124, -waistW - 1, 111);
+  ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#D4AF37';
-  ctx.fillRect(-waistW - 2, 150, (waistW + 2) * 2, 5);
-  ctx.fillStyle = '#0B0B10';
+  // Faixas laterais douradas de cetim + dobras verticais discretas
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.65)';
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.roundRect(-18, 155, 36, 12, 3);
-  ctx.fill();
-  ctx.strokeStyle = '#D4AF37';
-  ctx.lineWidth = 1.2;
+  ctx.moveTo(-waistW + 2, 119);
+  ctx.quadraticCurveTo(-hipW + 1, 134, -hipW + 2, 147);
+  ctx.moveTo(waistW - 2, 119);
+  ctx.quadraticCurveTo(hipW - 1, 134, hipW - 2, 147);
   ctx.stroke();
 
-  // Pescoço anatômico (estendendo-se até y = -2 para conectar sem nenhum espaço atrás do queixo do SVG)
+  ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-12, 124);
+  ctx.quadraticCurveTo(-14, 136, -11, 146);
+  ctx.moveTo(12, 124);
+  ctx.quadraticCurveTo(14, 136, 11, 146);
+  ctx.stroke();
+
+  // Cós elástico curvado seguindo a linha natural da cintura (sem barra amarela reta!)
+  const waistGrad = ctx.createLinearGradient(0, 108, 0, 121);
+  waistGrad.addColorStop(0, '#F3E5AB');
+  waistGrad.addColorStop(0.35, '#D4AF37');
+  waistGrad.addColorStop(0.85, '#9A781C');
+  waistGrad.addColorStop(1, '#6E5311');
+  ctx.fillStyle = waistGrad;
+  ctx.beginPath();
+  ctx.moveTo(-waistW - 1, 109);
+  ctx.quadraticCurveTo(0, 115, waistW + 1, 109);
+  ctx.lineTo(waistW + 2, 118);
+  ctx.quadraticCurveTo(0, 124, -waistW - 2, 118);
+  ctx.closePath();
+  ctx.fill();
+
+  // Linhas finas de franzido do elástico
+  ctx.strokeStyle = 'rgba(55, 38, 6, 0.32)';
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  for (let gx = -waistW + 6; gx <= waistW - 6; gx += 6) {
+    const dip = (1 - (gx / waistW) ** 2) * 5;
+    ctx.moveTo(gx, 110 + dip);
+    ctx.lineTo(gx, 118 + dip);
+  }
+  ctx.stroke();
+
+  // Etiqueta central chanfrada do calção (ouro + couro escuro)
+  const patchGrad = ctx.createLinearGradient(-13, 112, 13, 123);
+  patchGrad.addColorStop(0, '#232026');
+  patchGrad.addColorStop(0.5, '#121015');
+  patchGrad.addColorStop(1, '#2B2420');
+  ctx.fillStyle = patchGrad;
+  ctx.beginPath();
+  ctx.roundRect(-13, 113, 26, 9, 2.5);
+  ctx.fill();
+  ctx.strokeStyle = '#E5C65D';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Pescoço anatômico esculpido (tendões suaves + sombra do queixo)
   const neckGrad = ctx.createLinearGradient(-neckW, 0, neckW, 0);
   neckGrad.addColorStop(0, skinShadow);
   neckGrad.addColorStop(0.32, skin);
-  neckGrad.addColorStop(0.58, skinLight);
+  neckGrad.addColorStop(0.55, skinLight);
   neckGrad.addColorStop(1, skinShadow);
 
   ctx.fillStyle = neckGrad;
   ctx.beginPath();
-  ctx.moveTo(-neckW, -2);
-  ctx.lineTo(neckW, -2);
-  ctx.quadraticCurveTo(neckW + 3, 18, neckW + 6, 32);
-  ctx.quadraticCurveTo(0, 39, -neckW - 6, 32);
-  ctx.quadraticCurveTo(-neckW - 3, 18, -neckW, -2);
+  ctx.moveTo(-neckW, 6);
+  ctx.lineTo(neckW, 6);
+  ctx.quadraticCurveTo(neckW + 2, 22, neckW + 6.5, 33);
+  ctx.quadraticCurveTo(0, 39, -neckW - 6.5, 33);
+  ctx.quadraticCurveTo(-neckW - 2, 22, -neckW, 6);
   ctx.closePath();
   ctx.fill();
 
-  // Músculos esternocleidomastoideos (tendões em V no pescoço)
   ctx.strokeStyle = skinShadow;
-  ctx.lineWidth = 1.6;
-  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 1.3;
+  ctx.globalAlpha = 0.34;
   ctx.beginPath();
-  ctx.moveTo(-neckW + 3, 8);
-  ctx.lineTo(-4, 34);
-  ctx.moveTo(neckW - 3, 8);
-  ctx.lineTo(4, 34);
+  ctx.moveTo(-neckW + 2.5, 13);
+  ctx.quadraticCurveTo(-neckW * 0.5, 24, -2.5, 33);
+  ctx.moveTo(neckW - 2.5, 13);
+  ctx.quadraticCurveTo(neckW * 0.5, 24, 2.5, 33);
   ctx.stroke();
 
-  // Sombra projetada pelo queixo sobre o pescoço
-  ctx.globalAlpha = 0.44;
+  ctx.globalAlpha = 0.38;
   ctx.fillStyle = skinDeep;
   ctx.beginPath();
-  ctx.ellipse(0, 16, neckW + 1, 7.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 19, neckW * 0.96, 6, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
 
-  // Flash de impacto no torso quando atingido
   if (pose.hitFlash > 0.04) {
     ctx.fillStyle = `rgba(255, 240, 200, ${Math.min(0.28, pose.hitFlash * 0.34)})`;
     ctx.beginPath();
-    ctx.ellipse(0, 86, shoulderW * 0.85, 62, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 72, shoulderW * 0.8, 44, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -555,8 +910,8 @@ function drawRealisticOpponentTorso(
 }
 
 /**
- * Desenha as luvas de boxe do adversário na camada frontal (sobre o rosto SVG e o torso)
- * para manter a guarda alta e os socos vindo em direção à câmera com profundidade real.
+ * Desenha os ÚNICOS 2 braços completos do adversário (ombro -> antebraço -> luva)
+ * na camada frontal, travados às articulações dos ombros do tronco.
  */
 function drawOpponentGlovesOverlay(
   ctx: CanvasRenderingContext2D,
@@ -571,88 +926,172 @@ function drawOpponentGlovesOverlay(
   }
 ) {
   const { opponent, pose, kin, telegraphing, telegraphProgress, telegraphSide, t } = opts;
-  if (kin.isKnockedOut) return;
-
+  const isFemale = opponent.avatar.gender === 'F';
+  const skin = opponent.avatar.skinTone || '#D4A173';
+  const { shoulderSocketX, shoulderSocketY } = getOpponentBodyMetrics(isFemale, opponent.tierLabel);
   const { punchCurve } = kin;
 
   ctx.save();
   ctx.translate(kin.cx, kin.cy);
   ctx.scale(kin.bustScale, kin.bustScale);
+  ctx.rotate(kin.headRotate * 0.28);
 
-  const idleFloatL = Math.sin(t * 5.2) * 3.5;
-  const idleFloatR = Math.cos(t * 5.2) * 3.5;
+  const idleFloatL = Math.sin(t * 5.2) * 3;
+  const idleFloatR = Math.cos(t * 5.2) * 3;
 
-  let leftX = -62;
+  // Pose base: guarda alta de boxe aberta o suficiente para mostrar o rosto com clareza
+  let leftElbowX = -(shoulderSocketX + 7);
+  let leftElbowY = 82 + idleFloatL * 0.45;
+  let leftX = -46;
   let leftY = 26 + idleFloatL;
-  let leftScale = 0.82;
-  let leftRot = 0.22;
+  let leftScale = 0.72;
+  let leftRot = 0.16;
   let leftGlow: string | undefined;
 
-  let rightX = 62;
+  let rightElbowX = shoulderSocketX + 7;
+  let rightElbowY = 82 + idleFloatR * 0.45;
+  let rightX = 46;
   let rightY = 26 + idleFloatR;
-  let rightScale = 0.82;
-  let rightRot = -0.22;
+  let rightScale = 0.72;
+  let rightRot = -0.16;
   let rightGlow: string | undefined;
 
-  if (telegraphing) {
+  let drawLeftLast = false;
+
+  if (kin.isKnockedOut) {
+    // Braços caem relaxados ao lado do corpo durante o nocaute
+    leftElbowX = -(shoulderSocketX + 10);
+    leftElbowY = 84;
+    leftX = -(shoulderSocketX + 16);
+    leftY = 118;
+    leftScale = 0.66;
+    leftRot = -0.5;
+
+    rightElbowX = shoulderSocketX + 10;
+    rightElbowY = 84;
+    rightX = shoulderSocketX + 16;
+    rightY = 118;
+    rightScale = 0.66;
+    rightRot = 0.5;
+  } else if (telegraphing) {
     if (telegraphSide === -1) {
-      leftX = -86 - telegraphProgress * 18;
-      leftY = 22 - telegraphProgress * 14;
-      leftScale = 0.88 + telegraphProgress * 0.14;
-      leftRot = -0.28;
+      leftElbowX = -(shoulderSocketX + 16 + telegraphProgress * 8);
+      leftElbowY = 74 - telegraphProgress * 8;
+      leftX = -(62 + telegraphProgress * 18);
+      leftY = 24 - telegraphProgress * 10;
+      leftScale = 0.76 + telegraphProgress * 0.14;
+      leftRot = -0.32;
       leftGlow = '#EF4444';
+      drawLeftLast = true;
     } else {
-      rightX = 86 + telegraphProgress * 18;
-      rightY = 22 - telegraphProgress * 14;
-      rightScale = 0.88 + telegraphProgress * 0.14;
-      rightRot = 0.28;
+      rightElbowX = shoulderSocketX + 16 + telegraphProgress * 8;
+      rightElbowY = 74 - telegraphProgress * 8;
+      rightX = 62 + telegraphProgress * 18;
+      rightY = 24 - telegraphProgress * 10;
+      rightScale = 0.76 + telegraphProgress * 0.14;
+      rightRot = 0.32;
       rightGlow = '#EF4444';
     }
   } else if (pose.anim === 'jab' || pose.anim === 'cross' || pose.anim === 'hook') {
     if (pose.side === -1) {
-      leftX = -56 + 68 * punchCurve;
-      leftY = 26 + 28 * punchCurve;
-      leftScale = 0.82 + 1.42 * punchCurve;
-      leftRot = 0.22 - 0.35 * punchCurve;
+      leftElbowX = -(shoulderSocketX + 4) + 34 * punchCurve;
+      leftElbowY = 82 - 18 * punchCurve;
+      leftX = -38 + 48 * punchCurve;
+      leftY = 20 + 28 * punchCurve;
+      leftScale = 0.72 + 1.18 * punchCurve;
+      leftRot = 0.2 - 0.34 * punchCurve;
       leftGlow = '#F87171';
+      drawLeftLast = true;
     } else {
-      rightX = 56 - 68 * punchCurve;
-      rightY = 26 + 28 * punchCurve;
-      rightScale = 0.82 + 1.42 * punchCurve;
-      rightRot = -0.22 + 0.35 * punchCurve;
+      rightElbowX = shoulderSocketX + 4 - 34 * punchCurve;
+      rightElbowY = 82 - 18 * punchCurve;
+      rightX = 38 - 48 * punchCurve;
+      rightY = 20 + 28 * punchCurve;
+      rightScale = 0.72 + 1.18 * punchCurve;
+      rightRot = -0.2 + 0.34 * punchCurve;
       rightGlow = '#F87171';
     }
+  } else if (pose.anim === 'dodge') {
+    leftElbowX = -(shoulderSocketX + 2) + pose.side * 16 * punchCurve;
+    leftElbowY = 74 + 10 * punchCurve;
+    leftX = -26 + pose.side * 22 * punchCurve;
+    leftY = 18 + 14 * punchCurve;
+    leftRot = 0.24;
+
+    rightElbowX = shoulderSocketX + 2 + pose.side * 16 * punchCurve;
+    rightElbowY = 74 + 10 * punchCurve;
+    rightX = 26 + pose.side * 22 * punchCurve;
+    rightY = 18 + 14 * punchCurve;
+    rightRot = -0.24;
   } else if (pose.anim === 'hit') {
-    leftX = -78;
-    leftY = 44;
-    rightX = 78;
-    rightY = 44;
+    leftElbowX = -(shoulderSocketX + 10);
+    leftElbowY = 86;
+    leftX = -60;
+    leftY = 38;
+    leftRot = -0.22;
+
+    rightElbowX = shoulderSocketX + 10;
+    rightElbowY = 86;
+    rightX = 60;
+    rightY = 38;
+    rightRot = 0.22;
   } else if (pose.anim === 'win') {
-    leftX = -70;
-    leftY = -36 - Math.sin(t * 7) * 6;
-    rightX = 70;
-    rightY = -36 - Math.cos(t * 7) * 6;
+    leftElbowX = -(shoulderSocketX + 14);
+    leftElbowY = 16 - Math.sin(t * 7) * 3;
+    leftX = -(shoulderSocketX + 6);
+    leftY = -30 - Math.sin(t * 7) * 6;
+    leftScale = 0.78;
+    leftRot = -0.18;
+
+    rightElbowX = shoulderSocketX + 14;
+    rightElbowY = 16 - Math.cos(t * 7) * 3;
+    rightX = shoulderSocketX + 6;
+    rightY = -30 - Math.cos(t * 7) * 6;
+    rightScale = 0.78;
+    rightRot = 0.18;
   }
 
-  drawBoxingGlove3D(ctx, {
-    x: leftX,
-    y: leftY,
-    scale: leftScale,
-    rotation: leftRot,
-    color: opponent.glovesColor,
-    side: 1,
+  const leftArmArgs = {
+    dir: -1 as const,
+    shoulderX: -shoulderSocketX,
+    shoulderY: shoulderSocketY,
+    elbowX: leftElbowX,
+    elbowY: leftElbowY,
+    gloveX: leftX,
+    gloveY: leftY,
+    gloveScale: leftScale,
+    gloveRot: leftRot,
+    gloveColor: opponent.glovesColor,
     glowColor: leftGlow,
-  });
+    skin,
+    isFemale,
+    tier: opponent.tierLabel,
+  };
 
-  drawBoxingGlove3D(ctx, {
-    x: rightX,
-    y: rightY,
-    scale: rightScale,
-    rotation: rightRot,
-    color: opponent.glovesColor,
-    side: -1,
+  const rightArmArgs = {
+    dir: 1 as const,
+    shoulderX: shoulderSocketX,
+    shoulderY: shoulderSocketY,
+    elbowX: rightElbowX,
+    elbowY: rightElbowY,
+    gloveX: rightX,
+    gloveY: rightY,
+    gloveScale: rightScale,
+    gloveRot: rightRot,
+    gloveColor: opponent.glovesColor,
     glowColor: rightGlow,
-  });
+    skin,
+    isFemale,
+    tier: opponent.tierLabel,
+  };
+
+  if (drawLeftLast) {
+    drawOpponentArticulatedArm(ctx, rightArmArgs);
+    drawOpponentArticulatedArm(ctx, leftArmArgs);
+  } else {
+    drawOpponentArticulatedArm(ctx, leftArmArgs);
+    drawOpponentArticulatedArm(ctx, rightArmArgs);
+  }
 
   ctx.restore();
 }
@@ -666,10 +1105,11 @@ function drawFirstPersonPlayerGloves(
     pose: BoxerPoseState;
     skinTone: string;
     isGuarding: boolean;
+    muscleFactor: number;
     t: number;
   }
 ) {
-  const { pose, skinTone, isGuarding, t } = opts;
+  const { pose, skinTone, isGuarding, muscleFactor, t } = opts;
   const progress = pose.animDur > 0 ? Math.min(1, pose.animTime / pose.animDur) : 0;
   const punchCurve = progress < 0.3 ? progress / 0.3 : Math.max(0, 1 - (progress - 0.3) / 0.7);
 
@@ -785,6 +1225,7 @@ function drawFirstPersonPlayerGloves(
     glowColor: leftGlow,
     showForearm: true,
     skinTone,
+    muscleFactor,
   });
 
   drawBoxingGlove3D(ctx, {
@@ -797,6 +1238,7 @@ function drawFirstPersonPlayerGloves(
     glowColor: rightGlow,
     showForearm: true,
     skinTone,
+    muscleFactor,
   });
 
   // Barreira azul translúcida quando em Guarda
@@ -821,10 +1263,16 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
   playerAvatar,
   playerAge,
   playerStrengthLevel,
+  playerStrengthScore,
   isAdult,
   onComplete,
   onClose,
 }) => {
+  const muscleFactor =
+    typeof playerStrengthScore === 'number'
+      ? getArmMuscleFactor(playerStrengthScore)
+      : getArmMuscleFactorForLevel(playerStrengthLevel);
+
   const [selectedOpponent, setSelectedOpponent] = useState<BoxingOpponent | null>(null);
   const [playerHp, setPlayerHp] = useState(100);
   const [playerGhostHp, setPlayerGhostHp] = useState(100);
@@ -836,6 +1284,10 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
   const [timeLeft, setTimeLeft] = useState(ROUND_DURATION_SEC);
   const [outcome, setOutcome] = useState<BoxingMatchOutcome | null>(null);
   const [telegraphing, setTelegraphing] = useState(false);
+  const [guardActive, setGuardActive] = useState(false);
+  const [guardCooldownPct, setGuardCooldownPct] = useState(0);
+  const [punchBusy, setPunchBusy] = useState(false);
+  const [guardBroken, setGuardBroken] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fgCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -856,6 +1308,9 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
     dodgesCount: 0,
     timeLeft: ROUND_DURATION_SEC,
     guardUntil: 0,
+    guardCooldownUntil: 0,
+    guardBreakUntil: 0,
+    wasGuardingPrev: false,
     playerCooldownUntil: 0,
     oppNextAttackAt: 0,
     oppTelegraphStartAt: 0,
@@ -980,6 +1435,9 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
       e.dodgesCount = 0;
       e.timeLeft = ROUND_DURATION_SEC;
       e.guardUntil = 0;
+      e.guardCooldownUntil = 0;
+      e.guardBreakUntil = 0;
+      e.wasGuardingPrev = false;
       e.playerCooldownUntil = 0;
       e.oppNextAttackAt = now + 1150;
       e.oppTelegraphStartAt = 0;
@@ -1006,6 +1464,10 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
       setSpecialCharge(0);
       setTimeLeft(ROUND_DURATION_SEC);
       setTelegraphing(false);
+      setGuardActive(false);
+      setGuardCooldownPct(0);
+      setPunchBusy(false);
+      setGuardBroken(false);
       setOutcome(null);
     },
     [playerStrengthLevel]
@@ -1024,26 +1486,36 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
       const e = engineRef.current;
       if (!e.running) return;
       const now = performance.now();
-      if (now < e.playerCooldownUntil) return;
-
-      const cost = kind === 'jab' ? 12 : kind === 'cross' ? 24 : 28;
-      if (kind === 'hook' && e.specialCharge < 100) {
-        playError();
+      const check = canThrowBoxingPunch({
+        kind,
+        now,
+        stamina: e.stamina,
+        specialCharge: e.specialCharge,
+        playerCooldownUntil: e.playerCooldownUntil,
+        guardUntil: e.guardUntil,
+        guardBreakUntil: e.guardBreakUntil,
+        playerAnim: e.playerPose.anim,
+      });
+      if (!check.allowed) {
+        if (check.reason === 'stamina') {
+          playError();
+          pushCallout('SEM FÔLEGO!', LOGICAL_W / 2, 194, '#F59E0B');
+        } else if (check.reason === 'special') {
+          playError();
+        }
         return;
       }
-      if (e.stamina < cost) {
-        playError();
-        return;
-      }
 
-      e.stamina = Math.max(0, e.stamina - cost);
+      e.stamina = Math.max(0, e.stamina - check.cost);
       setStamina(Math.round(e.stamina));
-      e.playerCooldownUntil = now + (kind === 'jab' ? 260 : kind === 'cross' ? 450 : 540);
+      const cd = BOXING_PUNCH_COOLDOWN_MS[kind];
+      e.playerCooldownUntil = now + cd;
+      setPunchBusy(true);
       const hitSide: -1 | 1 = kind === 'jab' ? 1 : -1;
       e.playerPose = {
         anim: kind,
         animTime: 0,
-        animDur: kind === 'jab' ? 0.24 : kind === 'cross' ? 0.35 : 0.44,
+        animDur: kind === 'jab' ? 0.28 : kind === 'cross' ? 0.4 : 0.48,
         hitFlash: 0,
         side: hitSide,
       };
@@ -1053,21 +1525,116 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
         (kind === 'jab' ? 8 : kind === 'cross' ? 16 : 28) +
         Math.max(0, playerStrengthLevel - 1) * 2.5;
       const comboMult = 1 + Math.min(0.35, e.combo * 0.06);
-      const finalDmg = Math.round(baseDmg * comboMult * (isCounter ? 1.45 : 1));
+      const impactX = LOGICAL_W / 2 + hitSide * 10;
+      const impactY = 112;
+
+      // Balance wind-up counter defense fairly by opponent difficulty
+      const isPro = e.opponent.tierLabel === 'Profissional';
+      const telegraphProgress = isCounter
+        ? Math.max(
+            0,
+            Math.min(
+              1,
+              (now - e.oppTelegraphStartAt) / Math.max(1, e.oppTelegraphUntil - e.oppTelegraphStartAt)
+            )
+          )
+        : 0;
+      const telegraphDef = isCounter
+        ? resolveBoxingTelegraphDefense({
+            tierLabel: e.opponent.tierLabel,
+            baseDodge: e.opponent.dodgeChance ?? 0.1,
+            baseBlock: e.opponent.blockChance ?? 0.1,
+            punchKind: kind,
+            telegraphProgress,
+          })
+        : null;
+      const dodgeMult = kind === 'jab' ? 0.92 : kind === 'hook' ? 0.65 : 1.05;
+      const effectiveDodge = telegraphDef
+        ? telegraphDef.dodgeChance
+        : isPro
+        ? 0.5
+        : Math.min(0.62, (e.opponent.dodgeChance ?? 0.1) * dodgeMult);
+      const effectiveBlock = telegraphDef
+        ? telegraphDef.blockChance
+        : (e.opponent.blockChance ?? 0.1) * (kind === 'hook' ? 0.4 : 1);
+      const roll = Math.random();
+
+      if (e.oppPose.anim !== 'ko' && roll < effectiveDodge) {
+        e.combo = 0;
+        setCombo(0);
+        if (kind === 'hook') {
+          e.specialCharge = 25;
+          setSpecialCharge(25);
+        }
+
+        if (isPro) {
+          // Visible dodge followed by a clearly telegraphed counter-punch (gives player reaction time to guard!)
+          const counterSide: -1 | 1 = hitSide === 1 ? -1 : 1;
+          e.oppPose = {
+            anim: 'dodge',
+            animTime: 0,
+            animDur: 0.28,
+            hitFlash: 0,
+            side: counterSide,
+          };
+          if (!e.oppPendingStrike) {
+            e.oppPendingStrike = true;
+            e.oppTelegraphStartAt = now;
+            e.oppTelegraphUntil = now + Math.max(540, Math.round((e.opponent.telegraphMs ?? 680) * 0.85));
+            e.oppStrikeSide = counterSide;
+            e.oppNextAttackAt = Math.max(e.oppNextAttackAt, e.oppTelegraphUntil + 420);
+            setTelegraphing(true);
+            pushCallout('ESQUIVOU! CONTRA-ATAQUE!', impactX, impactY - 30, '#FBBF24');
+          } else {
+            pushCallout('ESQUIVOU!', impactX, impactY - 30, '#38BDF8');
+          }
+          playUiClick();
+        } else {
+          e.oppPose = {
+            anim: 'dodge',
+            animTime: 0,
+            animDur: 0.34,
+            hitFlash: 0,
+            side: hitSide === 1 ? -1 : 1,
+          };
+          pushCallout('ESQUIVOU!', impactX, impactY - 30, '#38BDF8');
+          playUiClick();
+        }
+        return;
+      }
+
+      const wasBlocked = e.oppPose.anim !== 'ko' && roll < effectiveDodge + effectiveBlock;
+      const counterInterrupted = Boolean(
+        isCounter && !wasBlocked && telegraphDef?.canCancelStrike
+      );
+      const finalDmg = Math.max(
+        2,
+        Math.round(
+          baseDmg *
+            comboMult *
+            (counterInterrupted ? 1.4 : isCounter ? 1.15 : 1) *
+            (wasBlocked ? 0.32 : 1)
+        )
+      );
 
       if (kind === 'hook') {
         e.specialCharge = 0;
         setSpecialCharge(0);
       } else {
-        e.specialCharge = Math.min(100, e.specialCharge + (isCounter ? 32 : kind === 'cross' ? 24 : 15));
+        e.specialCharge = Math.min(
+          100,
+          e.specialCharge + (counterInterrupted ? 28 : kind === 'cross' ? 24 : 15)
+        );
         setSpecialCharge(Math.round(e.specialCharge));
       }
 
-      e.punchesLanded += 1;
-      e.combo += 1;
-      setCombo(e.combo);
+      if (!wasBlocked) {
+        e.punchesLanded += 1;
+        e.combo += 1;
+        setCombo(e.combo);
+      }
 
-      if (isCounter) {
+      if (counterInterrupted) {
         e.oppPendingStrike = false;
         e.oppNextAttackAt = now + e.opponent.speedMs + 420;
         setTelegraphing(false);
@@ -1076,10 +1643,10 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
       e.opponentHp = Math.max(0, e.opponentHp - finalDmg);
       setOpponentHp(Math.round(e.opponentHp));
       e.oppPose = {
-        anim: 'hit',
+        anim: wasBlocked ? 'guard' : 'hit',
         animTime: 0,
-        animDur: 0.32,
-        hitFlash: 1,
+        animDur: wasBlocked ? 0.24 : 0.32,
+        hitFlash: wasBlocked ? 0.35 : 1,
         side: hitSide,
       };
 
@@ -1093,28 +1660,48 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
         };
       }
 
-      const impactX = LOGICAL_W / 2 + hitSide * 10;
-      const impactY = 112;
-      spawnBurst(impactX, impactY, kind === 'hook' ? 18 : 10, kind === 'hook' ? '#FACC15' : '#FDE68A', 'spark');
-      spawnBurst(impactX, impactY - 8, kind === 'jab' ? 5 : 9, '#E0F2FE', 'sweat');
-
-      pushCallout(
-        isCounter
-          ? `CONTRA-ATAQUE! -${finalDmg}`
-          : kind === 'hook'
-          ? `GANCHO BRUTAL! -${finalDmg}`
-          : `-${finalDmg}`,
+      spawnBurst(
         impactX,
-        impactY - 34,
-        isCounter || kind === 'hook' ? '#FACC15' : '#F8FAFC'
+        impactY,
+        wasBlocked ? 7 : kind === 'hook' ? 18 : 10,
+        wasBlocked ? '#94A3B8' : kind === 'hook' ? '#FACC15' : '#FDE68A',
+        'spark'
       );
-
-      playUiClick();
+      if (!wasBlocked) {
+        spawnBurst(impactX, impactY - 8, kind === 'jab' ? 5 : 9, '#E0F2FE', 'sweat');
+        if (kind !== 'jab' || e.opponentHp / e.opponentMaxHp < 0.65) {
+          spawnBurst(impactX, impactY - 4, kind === 'hook' ? 8 : 4, '#991B1B', 'sweat');
+        }
+      }
 
       if (e.opponentHp <= 0) {
-        pushCallout('NOCAUTE!', LOGICAL_W / 2, 74, '#FACC15');
+        e.callouts = [];
+        pushCallout('NOCAUTE!', LOGICAL_W / 2, 42, '#FACC15');
+        pushCallout(
+          isCounter ? `CONTRA-ATAQUE! -${finalDmg}` : `-${finalDmg}`,
+          LOGICAL_W / 2,
+          62,
+          '#F8FAFC'
+        );
         finishFight(e.playerHp, 0);
+      } else {
+        pushCallout(
+          wasBlocked
+            ? `BLOQUEADO -${finalDmg}`
+            : counterInterrupted
+            ? `CONTRA-ATAQUE! -${finalDmg}`
+            : isCounter
+            ? `TROCA! -${finalDmg}`
+            : kind === 'hook'
+            ? `GANCHO BRUTAL! -${finalDmg}`
+            : `-${finalDmg}`,
+          impactX,
+          impactY - 34,
+          wasBlocked ? '#CBD5E1' : counterInterrupted || kind === 'hook' ? '#FACC15' : '#F8FAFC'
+        );
       }
+
+      playUiClick();
     },
     [finishFight, playerStrengthLevel, pushCallout, spawnBurst]
   );
@@ -1123,10 +1710,37 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
     const e = engineRef.current;
     if (!e.running) return;
     const now = performance.now();
-    e.guardUntil = now + 780;
-    e.playerPose = { anim: 'guard', animTime: 0, animDur: 0.78, hitFlash: 0, side: 1 };
+    const check = canActivateBoxingGuard({
+      now,
+      stamina: e.stamina,
+      playerCooldownUntil: e.playerCooldownUntil,
+      guardUntil: e.guardUntil,
+      guardCooldownUntil: e.guardCooldownUntil,
+      guardBreakUntil: e.guardBreakUntil,
+      playerAnim: e.playerPose.anim,
+    });
+    if (!check.allowed) {
+      if (check.reason === 'stamina') {
+        playError();
+        pushCallout('SEM FÔLEGO!', LOGICAL_W / 2, 194, '#F59E0B');
+      }
+      return;
+    }
+
+    e.stamina = Math.max(0, e.stamina - check.cost);
+    setStamina(Math.round(e.stamina));
+    e.guardUntil = now + BOXING_GUARD_DURATION_MS;
+    e.wasGuardingPrev = true;
+    e.playerPose = {
+      anim: 'guard',
+      animTime: 0,
+      animDur: BOXING_GUARD_DURATION_MS / 1000,
+      hitFlash: 0,
+      side: 1,
+    };
+    setGuardActive(true);
     playUiClick();
-  }, []);
+  }, [pushCallout]);
 
   useEffect(() => {
     if (!selectedOpponent || outcome) return;
@@ -1161,13 +1775,44 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
       const dt = inHitstop ? rawDt * 0.12 : rawDt;
 
       if (e.running) {
-        const staminaRate = now < e.guardUntil ? 12 : 25;
-        e.stamina = Math.min(100, e.stamina + staminaRate * dt);
+        const isGuardingNow = now < e.guardUntil;
+        // Quando a guarda termina naturalmente, aplica cooldown para impedir spam infinito de defesa
+        if (e.wasGuardingPrev && !isGuardingNow) {
+          e.wasGuardingPrev = false;
+          e.guardCooldownUntil = Math.max(e.guardCooldownUntil, now + BOXING_GUARD_COOLDOWN_MS);
+          setGuardActive(false);
+        }
+
+        if (isGuardingNow) {
+          // Segurar/manter guarda drena fôlego em vez de regenerar!
+          e.stamina = Math.max(0, e.stamina - BOXING_GUARD_DRAIN_PER_SEC * dt);
+          if (e.stamina <= 0) {
+            e.guardUntil = 0;
+            e.wasGuardingPrev = false;
+            e.guardCooldownUntil = now + BOXING_GUARD_COOLDOWN_MS + 250;
+            e.playerPose = { anim: 'idle', animTime: 0, animDur: 0.2, hitFlash: 0, side: 1 };
+            setGuardActive(false);
+            pushCallout('GUARDA CANSADA!', LOGICAL_W / 2, 188, '#F59E0B');
+          }
+        } else {
+          e.stamina = Math.min(100, e.stamina + BOXING_STAMINA_REGEN_PER_SEC * dt);
+        }
+
         setStamina((prev) =>
-          Math.abs(prev - e.stamina) >= 4 || (e.stamina >= 100 && prev < 100)
+          Math.abs(prev - e.stamina) >= 2 || (e.stamina >= 100 && prev < 100) || (e.stamina <= 0 && prev > 0)
             ? Math.round(e.stamina)
             : prev
         );
+
+        const nextCooldownRem = Math.max(0, e.guardCooldownUntil - now);
+        const nextCooldownPct = Math.round((nextCooldownRem / BOXING_GUARD_COOLDOWN_MS) * 100);
+        setGuardCooldownPct((prev) => (Math.abs(prev - nextCooldownPct) >= 5 || (nextCooldownPct === 0 && prev !== 0) ? nextCooldownPct : prev));
+
+        const nextPunchBusy = now < e.playerCooldownUntil || e.playerPose.anim === 'jab' || e.playerPose.anim === 'cross' || e.playerPose.anim === 'hook' || e.playerPose.anim === 'hit' || now < e.guardBreakUntil;
+        setPunchBusy((prev) => (prev !== nextPunchBusy ? nextPunchBusy : prev));
+
+        const nextGuardBroken = now < e.guardBreakUntil;
+        setGuardBroken((prev) => (prev !== nextGuardBroken ? nextGuardBroken : prev));
 
         e.timeLeft = Math.max(0, e.timeLeft - dt);
         const ceilSec = Math.ceil(e.timeLeft);
@@ -1177,12 +1822,10 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
         }
         if (e.timeLeft <= 0) {
           finishFight(e.playerHp, e.opponentHp);
-        }
-
-        if (!e.oppPendingStrike && now >= e.oppNextAttackAt) {
+        } else if (!e.oppPendingStrike && now >= e.oppNextAttackAt) {
           e.oppPendingStrike = true;
           e.oppTelegraphStartAt = now;
-          e.oppTelegraphUntil = now + 560;
+          e.oppTelegraphUntil = now + (e.opponent.telegraphMs ?? 560);
           e.oppStrikeSide = Math.random() < 0.5 ? -1 : 1;
           setTelegraphing(true);
         } else if (e.oppPendingStrike && now >= e.oppTelegraphUntil) {
@@ -1199,27 +1842,58 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
 
           const guarded = now < e.guardUntil;
           if (guarded) {
-            e.dodgesCount += 1;
-            const chip = Math.max(2, Math.round(e.opponent.attackPower * 0.18));
-            e.playerHp = Math.max(1, e.playerHp - chip);
-            e.specialCharge = Math.min(100, e.specialCharge + 22);
-            setPlayerHp(Math.round(e.playerHp));
-            setSpecialCharge(Math.round(e.specialCharge));
-            e.shakePower = 3.2;
-            spawnBurst(LOGICAL_W / 2, 168, 12, '#60A5FA', 'spark');
-            pushCallout('BLOQUEADO!', LOGICAL_W / 2, 146, '#60A5FA');
-            playUiClick();
+            const blockRes = resolveBoxingGuardHit({
+              attackPower: e.opponent.attackPower,
+              stamina: e.stamina,
+            });
+            e.stamina = blockRes.nextStamina;
+            setStamina(Math.round(e.stamina));
+            e.guardUntil = 0;
+            e.wasGuardingPrev = false;
+            e.guardCooldownUntil = now + BOXING_GUARD_COOLDOWN_MS + (blockRes.broken ? 400 : 0);
+            setGuardActive(false);
+
+            e.playerHp = Math.max(0, Math.round(e.playerHp) - blockRes.damage);
+            setPlayerHp(e.playerHp);
+
+            if (blockRes.broken) {
+              e.combo = 0;
+              setCombo(0);
+              e.guardBreakUntil = now + BOXING_GUARD_BREAK_STUN_MS;
+              e.playerPose = { anim: 'hit', animTime: 0, animDur: 0.48, hitFlash: 1, side: e.oppStrikeSide };
+              e.hitstopUntil = now + 65;
+              e.shakePower = 9.0;
+              e.damageVignette = 0.85;
+              spawnBurst(LOGICAL_W / 2, 174, 16, '#F59E0B', 'spark');
+              pushCallout(e.playerHp <= 0 ? 'NOCAUTEADO!' : `QUEBRA DE GUARDA! -${blockRes.damage}`, LOGICAL_W / 2, 148, '#F59E0B');
+              playError();
+            } else {
+              e.dodgesCount += 1;
+              e.specialCharge = Math.min(100, e.specialCharge + blockRes.specialGain);
+              setSpecialCharge(Math.round(e.specialCharge));
+              e.shakePower = 3.8;
+              spawnBurst(LOGICAL_W / 2, 168, 12, '#60A5FA', 'spark');
+              pushCallout(e.playerHp <= 0 ? 'NOCAUTEADO!' : `BLOQUEADO -${blockRes.damage}`, LOGICAL_W / 2, 146, e.playerHp <= 0 ? '#EF4444' : '#60A5FA');
+              playUiClick();
+            }
+
+            if (e.playerHp <= 0) {
+              playError();
+              finishFight(0, e.opponentHp);
+            }
           } else {
-            const dmg = e.opponent.attackPower;
-            e.playerHp = Math.max(0, e.playerHp - dmg);
+            const dmg = Math.round(e.opponent.attackPower);
+            // Guarantee exact integer HP so the player always loses at 0 HP on knockout
+            e.playerHp = Math.max(0, Math.round(e.playerHp) - dmg);
             e.combo = 0;
-            setPlayerHp(Math.round(e.playerHp));
+            setPlayerHp(e.playerHp);
             setCombo(0);
             e.playerPose = { anim: 'hit', animTime: 0, animDur: 0.34, hitFlash: 1, side: e.oppStrikeSide };
             e.hitstopUntil = now + 55;
             e.shakePower = 8.5;
             e.damageVignette = 0.72;
             spawnBurst(LOGICAL_W / 2, 174, 14, '#F87171', 'spark');
+            spawnBurst(LOGICAL_W / 2, 178, 5, '#991B1B', 'sweat');
             pushCallout(`-${dmg}`, LOGICAL_W / 2, 160, '#FCA5A5');
             playError();
 
@@ -1229,7 +1903,7 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
             }
           }
 
-          e.oppNextAttackAt = now + e.opponent.speedMs + Math.random() * 460;
+          e.oppNextAttackAt = now + e.opponent.speedMs + 240 + Math.random() * 440;
         }
       }
 
@@ -1401,7 +2075,7 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
             ctx.strokeStyle = `rgba(239, 68, 68, ${pulse})`;
             ctx.lineWidth = 3;
             ctx.beginPath();
-            ctx.arc(LOGICAL_W / 2, 102, 62 + pulse * 8, 0, Math.PI * 2);
+            ctx.arc(LOGICAL_W / 2, 94, 58 + pulse * 8, 0, Math.PI * 2);
             ctx.stroke();
           }
 
@@ -1474,6 +2148,7 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
             pose: e.playerPose,
             skinTone: playerAvatar.skinTone || '#C9976B',
             isGuarding: now < e.guardUntil && e.running,
+            muscleFactor,
             t: tSec,
           });
 
@@ -1513,7 +2188,7 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [selectedOpponent, playerAvatar, finishFight, pushCallout, spawnBurst]);
+  }, [selectedOpponent, playerAvatar, muscleFactor, finishFight, pushCallout, spawnBurst]);
 
   const playerMaxHp = engineRef.current.playerMaxHp || 100;
   const oppMaxHp = selectedOpponent?.maxHp || 100;
@@ -1536,7 +2211,7 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#D4AF37] uppercase tracking-wider">
               <Swords className="w-3.5 h-3.5 shrink-0" />
-              <span>Clube de Boxe · Visão em 1ª Pessoa</span>
+              <span>Clube de Boxe · Visão em Primeira Pessoa</span>
             </div>
             <h3
               id="boxing-minigame-title"
@@ -1545,14 +2220,6 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
               {selectedOpponent ? `Combate contra ${selectedOpponent.name}` : 'Escolha seu Adversário no Ringue'}
             </h3>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar luta de boxe"
-            className="btn-tactile p-1.5 rounded-lg text-[#9C978E] hover:text-[#F4F1EA] hover:bg-white/5 cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Tela 1: Seleção de Adversário */}
@@ -1600,6 +2267,14 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              data-testid="boxing-cancel-btn"
+              onClick={onClose}
+              className="btn-tactile w-full py-2 rounded-xl border border-white/12 bg-[#1A1A22] hover:bg-[#23232D] text-xs font-semibold text-[#C5C0B8] cursor-pointer"
+            >
+              Cancelar
+            </button>
           </div>
         )}
 
@@ -1618,7 +2293,10 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center justify-between gap-1 text-[10px]">
                     <span className="font-semibold text-[#F4F1EA] break-words">{playerName}</span>
-                    <span className="font-mono-num font-bold text-emerald-400 shrink-0">
+                    <span
+                      data-testid="boxing-player-hp"
+                      className="font-mono-num font-bold text-emerald-400 shrink-0"
+                    >
                       {Math.round(playerHp)}
                     </span>
                   </div>
@@ -1640,7 +2318,7 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
                   data-testid="boxing-timer"
                   className="font-mono-num text-sm font-black text-[#D4AF37] leading-none"
                 >
-                  {timeLeft}s
+                  {timeLeft} segundos
                 </div>
                 {combo >= 2 && (
                   <div className="text-[9px] font-bold text-amber-300 mt-0.5">
@@ -1692,10 +2370,29 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
                 className="pointer-events-none absolute inset-0 w-full h-full select-none"
                 aria-hidden="true"
               >
+                <defs>
+                  <radialGradient id="box-bruise-eye-r" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="#1E0A2E" stopOpacity="0.82" />
+                    <stop offset="44%" stopColor="#4C1D57" stopOpacity="0.6" />
+                    <stop offset="76%" stopColor="#7F1D1D" stopOpacity="0.34" />
+                    <stop offset="100%" stopColor="#9A3412" stopOpacity="0" />
+                  </radialGradient>
+                  <radialGradient id="box-bruise-cheek-l" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="#3B0764" stopOpacity="0.66" />
+                    <stop offset="48%" stopColor="#6D2849" stopOpacity="0.44" />
+                    <stop offset="82%" stopColor="#991B1B" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="#7C2D12" stopOpacity="0" />
+                  </radialGradient>
+                  <radialGradient id="box-swell-red" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="#B91C1C" stopOpacity="0.44" />
+                    <stop offset="65%" stopColor="#DC2626" stopOpacity="0.16" />
+                    <stop offset="100%" stopColor="#DC2626" stopOpacity="0" />
+                  </radialGradient>
+                </defs>
                 <g
                   ref={oppHeadGroupRef}
                   data-testid="boxing-opponent-profile-head"
-                  transform={`translate(${LOGICAL_W / 2}, 108)`}
+                  transform={`translate(${LOGICAL_W / 2}, 98)`}
                 >
                   <g transform="translate(-51.2, -59) scale(0.64)">
                     <Stylized3DHeadContent
@@ -1709,22 +2406,137 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
                       isPressingEffort={telegraphing}
                     />
                   </g>
-                  {oppHpPct < 65 && (
-                    <ellipse
-                      cx="14"
-                      cy="0"
-                      rx="7.5"
-                      ry="3.8"
-                      fill="#5B21B6"
-                      opacity={Math.min(0.45, ((65 - oppHpPct) / 65) * 0.55)}
-                    />
-                  )}
-                  {oppHpPct < 35 && (
-                    <g>
-                      <ellipse cx="-12" cy="-14" rx="5.5" ry="2.4" fill="#991B1B" opacity="0.52" />
-                      <line x1="-16" y1="-15" x2="-8" y2="-12" stroke="#DC2626" strokeWidth="1.5" strokeLinecap="round" />
-                    </g>
-                  )}
+
+                  {/* Efeitos progressivos realistas de hematoma, inchaço, cortes e sangue no rosto */}
+                  <g data-testid="boxing-opponent-injuries">
+                    {/* Estágio 1 (< 85%): Rubor e escoriação leve na bochecha / maçã do rosto */}
+                    {oppHpPct < 85 && (
+                      <g opacity={Math.min(0.85, ((85 - oppHpPct) / 35) * 0.85)}>
+                        <ellipse cx="14.5" cy="-2" rx="10.5" ry="6.2" fill="url(#box-swell-red)" />
+                        <ellipse cx="-14.5" cy="-1.5" rx="9" ry="5.5" fill="url(#box-swell-red)" />
+                        <ellipse cx="0" cy="-1.8" rx="4.5" ry="3.2" fill="#DC2626" opacity="0.22" />
+                      </g>
+                    )}
+
+                    {/* Estágio 2 (< 65%): Hematoma roxo/azulado profundo abaixo do olho direito + inchaço */}
+                    {oppHpPct < 65 && (
+                      <g opacity={Math.min(1, ((65 - oppHpPct) / 30) * 1.0)}>
+                        <ellipse cx="15.2" cy="-4.6" rx="10.2" ry="6.4" fill="url(#box-bruise-eye-r)" />
+                        {/* Pálpebra inferior inchada */}
+                        <path
+                          d="M 8.2 -4.8 Q 15.2 -1.2, 22.0 -5.2"
+                          fill="none"
+                          stroke="#3B0764"
+                          strokeWidth="1.5"
+                          strokeOpacity="0.6"
+                          strokeLinecap="round"
+                        />
+                        <path
+                          d="M 9.6 -3.8 Q 15.2 -2.0, 20.6 -4.0"
+                          fill="none"
+                          stroke="#FDE68A"
+                          strokeWidth="0.65"
+                          strokeOpacity="0.32"
+                          strokeLinecap="round"
+                        />
+                        {/* Escoriação na ponta/ponte do nariz */}
+                        <path
+                          d="M -1.8 -3.5 L 1.9 -1.4"
+                          stroke="#7F1D1D"
+                          strokeWidth="1.15"
+                          strokeOpacity="0.72"
+                          strokeLinecap="round"
+                        />
+                      </g>
+                    )}
+
+                    {/* Estágio 3 (< 45%): Olho esquerdo inchado + corte na sobrancelha com fio de sangue + hematoma malar */}
+                    {oppHpPct < 45 && (
+                      <g opacity={Math.min(1, ((45 - oppHpPct) / 25) * 1.0)}>
+                        <ellipse cx="-14.5" cy="-1.8" rx="9.8" ry="6.6" fill="url(#box-bruise-cheek-l)" />
+                        <ellipse cx="-15.2" cy="-12.4" rx="6.6" ry="2.8" fill="url(#box-swell-red)" />
+                        {/* Corte profundo na sobrancelha esquerda */}
+                        <path
+                          d="M -19.8 -13.2 L -14.8 -12.0 L -10.8 -11.4"
+                          fill="none"
+                          stroke="#450A0A"
+                          strokeWidth="1.55"
+                          strokeLinecap="round"
+                        />
+                        <path
+                          d="M -19.2 -13.0 L -11.4 -11.6"
+                          fill="none"
+                          stroke="#DC2626"
+                          strokeWidth="0.75"
+                          strokeLinecap="round"
+                        />
+                        {/* Fio de sangue escorrendo pela têmpora esquerda */}
+                        <path
+                          d="M -15.5 -11.8 C -16.8 -7.4, -19.0 -3.0, -18.2 3.4"
+                          fill="none"
+                          stroke="#991B1B"
+                          strokeWidth="1.25"
+                          strokeLinecap="round"
+                        />
+                        <path
+                          d="M -15.3 -11.6 C -16.4 -8.6, -18.0 -4.6, -17.8 0.4"
+                          fill="none"
+                          stroke="#DC2626"
+                          strokeWidth="0.55"
+                          strokeOpacity="0.78"
+                          strokeLinecap="round"
+                        />
+                        <circle cx="-18.2" cy="4.1" r="1.1" fill="#7F1D1D" />
+                        {/* Sangramento nasal sutil */}
+                        <path
+                          d="M -1.5 2.0 C -1.8 4.8, -1.2 6.8, -0.6 8.8"
+                          fill="none"
+                          stroke="#991B1B"
+                          strokeWidth="1.15"
+                          strokeLinecap="round"
+                        />
+                      </g>
+                    )}
+
+                    {/* Estágio 4 (< 25%): Lábio partido, inchaço severo, hematoma no maxilar e sangue no queixo */}
+                    {oppHpPct < 25 && (
+                      <g opacity={Math.min(1, 0.72 + ((25 - oppHpPct) / 25) * 0.28)}>
+                        <ellipse cx="14.2" cy="8.5" rx="9.5" ry="6.2" fill="url(#box-bruise-cheek-l)" />
+                        {/* Olho direito quase fechado por edema */}
+                        <path
+                          d="M 8.0 -9.2 Q 15.2 -5.2, 22.4 -8.8"
+                          fill="none"
+                          stroke="#3B0764"
+                          strokeWidth="3.2"
+                          strokeOpacity="0.58"
+                          strokeLinecap="round"
+                        />
+                        {/* Lábio inferior cortado */}
+                        <ellipse cx="4.8" cy="13.2" rx="4.2" ry="2.2" fill="#7F1D1D" opacity="0.72" />
+                        <path
+                          d="M 3.2 12.6 L 6.2 13.8"
+                          stroke="#450A0A"
+                          strokeWidth="1.2"
+                          strokeLinecap="round"
+                        />
+                        <path
+                          d="M 4.6 13.8 C 5.0 17.5, 4.2 21.0, 3.6 24.0"
+                          fill="none"
+                          stroke="#991B1B"
+                          strokeWidth="1.2"
+                          strokeLinecap="round"
+                        />
+                        {/* Segundo corte na bochecha direita */}
+                        <path
+                          d="M 11.2 -0.2 L 19.6 2.8"
+                          stroke="#450A0A"
+                          strokeWidth="1.35"
+                          strokeLinecap="round"
+                        />
+                        <circle cx="15.4" cy="2.6" r="1.0" fill="#B91C1C" />
+                      </g>
+                    )}
+                  </g>
                   <ellipse
                     ref={oppHitFlashRef}
                     cx="0"
@@ -1834,55 +2646,123 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
               </div>
             ) : (
               <div className="grid grid-cols-4 gap-1.5 pt-0.5">
-                <button
-                  type="button"
-                  data-testid="boxing-jab-btn"
-                  onPointerDown={() => handlePlayerPunch('jab')}
-                  className="btn-tactile py-2.5 px-1 rounded-xl border border-[#D4AF37]/40 bg-[#1C1A13] hover:bg-[#2A2519] text-[#F4F1EA] text-[11px] font-bold cursor-pointer flex flex-col items-center justify-center leading-tight"
-                >
-                  <span>Jab</span>
-                  <span className="text-[9px] text-[#B5B0A8] font-mono-num mt-0.5">Rápido</span>
-                </button>
+                {(() => {
+                  const jabDisabled =
+                    punchBusy || guardActive || guardBroken || stamina < BOXING_STAMINA_COST.jab;
+                  const crossDisabled =
+                    punchBusy || guardActive || guardBroken || stamina < BOXING_STAMINA_COST.cross;
+                  const hookDisabled =
+                    punchBusy ||
+                    guardActive ||
+                    guardBroken ||
+                    specialCharge < 100 ||
+                    stamina < BOXING_STAMINA_COST.hook;
+                  const guardDisabled =
+                    punchBusy ||
+                    guardActive ||
+                    guardBroken ||
+                    guardCooldownPct > 0 ||
+                    stamina < BOXING_GUARD_STAMINA_COST;
 
-                <button
-                  type="button"
-                  data-testid="boxing-cross-btn"
-                  onPointerDown={() => handlePlayerPunch('cross')}
-                  className="btn-tactile py-2.5 px-1 rounded-xl bg-gradient-to-b from-[#B91C1C] to-[#991B1B] hover:brightness-110 text-[#F4F1EA] text-[11px] font-bold cursor-pointer flex flex-col items-center justify-center leading-tight"
-                >
-                  <span>Direto</span>
-                  <span className="text-[9px] text-red-100/80 font-mono-num mt-0.5">Forte</span>
-                </button>
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        data-testid="boxing-jab-btn"
+                        disabled={jabDisabled}
+                        onPointerDown={() => handlePlayerPunch('jab')}
+                        className={`btn-tactile py-2.5 px-1 rounded-xl border text-[11px] font-bold flex flex-col items-center justify-center leading-tight transition-opacity ${
+                          jabDisabled
+                            ? 'border-white/10 bg-[#16161C] text-[#6F6B64] opacity-60 cursor-not-allowed'
+                            : 'border-[#D4AF37]/40 bg-[#1C1A13] hover:bg-[#2A2519] text-[#F4F1EA] cursor-pointer'
+                        }`}
+                      >
+                        <span>Jab</span>
+                        <span className="text-[9px] text-[#B5B0A8] font-mono-num mt-0.5">
+                          -{BOXING_STAMINA_COST.jab} fôlego
+                        </span>
+                      </button>
 
-                <button
-                  type="button"
-                  data-testid="boxing-hook-btn"
-                  disabled={specialCharge < 100}
-                  onPointerDown={() => handlePlayerPunch('hook')}
-                  className={`btn-tactile py-2.5 px-1 rounded-xl text-[11px] font-bold flex flex-col items-center justify-center leading-tight ${
-                    specialCharge >= 100
-                      ? 'bg-gradient-to-b from-[#F59E0B] to-[#D97706] text-[#09090B] cursor-pointer shadow-lg shadow-amber-500/20'
-                      : 'border border-white/10 bg-[#16161C] text-[#6F6B64] cursor-not-allowed'
-                  }`}
-                >
-                  <span>Gancho</span>
-                  <span className="text-[9px] font-mono-num mt-0.5">
-                    {specialCharge >= 100 ? 'PRONTO!' : `${specialCharge}%`}
-                  </span>
-                </button>
+                      <button
+                        type="button"
+                        data-testid="boxing-cross-btn"
+                        disabled={crossDisabled}
+                        onPointerDown={() => handlePlayerPunch('cross')}
+                        className={`btn-tactile py-2.5 px-1 rounded-xl text-[11px] font-bold flex flex-col items-center justify-center leading-tight transition-opacity ${
+                          crossDisabled
+                            ? 'border border-white/10 bg-[#16161C] text-[#6F6B64] opacity-60 cursor-not-allowed'
+                            : 'bg-gradient-to-b from-[#B91C1C] to-[#991B1B] hover:brightness-110 text-[#F4F1EA] cursor-pointer'
+                        }`}
+                      >
+                        <span>Direto</span>
+                        <span className="text-[9px] text-red-100/80 font-mono-num mt-0.5">
+                          -{BOXING_STAMINA_COST.cross} fôlego
+                        </span>
+                      </button>
 
-                <button
-                  type="button"
-                  data-testid="boxing-guard-btn"
-                  onPointerDown={handlePlayerGuard}
-                  className="btn-tactile py-2.5 px-1 rounded-xl border border-blue-500/45 bg-[#121B2A] hover:bg-[#19263D] text-blue-200 text-[11px] font-bold cursor-pointer flex flex-col items-center justify-center leading-tight"
-                >
-                  <span className="inline-flex items-center gap-0.5">
-                    <Shield className="w-3 h-3" /> Guarda
-                  </span>
-                  <span className="text-[9px] text-blue-300/80 font-mono-num mt-0.5">Bloquear</span>
-                </button>
+                      <button
+                        type="button"
+                        data-testid="boxing-hook-btn"
+                        disabled={hookDisabled}
+                        onPointerDown={() => handlePlayerPunch('hook')}
+                        className={`btn-tactile py-2.5 px-1 rounded-xl text-[11px] font-bold flex flex-col items-center justify-center leading-tight transition-opacity ${
+                          !hookDisabled
+                            ? 'bg-gradient-to-b from-[#F59E0B] to-[#D97706] text-[#09090B] cursor-pointer shadow-lg shadow-amber-500/20'
+                            : 'border border-white/10 bg-[#16161C] text-[#6F6B64] opacity-60 cursor-not-allowed'
+                        }`}
+                      >
+                        <span>Gancho</span>
+                        <span className="text-[9px] font-mono-num mt-0.5">
+                          {specialCharge >= 100
+                            ? `-${BOXING_STAMINA_COST.hook} fôlego`
+                            : `${specialCharge}%`}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="boxing-guard-btn"
+                        disabled={guardDisabled}
+                        onPointerDown={handlePlayerGuard}
+                        className={`relative overflow-hidden btn-tactile py-2.5 px-1 rounded-xl border text-[11px] font-bold flex flex-col items-center justify-center leading-tight transition-opacity ${
+                          guardActive
+                            ? 'border-blue-400 bg-blue-900/50 text-blue-100 cursor-not-allowed'
+                            : guardDisabled
+                            ? 'border-white/10 bg-[#16161C] text-[#6F6B64] opacity-65 cursor-not-allowed'
+                            : 'border-blue-500/45 bg-[#121B2A] hover:bg-[#19263D] text-blue-200 cursor-pointer'
+                        }`}
+                      >
+                        {guardCooldownPct > 0 && !guardActive && (
+                          <div
+                            className="pointer-events-none absolute inset-y-0 left-0 bg-blue-500/20 transition-all duration-75"
+                            style={{ width: `${guardCooldownPct}%` }}
+                          />
+                        )}
+                        <span className="relative z-10 inline-flex items-center gap-0.5">
+                          <Shield className="w-3 h-3" /> Guarda
+                        </span>
+                        <span className="relative z-10 text-[9px] text-blue-300/80 font-mono-num mt-0.5">
+                          {guardActive
+                            ? 'Ativa'
+                            : guardCooldownPct > 0
+                            ? 'Recarga...'
+                            : `-${BOXING_GUARD_STAMINA_COST} fôlego`}
+                        </span>
+                      </button>
+                    </>
+                  );
+                })()}
               </div>
+            )}
+            {!outcome && (
+              <button
+                type="button"
+                data-testid="boxing-exit-btn"
+                onClick={onClose}
+                className="btn-tactile w-full py-2 rounded-xl border border-white/12 bg-[#17171F] hover:bg-[#23232E] text-xs font-semibold text-[#C5C0B8] cursor-pointer"
+              >
+                Sair da Luta
+              </button>
             )}
           </div>
         )}

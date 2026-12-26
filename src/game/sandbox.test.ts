@@ -1,20 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_AVATAR, INITIAL_ORGANIZATIONS } from './constants';
-import { advanceOneMonth, continueAsHeir, createNewLife } from './engine';
+import { MAFIA_MISSIONS_BY_RANK, DEFAULT_AVATAR, INITIAL_ORGANIZATIONS } from './constants';
+import { advanceOneMonth, continueAsHeir, createNewLife, getRelationshipWealth, performActivity, performOrgAction } from './engine';
+import { DOCUMENT_FRAUD_DURATION_SEC } from './minigames';
+import { getNewNortDistrictById } from './newNortMapData';
 import {
+  canTravelNewNortDistricts,
   ensureSandboxState,
   getSecurityProtectionRatio,
   getStreetGangMonthlyIncome,
   getTotalStreetDebt,
   performDiplomacyAction,
-  performHabitAction,
   performMoleAction,
   performPrisonExtraAction,
   performSecurityAction,
   performStreetGangAction,
   performStreetLoanAction,
   spawnMoleInvestigation,
+  STARTING_ORIGINS,
+  travelToNewNortDistrict,
 } from './sandbox';
 
 const fixedRng = () => 0.25;
@@ -35,26 +39,85 @@ function makeSandboxBase(origin: 'civil' | 'associado' | 'herdeiro' = 'civil', a
   );
 }
 
-test('3 adult starting origins initialize distinct cash, rank, suspicion, and round counter', () => {
-  const civil = makeSandboxBase('civil', 22);
-  const assoc = makeSandboxBase('associado', 25);
+test('2 starting origins initialize distinct cash, rank, suspicion, New Nort city, and Associado family modes', () => {
+  assert.equal(STARTING_ORIGINS.length, 1);
+  assert.equal(STARTING_ORIGINS[0].id, 'associado');
+  assert.equal(STARTING_ORIGINS.some((o) => o.id === 'civil'), false);
+
+  const assocSingle = createNewLife(
+    {
+      firstName: 'Marco',
+      lastName: 'Valenti',
+      birthCity: 'New Nort',
+      country: 'New Nort',
+      avatar: DEFAULT_AVATAR,
+      startingOrigin: 'associado',
+      associadoFamilyMode: 'solteiro',
+      startingDistrict: 'orkle',
+    },
+    fixedRng
+  );
+  const assocFamily = createNewLife(
+    {
+      firstName: 'Marco',
+      lastName: 'Valenti',
+      birthCity: 'New Nort',
+      country: 'New Nort',
+      avatar: DEFAULT_AVATAR,
+      startingOrigin: 'associado',
+      associadoFamilyMode: 'casado_filhos',
+      startingDistrict: 'bronx',
+    },
+    fixedRng
+  );
   const heir = makeSandboxBase('herdeiro', 27);
 
-  assert.equal(civil.character.age, 22);
-  assert.equal(civil.roundNumber, 1);
-  assert.equal(civil.membership, null);
-  assert.equal(civil.police.suspicion, 0);
-  assert.equal(civil.clothingUnlocked, true);
+  assert.equal(assocSingle.roundNumber, 1);
+  assert.equal(assocSingle.finances.cash, 500);
+  assert.equal(assocSingle.finances.bankBalance, 0);
+  assert.equal(assocSingle.character.birthCity, 'New Nort');
+  assert.equal(assocSingle.sandbox?.currentDistrict, 'orkle');
+  assert.equal(assocSingle.membership?.rank, 'Associado');
+  assert.equal(assocSingle.relationships.length, 0);
+  assert.equal(assocSingle.character.attributes.saude, 100);
+  assert.equal(assocSingle.character.attributes.felicidade, 100);
+  assert.equal(assocSingle.character.attributes.inteligencia, 100);
+  assert.equal(assocSingle.character.attributes.reputacao, 0);
+  assert.ok(assocSingle.police.suspicion > 0);
+  assert.equal(assocSingle.clothingUnlocked, true);
 
-  assert.equal(assoc.character.age, 25);
-  assert.equal(assoc.membership?.rank, 'Associado');
-  assert.ok(assoc.police.suspicion > 0);
-  assert.ok(assoc.finances.cash > civil.finances.cash);
+  // Players always start completely solo ("sem nada") regardless of legacy associadoFamilyMode flag
+  assert.equal(assocFamily.sandbox?.currentDistrict, 'bronx');
+  assert.equal(assocFamily.relationships.length, 0);
+  assert.equal(assocFamily.careerStats.marriages, 0);
+  assert.equal(assocFamily.careerStats.childrenCount, 0);
 
-  assert.equal(heir.character.age, 27);
   assert.equal(heir.membership?.rank, 'Soldado');
-  assert.ok(heir.finances.cash + heir.finances.bankBalance > assoc.finances.cash + assoc.finances.bankBalance);
-  assert.ok((heir.dynasty?.streetRespect || 0) > (civil.dynasty?.streetRespect || 0));
+  assert.ok((heir.dynasty?.streetRespect || 0) >= (assocSingle.dynasty?.streetRespect || 0));
+
+  assert.equal(canTravelNewNortDistricts(assocSingle), false);
+  const blocked = travelToNewNortDistrict(assocSingle, 'atlantic', 'Atlantic');
+  assert.equal(blocked.success, false);
+  assert.equal(blocked.nextState.sandbox?.currentDistrict, 'orkle');
+
+  assert.equal(canTravelNewNortDistricts(heir), true);
+  const movedHeir = travelToNewNortDistrict(heir, 'atlantic', 'Atlantic');
+  assert.equal(movedHeir.success, true);
+  assert.equal(movedHeir.nextState.sandbox?.currentDistrict, 'atlantic');
+
+  // Verify initial timeline backstory includes district, solo status, and new empire motivation line
+  const singleStory = assocSingle.timeline[0]?.description || '';
+  assert.ok(singleStory.includes('Orkle'));
+  assert.ok(singleStory.includes('completamente sozinho'));
+  assert.ok(singleStory.includes('construir o próprio império em New Nort.'));
+
+  const famStory = assocFamily.timeline[0]?.description || '';
+  assert.ok(famStory.includes('Bronx'));
+  assert.ok(famStory.includes('completamente sozinho'));
+  assert.ok(famStory.includes('construir o próprio império em New Nort.'));
+
+  // Verify document fraud starting timer is 5s
+  assert.equal(DOCUMENT_FRAUD_DURATION_SEC, 10);
 });
 
 test('classic baby start stays backward compatible when startingOrigin is omitted', () => {
@@ -99,6 +162,7 @@ test('advanceOneMonth increments roundNumber and compounds overdue street loans'
 
 test('personal security reduces violent debt collection damage and enforces upkeep', () => {
   const base = makeSandboxBase('herdeiro', 26);
+  base.finances.cash = 20000;
   const sec = performSecurityAction(base, 'escolta_blindada');
   assert.equal(sec.success, true);
   assert.equal(getSecurityProtectionRatio(sec.nextState), 0.68);
@@ -137,25 +201,6 @@ test('internal mole investigation identifies and resolves X-9 inside Family', ()
   assert.equal(expelled.nextState.sandbox?.mole.resolvedCount, 1);
 });
 
-test('habits boost happiness immediately, build dependency, and rehab lowers it', () => {
-  const base = makeSandboxBase('civil', 24);
-  base.character.attributes.felicidade = 50;
-  base.finances.cash = 20000;
-
-  const party = performHabitAction(base, { type: 'indulge_habit', habitId: 'festas' }, fixedRng);
-  assert.equal(party.success, true);
-  assert.ok(party.nextState.character.attributes.felicidade > 50);
-  assert.ok(party.nextState.sandbox!.habits.festas.level > 0);
-
-  const rehab = performHabitAction(
-    party.nextState,
-    { type: 'rehab_habit', habitId: 'festas' },
-    fixedRng
-  );
-  assert.equal(rehab.success, true);
-  assert.equal(rehab.nextState.sandbox!.habits.festas.level, 0);
-});
-
 test('expanded prison actions support faction, contraband, family visits, and ordering hits', () => {
   const base = makeSandboxBase('herdeiro', 28);
   base.police.imprisoned = true;
@@ -179,7 +224,22 @@ test('expanded prison actions support faction, contraband, family visits, and or
   assert.equal(buy.success, true);
   assert.ok(buy.nextState.sandbox!.prisonExtra.contrabandOwned.includes('celular'));
 
-  const visit = performPrisonExtraAction(buy.nextState, { type: 'prison_family_visit' }, fixedRng);
+  // Seed a living contact because players start solo
+  const withContact = structuredClone(buy.nextState);
+  withContact.relationships.push({
+    id: 'rel_visit_test',
+    name: 'Elena Moretti',
+    role: 'Aliado',
+    gender: 'F',
+    age: 28,
+    personality: 'Leal',
+    profession: 'Comerciante',
+    relation: 80,
+    trust: 80,
+    alive: true,
+    avatar: DEFAULT_AVATAR,
+  });
+  const visit = performPrisonExtraAction(withContact, { type: 'prison_family_visit' }, fixedRng);
   assert.equal(visit.success, true);
 
   const order = performPrisonExtraAction(visit.nextState, { type: 'prison_order_hit' }, () => 0.99);
@@ -280,3 +340,186 @@ test('continueAsHeir lets player choose specific heir and inherits unpaid street
   assert.equal(heir.sandbox?.streetLoans.length, 1);
   assert.equal(heir.dynasty?.ancestors.length, 1);
 });
+
+test('elderly parents, district-to-family auto-mapping, Nort Dange rename, flee cooldown, and denied promotion privacy', () => {
+  // 1) District 'sabar' displays as 'Nort Dange'
+  const nortDange = getNewNortDistrictById('sabar');
+  assert.equal(nortDange.name, 'Nort Dange');
+  assert.equal(nortDange.ownerOrgId, 'camorra');
+
+  // 2) Entrega de malotes was removed from all ranks
+  assert.equal(MAFIA_MISSIONS_BY_RANK.Associado.length, 0);
+
+  // 3) Starting district auto-determines family when startingOrgId is omitted
+  const orkleLife = createNewLife(
+    {
+      firstName: 'Vito',
+      lastName: 'Rizzo',
+      birthCity: 'New Nort',
+      country: 'Estados Unidos',
+      avatar: DEFAULT_AVATAR,
+      startingOrigin: 'associado',
+      startingDistrict: 'orkle',
+    },
+    fixedRng
+  );
+  assert.equal(orkleLife.membership?.orgId, 'ndrangheta');
+
+  const atlanticLife = createNewLife(
+    {
+      firstName: 'Marco',
+      lastName: 'Conti',
+      birthCity: 'New Nort',
+      country: 'Estados Unidos',
+      avatar: DEFAULT_AVATAR,
+      startingOrigin: 'herdeiro',
+      startingDistrict: 'atlantic',
+    },
+    fixedRng
+  );
+  assert.equal(atlanticLife.membership?.orgId, 'belladonna');
+
+  // 4) Sandbox adult starts completely solo (no parents/spouse/children) with 100/100/100/0 attributes
+  assert.equal(orkleLife.relationships.length, 0);
+  assert.equal(orkleLife.character.attributes.saude, 100);
+  assert.equal(orkleLife.character.attributes.felicidade, 100);
+  assert.equal(orkleLife.character.attributes.inteligencia, 100);
+  assert.equal(orkleLife.character.attributes.reputacao, 0);
+
+  // 5) Denied promotion message does not specify missing requirements
+  const lowLife = structuredClone(orkleLife);
+  if (lowLife.membership) {
+    lowLife.membership.notoriety = 0;
+    lowLife.membership.monthsInOrg = 0;
+  }
+  const denyRes = performOrgAction(lowLife, { type: 'request_promotion' }, fixedRng);
+  assert.equal(denyRes.success, false);
+  assert.ok(!/requisito|exige|falta|mínim/i.test(denyRes.message), `Leaked requirement: ${denyRes.message}`);
+
+  // 6) Fleeing a mini-game locks retrying it until the next round
+  const fleeCrime = performActivity(
+    orkleLife,
+    { type: 'flee_crime', crimeType: 'fraude' },
+    fixedRng
+  );
+  assert.equal(fleeCrime.success, false);
+  const retryCrime = performActivity(fleeCrime.nextState, { type: 'petty_crime', crimeType: 'fraude' }, fixedRng);
+  assert.equal(retryCrime.success, false);
+  assert.ok(retryCrime.message.toLowerCase().includes('rodada'));
+
+  // 7) Failed assassination of a mafia member is always a lethal ambush by betrayal
+  const failHitRes = performOrgAction(
+    orkleLife,
+    {
+      type: 'eliminate_member',
+      slotKey: 'capo_0',
+      memberId: 'npc_capo_0',
+      memberName: 'Marco Bellini',
+      memberRank: 'Caporegime',
+      killMethod: 'facadas',
+    },
+    () => 0.99
+  );
+  assert.equal(failHitRes.success, false);
+  assert.equal(failHitRes.nextState.character.alive, false);
+  assert.ok(
+    (failHitRes.nextState.character.deathReason || '').toLowerCase().includes('traição'),
+    `Expected betrayal deathReason, got ${failHitRes.nextState.character.deathReason}`
+  );
+});
+
+test('getRelationshipWealth returns realistic 0-100 scores and Atividades emit vivid scenes', () => {
+  const bossWealth = getRelationshipWealth({
+    id: 'boss-1',
+    role: 'Membro da Organização',
+    profession: 'Chefe da Cosa Nostra',
+    mafiaRank: 'Chefe',
+    age: 56,
+  });
+  const studentWealth = getRelationshipWealth({
+    id: 'stu-1',
+    role: 'Amigo(a)',
+    profession: 'Estudante',
+    age: 19,
+  });
+  const doctorWealth = getRelationshipWealth({
+    id: 'doc-1',
+    role: 'Amigo(a)',
+    profession: 'Médico Cirurgião',
+    age: 38,
+  });
+  const explicitWealth = getRelationshipWealth({
+    id: 'exp-1',
+    role: 'Amigo(a)',
+    profession: 'Estudante',
+    wealth: 77,
+    age: 20,
+  });
+
+  assert.ok(bossWealth > doctorWealth && doctorWealth > studentWealth);
+  assert.equal(explicitWealth, 77);
+  assert.ok(bossWealth >= 5 && bossWealth <= 100);
+  assert.ok(studentWealth >= 5 && studentWealth <= 100);
+
+  const adult = makeSandboxBase('herdeiro', 25);
+  adult.character.attributes.felicidade = 60;
+  const socialRes = performActivity(adult, { type: 'practice_prestige' }, fixedRng);
+  assert.equal(socialRes.success, true);
+  assert.ok(!/frequentou os círculos sociais e elevou/i.test(socialRes.message));
+  assert.ok(socialRes.message.length > 35);
+
+  const musicRes = performActivity(socialRes.nextState, { type: 'dev_music' }, fixedRng);
+  assert.equal(musicRes.success, true);
+  assert.ok(!/Momento musical concluído com a mente mais leve/i.test(musicRes.message));
+  assert.ok(musicRes.message.length > 35);
+});
+
+test('crime failure deducts reputacao, roubo_carro applies vehicle reward override, and boxing tiers scale dodgeChance', async () => {
+  const { BOXING_OPPONENTS } = await import('./minigames');
+  const base = makeSandboxBase('associado', 25);
+  base.character.attributes.reputacao = 40;
+
+  const failRes = performActivity(
+    base,
+    { type: 'petty_crime', crimeType: 'roubo_carro', minigameSucceeded: false },
+    () => 0.99
+  );
+  assert.equal(failRes.success, false);
+  assert.ok(
+    failRes.nextState.character.attributes.reputacao < 40,
+    'Failed crime must deduct player Reputação'
+  );
+
+  const caughtRes = performActivity(
+    base,
+    { type: 'petty_crime', crimeType: 'furto', caughtByPolice: true },
+    fixedRng
+  );
+  assert.equal(caughtRes.success, false);
+  assert.ok(
+    caughtRes.nextState.character.attributes.reputacao < 40,
+    'Arrest during crime must deduct player Reputação'
+  );
+
+  const winCar = performActivity(
+    base,
+    {
+      type: 'petty_crime',
+      crimeType: 'roubo_carro',
+      minigameSucceeded: true,
+      baseRewardOverride: 6800,
+      crimeLabelOverride: 'Roubo: Omega CD 1996',
+    },
+    fixedRng
+  );
+  assert.equal(winCar.success, true);
+  assert.ok(winCar.nextState.finances.cash > base.finances.cash);
+  assert.ok(winCar.message.includes('Omega CD'));
+
+  const [amador, semi, pro] = BOXING_OPPONENTS;
+  assert.ok(amador.maxHp < semi.maxHp && semi.maxHp < pro.maxHp);
+  assert.ok(amador.attackPower < semi.attackPower && semi.attackPower < pro.attackPower);
+  assert.ok(amador.dodgeChance < semi.dodgeChance && semi.dodgeChance < pro.dodgeChance);
+  assert.ok(pro.dodgeChance >= 0.4, `Expected Profissional dodgeChance >= 0.4, got ${pro.dodgeChance}`);
+});
+

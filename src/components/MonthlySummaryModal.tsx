@@ -70,12 +70,12 @@ export const MonthlySummaryModal: React.FC<MonthlySummaryModalProps> = ({ summar
                 id="monthly-summary-title"
                 className="font-display text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold text-[#F4F1EA] whitespace-nowrap"
               >
-                Resumo Financeiro Mensal
+                Resumo Financeiro da Rodada
               </h2>
               <div className="flex items-center gap-1.5 text-[11px] text-[#A6A199] font-mono-num">
                 <Calendar className="w-3 h-3 text-[#D4AF37] shrink-0" />
                 <span>
-                  {summary.age} {summary.age === 1 ? 'ano' : 'anos'} · {summary.dateLabel}
+                  {summary.dateLabel}
                 </span>
               </div>
             </div>
@@ -146,7 +146,7 @@ export const MonthlySummaryModal: React.FC<MonthlySummaryModalProps> = ({ summar
                 data-testid="monthly-summary-empty"
                 className="rounded-xl border border-white/8 bg-[#17171F] p-4 text-center text-xs text-[#9C978E]"
               >
-                Nenhuma atividade financeira ou ativo gerando lucro neste mês.
+                Nenhuma atividade financeira ou ativo gerando lucro nesta rodada.
               </div>
             ) : (
               <div data-testid="monthly-summary-items" className="divide-y divide-white/8 rounded-xl border border-white/8 bg-[#17171F] overflow-hidden">

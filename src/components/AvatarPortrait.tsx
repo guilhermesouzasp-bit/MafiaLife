@@ -24,6 +24,7 @@ export interface AvatarPortraitProps {
   isSick?: boolean;
   size?: number;
   className?: string;
+  transparentBg?: boolean;
 }
 
 interface Rgb {
@@ -506,7 +507,7 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
           <stop
             offset="0%"
             stopColor={isPressingEffort ? '#DC2626' : isFemale ? '#F43F5E' : '#E05A56'}
-            stopOpacity={isPressingEffort ? '0.36' : isBaby ? '0.28' : isFemale ? '0.25' : '0.18'}
+            stopOpacity={isPressingEffort ? '0.46' : isBaby ? '0.28' : isFemale ? '0.25' : '0.18'}
           />
           <stop offset="65%" stopColor={skinSSS} stopOpacity={isBaby ? '0.12' : '0.08'} />
           <stop offset="100%" stopColor={baseSkin} stopOpacity="0" />
@@ -1481,174 +1482,243 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
               <circle cx="105.9" cy="76.5" r={isBaby ? 0.92 : 0.78} fill="#FFFFFF" fillOpacity="0.76" />
             </g>
 
-            {/* 3D Upper Eyelid Fold Crease & Lash Line */}
-            <g transform={eyeTilt ? `rotate(${eyeTilt} 55.5 75)` : undefined}>
-              <path
-                d={`M 43.8 ${71.3 - 3.6 * eyeScaleY} Q 55.5 ${65.8 - 4.4 * eyeScaleY}, 66.8 ${
-                  71.8 - 3.3 * eyeScaleY
-                }`}
-                fill="none"
-                stroke={skinDeepAO}
-                strokeWidth={eyeShape === 'profundo' && !isBaby ? '1.65' : '1.2'}
-                strokeOpacity="0.7"
-                strokeLinecap="round"
-              />
-              <path
-                d={`M 45.2 75.5 C 48.2 ${75 + 6.5 * eyeScaleY}, 60.8 ${
-                  75 + 6.5 * eyeScaleY
-                }, 65.8 75.2`}
-                fill="none"
-                stroke={skinHighlight}
-                strokeWidth="1.05"
-                strokeOpacity="0.58"
-                strokeLinecap="round"
-              />
-              {isFemale && !isBaby ? (
-                (() => {
-                  const leftLashes = buildFemaleEyeLashes('left', eyeScaleY, isChild || isPreTeen);
-                  return (
-                    <g data-testid="avatar-female-lashes-left">
-                      <path
-                        d={leftLashes.upperSoftShadowD}
-                        fill="none"
-                        stroke={lashShadowColor}
-                        strokeWidth="2.1"
-                        strokeOpacity="0.24"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d={leftLashes.upperTightlineD}
-                        fill={lashColor}
-                        fillOpacity="0.92"
-                      />
-                      {leftLashes.upperStrands.map((strand, idx) => (
-                        <path
-                          key={`fl-u-${idx}`}
-                          d={strand.d}
-                          fill={lashColor}
-                          fillOpacity={strand.opacity}
-                        />
-                      ))}
-                      {!isChild && !isPreTeen && (
-                        <>
+            {/* 3D Upper Eyelid Fold Crease & Lash Line (hidden during effort squint so ghost creases never peek over narrowed lids) */}
+            {!isPressingEffort && (
+              <>
+                <g transform={eyeTilt ? `rotate(${eyeTilt} 55.5 75)` : undefined}>
+                  <path
+                    d={`M 43.8 ${71.3 - 3.6 * eyeScaleY} Q 55.5 ${65.8 - 4.4 * eyeScaleY}, 66.8 ${
+                      71.8 - 3.3 * eyeScaleY
+                    }`}
+                    fill="none"
+                    stroke={skinDeepAO}
+                    strokeWidth={eyeShape === 'profundo' && !isBaby ? '1.65' : '1.2'}
+                    strokeOpacity="0.7"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d={`M 45.2 75.5 C 48.2 ${75 + 6.5 * eyeScaleY}, 60.8 ${
+                      75 + 6.5 * eyeScaleY
+                    }, 65.8 75.2`}
+                    fill="none"
+                    stroke={skinHighlight}
+                    strokeWidth="1.05"
+                    strokeOpacity="0.58"
+                    strokeLinecap="round"
+                  />
+                  {isFemale && !isBaby ? (
+                    (() => {
+                      const leftLashes = buildFemaleEyeLashes('left', eyeScaleY, isChild || isPreTeen);
+                      return (
+                        <g data-testid="avatar-female-lashes-left">
                           <path
-                            d={leftLashes.lowerRimD}
+                            d={leftLashes.upperSoftShadowD}
                             fill="none"
                             stroke={lashShadowColor}
-                            strokeWidth="0.72"
-                            strokeOpacity="0.3"
+                            strokeWidth="2.1"
+                            strokeOpacity="0.24"
                             strokeLinecap="round"
                           />
-                          {leftLashes.lowerStrands.map((strand, idx) => (
+                          <path
+                            d={leftLashes.upperTightlineD}
+                            fill={lashColor}
+                            fillOpacity="0.92"
+                          />
+                          {leftLashes.upperStrands.map((strand, idx) => (
                             <path
-                              key={`fl-l-${idx}`}
+                              key={`fl-u-${idx}`}
                               d={strand.d}
                               fill={lashColor}
                               fillOpacity={strand.opacity}
                             />
                           ))}
-                        </>
-                      )}
-                    </g>
-                  );
-                })()
-              ) : (
-                <path
-                  d={`M 44.2 75.2 C 47.6 ${74.8 - 8.2 * eyeScaleY}, 61.4 ${
-                    74.8 - 8.2 * eyeScaleY
-                  }, 66.6 75`}
-                  fill="none"
-                  stroke="#141116"
-                  strokeWidth="2.0"
-                  strokeLinecap="round"
-                />
-              )}
-            </g>
+                          {!isChild && !isPreTeen && (
+                            <>
+                              <path
+                                d={leftLashes.lowerRimD}
+                                fill="none"
+                                stroke={lashShadowColor}
+                                strokeWidth="0.72"
+                                strokeOpacity="0.3"
+                                strokeLinecap="round"
+                              />
+                              {leftLashes.lowerStrands.map((strand, idx) => (
+                                <path
+                                  key={`fl-l-${idx}`}
+                                  d={strand.d}
+                                  fill={lashColor}
+                                  fillOpacity={strand.opacity}
+                                />
+                              ))}
+                            </>
+                          )}
+                        </g>
+                      );
+                    })()
+                  ) : (
+                    <path
+                      d={`M 44.2 75.2 C 47.6 ${74.8 - 8.2 * eyeScaleY}, 61.4 ${
+                        74.8 - 8.2 * eyeScaleY
+                      }, 66.6 75`}
+                      fill="none"
+                      stroke="#141116"
+                      strokeWidth="2.0"
+                      strokeLinecap="round"
+                    />
+                  )}
+                </g>
 
-            <g transform={eyeTilt ? `rotate(${-eyeTilt} 104.5 75)` : undefined}>
-              <path
-                d={`M 93.2 ${71.8 - 3.3 * eyeScaleY} Q 104.5 ${65.8 - 4.4 * eyeScaleY}, 116.2 ${
-                  71.3 - 3.6 * eyeScaleY
-                }`}
-                fill="none"
-                stroke={skinDeepAO}
-                strokeWidth={eyeShape === 'profundo' && !isBaby ? '1.65' : '1.2'}
-                strokeOpacity="0.7"
-                strokeLinecap="round"
-              />
-              <path
-                d={`M 94.2 75.2 C 99.2 ${75 + 6.5 * eyeScaleY}, 111.8 ${
-                  75 + 6.5 * eyeScaleY
-                }, 114.8 75.5`}
-                fill="none"
-                stroke={skinHighlight}
-                strokeWidth="1.05"
-                strokeOpacity="0.58"
-                strokeLinecap="round"
-              />
-              {isFemale && !isBaby ? (
-                (() => {
-                  const rightLashes = buildFemaleEyeLashes('right', eyeScaleY, isChild || isPreTeen);
-                  return (
-                    <g data-testid="avatar-female-lashes-right">
-                      <path
-                        d={rightLashes.upperSoftShadowD}
-                        fill="none"
-                        stroke={lashShadowColor}
-                        strokeWidth="2.1"
-                        strokeOpacity="0.24"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d={rightLashes.upperTightlineD}
-                        fill={lashColor}
-                        fillOpacity="0.92"
-                      />
-                      {rightLashes.upperStrands.map((strand, idx) => (
-                        <path
-                          key={`fr-u-${idx}`}
-                          d={strand.d}
-                          fill={lashColor}
-                          fillOpacity={strand.opacity}
-                        />
-                      ))}
-                      {!isChild && !isPreTeen && (
-                        <>
+                <g transform={eyeTilt ? `rotate(${-eyeTilt} 104.5 75)` : undefined}>
+                  <path
+                    d={`M 93.2 ${71.8 - 3.3 * eyeScaleY} Q 104.5 ${65.8 - 4.4 * eyeScaleY}, 116.2 ${
+                      71.3 - 3.6 * eyeScaleY
+                    }`}
+                    fill="none"
+                    stroke={skinDeepAO}
+                    strokeWidth={eyeShape === 'profundo' && !isBaby ? '1.65' : '1.2'}
+                    strokeOpacity="0.7"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d={`M 94.2 75.2 C 99.2 ${75 + 6.5 * eyeScaleY}, 111.8 ${
+                      75 + 6.5 * eyeScaleY
+                    }, 114.8 75.5`}
+                    fill="none"
+                    stroke={skinHighlight}
+                    strokeWidth="1.05"
+                    strokeOpacity="0.58"
+                    strokeLinecap="round"
+                  />
+                  {isFemale && !isBaby ? (
+                    (() => {
+                      const rightLashes = buildFemaleEyeLashes('right', eyeScaleY, isChild || isPreTeen);
+                      return (
+                        <g data-testid="avatar-female-lashes-right">
                           <path
-                            d={rightLashes.lowerRimD}
+                            d={rightLashes.upperSoftShadowD}
                             fill="none"
                             stroke={lashShadowColor}
-                            strokeWidth="0.72"
-                            strokeOpacity="0.3"
+                            strokeWidth="2.1"
+                            strokeOpacity="0.24"
                             strokeLinecap="round"
                           />
-                          {rightLashes.lowerStrands.map((strand, idx) => (
+                          <path
+                            d={rightLashes.upperTightlineD}
+                            fill={lashColor}
+                            fillOpacity="0.92"
+                          />
+                          {rightLashes.upperStrands.map((strand, idx) => (
                             <path
-                              key={`fr-l-${idx}`}
+                              key={`fr-u-${idx}`}
                               d={strand.d}
                               fill={lashColor}
                               fillOpacity={strand.opacity}
                             />
                           ))}
-                        </>
-                      )}
-                    </g>
-                  );
-                })()
-              ) : (
+                          {!isChild && !isPreTeen && (
+                            <>
+                              <path
+                                d={rightLashes.lowerRimD}
+                                fill="none"
+                                stroke={lashShadowColor}
+                                strokeWidth="0.72"
+                                strokeOpacity="0.3"
+                                strokeLinecap="round"
+                              />
+                              {rightLashes.lowerStrands.map((strand, idx) => (
+                                <path
+                                  key={`fr-l-${idx}`}
+                                  d={strand.d}
+                                  fill={lashColor}
+                                  fillOpacity={strand.opacity}
+                                />
+                              ))}
+                            </>
+                          )}
+                        </g>
+                      );
+                    })()
+                  ) : (
+                    <path
+                      d={`M 93.4 75 C 98.6 ${74.8 - 8.2 * eyeScaleY}, 112.4 ${
+                        74.8 - 8.2 * eyeScaleY
+                      }, 115.8 75.2`}
+                      fill="none"
+                      stroke="#141116"
+                      strokeWidth="2.0"
+                      strokeLinecap="round"
+                    />
+                  )}
+                </g>
+              </>
+            )}
+            {/* Dynamic Expression Eye Overlays (Effort squint / Sick tired eyelids & under-eye bags / Happy eye crinkles) */}
+            {isPressingEffort && (
+              <g data-testid="avatar-expression-effort-eyes">
+                {/* Firmly narrowed upper eyelids matched exactly to the upper squint crease so no sclera peeks above */}
                 <path
-                  d={`M 93.4 75 C 98.6 ${74.8 - 8.2 * eyeScaleY}, 112.4 ${
-                    74.8 - 8.2 * eyeScaleY
-                  }, 115.8 75.2`}
+                  d="M 41.0 69.8 Q 55.5 71.8, 69.0 74.0 L 69.0 65.8 Q 55.5 62.6, 41.0 62.0 Z"
+                  fill={mixColors(baseSkin, skinShadow, 0.14)}
+                />
+                <path
+                  d="M 91.0 74.0 Q 104.5 71.8, 119.0 69.8 L 119.0 62.0 Q 104.5 62.6, 91.0 65.8 Z"
+                  fill={mixColors(baseSkin, skinShadow, 0.14)}
+                />
+                {/* Lower eyelids pushed upward matched exactly to the lower squint contour */}
+                <path
+                  d="M 41.5 80.2 Q 55.5 78.0, 68.8 79.2 L 68.8 85.8 Q 55.5 86.4, 41.5 85.4 Z"
+                  fill={mixColors(baseSkin, skinShadow, 0.1)}
+                />
+                <path
+                  d="M 91.2 79.2 Q 104.5 78.0, 118.5 80.2 L 118.5 85.4 Q 104.5 86.4, 91.2 85.8 Z"
+                  fill={mixColors(baseSkin, skinShadow, 0.1)}
+                />
+                {/* Crisp strained upper eyelid creases (exact same curve as the masks above) */}
+                <path
+                  d="M 42.5 69.8 Q 55.5 71.8, 68.2 74.0 M 91.8 74.0 Q 104.5 71.8, 117.5 69.8"
                   fill="none"
-                  stroke="#141116"
-                  strokeWidth="2.0"
+                  stroke="#181216"
+                  strokeWidth="1.95"
                   strokeLinecap="round"
                 />
-              )}
-            </g>
-            {/* Dynamic Expression Eye Overlays (Sick tired eyelids & under-eye bags / Happy eye crinkles) */}
-            {expression === 'sick' && (
+                {/* Soft lower eyelid rim & tension shadow matching the lower masks */}
+                <path
+                  d="M 43.2 80.2 Q 55.5 78.0, 67.4 79.2 M 92.6 79.2 Q 104.5 78.0, 116.8 80.2"
+                  fill="none"
+                  stroke={skinDeepAO}
+                  strokeWidth="1.15"
+                  strokeOpacity="0.6"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M 44.8 82.0 Q 55.5 80.0, 66.2 81.2 M 93.8 81.2 Q 104.5 80.0, 115.2 82.0"
+                  fill="none"
+                  stroke={skinDeepAO}
+                  strokeWidth="0.9"
+                  strokeOpacity="0.38"
+                  strokeLinecap="round"
+                />
+                {/* Tight outer eye tension wrinkles (crow's feet) */}
+                <path
+                  d="M 41.2 71.2 L 37.6 69.6 M 41.2 74.2 L 37.9 75.4 M 118.8 71.2 L 122.4 69.6 M 118.8 74.2 L 122.1 75.4"
+                  fill="none"
+                  stroke={skinDeepAO}
+                  strokeWidth="1.15"
+                  strokeOpacity="0.58"
+                  strokeLinecap="round"
+                />
+                {/* Subtle forehead strain line */}
+                <path
+                  d="M 59 53.2 Q 80 55.8, 101 53.2"
+                  fill="none"
+                  stroke={skinDeepAO}
+                  strokeWidth="1.1"
+                  strokeOpacity="0.46"
+                  strokeLinecap="round"
+                />
+              </g>
+            )}
+            {!isPressingEffort && expression === 'sick' && (
               <g data-testid="avatar-expression-sick-eyes">
                 {/* Heavy fatigued upper lids */}
                 <path
@@ -1771,13 +1841,17 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
         let leftBrowD = 'M 42.5 63.2 Q 54 58.2, 67.5 62.2';
         let rightBrowD = 'M 92.5 62.2 Q 106 58.2, 117.5 63.2';
 
-        if (eyebrowStyle === 'arqueada') {
+        if (isPressingEffort) {
+          // Smoothly follows the upper squinted eyelid angle (outer higher -> inner lower, zero hump)
+          leftBrowD = 'M 42.2 63.4 Q 55.5 65.8, 68.2 68.4';
+          rightBrowD = 'M 91.8 68.4 Q 104.5 65.8, 117.8 63.4';
+        } else if (eyebrowStyle === 'arqueada') {
           leftBrowD = 'M 42.5 64.2 Q 53 56.2, 67.5 62.2';
           rightBrowD = 'M 92.5 62.2 Q 107 56.2, 117.5 64.2';
         } else if (eyebrowStyle === 'reta') {
           leftBrowD = 'M 42.5 62.0 Q 55 60.6, 67.5 61.6';
           rightBrowD = 'M 92.5 61.6 Q 105 60.6, 117.5 62.0';
-        } else if ((eyebrowStyle === 'intensa' && !isChild) || isPressingEffort) {
+        } else if (eyebrowStyle === 'intensa' && !isChild) {
           leftBrowD = 'M 42.5 61.0 Q 55 59.0, 67.5 64.8';
           rightBrowD = 'M 92.5 64.8 Q 105 59.0, 117.5 61.0';
         } else if (eyebrowStyle === 'fina') {
@@ -1801,20 +1875,20 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
             {/* Brow Ridge Soft Cast Shadow */}
             <path
               d={leftBrowD}
-              transform="translate(0, 1.8)"
+              transform={isPressingEffort ? 'translate(0, 1.1)' : 'translate(0, 1.8)'}
               stroke={skinDeepAO}
-              strokeWidth={browThickness + 0.8}
-              strokeOpacity="0.45"
+              strokeWidth={isPressingEffort ? browThickness + 0.4 : browThickness + 0.8}
+              strokeOpacity={isPressingEffort ? '0.38' : '0.45'}
               fill="none"
               strokeLinecap="round"
               filter={`url(#${uid}-micro3d)`}
             />
             <path
               d={rightBrowD}
-              transform="translate(0, 1.8)"
+              transform={isPressingEffort ? 'translate(0, 1.1)' : 'translate(0, 1.8)'}
               stroke={skinDeepAO}
-              strokeWidth={browThickness + 0.8}
-              strokeOpacity="0.45"
+              strokeWidth={isPressingEffort ? browThickness + 0.4 : browThickness + 0.8}
+              strokeOpacity={isPressingEffort ? '0.38' : '0.45'}
               fill="none"
               strokeLinecap="round"
               filter={`url(#${uid}-micro3d)`}
@@ -1861,7 +1935,7 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
             {/* Realistic Eyebrow Hair Gap when cut by a Scar */}
             {facialMark === 'cicatriz_sobrancelha' && (
               <path
-                d="M 49.8 57.5 L 51.8 64.2"
+                d={isPressingEffort ? 'M 49.8 61.5 L 51.8 68.2' : 'M 49.8 57.5 L 51.8 64.2'}
                 stroke={baseSkin}
                 strokeWidth="2.1"
                 strokeLinecap="round"
@@ -1869,7 +1943,7 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
             )}
             {facialMark === 'cicatriz_olho' && (
               <path
-                d="M 102.8 57.5 L 103.8 64.0"
+                d={isPressingEffort ? 'M 102.8 62.5 L 103.8 69.0' : 'M 102.8 57.5 L 103.8 64.0'}
                 stroke={baseSkin}
                 strokeWidth="2.0"
                 strokeLinecap="round"
@@ -1877,9 +1951,15 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
             )}
 
             {((eyebrowStyle === 'intensa' && !isChild && !isPreTeen) || isPressingEffort) && (
-              <g stroke={skinDeepAO} strokeWidth="1.15" strokeOpacity="0.54" strokeLinecap="round">
-                <line x1="77" y1="59" x2="76.5" y2="64.5" />
-                <line x1="83" y1="59" x2="83.5" y2="64.5" />
+              <g
+                stroke={skinDeepAO}
+                strokeWidth={isPressingEffort ? '1.5' : '1.15'}
+                strokeOpacity={isPressingEffort ? '0.68' : '0.54'}
+                strokeLinecap="round"
+              >
+                <line x1="76.5" y1={isPressingEffort ? '60.4' : '59'} x2="76.2" y2={isPressingEffort ? '67.6' : '65.2'} />
+                <line x1="80" y1={isPressingEffort ? '61.2' : '60'} x2="80" y2={isPressingEffort ? '67.0' : '63.5'} />
+                <line x1="83.5" y1={isPressingEffort ? '60.4' : '59'} x2="83.8" y2={isPressingEffort ? '67.6' : '65.2'} />
               </g>
             )}
           </g>
@@ -2229,18 +2309,54 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
 
         if (isPressingEffort) {
           return (
-            <g>
-              <rect
-                x="66"
-                y="109"
-                width="28"
-                height="7.5"
-                rx="3.7"
-                fill="#F8FAFC"
-                stroke={lipUpper}
-                strokeWidth="2"
+            <g data-testid="avatar-expression-effort-mouth">
+              {/* Nasolabial effort strain creases pulling cheeks outward */}
+              <path
+                d="M 59.5 100.5 Q 55.5 108.5, 58.2 117.2 M 100.5 100.5 Q 104.5 108.5, 101.8 117.2"
+                fill="none"
+                stroke={skinDeepAO}
+                strokeWidth="1.45"
+                strokeOpacity="0.58"
+                strokeLinecap="round"
               />
-              <line x1="67" y1="112.8" x2="93" y2="112.8" stroke="#64748B" strokeWidth="0.9" />
+              {/* Soft shadow beneath lower tense lip */}
+              <ellipse cx="80" cy="120.2" rx="13.5" ry="2.2" fill={skinDeepAO} fillOpacity="0.42" />
+              {/* Outer tense mouth rim & inner cavity */}
+              <path
+                d="M 63.0 113.8 C 65.5 107.6, 94.5 107.6, 97.0 113.8 C 94.5 119.8, 65.5 119.8, 63.0 113.8 Z"
+                fill="#5B1B22"
+                stroke={lipUpper}
+                strokeWidth="2.1"
+                strokeLinejoin="round"
+              />
+              {/* Clenched upper & lower teeth rows */}
+              <path
+                d="M 65.2 113.0 C 67.6 109.2, 92.4 109.2, 94.8 113.0 L 94.2 113.6 L 65.8 113.6 Z"
+                fill="#F8FAFC"
+              />
+              <path
+                d="M 65.8 114.2 L 94.2 114.2 L 94.8 114.9 C 92.2 118.2, 67.8 118.2, 65.2 114.9 Z"
+                fill="#E2E8F0"
+              />
+              {/* Individual teeth vertical dividers */}
+              <g stroke="#94A3B8" strokeWidth="0.65" strokeOpacity="0.72">
+                <line x1="70.5" y1="110.2" x2="70.5" y2="117.0" />
+                <line x1="75.2" y1="109.8" x2="75.2" y2="117.4" />
+                <line x1="80.0" y1="109.6" x2="80.0" y2="117.5" />
+                <line x1="84.8" y1="109.8" x2="84.8" y2="117.4" />
+                <line x1="89.5" y1="110.2" x2="89.5" y2="117.0" />
+              </g>
+              {/* Dark bite seam between clenched teeth */}
+              <line x1="64.6" y1="113.8" x2="95.4" y2="113.8" stroke="#3B151A" strokeWidth="1.25" />
+              {/* Strained mouth corners */}
+              <path
+                d="M 61.8 112.0 Q 60.4 114.2, 62.6 116.8 M 98.2 112.0 Q 99.6 114.2, 97.4 116.8"
+                fill="none"
+                stroke={skinDeepAO}
+                strokeWidth="1.15"
+                strokeOpacity="0.55"
+                strokeLinecap="round"
+              />
             </g>
           );
         }
@@ -4234,6 +4350,7 @@ export const AvatarPortrait: React.FC<AvatarPortraitProps> = ({
   isSick = false,
   size = 88,
   className = '',
+  transparentBg = false,
 }) => {
   const reactId = useId().replace(/:/g, '');
   const uid = `av3d_${reactId}`;
@@ -4329,7 +4446,9 @@ export const AvatarPortrait: React.FC<AvatarPortraitProps> = ({
       height={size}
       viewBox="0 0 160 160"
       data-expression={expression}
-      className={`rounded-xl border border-white/12 shrink-0 overflow-hidden shadow-inner ${className}`}
+      className={`${
+        transparentBg ? '' : 'rounded-xl border border-white/12 shadow-inner '
+      }shrink-0 overflow-hidden ${className}`}
       role="img"
       aria-label="Retrato 3D estilizado do personagem"
     >
@@ -4468,8 +4587,12 @@ export const AvatarPortrait: React.FC<AvatarPortraitProps> = ({
       </defs>
 
       {/* Neutral Discreet 3D Studio Backdrop */}
-      <rect width="160" height="160" fill={`url(#${uid}-studioBg)`} />
-      <circle cx="80" cy="70" r="64" fill={`url(#${uid}-backRim)`} />
+      {!transparentBg && (
+        <>
+          <rect width="160" height="160" fill={`url(#${uid}-studioBg)`} />
+          <circle cx="80" cy="70" r="64" fill={`url(#${uid}-backRim)`} />
+        </>
+      )}
 
       {/* AGE-PROPORTIONED MINIATURE & LIFE-STAGE GROUP */}
       <g

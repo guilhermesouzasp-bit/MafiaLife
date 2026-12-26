@@ -312,6 +312,22 @@ export function calculateGymStrengthGain(healthGain: number, perfectReps: number
   return clampedGain + bonus;
 }
 
+/**
+ * Fator normalizado de muscularidade dos braços (0 = iniciante bem fino, 1 = força máxima musculosa).
+ */
+export function getArmMuscleFactor(rawScore: number = 0): number {
+  const clamped = Math.max(0, Math.min(MAX_STRENGTH_SCORE, Number.isFinite(rawScore) ? rawScore : 0));
+  return clamped / MAX_STRENGTH_SCORE;
+}
+
+/**
+ * Versão baseada no nível de força (1..5) para telas que só recebem o nível do jogador.
+ */
+export function getArmMuscleFactorForLevel(level: number = 1): number {
+  const clamped = Math.max(1, Math.min(5, Math.round(Number.isFinite(level) ? level : 1)));
+  return (clamped - 1) / 4;
+}
+
 export interface DiceBetResult {
   chosenNumber: number;
   rolledNumber: number;
@@ -1128,7 +1144,7 @@ export function summarizeArcadeOperation(
   score: number,
   targetScore: number,
   mistakes: number,
-  mode: 'street_patrol' | 'tactical_strike' | 'crew_dispatch' | 'consigliere_ledger' | 'boss_command'
+  mode: 'street_patrol' = 'street_patrol'
 ): OperationMinigameOutcome {
   const safeTarget = Math.max(1, targetScore);
   const ratio = Math.max(0, Math.min(1.5, score / safeTarget));
@@ -1137,10 +1153,6 @@ export function summarizeArcadeOperation(
 
   const labels: Record<typeof mode, [string, string, string, string]> = {
     street_patrol: ['Piloto Fantasma', 'Fuga Limpa', 'Direção Arriscada', 'Cerco nas Ruas'],
-    tactical_strike: ['Atirador de Elite', 'Invasão Precisa', 'Tiroteio Tenso', 'Operação Ruidosa'],
-    crew_dispatch: ['Mestre do Cais', 'Embarque Eficiente', 'Carga Atrasada', 'Carga Perdida'],
-    consigliere_ledger: ['Mestre Offshore', 'Fluxo Blindado', 'Margem Apertada', 'Alerta da Receita'],
-    boss_command: ['Domínio Absoluto', 'Controle da Cidade', 'Território em Disputa', 'Crise na Cúpula'],
   };
   const [sGrade, aGrade, bGrade, cGrade] = labels[mode];
 
@@ -1361,6 +1373,9 @@ export interface BoxingOpponent {
   maxHp: number;
   attackPower: number;
   speedMs: number;
+  telegraphMs: number;
+  dodgeChance: number;
+  blockChance: number;
   cashPrize: number;
   repBonus: number;
   strengthBonus: number;
@@ -1375,9 +1390,12 @@ export const BOXING_OPPONENTS: BoxingOpponent[] = [
     name: 'Lucca "Ligeiro" Moretti',
     nickname: 'Sparring de Clube',
     tierLabel: 'Amador',
-    maxHp: 80,
+    maxHp: 85,
     attackPower: 11,
-    speedMs: 1650,
+    speedMs: 1720,
+    telegraphMs: 900,
+    dodgeChance: 0.08,
+    blockChance: 0.1,
     cashPrize: 450,
     repBonus: 2,
     strengthBonus: 2,
@@ -1407,9 +1425,12 @@ export const BOXING_OPPONENTS: BoxingOpponent[] = [
     name: 'Dante "Martelo" Caruso',
     nickname: 'Campeão Regional',
     tierLabel: 'Semiprofissional',
-    maxHp: 110,
-    attackPower: 15,
-    speedMs: 1320,
+    maxHp: 120,
+    attackPower: 16,
+    speedMs: 1280,
+    telegraphMs: 720,
+    dodgeChance: 0.24,
+    blockChance: 0.18,
     cashPrize: 1200,
     repBonus: 4,
     strengthBonus: 4,
@@ -1440,8 +1461,11 @@ export const BOXING_OPPONENTS: BoxingOpponent[] = [
     nickname: 'Invicto da Arena',
     tierLabel: 'Profissional',
     maxHp: 145,
-    attackPower: 20,
-    speedMs: 1050,
+    attackPower: 18,
+    speedMs: 1120,
+    telegraphMs: 680,
+    dodgeChance: 0.5,
+    blockChance: 0.16,
     cashPrize: 2800,
     repBonus: 7,
     strengthBonus: 6,
@@ -1483,6 +1507,175 @@ export interface BoxingMatchOutcome {
   reputationGain: number;
   cashReward: number;
   summaryText: string;
+}
+
+export type BoxingPunchKind = 'jab' | 'cross' | 'hook';
+
+export const BOXING_STAMINA_COST: Record<BoxingPunchKind, number> = {
+  jab: 16,
+  cross: 28,
+  hook: 32,
+};
+
+export const BOXING_PUNCH_COOLDOWN_MS: Record<BoxingPunchKind, number> = {
+  jab: 320,
+  cross: 500,
+  hook: 600,
+};
+
+export const BOXING_GUARD_DURATION_MS = 500;
+export const BOXING_GUARD_COOLDOWN_MS = 720;
+export const BOXING_GUARD_STAMINA_COST = 14;
+export const BOXING_GUARD_DRAIN_PER_SEC = 18;
+export const BOXING_STAMINA_REGEN_PER_SEC = 21;
+export const BOXING_GUARD_CHIP_RATIO = 0.24;
+export const BOXING_GUARD_SPECIAL_GAIN = 14;
+export const BOXING_GUARD_BREAK_STAMINA_COST = 16;
+export const BOXING_GUARD_BREAK_STUN_MS = 480;
+
+export function canThrowBoxingPunch(params: {
+  kind: BoxingPunchKind;
+  now: number;
+  stamina: number;
+  specialCharge: number;
+  playerCooldownUntil: number;
+  guardUntil: number;
+  guardBreakUntil: number;
+  playerAnim: string;
+}): { allowed: boolean; reason?: 'cooldown' | 'guarding' | 'stunned' | 'special' | 'stamina'; cost: number } {
+  const {
+    kind,
+    now,
+    stamina,
+    specialCharge,
+    playerCooldownUntil,
+    guardUntil,
+    guardBreakUntil,
+    playerAnim,
+  } = params;
+  const cost = BOXING_STAMINA_COST[kind];
+  if (now < guardBreakUntil || playerAnim === 'hit') {
+    return { allowed: false, reason: 'stunned', cost };
+  }
+  if (now < guardUntil || playerAnim === 'guard') {
+    return { allowed: false, reason: 'guarding', cost };
+  }
+  if (
+    now < playerCooldownUntil ||
+    playerAnim === 'jab' ||
+    playerAnim === 'cross' ||
+    playerAnim === 'hook'
+  ) {
+    return { allowed: false, reason: 'cooldown', cost };
+  }
+  if (kind === 'hook' && specialCharge < 100) {
+    return { allowed: false, reason: 'special', cost };
+  }
+  if (stamina < cost) {
+    return { allowed: false, reason: 'stamina', cost };
+  }
+  return { allowed: true, cost };
+}
+
+/**
+ * Equilibra a chance de acertar, bloquear ou esquivar quando o adversário está
+ * preparando o golpe (telegraph), escalando conforme a dificuldade do oponente.
+ */
+export function resolveBoxingTelegraphDefense(params: {
+  tierLabel: string;
+  baseDodge: number;
+  baseBlock: number;
+  punchKind: BoxingPunchKind;
+  telegraphProgress: number;
+}): {
+  dodgeChance: number;
+  blockChance: number;
+  canCancelStrike: boolean;
+} {
+  const { tierLabel, baseDodge, baseBlock, punchKind, telegraphProgress } = params;
+  const clampedProg = Math.max(0, Math.min(1, telegraphProgress));
+  const isPro = tierLabel === 'Profissional';
+  const isSemi = tierLabel === 'Semiprofissional';
+  const kindMod = punchKind === 'hook' ? 0.78 : punchKind === 'cross' ? 0.94 : 1.05;
+
+  const targetDodge = isPro ? 0.58 : isSemi ? 0.42 : Math.max(0.28, baseDodge);
+  const targetBlock = isPro ? 0.18 : isSemi ? 0.18 : Math.max(0.14, baseBlock);
+
+  const dodgeChance = Math.min(0.68, Math.max(0.18, Number((targetDodge * kindMod).toFixed(3))));
+  const blockChance = Math.min(0.24, Math.max(0.1, Number((targetBlock * (punchKind === 'hook' ? 0.65 : 1)).toFixed(3))));
+
+  // On harder tiers, late wind-up jabs can still deal damage without trivially canceling the opponent's swing.
+  const canCancelStrike = isPro
+    ? punchKind === 'hook' || clampedProg < 0.62
+    : isSemi
+    ? punchKind !== 'jab' || clampedProg < 0.72
+    : true;
+
+  return { dodgeChance, blockChance, canCancelStrike };
+}
+
+export function canActivateBoxingGuard(params: {
+  now: number;
+  stamina: number;
+  playerCooldownUntil: number;
+  guardUntil: number;
+  guardCooldownUntil: number;
+  guardBreakUntil: number;
+  playerAnim: string;
+}): { allowed: boolean; reason?: 'active' | 'cooldown' | 'busy' | 'stunned' | 'stamina'; cost: number } {
+  const {
+    now,
+    stamina,
+    playerCooldownUntil,
+    guardUntil,
+    guardCooldownUntil,
+    guardBreakUntil,
+    playerAnim,
+  } = params;
+  const cost = BOXING_GUARD_STAMINA_COST;
+  if (now < guardBreakUntil || playerAnim === 'hit') {
+    return { allowed: false, reason: 'stunned', cost };
+  }
+  if (now < guardUntil || playerAnim === 'guard') {
+    return { allowed: false, reason: 'active', cost };
+  }
+  if (
+    now < playerCooldownUntil ||
+    playerAnim === 'jab' ||
+    playerAnim === 'cross' ||
+    playerAnim === 'hook'
+  ) {
+    return { allowed: false, reason: 'busy', cost };
+  }
+  if (now < guardCooldownUntil) {
+    return { allowed: false, reason: 'cooldown', cost };
+  }
+  if (stamina < cost) {
+    return { allowed: false, reason: 'stamina', cost };
+  }
+  return { allowed: true, cost };
+}
+
+export function resolveBoxingGuardHit(params: {
+  attackPower: number;
+  stamina: number;
+}): { broken: boolean; damage: number; nextStamina: number; specialGain: number } {
+  const { attackPower, stamina } = params;
+  const nextStamina = Math.max(0, stamina - BOXING_GUARD_BREAK_STAMINA_COST);
+  if (nextStamina <= 0) {
+    return {
+      broken: true,
+      damage: Math.max(1, Math.round(attackPower * 0.78)),
+      nextStamina: 0,
+      specialGain: 0,
+    };
+  }
+  return {
+    broken: false,
+    damage: Math.max(1, Math.round(attackPower * BOXING_GUARD_CHIP_RATIO)),
+    nextStamina,
+    specialGain: BOXING_GUARD_SPECIAL_GAIN,
+  };
 }
 
 export function summarizeBoxingMatch(params: {
@@ -1541,7 +1734,7 @@ export function summarizeBoxingMatch(params: {
  * MINI-GAME: FRAUDE DOCUMENTAL (MESA DE FALSIFICAÇÃO — PROTOCOLO + CARIMBO)
  * ============================================================================ */
 
-export const DOCUMENT_FRAUD_DURATION_SEC = 38;
+export const DOCUMENT_FRAUD_DURATION_SEC = 10;
 export const DOCUMENT_FRAUD_MAX_MISTAKES = 3;
 
 export interface DocumentFraudCase {
@@ -1704,3 +1897,197 @@ export function summarizeDocumentFraud(params: {
       : 'Rasuras e divergências denunciaram a falsificação durante a conferência do cartório!',
   };
 }
+
+export interface CarTheftTarget {
+  id: string;
+  name: string;
+  year: number;
+  district: string;
+  image: string;
+  baseReward: number;
+  riskLabel: string;
+  timeLimitSec: number;
+  wireCount: number;
+}
+
+export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
+  {
+    id: 'uno_1994',
+    name: 'Uno Mille',
+    year: 1994,
+    district: 'Corino',
+    image: '/assets/isometric/veh_uno_1994.png',
+    baseReward: 1450,
+    riskLabel: 'Alarme Simples',
+    timeLimitSec: 10,
+    wireCount: 4,
+  },
+  {
+    id: 'chevette_1977',
+    name: 'Chevette Tubarão SL',
+    year: 1977,
+    district: 'Nort Dange',
+    image: '/assets/isometric/veh_chevette_1977.png',
+    baseReward: 2150,
+    riskLabel: 'Trava Mecânica',
+    timeLimitSec: 9,
+    wireCount: 4,
+  },
+  {
+    id: 'gol_gt_1986',
+    name: 'Gol GT',
+    year: 1986,
+    district: 'Bronx',
+    image: '/assets/isometric/veh_gol_gt_1986.png',
+    baseReward: 3200,
+    riskLabel: 'Alarme de Rua',
+    timeLimitSec: 8,
+    wireCount: 4,
+  },
+  {
+    id: 'opala_1979',
+    name: 'Opala Diplomata',
+    year: 1979,
+    district: 'Atlantic',
+    image: '/assets/isometric/veh_opala_1979.png',
+    baseReward: 4200,
+    riskLabel: 'Segurança Média',
+    timeLimitSec: 7,
+    wireCount: 5,
+  },
+  {
+    id: 'civic_2001',
+    name: 'Civic Sedan',
+    year: 2001,
+    district: 'Orkle',
+    image: '/assets/isometric/veh_civic_2001.png',
+    baseReward: 5300,
+    riskLabel: 'Imobilizador',
+    timeLimitSec: 6,
+    wireCount: 5,
+  },
+  {
+    id: 'omega_1996',
+    name: 'Omega CD',
+    year: 1996,
+    district: 'Atlantic',
+    image: '/assets/isometric/veh_omega_1996.png',
+    baseReward: 6800,
+    riskLabel: 'Alarme Premium',
+    timeLimitSec: 5,
+    wireCount: 5,
+  },
+];
+
+export type PettyCrimeId = 'furto' | 'fraude' | 'roubo_carro' | 'contrabando' | 'assalto';
+
+export interface CrimePayoutBreakdown {
+  baseReward: number;
+  multiplier: number;
+  grossReward: number;
+  tributeRate: number;
+  tribute: number;
+  netProfit: number;
+}
+
+export function computeCrimePayout(
+  baseReward: number,
+  multiplier: number = 1,
+  tributeRate: number = 0
+): CrimePayoutBreakdown {
+  const clampedMult = Math.max(0.65, Math.min(1.75, multiplier));
+  const safeBase = Math.max(0, Math.round(baseReward));
+  const grossReward = Math.round(safeBase * clampedMult);
+  const safeRate = Math.max(0, Math.min(1, tributeRate));
+  const tribute = safeRate > 0 ? Math.round(grossReward * safeRate) : 0;
+  const netProfit = Math.max(0, grossReward - tribute);
+  return {
+    baseReward: safeBase,
+    multiplier: clampedMult,
+    grossReward,
+    tributeRate: safeRate,
+    tribute,
+    netProfit,
+  };
+}
+
+export const PETTY_CRIME_CONFIGS: Record<
+  PettyCrimeId,
+  {
+    label: string;
+    reward: number;
+    heat: number;
+    risk: number;
+    riskLabel: string;
+    orgRepGain: number;
+    personalRepGain: number;
+    failRepLoss: number;
+    minMult: number;
+    maxMult: number;
+  }
+> = {
+  furto: {
+    label: 'Batedor de Carteiras',
+    reward: 320,
+    heat: 9,
+    risk: 0.28,
+    riskLabel: 'Risco Baixo',
+    orgRepGain: 2,
+    personalRepGain: 2,
+    failRepLoss: 2,
+    minMult: 1.15,
+    maxMult: 1.45,
+  },
+  fraude: {
+    label: 'Fraude Documental',
+    reward: 2100,
+    heat: 15,
+    risk: 0.34,
+    riskLabel: 'Risco Moderado',
+    orgRepGain: 4,
+    personalRepGain: 4,
+    failRepLoss: 4,
+    minMult: 1.1,
+    maxMult: 1.5,
+  },
+  roubo_carro: {
+    label: 'Roubo de Carros',
+    reward: 3400,
+    heat: 17,
+    risk: 0.36,
+    riskLabel: 'Risco Moderado-Alto',
+    orgRepGain: 6,
+    personalRepGain: 6,
+    failRepLoss: 5,
+    minMult: 0.85,
+    maxMult: 1.25,
+  },
+  contrabando: {
+    label: 'Desvio de Carga',
+    reward: 4800,
+    heat: 19,
+    risk: 0.39,
+    riskLabel: 'Risco Alto',
+    orgRepGain: 8,
+    personalRepGain: 8,
+    failRepLoss: 6,
+    minMult: 0.65,
+    maxMult: 1.65,
+  },
+  assalto: {
+    label: 'Invasão a Cofre Privado',
+    reward: 11500,
+    heat: 28,
+    risk: 0.48,
+    riskLabel: 'Risco Extremo',
+    orgRepGain: 12,
+    personalRepGain: 12,
+    failRepLoss: 8,
+    minMult: 0.75,
+    maxMult: 1.55,
+  },
+};
+
+export const FAMILY_CRIME_TRIBUTE_RATE = 0.3;
+
+

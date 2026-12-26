@@ -26,10 +26,10 @@ import {
   Swords,
   Wallet,
 } from 'lucide-react';
-import { getMedicalSpecialist, MONTH_NAMES_FULL } from '../../game/constants';
+import { getMedicalSpecialist } from '../../game/constants';
 import { ensureHealthState } from '../../game/engine';
+import { sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from '../../game/timelineFormat';
 import {
-  getHighestHabitLevel,
   getSecurityTierDef,
   getTotalStreetDebt,
 } from '../../game/sandbox';
@@ -98,7 +98,7 @@ const TIMELINE_FILTERS: TimelineFilterOption[] = [
   { id: 'crime', label: 'Crimes' },
   { id: 'relacionamentos', label: 'Relacionamentos' },
   { id: 'saude', label: 'Saúde' },
-  { id: 'idade_atual', label: 'Idade Atual' },
+  { id: 'territorio', label: 'Mapa' },
 ];
 
 function hasTimelineKeyword(text: string, words: string): boolean {
@@ -206,14 +206,24 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
 
   const latestEntryId = state.timeline[0]?.id ?? '';
 
+  const hasMountedRef = useRef(false);
   useEffect(() => {
-    const raf = window.requestAnimationFrame(() => {
+    const isInitialMount = !hasMountedRef.current;
+    hasMountedRef.current = true;
+    const scrollBottom = (behavior: ScrollBehavior) => {
       const el = timelineScrollRef.current;
       if (el) {
-        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+        el.scrollTo({ top: el.scrollHeight, behavior });
       }
-    });
-    return () => window.cancelAnimationFrame(raf);
+    };
+    const raf = window.requestAnimationFrame(() =>
+      scrollBottom(isInitialMount ? 'auto' : 'smooth')
+    );
+    const timer = window.setTimeout(() => scrollBottom('auto'), 120);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
   }, [state.fortnightsElapsed, latestEntryId, filteredTimeline.length, filterIndex]);
 
   const handleCycleFilter = () => {
@@ -227,16 +237,15 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-3 sm:gap-4 items-start">
-      <div className="space-y-3 sm:space-y-4">
+    <div className="flex flex-col gap-3.5">
+      <div className="space-y-3">
       {/* Urgent Alerts (active illness / urgent alert / sandbox alerts) */}
       {(() => {
         const streetDebt = getTotalStreetDebt(state);
-        const topHabit = getHighestHabitLevel(state);
         const moleActive = Boolean(state.sandbox?.mole?.active);
         const secDef = getSecurityTierDef(state.sandbox?.securityTier || 'nenhuma');
         const roundNum = state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1);
-        const showBox = activeIllness || meta.urgentAlert || streetDebt > 0 || topHabit >= 35 || moleActive || secDef.monthlyCost > 0;
+        const showBox = activeIllness || meta.urgentAlert || streetDebt > 0 || moleActive || secDef.monthlyCost > 0;
         if (!showBox) return null;
         return (
           <section
@@ -244,12 +253,10 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
             className="noir-surface rounded-2xl border border-white/10 overflow-hidden"
           >
             <div className="h-px w-full noir-gold-hairline opacity-75" />
-            <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 space-y-2">
+            <div className="px-3.5 py-2.5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#A6A199]">
                 <span className="font-mono-num">
-                  Rodada <strong className="text-[#D4AF37]">{roundNum}</strong> ·{' '}
-                  {MONTH_NAMES_FULL[Math.max(0, Math.min(11, (character.currentMonth || 1) - 1))]} ·{' '}
-                  {character.age} {character.age === 1 ? 'ano' : 'anos'}
+                  Rodada <strong className="text-[#D4AF37]">{roundNum}</strong> · New Nort
                 </span>
                 {secDef.monthlyCost > 0 && (
                   <span className="text-emerald-400 font-medium">
@@ -283,21 +290,6 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                     <span className="font-bold text-amber-300">Dívida com Agiota</span>
                     <span className="text-white/30">·</span>
                     <span className="font-mono-num">${streetDebt.toLocaleString('pt-BR')}</span>
-                  </span>
-                  <ChevronRight className="w-4 h-4 shrink-0" />
-                </button>
-              )}
-              {topHabit >= 35 && (
-                <button
-                  type="button"
-                  onClick={() => (onOpenWellness ? onOpenWellness() : onNavigateTab?.('atividades'))}
-                  className="btn-tactile w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-orange-500/40 bg-orange-950/25 hover:bg-orange-950/40 text-left text-xs text-orange-100 cursor-pointer"
-                >
-                  <span className="flex flex-wrap items-center gap-x-2 min-w-0">
-                    <AlertTriangle className="w-4 h-4 text-orange-400 shrink-0" />
-                    <span className="font-bold text-orange-300">Vício em Alerta</span>
-                    <span className="text-white/30">·</span>
-                    <span className="font-mono-num">Dependência {topHabit}/100</span>
                   </span>
                   <ChevronRight className="w-4 h-4 shrink-0" />
                 </button>
@@ -371,7 +363,7 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
           <span className="text-[10px] font-mono-num text-[#8E8A82]">0–100</span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-x-3.5 gap-y-2.5">
+        <div className="grid grid-cols-2 gap-x-3.5 gap-y-2.5">
           {visibleAttrConfig.map((item) => {
             const isSickHealth = item.key === 'saude' && Boolean(activeIllness);
             const Icon = isSickHealth ? Biohazard : item.icon;
@@ -454,10 +446,10 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
 
       {/* Upgraded Chronological Timeline with Visual Thread */}
       <section className="noir-surface rounded-2xl border border-white/10 p-3.5 sm:p-5 space-y-3 min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+        <div className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+          <div className="flex items-center gap-1 sm:gap-2 min-w-0">
             <Calendar className="w-4 h-4 text-[#D4AF37] shrink-0" />
-            <h3 className="font-display text-xs sm:text-base font-bold text-[#F4F1EA] whitespace-nowrap">
+            <h3 className="font-display text-xs sm:text-base font-bold text-[#F4F1EA] truncate">
               Linha do Tempo
             </h3>
             <span className="font-mono-num text-[11px] text-[#8E8A82] whitespace-nowrap shrink-0">
@@ -468,14 +460,14 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
           {/* Single Cycling Filter Button + Reset Icon */}
           <div
             data-testid="timeline-compact-filters"
-            className="flex items-center gap-1.5 shrink-0"
+            className="flex items-center gap-1 sm:gap-1.5 shrink-0"
           >
             <button
               type="button"
               data-testid="timeline-filter-todos"
               onClick={handleCycleFilter}
               title="Clique para alternar o filtro da linha do tempo"
-              className={`btn-tactile inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`btn-tactile inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg text-[10.5px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
                 isAllActive
                   ? 'bg-[#991B1B] text-[#F4F1EA] ring-1 ring-[#D4AF37]/60 shadow-sm hover:bg-[#B02020]'
                   : 'bg-[#211C10] text-[#D4AF37] ring-1 ring-[#D4AF37]/60 hover:bg-[#2C2515]'
@@ -506,7 +498,7 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
         <div
           ref={timelineScrollRef}
           data-testid="timeline-list"
-          className="max-h-none lg:max-h-[calc(100dvh-165px)] overflow-y-auto pr-1 space-y-0.5"
+          className="max-h-[420px] sm:max-h-[480px] overflow-y-auto pr-1 space-y-0.5"
         >
           {filteredTimeline.length === 0 ? (
             <p className="text-xs sm:text-sm text-[#8E8A82] py-6 text-center">
@@ -518,6 +510,9 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
               const isLastRendered = idx === filteredTimeline.length - 1;
               const catMeta = getTimelineCategoryMeta(entry);
               const CatIcon = catMeta.icon;
+
+              const cleanImpact = sanitizeTimelineImpact(entry.impact);
+              const cleanDescription = stripAttributeLossesFromTimeline(entry.description);
 
               return (
                 <div
@@ -541,13 +536,10 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                     )}
                   </div>
 
-                  {/* Date Column */}
-                  <div className="font-mono-num text-[10px] sm:text-[11px] text-[#D4AF37] font-semibold w-16 sm:w-20 shrink-0 pt-0.5">
+                  {/* Round Column */}
+                  <div className="font-mono-num text-[10px] sm:text-[11px] text-[#D4AF37] font-semibold w-14 sm:w-16 shrink-0 pt-0.5 leading-tight">
                     <div>
-                      {entry.age} {entry.age === 1 ? 'ano' : 'anos'}
-                    </div>
-                    <div className="text-[#8E8A82] font-normal">
-                      {MONTH_NAMES_FULL[Math.max(0, Math.min(11, (entry.month || 1) - 1))]}
+                      Rodada {entry.round ?? Math.max(1, entry.month || 1)}
                     </div>
                   </div>
 
@@ -557,22 +549,22 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                       <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA]">
                         {entry.title}
                       </span>
-                      {entry.impact && (
+                      {cleanImpact && (
                         <span
                           className={`font-mono-num text-[11px] sm:text-xs shrink-0 ${
-                            entry.impact.includes('+$')
+                            cleanImpact.includes('+$')
                               ? 'text-emerald-400 font-semibold'
-                              : entry.impact.includes('-$')
+                              : cleanImpact.includes('-$')
                               ? 'text-red-400 font-semibold'
                               : 'text-[#D4AF37]'
                           }`}
                         >
-                          {entry.impact}
+                          {cleanImpact}
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-[#B8B3AB] leading-snug sm:leading-relaxed">
-                      {entry.description}
+                      {cleanDescription}
                     </p>
                   </div>
                 </div>

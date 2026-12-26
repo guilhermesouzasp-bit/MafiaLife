@@ -1,6 +1,24 @@
-import { GameEvent, GameState } from './types';
-import { FIRST_NAMES, LAST_NAMES, MAFIA_RANKS } from './constants';
+import { AvatarConfig, GameEvent, GameState } from './types';
+import { DEFAULT_AVATAR, FIRST_NAMES, LAST_NAMES, MAFIA_RANKS } from './constants';
 import { formatRelativeName, formatRoleForGender } from './grammar';
+
+const HIT_SKIN_TONES = ['#F0C9A9', '#DFB089', '#C88E63', '#A66E45', '#E8BD99'];
+const HIT_HAIR_COLORS = ['#1C1917', '#3B281B', '#5C4033', '#27272A', '#6B7280'];
+const HIT_HAIR_STYLES: AvatarConfig['hairStyle'][] = ['classico', 'slicked', 'cacheado', 'curto'];
+const HIT_EYE_COLORS = ['#3B2F2F', '#2563EB', '#15803D', '#78350F'];
+
+function buildHitTargetAvatar(rng: () => number, gender: 'M' | 'F' = 'M'): AvatarConfig {
+  return {
+    ...DEFAULT_AVATAR,
+    gender,
+    skinTone: pickRandom(HIT_SKIN_TONES, rng),
+    hairColor: pickRandom(HIT_HAIR_COLORS, rng),
+    hairStyle: pickRandom(HIT_HAIR_STYLES, rng),
+    eyeColor: pickRandom(HIT_EYE_COLORS, rng),
+    outfit: 'terno',
+    facialHair: gender === 'M' && rng() < 0.4 ? 'por_fazer' : 'nenhum',
+  };
+}
 
 const STATIC_EVENTS: GameEvent[] = [
   // ================= BEBÊ (1 - 3 anos) =================
@@ -180,7 +198,7 @@ const STATIC_EVENTS: GameEvent[] = [
     minAge: 8,
     maxAge: 15,
     narrative:
-      'Uma gripe forte atingiu a escola e você passou alguns dias de repouso no quarto com febre, sob os cuidados dos seus pais.',
+      'Uma gripe forte atingiu a escola e você passou algumas rodadas de repouso no quarto com febre, sob os cuidados dos seus pais.',
     choices: [
       {
         id: 'descansar',
@@ -362,7 +380,7 @@ const STATIC_EVENTS: GameEvent[] = [
       {
         id: 'investir_junto',
         label: 'Entrar com $2.500 na operação',
-        outcomeText: 'O lote foi vendido em semanas e rendeu lucro expressivo, embora com leve risco fiscal.',
+        outcomeText: 'O lote foi vendido em poucas rodadas e rendeu lucro expressivo, embora com leve risco fiscal.',
         effects: { cash: 4200, reputacao: 4, suspicion: 8 },
         failChance: 0.28,
         failOutcomeText: 'A carga ficou retida na alfândega e você perdeu parte do capital investido.',
@@ -490,7 +508,7 @@ const STATIC_EVENTS: GameEvent[] = [
     minAge: 20,
     requiresBusiness: true,
     narrative:
-      'A auditoria interna apontou que um gerente de confiança desviou valores do caixa nos últimos meses.',
+      'A auditoria interna apontou que um gerente de confiança desviou valores do caixa nas últimas rodadas.',
     choices: [
       {
         id: 'demitir_recuperar',
@@ -567,7 +585,7 @@ const STATIC_EVENTS: GameEvent[] = [
     category: 'policia',
     minAge: 18,
     requiresOrg: true,
-    minOrgRank: 'Caporegime',
+    minOrgRank: 'Subchefe',
     requiresFree: true,
     narrative:
       'Fontes internas vazaram que uma força-tarefa federal começou a mapear os fluxos financeiros da sua Família e prepara mandados.',
@@ -575,7 +593,7 @@ const STATIC_EVENTS: GameEvent[] = [
       {
         id: 'queimar_arquivos',
         label: 'Reorganizar registros e silenciar pontas soltas',
-        outcomeText: 'A limpeza rápida atrasou o trabalho dos investigadores em meses.',
+        outcomeText: 'A limpeza rápida atrasou o trabalho dos investigadores por várias rodadas.',
         effects: { cash: -8000, suspicion: -14, inteligencia: 4 },
         failChance: 0.25,
         failOutcomeText: 'Agentes interceptaram parte dos arquivos durante o transporte!',
@@ -684,7 +702,7 @@ const STATIC_EVENTS: GameEvent[] = [
       {
         id: 'ignorar_sintomas',
         label: 'Ignorar e continuar no mesmo ritmo',
-        outcomeText: 'O cansaço crônico reduziu sua disposição física ao longo dos meses.',
+        outcomeText: 'O cansaço crônico reduziu sua disposição física ao longo das rodadas.',
         effects: { saude: -12 },
       },
     ],
@@ -765,7 +783,7 @@ const STATIC_EVENTS: GameEvent[] = [
     requiresNoOrg: true,
     requiresFree: true,
     narrative:
-      'Logo cedo, homens de sobretudo da \'Ndrangheta pararam carros pretos na rua do seu trabalho e começaram a exigir uma taxa mensal de quem quisesse abrir as portas em paz.',
+      'Logo cedo, homens de sobretudo da \'Ndrangheta pararam carros pretos na rua do seu trabalho e começaram a exigir uma taxa por rodada de quem quisesse abrir as portas em paz.',
     choices: [
       {
         id: 'servico_ndrangheta',
@@ -810,7 +828,7 @@ export function getEventTemplateKey(eventId: string): string {
   return eventId.split('__')[0];
 }
 
-function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[] {
+export function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[] {
   const events: GameEvent[] = [];
   const age = state.character.age;
   const month = state.character.currentMonth || 1;
@@ -995,7 +1013,7 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
             {
               id: 'imitar_gestos',
               label: 'Tentar imitar os gestos deles se arrumando',
-              outcomeText: 'Os dois caíram na risada com a sua tentativa e começaram o dia bem mais leves.',
+              outcomeText: 'Os dois caíram na risada com a sua tentativa e começaram a rotina bem mais leves.',
               effects: { inteligencia: 3, felicidade: 4, relationshipDelta: 6, targetRelationshipId: father?.id || mother?.id },
             },
             {
@@ -1227,8 +1245,8 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
               id: 'ajudar_organizar',
               label: 'Ajudar a arrumar as coisas e alcançar ferramentas',
               outcomeText: hasFatherPresent
-                ? 'Seus pais ficaram orgulhosos da sua disposição e no fim do dia pagaram um sorvete na esquina.'
-                : `${motherDisplay} ficou muito orgulhosa da sua disposição e no fim do dia pagou um sorvete na esquina.`,
+                ? 'Seus pais ficaram orgulhosos da sua disposição e no fim do turno pagaram um sorvete na esquina.'
+                : `${motherDisplay} ficou muito orgulhosa da sua disposição e no fim do turno pagou um sorvete na esquina.`,
               effects: {
                 inteligencia: 4,
                 lealdade: 4,
@@ -1238,7 +1256,7 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
             },
             {
               id: 'fazer_contas_caixa',
-              label: 'Ficar somando os recibos do dia num caderno',
+              label: 'Ficar somando os recibos do caixa num caderno',
               outcomeText: 'Você pegou jeito rápido com os números e impressionou todo mundo pela atenção.',
               effects: { inteligencia: 5, felicidade: 3 },
             },
@@ -1330,7 +1348,7 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
           {
             id: 'revender_fichas',
             label: 'Comprar pacotes de fichas com desconto e revender avulso',
-            outcomeText: 'Você dobrou sua mesada da semana usando puro raciocínio comercial.',
+            outcomeText: 'Você dobrou sua mesada da rodada usando puro raciocínio comercial.',
             effects: { cash: 110, inteligencia: 4 },
           },
         ],
@@ -1434,11 +1452,11 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
       events.push(
         {
           id: `proc_tpl_preadol_civil_orcamento_casa__${stamp}`,
-          title: 'Contas Apertadas no Fim do Mês',
+          title: 'Contas Apertadas no Fim da Rodada',
           category: 'vida',
           narrative: hasFatherPresent
-            ? `Tudo ficou mais caro no bairro desde que os comerciantes passaram a repassar as taxas da rua para os preços. À noite, você ouviu seus pais fazendo contas na cozinha para manter a escola em dia.`
-            : `Tudo ficou mais caro no bairro desde que os comerciantes passaram a repassar as taxas da rua para os preços. À noite, você viu ${motherDisplay} fazendo contas sozinha na cozinha para manter sua escola em dia.`,
+            ? `Tudo ficou mais caro no bairro desde que os comerciantes passaram a repassar as taxas da rua para os preços. À noite, você ouviu seus pais fazendo contas na cozinha para manter as despesas da escola pagas.`
+            : `Tudo ficou mais caro no bairro desde que os comerciantes passaram a repassar as taxas da rua para os preços. À noite, você viu ${motherDisplay} fazendo contas sozinha na cozinha para manter sua escola quitada.`,
           choices: [
             {
               id: 'bolsa_estudos_merito',
@@ -1697,7 +1715,7 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
           id: `proc_tpl_adol_civil_tentacao_crime_rua__${stamp}`,
           title: 'Convite Arriscado no Galpão',
           category: 'crime',
-          narrative: `Um conhecido ligado à ${recruitOrg.name} procurou você no fim do dia falando sobre um caminhão mal vigiado no pátio de cargas — serviço rápido para quem quer dinheiro e nome na rua.`,
+          narrative: `Um conhecido ligado à ${recruitOrg.name} procurou você ao entardecer falando sobre um caminhão mal vigiado no pátio de cargas — serviço rápido para quem quer dinheiro e nome na rua.`,
           choices: [
             {
               id: 'executar_desvio_org',
@@ -1749,7 +1767,7 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
             {
               id: 'cooperar_no_cargo',
               label: `Assinar a liberação e facilitar para a ${offerOrg.name}`,
-              outcomeText: `Você despachou os papéis sem chamar atenção. No fim do dia, um envelope grosso chegou às suas mãos e seu nome ganhou peso junto à ${offerOrg.name}.`,
+              outcomeText: `Você despachou os papéis sem chamar atenção. Mais tarde, um envelope grosso chegou às suas mãos e seu nome ganhou peso junto à ${offerOrg.name}.`,
               effects: {
                 cash: Math.round(monthlyJobSalary * 1.4),
                 reputacao: 6,
@@ -1761,7 +1779,7 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
             {
               id: 'resistir_etica_profissional',
               label: 'Recusar e seguir estritamente as regras da profissão',
-              outcomeText: `Você manteve a palavra limpa, mas na semana seguinte a diretoria cortou seus bônus para agradar quem manda no setor.`,
+              outcomeText: `Você manteve a palavra limpa, mas na rodada seguinte a diretoria cortou seus bônus para agradar quem manda no setor.`,
               effects: {
                 cash: -Math.round(monthlyJobSalary * 0.5),
                 inteligencia: 4,
@@ -1785,7 +1803,7 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
           id: `proc_tpl_civil_job_pedagio_setor__${stamp}`,
           title: `Expediente Parado em ${currentJob.sector}`,
           category: 'organizacao',
-          narrative: `Uma briga entre a ${offerOrg.name} e a ${secondOrg.name} travou as entregas no setor de ${currentJob.sector}. Fiscais ligados às ruas passaram a cobrar um pedágio para deixar quem trabalha como ${currentJob.title} seguir o dia.`,
+          narrative: `Uma briga entre a ${offerOrg.name} e a ${secondOrg.name} travou as entregas no setor de ${currentJob.sector}. Fiscais ligados às ruas passaram a cobrar um pedágio para deixar quem trabalha como ${currentJob.title} seguir o serviço.`,
           choices: [
             {
               id: 'negociar_liberar_setor',
@@ -1801,7 +1819,7 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
             {
               id: 'pagar_taxa_continuar_civil',
               label: 'Pagar a taxa para manter o trabalho rodando sem atrito',
-              outcomeText: `Você tirou do próprio bolso para não perder o cargo, mas o gosto amargo durou a semana toda.`,
+              outcomeText: `Você tirou do próprio bolso para não perder o cargo, mas o gosto amargo durou a rodada toda.`,
               effects: {
                 cash: -1600,
                 felicidade: -7,
@@ -1814,7 +1832,7 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
           id: `proc_tpl_civil_job_auditoria_submundo__${stamp}`,
           title: `Abordagem no Estacionamento`,
           category: 'crime',
-          narrative: `Quando você trancava o escritório depois de um dia longo como ${currentJob.title}, um operador financeiro da ${offerOrg.name} apareceu no estacionamento pedindo que você escondesse uma movimentação sigilosa.`,
+          narrative: `Quando você trancava o escritório depois de um expediente longo como ${currentJob.title}, um operador financeiro da ${offerOrg.name} apareceu no estacionamento pedindo que você escondesse uma movimentação sigilosa.`,
           choices: [
             {
               id: 'executar_operacao_paralela',
@@ -1831,7 +1849,7 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
             {
               id: 'recusar_blindar_carreira',
               label: 'Recusar com firmeza e reforçar sua segurança pessoal',
-              outcomeText: `Você protegeu seu registro profissional, mas precisou gastar com escolta particular por alguns dias.`,
+              outcomeText: `Você protegeu seu registro profissional, mas precisou gastar com escolta particular por algumas rodadas.`,
               effects: {
                 cash: -1400,
                 inteligencia: 3,
@@ -1958,7 +1976,7 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
           {
             id: 'vender_dica_rival',
             label: `Repassar o horário da remessa para a ${secondOrg.name}`,
-            outcomeText: `A informação valeu ouro: a ${secondOrg.name} agradeceu com um envelope gordo no dia seguinte.`,
+            outcomeText: `A informação valeu ouro: a ${secondOrg.name} agradeceu com um envelope gordo na rodada seguinte.`,
             effects: {
               cash: 2800,
               reputacao: 4,
@@ -2002,139 +2020,249 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
       state.membership?.rank === 'Conselheiro' ||
       state.membership?.rank === 'Chefe';
 
-    // Decisões internas e estratégicas da Família só ocorrem a partir de Caporegime (Capo)
+    // Operações táticas de equipe (Caporegime+) e decisões estratégicas de cúpula (Subchefe+)
     if (isCapoOrHigher) {
-    events.push(
-      {
-        id: `proc_tpl_org_disputa_territorio__${stamp}`,
-        minOrgRank: 'Caporegime',
-        title: isTopRank
-          ? `Operação de Cúpula em ${territory.name}`
-          : `Tensão entre ${playerOrg.name} e ${rivalOrg.name}`,
-        category: 'territorio',
-        narrative: isTopRank
-          ? `A Polícia Federal grampeou rotas ligadas à ${rivalOrg.name} em ${territory.name}, e a ${playerOrg.name} precisa decidir como agir sob vigilância intensa.`
-          : `Integrantes da ${rivalOrg.name} invadiram um ponto comercial em ${territory.name}. A cúpula da ${playerOrg.name} quer uma resposta imediata.`,
-        choices: [
-          {
-            id: 'emboscada',
-            label: 'Liderar ofensiva direta no distrito',
-            outcomeText: `A operação retomou a rua em ${territory.name} e elevou seu nome entre os soldados.`,
-            effects: {
-              cash: isTopRank ? 28000 : 11000,
-              reputacao: 9,
-              suspicion: isTopRank ? 20 : 12,
-              territoryInfluenceDelta: { territoryId: territory.id, amount: 14 },
+      events.push(
+        {
+          id: `proc_tpl_org_carregamento_noturno__${stamp}`,
+          minOrgRank: 'Caporegime',
+          title: `Escolta de Carga da ${playerOrg.name}`,
+          category: 'crime',
+          narrative: `Um caminhão com mercadorias de alto valor da ${playerOrg.name} precisa atravessar ${territory.name} sem cair na fiscalização ou em emboscadas da ${rivalOrg.name}.`,
+          choices: [
+            {
+              id: 'rota_alternativa',
+              label: 'Traçar rota secundária e subornar fiscais do posto',
+              outcomeText: 'A carga chegou intacta ao depósito da Família e você recebeu sua comissão!',
+              effects: { cash: isTopRank ? 22000 : 9500, inteligencia: 4, reputacao: 7, lealdade: 4 },
             },
-            failChance: isTopRank ? 0.35 : 0.25,
-            failOutcomeText: 'As forças policiais cercaram o local durante a ofensiva! Você foi ferido e autuado.',
-            failEffects: {
-              saude: -15,
-              suspicion: 26,
-              cash: -6000,
-              addCharge: 'Associação mafiosa e confronto armado',
-              chargeIsOrganizedCrime: true,
+            {
+              id: 'comboio_armado',
+              label: 'Ir no carro da frente escoltando o comboio pesado',
+              outcomeText: 'Sua presença intimidou batedores rivais e garantiu entrega total.',
+              effects: { cash: isTopRank ? 25000 : 10500, reputacao: 8, suspicion: 9 },
             },
-          },
-          {
-            id: 'diplomacia',
-            label: `Negociar divisão de lucros com a ${rivalOrg.name}`,
-            outcomeText: 'Você conduziu uma reunião tensa mas produtiva, evitando derramamento de sangue e faturando comissão.',
-            effects: {
-              cash: isTopRank ? 16000 : 7500,
-              reputacao: 7,
-              inteligencia: 5,
-              suspicion: 4,
-              territoryInfluenceDelta: { territoryId: territory.id, amount: 7 },
+          ],
+        },
+        {
+          id: `proc_tpl_org_tribunal_interno__${stamp}`,
+          minOrgRank: 'Caporegime',
+          title: `Conselho de Honra da ${playerOrg.name}`,
+          category: 'organizacao',
+          narrative: `${playerOrg.leader} convocou os oficiais da ${playerOrg.name} para julgar um associado suspeito de desviar parte da arrecadação em ${playerOrg.territory}.`,
+          choices: [
+            {
+              id: 'exigir_rigor',
+              label: 'Defender punição exemplar segundo o código da Família',
+              outcomeText: `${playerOrg.leader} aprovou sua firmeza e reforçou sua autoridade na hierarquia.`,
+              effects: { reputacao: 8, lealdade: 6 },
             },
-          },
-          {
-            id: 'sabotagem_discreta',
-            label: 'Recuar e reforçar blindagem jurídica',
-            outcomeText: 'Você evitou exposição desnecessária e manteve os registros fora do alcance das escutas.',
-            effects: {
-              inteligencia: 5,
-              suspicion: -8,
+            {
+              id: 'auditar_contas',
+              label: 'Rastrear o caminho do dinheiro antes da sentença',
+              outcomeText: 'Você recuperou o valor desviado com juros para o cofre da Família e ganhou comissão!',
+              effects: { cash: 12000, inteligencia: 5, lealdade: 5, reputacao: 6 },
             },
-          },
-        ],
-      },
-      {
-        id: `proc_tpl_org_carregamento_noturno__${stamp}`,
-        title: `Escolta de Carga da ${playerOrg.name}`,
-        category: 'crime',
-        narrative: `Um caminhão com mercadorias de alto valor da ${playerOrg.name} precisa atravessar ${territory.name} sem cair na fiscalização ou em emboscadas da ${rivalOrg.name}.`,
-        choices: [
-          {
-            id: 'rota_alternativa',
-            label: 'Traçar rota secundária e subornar fiscais do posto',
-            outcomeText: 'A carga chegou intacta ao depósito da Família e você recebeu sua comissão!',
-            effects: { cash: isTopRank ? 22000 : 9500, inteligencia: 4, reputacao: 7, lealdade: 4 },
-          },
-          {
-            id: 'comboio_armado',
-            label: 'Ir no carro da frente escoltando o comboio pesado',
-            outcomeText: 'Sua presença intimidou batedores rivais e garantiu entrega total.',
-            effects: { cash: isTopRank ? 25000 : 10500, reputacao: 8, suspicion: 9 },
-          },
-        ],
-      },
-      {
-        id: `proc_tpl_org_tribunal_interno__${stamp}`,
-        title: `Conselho de Honra da ${playerOrg.name}`,
-        category: 'organizacao',
-        narrative: `${playerOrg.leader} convocou os membros da ${playerOrg.name} para julgar um associado suspeito de desviar parte da arrecadação em ${playerOrg.territory}.`,
-        choices: [
-          {
-            id: 'exigir_rigor',
-            label: 'Defender punição exemplar segundo o código da Família',
-            outcomeText: `${playerOrg.leader} aprovou sua firmeza e reforçou sua autoridade na hierarquia.`,
-            effects: { reputacao: 8, lealdade: 6 },
-          },
-          {
-            id: 'auditar_contas',
-            label: 'Rastrear o caminho do dinheiro antes da sentença',
-            outcomeText: 'Você recuperou o valor desviado com juros para o cofre da Família e ganhou comissão!',
-            effects: { cash: 12000, inteligencia: 5, lealdade: 5, reputacao: 6 },
-          },
-        ],
-      },
-      {
-        id: `proc_tpl_org_infiltrado_policia__${stamp}`,
-        title: `Alerta de Informante em ${playerOrg.territory}`,
-        category: 'policia',
-        narrative: `Um contato no tribunal avisou que investigadores estão fotografando reuniões da ${playerOrg.name} nos restaurantes de ${playerOrg.territory}.`,
-        choices: [
-          {
-            id: 'trocar_qg_rotas',
-            label: 'Mudar imediatamente os locais de encontro e criptografar livros',
-            outcomeText: 'A operação policial deu com os burros n’água e não encontrou nenhuma prova.',
-            effects: { inteligencia: 5, suspicion: -12, reputacao: 6, lealdade: 4 },
-          },
-          {
-            id: 'plantar_pista_rival',
-            label: `Plantar documentos falsos desviando a polícia para a ${rivalOrg.name}`,
-            outcomeText: `As viaturas invadiram os galpões da ${rivalOrg.name} enquanto a ${playerOrg.name} lucrou livremente!`,
-            effects: { cash: 14000, inteligencia: 6, reputacao: 8, suspicion: -6 },
-          },
-        ],
-      }
-    );
+          ],
+        }
+      );
+    }
+
+    // Decisões de guerra/diplomacia territorial, mudança de QG e armação policial contra rivais: exclusivas da alta cúpula (Subchefe / Consigliere / Don)
+    if (isTopRank) {
+      events.push(
+        {
+          id: `proc_tpl_org_disputa_territorio__${stamp}`,
+          minOrgRank: 'Subchefe',
+          title: `Operação de Cúpula em ${territory.name}`,
+          category: 'territorio',
+          narrative: `A Polícia Federal grampeou rotas ligadas à ${rivalOrg.name} em ${territory.name}, e a cúpula da ${playerOrg.name} precisa decidir entre ofensiva direta ou tratado com os rivais.`,
+          choices: [
+            {
+              id: 'emboscada',
+              label: 'Autorizar ofensiva direta no distrito',
+              outcomeText: `A operação retomou a rua em ${territory.name} e elevou seu nome entre os líderes.`,
+              effects: {
+                cash: 28000,
+                reputacao: 9,
+                suspicion: 20,
+                territoryInfluenceDelta: { territoryId: territory.id, amount: 14 },
+              },
+              failChance: 0.35,
+              failOutcomeText: 'As forças policiais cercaram o local durante a ofensiva! Você foi ferido e autuado.',
+              failEffects: {
+                saude: -15,
+                suspicion: 26,
+                cash: -6000,
+                addCharge: 'Associação mafiosa e confronto armado',
+                chargeIsOrganizedCrime: true,
+              },
+            },
+            {
+              id: 'diplomacia',
+              label: `Negociar divisão de lucros com a ${rivalOrg.name}`,
+              outcomeText: 'Você conduziu uma reunião tensa mas produtiva, evitando derramamento de sangue e faturando comissão.',
+              effects: {
+                cash: 16000,
+                reputacao: 7,
+                inteligencia: 5,
+                suspicion: 4,
+                territoryInfluenceDelta: { territoryId: territory.id, amount: 7 },
+              },
+            },
+            {
+              id: 'sabotagem_discreta',
+              label: 'Recuar e reforçar blindagem jurídica',
+              outcomeText: 'Você evitou exposição desnecessária e manteve os registros fora do alcance das escutas.',
+              effects: {
+                inteligencia: 5,
+                suspicion: -8,
+              },
+            },
+          ],
+        },
+        {
+          id: `proc_tpl_org_infiltrado_policia__${stamp}`,
+          minOrgRank: 'Subchefe',
+          title: `Alerta de Informante em ${playerOrg.territory}`,
+          category: 'policia',
+          narrative: `Um contato no tribunal avisou que investigadores estão fotografando reuniões da cúpula da ${playerOrg.name} nos restaurantes de ${playerOrg.territory}.`,
+          choices: [
+            {
+              id: 'trocar_qg_rotas',
+              label: 'Mudar imediatamente o QG e criptografar livros da Família',
+              outcomeText: 'A operação policial deu com os burros n’água e não encontrou nenhuma prova.',
+              effects: { inteligencia: 5, suspicion: -12, reputacao: 6, lealdade: 4 },
+            },
+            {
+              id: 'plantar_pista_rival',
+              label: `Plantar documentos falsos desviando a polícia para a ${rivalOrg.name}`,
+              outcomeText: `As viaturas invadiram os galpões da ${rivalOrg.name} enquanto a ${playerOrg.name} lucrou livremente!`,
+              effects: { cash: 14000, inteligencia: 6, reputacao: 8, suspicion: -6 },
+            },
+          ],
+        }
+      );
     }
 
     // ============================================================================
-    // ORDENS DIRETAS DE EXECUÇÃO PARA ASSOCIADOS E SOLDADOS (COM E SEM MOTIVO)
+    // TAREFAS DE BASE EXCLUSIVAS PARA ASSOCIADOS (SEM PODER, SEM EXECUÇÕES E SEM CONTATO COM O DON)
     // ============================================================================
     const activeMembership = state.membership;
+    if (activeMembership && activeMembership.rank === 'Associado') {
+      events.push(
+        {
+          id: `proc_tpl_assoc_vigia_esquina__${stamp}`,
+          requiresOrg: true,
+          minOrgRank: 'Associado',
+          title: 'Turno de Vigia no Bairro',
+          category: 'organizacao',
+          narrative: `Um Soldado da ${playerOrg.name} mandou você ficar de olho na esquina da padaria durante a reunião deles e avisar imediatamente se alguma viatura estranha se aproximar.`,
+          choices: [
+            {
+              id: 'vigiar_atento',
+              label: 'Cumprir o turno em silêncio até a saída',
+              outcomeText: 'Você ficou atento durante todo o encontro e deu o sinal no momento certo. O Soldado pagou sua parte e elogiou sua disciplina.',
+              effects: { cash: 1200, reputacao: 4, lealdade: 5 },
+            },
+            {
+              id: 'anotar_placas',
+              label: 'Anotar placas suspeitas e reportar ao superior',
+              outcomeText: 'Sua atenção extra chamou olhos positivos no grupo e rendeu uma gorjeta maior.',
+              effects: { cash: 1700, inteligencia: 2, reputacao: 5, lealdade: 5 },
+            },
+          ],
+        },
+        {
+          id: `proc_tpl_assoc_entrega_pacote__${stamp}`,
+          requiresOrg: true,
+          minOrgRank: 'Associado',
+          title: 'Entrega Discreta no Centro',
+          category: 'crime',
+          narrative: `Um encarregado da ${playerOrg.name} entregou um pacote embrulhado em jornal e pediu para deixá-lo com o gerente de uma oficina sem abrir nem fazer perguntas.`,
+          choices: [
+            {
+              id: 'entregar_direto',
+              label: 'Fazer a entrega exatamente como pedido',
+              outcomeText: 'Você entregou o pacote sem chamar atenção e voltou com o recibo verbal. Ganhou confiança na base da Família.',
+              effects: { cash: 1500, lealdade: 5, reputacao: 4, suspicion: 4 },
+              failChance: 0.16,
+              failOutcomeText: 'Uma blitz parou seu caminho e você precisou despistar a patrulha correndo por um beco.',
+              failEffects: { saude: -6, suspicion: 10, cash: 600 },
+            },
+            {
+              id: 'recusar_pacote',
+              label: 'Inventar uma desculpa e recusar a corrida',
+              outcomeText: 'Você não quis se arriscar como iniciante. Ninguém lhe ameaçou, mas sua reputação caiu entre os associados.',
+              effects: { reputacao: -4, lealdade: -4 },
+            },
+          ],
+        },
+        {
+          id: `proc_tpl_assoc_recado_soldado__${stamp}`,
+          requiresOrg: true,
+          minOrgRank: 'Associado',
+          title: 'Recado para um Comerciante',
+          category: 'organizacao',
+          narrative: `Como Associado ainda em teste na ${playerOrg.name}, você foi incumbido apenas de levar um aviso verbal para um dono de bar atrasado na parcela da rodada.`,
+          choices: [
+            {
+              id: 'entregar_aviso_firme',
+              label: 'Entregar o recado com educação e firmeza',
+              outcomeText: 'O comerciante entendeu a mensagem e quitou parte do atraso na hora. Você entregou o valor ao seu superior.',
+              effects: { cash: 1400, reputacao: 4, lealdade: 4, suspicion: 3 },
+            },
+            {
+              id: 'ouvir_prazo',
+              label: 'Ouvir a desculpa e pedir mais uma rodada de prazo',
+              outcomeText: 'O dono do bar agradeceu, mas seu superior achou que você pegou leve demais.',
+              effects: { reputacao: -2, felicidade: 2, lealdade: -3 },
+            },
+          ],
+        },
+        {
+          id: `proc_tpl_assoc_limpeza_garagem__${stamp}`,
+          requiresOrg: true,
+          minOrgRank: 'Associado',
+          title: 'Favor na Garagem da Família',
+          category: 'organizacao',
+          narrative: `Os veteranos da ${playerOrg.name} pediram que você lavasse dois sedãs da equipe, trocasse as placas guardadas e deixasse tudo pronto antes do anoitecer.`,
+          choices: [
+            {
+              id: 'caprichar_servico',
+              label: 'Fazer o serviço completo sem reclamar',
+              outcomeText: 'Os carros saíram impecáveis. Na hierarquia, quem cumpre tarefas simples com humildade sobe mais rápido.',
+              effects: { cash: 1100, lealdade: 6, reputacao: 3 },
+            },
+            {
+              id: 'cobrar_extra',
+              label: 'Pedir pagamento adiantado antes de começar',
+              outcomeText: 'Os soldados riram da audácia e mandaram outro novato fazer o favor.',
+              effects: { reputacao: -5, lealdade: -5 },
+            },
+          ],
+        }
+      );
+    }
+
+    // ============================================================================
+    // ORDENS DIRETAS DE EXECUÇÃO EXCLUSIVAS PARA MEMBROS FEITOS (SOLDADO+)
+    // (Contratos de cúpula / detetive / contador traidor ficam para Caporegime+)
+    // ============================================================================
     if (
       activeMembership &&
-      (activeMembership.rank === 'Associado' || activeMembership.rank === 'Soldado')
+      (activeMembership.rank === 'Soldado' || activeMembership.rank === 'Caporegime')
     ) {
       const targetName1 = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
       const targetName2 = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
       const targetName3 = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
       const targetName4 = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
-      const superiorTitle = activeMembership.rank === 'Associado' ? 'Caporegime' : 'Subchefe';
+      const targetAvatar1 = buildHitTargetAvatar(rng);
+      const targetAvatar2 = buildHitTargetAvatar(rng);
+      const targetAvatar3 = buildHitTargetAvatar(rng);
+      const targetAvatar4 = buildHitTargetAvatar(rng);
+      const superiorTitle = activeMembership.rank === 'Soldado' ? 'Caporegime' : 'Subchefe';
+      const isAssociado = false;
 
       events.push(
         {
@@ -2142,6 +2270,11 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
           title: 'Ordem Direta: Silenciar Informante',
           category: 'crime',
           narrative: `Seu ${superiorTitle} na ${playerOrg.name} chamou você aos fundos da cantina e entregou uma foto de ${targetName1}. O sujeito foi flagrado passando rotas da Família para a polícia. A ordem é clara: apague o delator hoje à noite.`,
+          targetName: targetName1,
+          targetRoleLabel: 'Alvo · Informante',
+          targetAvatar: targetAvatar1,
+          targetGender: 'M',
+          targetAge: 36,
           choices: [
             {
               id: 'cumprir_ordem_delator',
@@ -2149,6 +2282,9 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
               detail: 'Escolha como executar a ordem',
               requiresKillMethod: true,
               killTargetName: targetName1,
+              killTargetAvatar: targetAvatar1,
+              killTargetGender: 'M',
+              killTargetAge: 36,
               outcomeText: `Você cumpriu a ordem contra ${targetName1} antes que ele chegasse à delegacia. O ${superiorTitle} elogiou sua frieza e recompensou o serviço.`,
               effects: { cash: 6500, reputacao: 9, lealdade: 9, suspicion: 18, felicidade: -4 },
               failChance: 0.22,
@@ -2161,27 +2297,41 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
               detail: 'Usa Inteligência · Escolha a forma de execução',
               requiresKillMethod: true,
               killTargetName: targetName1,
+              killTargetAvatar: targetAvatar1,
+              killTargetGender: 'M',
+              killTargetAge: 36,
               outcomeText: `${targetName1} desapareceu sem deixar vestígios na rua. A cúpula da ${playerOrg.name} reconheceu sua competência.`,
               effects: { cash: 7800, inteligencia: 3, reputacao: 10, lealdade: 10, suspicion: 10 },
               failChance: 0.26,
               failOutcomeText: 'O plano demorou demais e a escolta policial chegou perto. Você escapou por pouco, mas a família cobrou explicações.',
               failEffects: { saude: -14, reputacao: -6, suspicion: 22 },
             },
-            {
-              id: 'recusar_ordem_delator',
-              label: 'Recusar a ordem e dizer que não vai sujar as mãos',
-              detail: 'Extremo perigo · Insubordinação na máfia',
-              outcomeText: `Você desafiou o ${superiorTitle} na cara dele. Na mesma madrugada, soldados da ${playerOrg.name} invadiram sua casa, espancaram você brutalmente e decretaram sua expulsão como traidor.`,
-              effects: {
-                saude: -36,
-                felicidade: -28,
-                reputacao: -28,
-                lealdade: -28,
-                expelOrg: true,
-                deathChance: 0.42,
-                deathReason: `Executado pela ${playerOrg.name} após recusar uma ordem direta de eliminação contra um informante.`,
-              },
-            },
+            isAssociado
+              ? {
+                  id: 'recusar_ordem_delator',
+                  label: 'Recusar a missão',
+                  detail: 'Sem risco de morte · Perde reputação',
+                  outcomeText: `Por ser apenas Associado na ${playerOrg.name}, o ${superiorTitle} deixou passar sua recusa sem represália física, mas sua reputação caiu entre os membros.`,
+                  effects: {
+                    reputacao: -10,
+                    lealdade: -10,
+                  },
+                }
+              : {
+                  id: 'recusar_ordem_delator',
+                  label: 'Recusar a ordem e dizer que não vai sujar as mãos',
+                  detail: 'Extremo perigo · Insubordinação na máfia',
+                  outcomeText: `Você desafiou o ${superiorTitle} na cara dele. Na mesma madrugada, soldados da ${playerOrg.name} invadiram sua casa, espancaram você brutalmente e decretaram sua expulsão como traidor.`,
+                  effects: {
+                    saude: -36,
+                    felicidade: -28,
+                    reputacao: -28,
+                    lealdade: -28,
+                    expelOrg: true,
+                    deathChance: 0.42,
+                    deathReason: `Executado pela ${playerOrg.name} após recusar uma ordem direta de eliminação contra um informante.`,
+                  },
+                },
           ],
         },
         {
@@ -2189,6 +2339,11 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
           title: 'Ordem de Cobrança Final',
           category: 'crime',
           narrative: `Um oficial da ${playerOrg.name} entregou uma pasta sobre ${targetName2}, um comerciante que desviou dinheiro da banca da família e ainda zombou dos cobradores. "Quero esse cara apagado para servir de exemplo ao bairro inteiro."`,
+          targetName: targetName2,
+          targetRoleLabel: 'Alvo · Devedor',
+          targetAvatar: targetAvatar2,
+          targetGender: 'M',
+          targetAge: 42,
           choices: [
             {
               id: 'executar_devedor',
@@ -2196,27 +2351,41 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
               detail: 'Escolha como executar a ordem',
               requiresKillMethod: true,
               killTargetName: targetName2,
+              killTargetAvatar: targetAvatar2,
+              killTargetGender: 'M',
+              killTargetAge: 42,
               outcomeText: `O recado foi dado. Na manhã seguinte, todos os devedores da ${playerOrg.name} quitaram suas contas sem atraso.`,
               effects: { cash: 5400, reputacao: 8, lealdade: 8, suspicion: 16, felicidade: -3 },
               failChance: 0.2,
               failOutcomeText: `${targetName2} estava armado atrás do balcão! Você sobreviveu ao confronto e encerrou o serviço, mas levou ferimentos sérios.`,
               failEffects: { cash: 2500, saude: -22, reputacao: 3, suspicion: 25 },
             },
-            {
-              id: 'recusar_execucao_devedor',
-              label: 'Recusar-se a matar o comerciante',
-              detail: 'Traição à hierarquia · Risco de morte',
-              outcomeText: `Na máfia ninguém questiona uma ordem de sangue. Dois soldados interceptaram você no beco, cobraram o preço da desobediência com ferro e anunciaram que você está fora da ${playerOrg.name}.`,
-              effects: {
-                saude: -34,
-                felicidade: -25,
-                reputacao: -26,
-                lealdade: -26,
-                expelOrg: true,
-                deathChance: 0.36,
-                deathReason: `Morto em represália pela ${playerOrg.name} após se recusar a cumprir uma ordem de execução.`,
-              },
-            },
+            isAssociado
+              ? {
+                  id: 'recusar_execucao_devedor',
+                  label: 'Recusar o contrato',
+                  detail: 'Sem risco de morte · Perde reputação',
+                  outcomeText: `Como você ainda é Associado, a ${playerOrg.name} passou o serviço para outro cobrador sem tocar em você, mas sua reputação na família diminuiu.`,
+                  effects: {
+                    reputacao: -9,
+                    lealdade: -9,
+                  },
+                }
+              : {
+                  id: 'recusar_execucao_devedor',
+                  label: 'Recusar-se a matar o comerciante',
+                  detail: 'Traição à hierarquia · Risco de morte',
+                  outcomeText: `Na máfia ninguém questiona uma ordem de sangue. Dois soldados interceptaram você no beco, cobraram o preço da desobediência com ferro e anunciaram que você está fora da ${playerOrg.name}.`,
+                  effects: {
+                    saude: -34,
+                    felicidade: -25,
+                    reputacao: -26,
+                    lealdade: -26,
+                    expelOrg: true,
+                    deathChance: 0.36,
+                    deathReason: `Morto em represália pela ${playerOrg.name} após se recusar a cumprir uma ordem de execução.`,
+                  },
+                },
           ],
         },
         {
@@ -2224,6 +2393,11 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
           title: 'Ordem Seca Sem Explicação',
           category: 'organizacao',
           narrative: `Sem dizer o porquê, seu Caporegime na ${playerOrg.name} deslizou um bilhete com o nome "${targetName3}" e um endereço sobre a mesa. Quando você perguntou o motivo, ele respondeu frio: "Você é ${activeMembership.rank}, não é pago para perguntar. Apague ele hoje."`,
+          targetName: targetName3,
+          targetRoleLabel: 'Alvo · Contrato Interno',
+          targetAvatar: targetAvatar3,
+          targetGender: 'M',
+          targetAge: 39,
           choices: [
             {
               id: 'obedecer_sem_perguntar',
@@ -2231,34 +2405,56 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
               detail: 'Escolha como executar a ordem',
               requiresKillMethod: true,
               killTargetName: targetName3,
+              killTargetAvatar: targetAvatar3,
+              killTargetGender: 'M',
+              killTargetAge: 39,
               outcomeText: `Você cumpriu o serviço sem fazer perguntas. O Caporegime apertou sua mão em silêncio: "Agora sei que posso confiar em você."`,
               effects: { cash: 6000, reputacao: 10, lealdade: 10, suspicion: 15, felicidade: -5 },
               failChance: 0.2,
               failOutcomeText: 'O alvo percebeu a aproximação e houve troca de tiros. Você completou o serviço ferido e sob sirenes ao longe.',
               failEffects: { cash: 2800, saude: -20, reputacao: 4, suspicion: 26 },
             },
-            {
-              id: 'recusar_sem_motivo',
-              label: 'Recusar por não saber quem é o alvo nem o motivo',
-              detail: 'Desobediência grave · Retaliação imediata',
-              outcomeText: `O Caporegime não levantou a voz — apenas acenou para os seguranças na porta. Você levou uma surra brutal e foi expulso da ${playerOrg.name} sob ameaça de morte.`,
-              effects: {
-                saude: -38,
-                felicidade: -30,
-                reputacao: -30,
-                lealdade: -30,
-                expelOrg: true,
-                deathChance: 0.45,
-                deathReason: `Executado na mesa do Caporegime da ${playerOrg.name} por recusar uma ordem sem questionamento.`,
-              },
-            },
+            isAssociado
+              ? {
+                  id: 'recusar_sem_motivo',
+                  label: 'Recusar o bilhete',
+                  detail: 'Sem risco de morte · Perde reputação',
+                  outcomeText: `O Caporegime recolheu o bilhete sem ameaçar você — missões de sangue não são obrigatórias para Associados —, mas sua reputação caiu.`,
+                  effects: {
+                    reputacao: -11,
+                    lealdade: -11,
+                  },
+                }
+              : {
+                  id: 'recusar_sem_motivo',
+                  label: 'Recusar por não saber quem é o alvo nem o motivo',
+                  detail: 'Desobediência grave · Retaliação imediata',
+                  outcomeText: `O Caporegime não levantou a voz — apenas acenou para os seguranças na porta. Você levou uma surra brutal e foi expulso da ${playerOrg.name} sob ameaça de morte.`,
+                  effects: {
+                    saude: -38,
+                    felicidade: -30,
+                    reputacao: -30,
+                    lealdade: -30,
+                    expelOrg: true,
+                    deathChance: 0.45,
+                    deathReason: `Executado na mesa do Caporegime da ${playerOrg.name} por recusar uma ordem sem questionamento.`,
+                  },
+                },
           ],
         },
-        {
-          id: `proc_tpl_hitorder_sem_motivo_cupula__${stamp}`,
-          title: 'Envelope Lacrado da Cúpula',
-          category: 'organizacao',
+        ...(isCapoOrHigher
+          ? [
+              {
+                id: `proc_tpl_hitorder_sem_motivo_cupula__${stamp}`,
+                minOrgRank: 'Caporegime' as const,
+                title: 'Envelope Lacrado da Cúpula',
+                category: 'organizacao' as const,
           narrative: `Um mensageiro de confiança de ${playerOrg.leader} entregou um envelope lacrado contendo apenas uma foto de ${targetName4}, a rotina dele e um recado curto: "Resolva isso antes da meia-noite. Nenhum motivo será dado."`,
+          targetName: targetName4,
+          targetRoleLabel: 'Alvo · Envelope da Cúpula',
+          targetAvatar: targetAvatar4,
+          targetGender: 'M' as const,
+          targetAge: 46,
           choices: [
             {
               id: 'cumprir_envelope_cupula',
@@ -2266,30 +2462,268 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
               detail: 'Escolha como executar a ordem',
               requiresKillMethod: true,
               killTargetName: targetName4,
+              killTargetAvatar: targetAvatar4,
+              killTargetGender: 'M' as const,
+              killTargetAge: 46,
               outcomeText: `O trabalho foi feito com precisão cirúrgica. Dias depois, chegou a você um envelope gordo e o reconhecimento direto de ${playerOrg.leader}.`,
               effects: { cash: 8500, reputacao: 12, lealdade: 12, suspicion: 17, felicidade: -5 },
               failChance: 0.24,
               failOutcomeText: `${targetName4} tinha guarda-costas escondidos! Você cumpriu a ordem à força, mas saiu baleado no ombro.`,
               failEffects: { cash: 4000, saude: -24, reputacao: 5, suspicion: 28 },
             },
+            isAssociado
+              ? {
+                  id: 'recusar_envelope_cupula',
+                  label: 'Recusar e devolver o envelope',
+                  detail: 'Sem risco de morte · Perde reputação',
+                  outcomeText: `O mensageiro recolheu o envelope em silêncio. Como Associado você não é obrigado a aceitar execuções, mas o gesto custou reputação na ${playerOrg.name}.`,
+                  effects: {
+                    reputacao: -12,
+                    lealdade: -12,
+                  },
+                }
+              : {
+                  id: 'recusar_envelope_cupula',
+                  label: 'Devolver o envelope e recusar o serviço',
+                  detail: 'Desafiar o Don · Risco altíssimo de execução',
+                  outcomeText: `Ninguém devolve um pedido de ${playerOrg.leader} sem pagar em sangue. Você escapou por milagre de uma emboscada da cúpula, gravemente ferido e banido para sempre da ${playerOrg.name}.`,
+                  effects: {
+                    saude: -44,
+                    felicidade: -35,
+                    reputacao: -35,
+                    lealdade: -35,
+                    expelOrg: true,
+                    deathChance: 0.55,
+                    deathReason: `Executado por ordem direta de ${playerOrg.leader} após recusar o envelope lacrado da cúpula.`,
+                  },
+                },
+              ],
+              },
+            ]
+          : [])
+      );
+
+      // Motivos diversos adicionais para ordens de execução da Família
+      const diverseHitMotives: Array<{
+        slug: string;
+        title: string;
+        roleLabel: string;
+        gender: 'M' | 'F';
+        age: number;
+        narrative: (name: string) => string;
+        choiceLabel: (name: string) => string;
+        outcomeText: (name: string) => string;
+        failOutcomeText: (name: string) => string;
+        cash: number;
+        failCash: number;
+        failChance: number;
+        rep: number;
+        suspicion: number;
+        refuseDeathChance: number;
+        refuseDeathReason: string;
+      }> = [
+        {
+          slug: 'territorio_invadido',
+          title: 'Invasão de Ponto de Proteção',
+          roleLabel: 'Alvo · Cobrador Rival',
+          gender: 'M',
+          age: 34,
+          narrative: (n) =>
+            `${n} vem cobrando comerciantes que pertencem à ${playerOrg.name} e espalhando que a Família perdeu força no bairro. Seu ${superiorTitle} determinou o fim dessa ousadia ainda hoje.`,
+          choiceLabel: (n) => `Eliminar ${n} para recuperar o controle do território`,
+          outcomeText: (n) =>
+            `Com ${n} fora de cena, os comerciantes voltaram a pagar pontualmente à ${playerOrg.name} e ninguém mais ousou atravessar a fronteira.`,
+          failOutcomeText: (n) =>
+            `${n} estava cercado por comparsas armados na esquina! Você concluiu o serviço, mas escapou ferido com a rua inteira em alerta.`,
+          cash: 6800,
+          failCash: 3400,
+          failChance: 0.24,
+          rep: 9,
+          suspicion: 17,
+          refuseDeathChance: 0.38,
+          refuseDeathReason: `Executado pela ${playerOrg.name} por se recusar a defender o território da Família.`,
+        },
+        {
+          slug: 'contador_traidor',
+          title: 'Queima de Arquivo Contábil',
+          roleLabel: 'Alvo · Contador Corrupto',
+          gender: 'M',
+          age: 51,
+          narrative: (n) =>
+            `O antigo contador ${n} guardou cópias do livro-caixa paralelo da ${playerOrg.name} e tentou negociar imunidade com a promotoria. Antes que a pasta chegue ao tribunal, ele precisa desaparecer.`,
+          choiceLabel: (n) => `Silenciar ${n} e destruir o livro-caixa`,
+          outcomeText: (n) =>
+            `Você encerrou o vazamento de ${n} e entregou o livro original ao ${superiorTitle}, evitando uma operação federal inteira contra a ${playerOrg.name}.`,
+          failOutcomeText: (n) =>
+            `Ao invadir o escritório, o alarme disparou antes de você localizar todas as folhas. Você concluiu o trabalho, mas deixou rastros.`,
+          cash: 8200,
+          failCash: 3900,
+          failChance: 0.25,
+          rep: 11,
+          suspicion: 19,
+          refuseDeathChance: 0.44,
+          refuseDeathReason: `Morto pela ${playerOrg.name} após deixar o contador traidor escapar com os registros da Família.`,
+        },
+        {
+          slug: 'desvio_carga',
+          title: 'Acerto por Desvio de Carga',
+          roleLabel: 'Alvo · Motorista Infiel',
+          gender: 'M',
+          age: 40,
+          narrative: (n) =>
+            `${n} vinha desviando caixas de mercadoria contrabandeada da ${playerOrg.name} nas madrugadas do porto e revendendo por fora. A cúpula descobriu o rombo e ordenou punição definitiva.`,
+          choiceLabel: (n) => `Interceptar e executar ${n} no galpão`,
+          outcomeText: (n) =>
+            `Você recuperou parte do carregamento desviado por ${n} e deu um exemplo cruel a toda a equipe do porto.`,
+          failOutcomeText: (n) =>
+            `${n} tentou fugir de caminhonete pelo cais e houve troca de tiros. O serviço foi concluído, mas você saiu machucado.`,
+          cash: 6100,
+          failCash: 2900,
+          failChance: 0.21,
+          rep: 8,
+          suspicion: 15,
+          refuseDeathChance: 0.35,
+          refuseDeathReason: `Eliminado pela ${playerOrg.name} após se recusar a punir o desvio no porto.`,
+        },
+        {
+          slug: 'testemunha_inconveniente',
+          title: 'Testemunha Fora do Tribunal',
+          roleLabel: 'Alvo · Testemunha Ocular',
+          gender: 'M',
+          age: 32,
+          narrative: (n) =>
+            `${n} presenciou um acerto de contas da ${playerOrg.name} atrás do teatro e se recusou a aceitar o suborno do advogado. Seu depoimento está marcado para a próxima rodada.`,
+          choiceLabel: (n) => `Impedir que ${n} chegue à audiência`,
+          outcomeText: (n) =>
+            `O caso foi arquivado por falta de testemunhas. O ${superiorTitle} elogiou a discrição do serviço.`,
+          failOutcomeText: (n) =>
+            `Havia patrulha discreta perto do prédio de ${n}. Você cumpriu a ordem às pressas e aumentou a suspeita policial.`,
+          cash: 7400,
+          failCash: 3500,
+          failChance: 0.26,
+          rep: 10,
+          suspicion: 20,
+          refuseDeathChance: 0.4,
+          refuseDeathReason: `Executado pela ${playerOrg.name} por colocar os chefes em risco diante do tribunal.`,
+        },
+        {
+          slug: 'tira_chantagista',
+          title: 'Policial Ganancioso Demais',
+          roleLabel: 'Alvo · Detetive Chantagista',
+          gender: 'M',
+          age: 45,
+          narrative: (n) =>
+            `O detetive ${n}, que recebia propina por rodada da ${playerOrg.name}, dobrou o valor da mesada e ameaçou emitir mandados se não recebesse hoje. A ordem de ${playerOrg.leader} é encerrar a chantagem pela raiz.`,
+          choiceLabel: (n) => `Armar encontro falso e eliminar ${n}`,
+          outcomeText: (n) =>
+            `A morte do detetive ${n} fechou o canal de extorsão e mostrou à delegacia que acordos com a ${playerOrg.name} não se rompem.`,
+          failOutcomeText: (n) =>
+            `${n} percebeu a emboscada no estacionamento e sacou o revólver! Você saiu ferido e com grande atenção da corregedoria.`,
+          cash: 9200,
+          failCash: 4300,
+          failChance: 0.29,
+          rep: 12,
+          suspicion: 26,
+          refuseDeathChance: 0.48,
+          refuseDeathReason: `Executado por ordem da cúpula da ${playerOrg.name} após recusar eliminar o detetive chantagista.`,
+        },
+        {
+          slug: 'sabotagem_clube',
+          title: 'Vingança pelo Incêndio no Clube',
+          roleLabel: 'Alvo · Sabotador Contratado',
+          gender: 'M',
+          age: 29,
+          narrative: (n) =>
+            `Foi confirmado que ${n} ateou fogo à sala clandestina de jogos da ${playerOrg.name} a mando de inimigos, destruindo o caixa da rodada. A Família quer uma resposta à altura.`,
+          choiceLabel: (n) => `Caçar e executar ${n} sem deixar recado`,
+          outcomeText: (n) =>
+            `A dívida de sangue foi cobrada. Os frequentadores e aliados da ${playerOrg.name} entenderam que ninguém sabota o império impunemente.`,
+          failOutcomeText: (n) =>
+            `${n} correu pelos telhados e atirou antes de cair. Você finalizou a ordem, mas voltou ferido para o bairro.`,
+          cash: 6600,
+          failCash: 3100,
+          failChance: 0.22,
+          rep: 9,
+          suspicion: 16,
+          refuseDeathChance: 0.37,
+          refuseDeathReason: `Morto pela ${playerOrg.name} por covardia após o ataque ao clube da Família.`,
+        },
+      ];
+
+      for (const motive of diverseHitMotives) {
+        const requiresCapo =
+          motive.slug === 'contador_traidor' || motive.slug === 'tira_chantagista';
+        if (requiresCapo && !isCapoOrHigher) continue;
+        const targetName = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
+        const targetAvatar = buildHitTargetAvatar(rng, motive.gender);
+        events.push({
+          id: `proc_tpl_hitorder_${motive.slug}__${stamp}`,
+          requiresOrg: true,
+          minOrgRank: requiresCapo ? 'Caporegime' : 'Soldado',
+          title: motive.title,
+          category: 'crime',
+          narrative: motive.narrative(targetName),
+          targetName,
+          targetRoleLabel: motive.roleLabel,
+          targetAvatar,
+          targetGender: motive.gender,
+          targetAge: motive.age,
+          choices: [
             {
-              id: 'recusar_envelope_cupula',
-              label: 'Devolver o envelope e recusar o serviço',
-              detail: 'Desafiar o Don · Risco altíssimo de execução',
-              outcomeText: `Ninguém devolve um pedido de ${playerOrg.leader} sem pagar em sangue. Você escapou por milagre de uma emboscada da cúpula, gravemente ferido e banido para sempre da ${playerOrg.name}.`,
+              id: `cumprir_${motive.slug}`,
+              label: motive.choiceLabel(targetName),
+              detail: 'Escolha como executar a ordem',
+              requiresKillMethod: true,
+              killTargetName: targetName,
+              killTargetAvatar: targetAvatar,
+              killTargetGender: motive.gender,
+              killTargetAge: motive.age,
+              outcomeText: motive.outcomeText(targetName),
               effects: {
-                saude: -44,
-                felicidade: -35,
-                reputacao: -35,
-                lealdade: -35,
-                expelOrg: true,
-                deathChance: 0.55,
-                deathReason: `Executado por ordem direta de ${playerOrg.leader} após recusar o envelope lacrado da cúpula.`,
+                cash: motive.cash,
+                reputacao: motive.rep,
+                lealdade: motive.rep,
+                suspicion: motive.suspicion,
+                felicidade: -4,
+              },
+              failChance: motive.failChance,
+              failOutcomeText: motive.failOutcomeText(targetName),
+              failEffects: {
+                cash: motive.failCash,
+                saude: -20,
+                reputacao: Math.max(2, Math.round(motive.rep * 0.4)),
+                suspicion: motive.suspicion + 10,
               },
             },
+            isAssociado
+              ? {
+                  id: `recusar_${motive.slug}`,
+                  label: 'Recusar a missão',
+                  detail: 'Sem risco de morte · Perde reputação',
+                  outcomeText: `Por ser Associado na ${playerOrg.name}, o ${superiorTitle} deixou passar sua recusa sem violência, mas sua reputação caiu entre os membros.`,
+                  effects: {
+                    reputacao: -10,
+                    lealdade: -10,
+                  },
+                }
+              : {
+                  id: `recusar_${motive.slug}`,
+                  label: 'Recusar a ordem de execução',
+                  detail: 'Traição à hierarquia · Risco de morte',
+                  outcomeText: `Você desafiou o comando da ${playerOrg.name}. Na mesma noite, soldados cercaram sua porta e cobraram a desobediência com sangue e expulsão.`,
+                  effects: {
+                    saude: -36,
+                    felicidade: -28,
+                    reputacao: -28,
+                    lealdade: -28,
+                    expelOrg: true,
+                    deathChance: motive.refuseDeathChance,
+                    deathReason: motive.refuseDeathReason,
+                  },
+                },
           ],
-        }
-      );
+        });
+      }
     }
   }
 
@@ -2307,7 +2741,7 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
           {
             id: 'aceitar_fornecedor',
             label: 'Fechar acordo informal por lucro maior',
-            outcomeText: `As margens de ${ownedBiz.name} dispararam nesta quinzena e seu caixa agradeceu.`,
+            outcomeText: `As margens de ${ownedBiz.name} dispararam nesta rodada e seu caixa agradeceu.`,
             effects: { cash: 16000, businessDeltaValue: 10000, suspicion: 9 },
           },
           {
@@ -2505,6 +2939,7 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
         {
           id: 'subir_no_ringue',
           label: 'Subir no ringue e mostrar sua técnica',
+          requiresBoxingMatch: true,
           outcomeText: 'A plateia vibrou com sua resistência e seu nome ganhou fama no clube.',
           effects: { saude: 4, reputacao: 5, felicidade: 4, cash: age >= 18 ? 900 : 120 },
         },
@@ -2572,7 +3007,7 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
           {
             id: 'arrematar_relogio',
             label: 'Comprar um relógio raro para revender depois ($3.000)',
-            outcomeText: 'Na semana seguinte um comprador pagou mais do que o dobro pela peça.',
+            outcomeText: 'Na rodada seguinte um comprador pagou mais do que o dobro pela peça.',
             effects: { cash: 6800, inteligencia: 3, reputacao: 3 },
             failChance: 0.25,
             failOutcomeText: 'O relógio precisou de restauração cara e acabou saindo no prejuízo.',
@@ -2590,12 +3025,12 @@ function buildProceduralEvents(state: GameState, rng: () => number): GameEvent[]
         id: `proc_tpl_adulto_viagem_fim_semana__${stamp}`,
         title: 'Convite para o Litoral',
         category: 'saude',
-        narrative: `O cansaço dos últimos meses começou a pesar, e ${npcName} convidou você para passar um fim de semana descansando na praia, longe da correria do centro.`,
+        narrative: `O cansaço das últimas rodadas começou a pesar, e ${npcName} convidou você para descansar na praia, longe da correria do centro.`,
         choices: [
           {
             id: 'aceitar_viagem',
             label: 'Aceitar o convite e recarregar as energias ($1.200)',
-            outcomeText: 'Dois dias de descanso longe da correria fizeram maravilhas pelo seu humor e saúde.',
+            outcomeText: 'O descanso longe da correria fez maravilhas pelo seu humor e saúde.',
             effects: { cash: -1200, saude: 7, felicidade: 8 },
           },
           {
@@ -2782,10 +3217,18 @@ export function pickNextYearlyEvent(state: GameState, rng: () => number = Math.r
   });
 
   const allProcedural = buildProceduralEvents(state, rng);
-  // Never repeat any procedural template that already happened in this lifetime
-  const freshProcedural = allProcedural.filter(
-    (ev) => !usedSet.has(getEventTemplateKey(ev.id)) && isConditionCompatible(ev)
-  );
+  // Never repeat any procedural template that already happened in this lifetime, and enforce rank/org gating uniformly
+  const freshProcedural = allProcedural.filter((ev) => {
+    if (usedSet.has(getEventTemplateKey(ev.id))) return false;
+    if (ev.requiresOrg && !state.membership) return false;
+    if (ev.minOrgRank) {
+      if (!state.membership) return false;
+      if (MAFIA_RANKS.indexOf(state.membership.rank) < MAFIA_RANKS.indexOf(ev.minOrgRank)) {
+        return false;
+      }
+    }
+    return isConditionCompatible(ev);
+  });
   const proceduralPool = freshProcedural;
 
   const combined = [...eligibleStatic, ...proceduralPool];
@@ -2812,15 +3255,18 @@ export function pickNextYearlyEvent(state: GameState, rng: () => number = Math.r
     return pickRandom(combined, rng);
   }
 
-  // Associados e Soldados têm alta chance de receber ordens diretas de execução da cúpula
-  if (
-    state.membership &&
-    (state.membership.rank === 'Associado' || state.membership.rank === 'Soldado') &&
-    !state.police.imprisoned
-  ) {
-    const hitOrderEvents = combined.filter((ev) => ev.id.startsWith('proc_tpl_hitorder_'));
-    if (hitOrderEvents.length > 0 && rng() < 0.4) {
-      return pickRandom(hitOrderEvents, rng);
+  // Associados recebem tarefas de base; Soldados e Caporegimes têm maior chance de ordens diretas compatíveis com seu cargo
+  if (state.membership && !state.police.imprisoned) {
+    if (state.membership.rank === 'Associado') {
+      const assocErrands = combined.filter((ev) => ev.id.startsWith('proc_tpl_assoc_'));
+      if (assocErrands.length > 0 && rng() < 0.45) {
+        return pickRandom(assocErrands, rng);
+      }
+    } else if (state.membership.rank === 'Soldado') {
+      const hitOrderEvents = combined.filter((ev) => ev.id.startsWith('proc_tpl_hitorder_'));
+      if (hitOrderEvents.length > 0 && rng() < 0.4) {
+        return pickRandom(hitOrderEvents, rng);
+      }
     }
   }
 

@@ -1,11 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Briefcase, Handshake, Scale, ShieldAlert, X } from 'lucide-react';
-import { evaluateNegotiationRound, NegotiationTactic } from '../../game/minigames';
+import { formatCurrency } from '../../game/engine';
+import {
+  PETTY_CRIME_CONFIGS,
+  NegotiationTactic,
+  computeCrimePayout,
+  evaluateNegotiationRound,
+} from '../../game/minigames';
 
 interface CargoNegotiationModalProps {
   title: string;
   subtitle?: string;
+  orgName?: string;
+  baseReward?: number;
+  tributeRate?: number;
   onComplete: (result: { payoutMultiplier: number; suspicionMultiplier: number }) => void;
   onClose: () => void;
 }
@@ -19,6 +28,9 @@ function clamp(v: number, min: number, max: number): number {
 export const CargoNegotiationModal: React.FC<CargoNegotiationModalProps> = ({
   title,
   subtitle,
+  orgName,
+  baseReward = PETTY_CRIME_CONFIGS.contrabando.reward,
+  tributeRate = 0,
   onComplete,
   onClose,
 }) => {
@@ -175,14 +187,6 @@ export const CargoNegotiationModal: React.FC<CargoNegotiationModalProps> = ({
               <p className="text-[11px] text-[#9C978E] leading-snug break-words mt-0.5">{subtitle}</p>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar negociação"
-            className="btn-tactile p-1.5 rounded-lg text-[#9C978E] hover:text-[#F4F1EA] hover:bg-white/5 cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Animated Two-Pan Brass Balance Scale (Balança de Dois Pratos) */}
@@ -424,54 +428,89 @@ export const CargoNegotiationModal: React.FC<CargoNegotiationModalProps> = ({
         </div>
 
         {/* Live Negotiation Gauges */}
-        <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-xl border border-white/10 bg-[#17171D] px-3 py-2">
-            <div className="text-[10px] text-[#9C978E]">Margem do Acordo</div>
-            <div
-              data-testid="negotiation-multiplier"
-              className="font-mono-num text-lg font-bold text-[#D4AF37] leading-tight mt-0.5"
-            >
-              {Math.round(multiplier * 100)}%
-            </div>
-            <div className="text-[10px] text-[#8E8A82]">
-              {finished ? 'Encerrada' : `Rodada ${round} de ${MAX_ROUNDS}`}
-            </div>
-          </div>
+        {(() => {
+          const livePayout = computeCrimePayout(baseReward, multiplier, tributeRate);
+          return (
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-xl border border-white/10 bg-[#17171D] px-3 py-2">
+                <div className="text-[10px] text-[#9C978E]">Margem do Acordo</div>
+                <div
+                  data-testid="negotiation-multiplier"
+                  className="font-mono-num text-lg font-bold text-[#D4AF37] leading-tight mt-0.5"
+                >
+                  {Math.round(multiplier * 100)}%
+                </div>
+                <div
+                  data-testid="negotiation-net-preview"
+                  className="text-[10px] font-mono-num text-emerald-400 font-semibold"
+                >
+                  Líquido: {formatCurrency(livePayout.netProfit)}
+                  {livePayout.tribute > 0 ? ` (-${Math.round(livePayout.tributeRate * 100)}%)` : ''}
+                </div>
+              </div>
 
-          <div className="rounded-xl border border-white/10 bg-[#17171D] px-3 py-2">
-            <div className="flex items-center justify-between text-[10px] text-[#9C978E]">
-              <span>Paciência</span>
-              <span className="font-mono-num font-semibold text-[#F4F1EA]">{patience}%</span>
+              <div className="rounded-xl border border-white/10 bg-[#17171D] px-3 py-2">
+                <div className="flex items-center justify-between text-[10px] text-[#9C978E]">
+                  <span>Paciência</span>
+                  <span className="font-mono-num font-semibold text-[#F4F1EA]">{patience}%</span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden mt-1.5">
+                  <div
+                    className={`h-full transition-all ${
+                      patience >= 55 ? 'bg-emerald-500' : patience >= 30 ? 'bg-amber-400' : 'bg-red-500'
+                    }`}
+                    style={{ width: `${Math.max(0, Math.min(100, patience))}%` }}
+                  />
+                </div>
+                <div className="text-[10px] text-[#8E8A82] mt-1">
+                  {patience >= 55 ? 'Receptivo' : patience >= 30 ? 'Tenso' : 'Por um fio'}
+                </div>
+              </div>
             </div>
-            <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden mt-1.5">
+          );
+        })()}
+
+        {!finished && (
+          <div className="rounded-xl border border-white/8 bg-[#0E0E13] px-3 py-2 text-[11px] text-[#D6D2CA] leading-snug">
+            {feedback}
+          </div>
+        )}
+
+        {finished ? (() => {
+          const finalPayout = computeCrimePayout(baseReward, multiplier, tributeRate);
+          return (
+            <div className="space-y-2">
               <div
-                className={`h-full transition-all ${
-                  patience >= 55 ? 'bg-emerald-500' : patience >= 30 ? 'bg-amber-400' : 'bg-red-500'
-                }`}
-                style={{ width: `${Math.max(0, Math.min(100, patience))}%` }}
-              />
+                data-testid="cargo-payout-breakdown"
+                className="rounded-lg border border-white/10 bg-[#14141B] px-3 py-2 text-[11px] font-mono-num space-y-0.5"
+              >
+                <div className="flex justify-between gap-2 text-[#A6A199]">
+                  <span>Ganho</span>
+                  <span>{formatCurrency(finalPayout.grossReward)}</span>
+                </div>
+                {finalPayout.tribute > 0 && (
+                  <div className="flex justify-between gap-2 text-amber-300/90">
+                    <span>Tributo ({Math.round(finalPayout.tributeRate * 100)}%)</span>
+                    <span>-{formatCurrency(finalPayout.tribute)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between gap-2 text-emerald-400 font-bold pt-0.5 border-t border-white/10">
+                  <span>Líquido</span>
+                  <span>+{formatCurrency(finalPayout.netProfit)}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="negotiation-confirm-btn"
+                onClick={() => onComplete({ payoutMultiplier: multiplier, suspicionMultiplier })}
+                className="btn-tactile w-full py-2.5 inline-flex items-center justify-center gap-2 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE48] text-[#09090B] text-xs sm:text-sm font-bold cursor-pointer"
+              >
+                <Briefcase className="w-4 h-4 shrink-0" />
+                <span>Fechar Carregamento (+{formatCurrency(finalPayout.netProfit)})</span>
+              </button>
             </div>
-            <div className="text-[10px] text-[#8E8A82] mt-1">
-              {patience >= 55 ? 'Receptivo' : patience >= 30 ? 'Tenso' : 'Por um fio'}
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-white/8 bg-[#0E0E13] px-3 py-2 text-[11px] text-[#D6D2CA] leading-snug">
-          {feedback}
-        </div>
-
-        {finished ? (
-          <button
-            type="button"
-            data-testid="negotiation-confirm-btn"
-            onClick={() => onComplete({ payoutMultiplier: multiplier, suspicionMultiplier })}
-            className="btn-tactile w-full py-2.5 inline-flex items-center justify-center gap-2 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE48] text-[#09090B] text-xs sm:text-sm font-bold cursor-pointer"
-          >
-            <Briefcase className="w-4 h-4 shrink-0" />
-            <span>Fechar Carregamento ({Math.round(multiplier * 100)}%)</span>
-          </button>
-        ) : (
+          );
+        })() : (
           <div className="space-y-1.5">
             <button
               type="button"

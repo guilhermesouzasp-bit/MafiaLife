@@ -120,14 +120,6 @@ export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onCancel}
-            aria-label="Fechar refeitório prisional"
-            className="p-1.5 rounded-lg text-[#9C978E] hover:text-[#F4F1EA] hover:bg-white/5 cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Body */}
@@ -463,7 +455,7 @@ export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
                 <div className="rounded-lg bg-[#111116] border border-white/8 p-2">
                   <div className="text-[10px] text-[#9C978E]">Remição</div>
                   <div className="font-mono-num text-xs font-bold text-emerald-400">
-                    -{summary.monthsReduced} {summary.monthsReduced === 1 ? 'mês' : 'meses'}
+                    -{summary.monthsReduced} {summary.monthsReduced === 1 ? 'rodada' : 'rodadas'}
                   </div>
                 </div>
                 <div className="rounded-lg bg-[#111116] border border-white/8 p-2">

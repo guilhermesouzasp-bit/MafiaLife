@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -9,7 +9,9 @@ import {
   BarChart3,
   Building2,
   Calendar,
+  Check,
   CheckCircle2,
+  ChevronDown,
   Coins,
   CreditCard,
   Crown,
@@ -51,7 +53,6 @@ import {
 import { playUiClick } from '../../game/sound';
 import { GameState, MonthlyFinancialLineItem } from '../../game/types';
 import { GameInput, useVirtualKeyboard } from '../VirtualKeyboard';
-import { StreetLoanPanel } from '../sandbox/StreetLoanPanel';
 import { NegociosTab } from './NegociosTab';
 import { PatrimonioTab } from './PatrimonioTab';
 
@@ -76,6 +77,17 @@ function getFinancialItemIcon(category: MonthlyFinancialLineItem['category']) {
     default:
       return Receipt;
   }
+}
+
+const LEGACY_MONTH_NAME_REGEX =
+  /\b(Janeiro|Fevereiro|Março|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro)\b/i;
+
+function formatFinanceRoundLabel(label: string | undefined, fallbackRoundNumber?: number): string {
+  if (label && !LEGACY_MONTH_NAME_REGEX.test(label)) return label;
+  if (typeof fallbackRoundNumber === 'number' && fallbackRoundNumber >= 1) {
+    return `Rodada ${fallbackRoundNumber}`;
+  }
+  return 'Rodada anterior';
 }
 
 interface FinancasTabProps {
@@ -114,11 +126,38 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
 
   const [transferAmt, setTransferAmt] = useState('5000');
   const [loanAmt, setLoanAmt] = useState('25000');
+  const [financasMenuOpen, setFinancasMenuOpen] = useState(false);
+  const financasMenuRef = useRef<HTMLDivElement | null>(null);
+  const [lifestyleMenuOpen, setLifestyleMenuOpen] = useState(false);
+  const [selectedLifestyleCat, setSelectedLifestyleCat] = useState<'alimentacao' | 'academia' | 'saude'>('alimentacao');
+  const lifestyleMenuRef = useRef<HTMLDivElement | null>(null);
   const [selectedInvestItem, setSelectedInvestItem] = useState<
     (typeof INVESTMENT_CATALOG)[number] | null
   >(null);
   const [investDigits, setInvestDigits] = useState('');
   const { closeKeyboard } = useVirtualKeyboard();
+
+  useEffect(() => {
+    if (!financasMenuOpen) return;
+    const handleOutside = (ev: MouseEvent) => {
+      if (financasMenuRef.current && !financasMenuRef.current.contains(ev.target as Node)) {
+        setFinancasMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [financasMenuOpen]);
+
+  useEffect(() => {
+    if (!lifestyleMenuOpen) return;
+    const handleOutside = (ev: MouseEvent) => {
+      if (lifestyleMenuRef.current && !lifestyleMenuRef.current.contains(ev.target as Node)) {
+        setLifestyleMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [lifestyleMenuOpen]);
 
   const { character, finances, police } = state;
   const imprisoned = police.imprisoned;
@@ -174,10 +213,100 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      {/* Dropdown de Categoria acima de tudo */}
+      {(() => {
+        const financeCats: Array<{
+          id: FinancasSubTab;
+          label: string;
+          icon: React.ComponentType<{ className?: string }>;
+        }> = [
+          { id: 'resumo', label: 'Resumo', icon: BarChart3 },
+          { id: 'banco', label: 'Banco', icon: Landmark },
+          { id: 'investimentos', label: 'Investimentos', icon: TrendingUp },
+          { id: 'patrimonio', label: 'Patrimônio', icon: Home },
+          { id: 'negocios', label: 'Negócios', icon: Building2 },
+          { id: 'estilo_vida', label: 'Estilo de Vida', icon: Sparkles },
+        ];
+        const currentCat = financeCats.find((c) => c.id === subTab) || financeCats[0];
+        const CurrentIcon = currentCat.icon;
+        return (
+          <div
+            ref={financasMenuRef}
+            className="relative"
+            data-testid="financas-category-tabs"
+          >
+            <button
+              type="button"
+              data-testid="financas-category-dropdown"
+              aria-expanded={financasMenuOpen}
+              aria-haspopup="listbox"
+              onClick={() => {
+                playUiClick();
+                setFinancasMenuOpen((open) => !open);
+              }}
+              className="btn-tactile w-full flex items-center justify-between gap-2.5 rounded-xl border border-[#D4AF37]/40 bg-[#14141B] hover:border-[#D4AF37]/75 px-3.5 py-2.5 text-left cursor-pointer shadow-sm"
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <CurrentIcon className="w-4 h-4 shrink-0 text-[#D4AF37]" />
+                <span className="font-display text-sm font-bold text-[#F4F1EA] truncate whitespace-nowrap">
+                  {currentCat.label}
+                </span>
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-[#D4AF37] shrink-0 transition-transform duration-150 ${
+                  financasMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {financasMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="Categorias de finanças"
+                className="animate-modal-pop absolute left-0 right-0 top-full mt-1.5 z-40 rounded-xl border border-[#D4AF37]/35 bg-[#121218] shadow-2xl overflow-hidden py-1"
+              >
+                {financeCats.map((cat) => {
+                  const Icon = cat.icon;
+                  const isActive = subTab === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      data-testid={`financas-subtab-${cat.id}`}
+                      onClick={() => {
+                        setFinancasMenuOpen(false);
+                        handleSelectSubTab(cat.id);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-[#241E11] text-[#F5D77A]'
+                          : 'text-[#D6D2CA] hover:bg-white/5 hover:text-[#F4F1EA]'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2.5 min-w-0">
+                        <Icon
+                          className={`w-4 h-4 shrink-0 ${
+                            isActive ? 'text-[#D4AF37]' : 'text-[#A6A199]'
+                          }`}
+                        />
+                        <span className="truncate whitespace-nowrap">{cat.label}</span>
+                      </span>
+                      {isActive && <Check className="w-4 h-4 text-[#D4AF37] shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {imprisoned && (
-        <div className="flex items-start gap-3 rounded-xl border border-[#991B1B]/60 bg-[#231115] p-4 text-xs sm:text-sm text-red-100">
-          <Lock className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-3 rounded-xl border border-[#991B1B]/60 bg-[#231115] p-3.5 text-xs text-red-100">
+          <Lock className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
           <div>
             <strong>Contas Bloqueadas na Prisão:</strong> Enquanto estiver preso, nenhuma operação bancária, empréstimo ou investimento pode ser executada.
           </div>
@@ -185,115 +314,90 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
       )}
 
       {!imprisoned && fugitive && (
-        <div className="flex items-start gap-3 rounded-xl border border-red-700/60 bg-[#231014] p-4 text-xs sm:text-sm text-red-100">
-          <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-3 rounded-xl border border-red-700/60 bg-[#231014] p-3.5 text-xs text-red-100">
+          <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
           <div>
             <strong>Direitos Bancários Suspensos (Foragido · 200%):</strong> Você não pode depositar no banco, contrair empréstimos ou realizar novos investimentos enquanto for procurado. Saques, resgates e quitação de dívidas antigas continuam liberados; entregue-se na aba <strong>Jurídico</strong> para renovar seus direitos.
           </div>
         </div>
       )}
 
-      {/* Ledger Overview */}
-      <section className="rounded-xl border border-white/10 bg-[#121216] p-5 sm:p-6">
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          <div>
-            <div className="text-xs text-[#9C978E]">Dinheiro Vivo</div>
-            <div className="font-mono-num text-lg sm:text-xl font-bold text-[#F4F1EA] mt-1">
-              {formatCurrency(finances.cash)}
-            </div>
-          </div>
-          <div>
-            <div className="text-xs text-[#9C978E]">Conta Bancária (3%/ano)</div>
-            <div
-              data-testid="financas-bank-balance"
-              className={`font-mono-num text-lg sm:text-xl font-bold mt-1 ${
-                finances.bankBalance < 0 ? 'text-red-400' : 'text-[#D4AF37]'
-              }`}
-            >
-              {formatCurrency(finances.bankBalance)}
-            </div>
-          </div>
-          <div>
-            <div className="text-xs text-[#9C978E]">Dívidas Ativas</div>
-            <div className="font-mono-num text-lg sm:text-xl font-bold text-red-400 mt-1">
-              {formatCurrency(totalDebt)}
-            </div>
-          </div>
-          <div>
-            <div className="text-xs text-[#9C978E]">Patrimônio Líquido</div>
-            <div
-              className={`font-mono-num text-lg sm:text-xl font-bold mt-1 ${
+      {/* Visão Geral Padronizada */}
+      <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
+        <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+          <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+            <Wallet className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            <span>Visão Geral</span>
+          </h3>
+          <span className="text-[11px] text-[#9C978E] whitespace-nowrap shrink-0">
+            Saldo atual
+          </span>
+        </div>
+
+        <div className="divide-y divide-white/6">
+          <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs bg-[#18150E]/60">
+            <span className="inline-flex items-center gap-2 text-[#F4F1EA] font-semibold whitespace-nowrap truncate min-w-0">
+              <Wallet className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+              <span>Patrimônio Líquido</span>
+            </span>
+            <span
+              className={`font-mono-num text-sm font-bold whitespace-nowrap shrink-0 ${
                 netWorth >= 0 ? 'text-emerald-400' : 'text-red-400'
               }`}
             >
               {formatCurrency(netWorth)}
-            </div>
+            </span>
           </div>
-          <div className="col-span-2 lg:col-span-1">
-            <div className="text-xs text-[#9C978E]">Gastos Mensais</div>
-            <div
-              data-testid="financas-projected-monthly-expenses"
-              className="font-mono-num text-base sm:text-lg font-bold text-red-400 mt-1"
+
+          <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+            <span className="inline-flex items-center gap-2 text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+              <Banknote className="w-3.5 h-3.5 text-[#A6A199] shrink-0" />
+              <span>Dinheiro Vivo</span>
+            </span>
+            <span className="font-mono-num font-bold text-[#F4F1EA] whitespace-nowrap shrink-0">
+              {formatCurrency(finances.cash)}
+            </span>
+          </div>
+
+          <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+            <span className="inline-flex items-center gap-2 text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+              <Landmark className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+              <span>Conta Bancária</span>
+            </span>
+            <span
+              data-testid="financas-bank-balance"
+              className={`font-mono-num font-bold whitespace-nowrap shrink-0 ${
+                finances.bankBalance < 0 ? 'text-red-400' : 'text-[#D4AF37]'
+              }`}
             >
-              -{formatCurrency(projectedMonthly.total)}/mês
-            </div>
-            {(() => {
-              const breakdown = [
-                { label: 'Advogado', amount: projectedMonthly.lawyerFee },
-                { label: 'Moradia/Vida', amount: projectedMonthly.livingCost },
-                { label: 'Estilo de Vida', amount: projectedMonthly.lifestyleCost },
-                { label: 'Faculdade', amount: projectedMonthly.tuition },
-                { label: 'Imóveis/Veículos', amount: projectedMonthly.assetsUpkeep },
-                { label: 'Negócios', amount: projectedMonthly.businessExpense },
-                { label: 'Empréstimos', amount: projectedMonthly.debtPayments },
-              ].filter((entry) => entry.amount > 0);
-              if (breakdown.length === 0) return null;
-              return (
-                <div
-                  className="text-[10px] text-[#9C978E] mt-0.5 break-words leading-snug"
-                  title={breakdown.map((i) => `${i.label}: ${formatCurrency(i.amount)}`).join(' · ')}
-                >
-                  {breakdown
-                    .slice(0, 2)
-                    .map((i) => `${i.label} ${formatCurrency(i.amount)}`)
-                    .join(' · ')}
-                  {breakdown.length > 2 ? ` +${breakdown.length - 2}` : ''}
-                </div>
-              );
-            })()}
+              {formatCurrency(finances.bankBalance)}
+            </span>
+          </div>
+
+          <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+            <span className="inline-flex items-center gap-2 text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+              <CreditCard className="w-3.5 h-3.5 text-red-400/80 shrink-0" />
+              <span>Dívidas Ativas</span>
+            </span>
+            <span className="font-mono-num font-bold text-red-400 whitespace-nowrap shrink-0">
+              {formatCurrency(totalDebt)}
+            </span>
+          </div>
+
+          <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+            <span className="inline-flex items-center gap-2 text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+              <Receipt className="w-3.5 h-3.5 text-red-400/80 shrink-0" />
+              <span>Gastos por Rodada</span>
+            </span>
+            <span
+              data-testid="financas-projected-monthly-expenses"
+              className="font-mono-num font-bold text-red-400 whitespace-nowrap shrink-0"
+            >
+              -{formatCurrency(projectedMonthly.total)}
+            </span>
           </div>
         </div>
       </section>
-
-      {/* Responsive Sub-navigation: Resumo, Banco, Investimentos, Patrimônio, Negócios & Estilo de Vida */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 p-1 bg-[#141418] border border-white/8 rounded-lg">
-        {[
-          { id: 'resumo', label: 'Resumo', icon: BarChart3 },
-          { id: 'banco', label: 'Banco', icon: Landmark },
-          { id: 'investimentos', label: 'Investimentos', icon: TrendingUp },
-          { id: 'patrimonio', label: 'Patrimônio', icon: Home },
-          { id: 'negocios', label: 'Negócios', icon: Building2 },
-          { id: 'estilo_vida', label: 'Estilo de Vida', icon: Sparkles },
-        ].map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              data-testid={`financas-subtab-${t.id}`}
-              onClick={() => handleSelectSubTab(t.id as FinancasSubTab)}
-              className={`min-w-fit inline-flex items-center justify-center gap-1.5 px-2.5 py-2.5 text-xs font-medium rounded-md transition-colors cursor-pointer text-center ${
-                subTab === t.id
-                  ? 'bg-[#991B1B] text-[#F4F1EA]'
-                  : 'text-[#A6A199] hover:text-[#F4F1EA]'
-              }`}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span className="break-words">{t.label}</span>
-            </button>
-          );
-        })}
-      </div>
 
       {subTab === 'resumo' && (() => {
         const lastSummary = finances.lastMonthlySummary ?? null;
@@ -302,6 +406,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
         const totalProperties = finances.properties.reduce((s, p) => s + p.value, 0);
         const totalVehicles = finances.vehicles.reduce((s, v) => s + v.value, 0);
         const totalBusinesses = state.businesses.reduce((s, b) => s + b.value, 0);
+        const totalAssetsValue = totalInvestments + totalProperties + totalVehicles + totalBusinesses;
         const estPassiveMonthly = Math.round(
           finances.properties
             .filter((p) => p.forRent)
@@ -312,303 +417,289 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
         const estBusinessNetMonthly = Math.round(
           state.businesses.reduce((s, b) => s + (b.baseRevenue - b.baseExpense) / 12, 0)
         );
+        const lastRoundIncome = Math.round(finances.lastYearIncome / 12);
+        const lastRoundExpenses = Math.round(finances.lastYearExpenses / 12);
         const projectedBreakdown = [
-          { label: 'Moradia e Custo de Vida', amount: projectedMonthly.livingCost },
-          { label: 'Estilo de Vida (Alimentação/Saúde/Academia)', amount: projectedMonthly.lifestyleCost },
-          { label: 'Honorários do Advogado', amount: projectedMonthly.lawyerFee },
-          { label: 'Mensalidade da Faculdade', amount: projectedMonthly.tuition },
-          { label: 'Manutenção de Imóveis e Veículos', amount: projectedMonthly.assetsUpkeep },
-          { label: 'Despesas Operacionais de Negócios', amount: projectedMonthly.businessExpense },
-          { label: 'Parcelas de Empréstimos', amount: projectedMonthly.debtPayments },
+          { label: 'Moradia e Vida', amount: projectedMonthly.livingCost },
+          { label: 'Estilo de Vida', amount: projectedMonthly.lifestyleCost },
+          { label: 'Advogado', amount: projectedMonthly.lawyerFee },
+          { label: 'Faculdade', amount: projectedMonthly.tuition },
+          { label: 'Imóveis e Veículos', amount: projectedMonthly.assetsUpkeep },
+          { label: 'Negócios', amount: projectedMonthly.businessExpense },
+          { label: 'Empréstimos', amount: projectedMonthly.debtPayments },
         ].filter((row) => row.amount > 0);
-        const maxHistoryAbs = history.reduce(
-          (max, h) => Math.max(max, Math.abs(h.totalNetResult), h.totalIncome, h.totalExpenses),
-          1
-        );
+        const assetShares = [
+          { label: 'Imóveis', value: totalProperties, color: 'bg-[#D4AF37]', textClass: 'text-[#F4F1EA]' },
+          { label: 'Negócios', value: totalBusinesses, color: 'bg-amber-600', textClass: 'text-[#D4AF37]' },
+          { label: 'Aplicações', value: totalInvestments, color: 'bg-emerald-500', textClass: 'text-emerald-400' },
+          { label: 'Veículos', value: totalVehicles, color: 'bg-sky-500', textClass: 'text-sky-300' },
+        ];
 
         return (
-          <div data-testid="financas-dados-panel" className="space-y-5">
-            {/* Indicadores Financeiros */}
-            <section className="rounded-xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-display text-sm sm:text-base font-bold text-[#F4F1EA] flex items-center gap-2">
+          <div data-testid="financas-dados-panel" className="space-y-4">
+            {/* 1. Indicadores Financeiros */}
+            <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
+              <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
                   <BarChart3 className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                  <span>Dados Financeiros &amp; Composição Patrimonial</span>
+                  <span>Indicadores Financeiros</span>
                 </h3>
-                <span className="text-[11px] font-mono-num text-[#9C978E]">
-                  Liquidez Total: <strong className="text-[#D4AF37]">{formatCurrency(availableCapital)}</strong>
+                <span className="text-[11px] text-[#9C978E] whitespace-nowrap shrink-0">
+                  Por rodada
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="rounded-xl border border-white/8 bg-[#17171E] p-3">
-                  <div className="text-[11px] text-[#9C978E]">Renda Passiva Estimada</div>
-                  <div className="font-mono-num text-base sm:text-lg font-bold text-emerald-400 mt-1">
-                    +{formatCurrency(estPassiveMonthly)}/mês
-                  </div>
-                  <div className="text-[10px] text-[#8E8A82] mt-0.5">Aluguéis, banco e aplicações</div>
+              <div className="divide-y divide-white/6">
+                <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-[#C5C0B8] whitespace-nowrap truncate min-w-0">Renda Passiva</span>
+                  <span className="font-mono-num font-bold text-emerald-400 whitespace-nowrap shrink-0">
+                    +{formatCurrency(estPassiveMonthly)}
+                  </span>
                 </div>
-
-                <div className="rounded-xl border border-white/8 bg-[#17171E] p-3">
-                  <div className="text-[11px] text-[#9C978E]">Resultado Negócios Estimado</div>
-                  <div
-                    className={`font-mono-num text-base sm:text-lg font-bold mt-1 ${
+                <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+                    Negócios ({state.businesses.length})
+                  </span>
+                  <span
+                    className={`font-mono-num font-bold whitespace-nowrap shrink-0 ${
                       estBusinessNetMonthly >= 0 ? 'text-emerald-400' : 'text-red-400'
                     }`}
                   >
                     {estBusinessNetMonthly >= 0 ? '+' : ''}
-                    {formatCurrency(estBusinessNetMonthly)}/mês
-                  </div>
-                  <div className="text-[10px] text-[#8E8A82] mt-0.5">
-                    {state.businesses.length} negócio(s) ativo(s)
-                  </div>
+                    {formatCurrency(estBusinessNetMonthly)}
+                  </span>
                 </div>
-
-                <div className="rounded-xl border border-white/8 bg-[#17171E] p-3">
-                  <div className="text-[11px] text-[#9C978E]">Ativos Aplicados</div>
-                  <div className="font-mono-num text-base sm:text-lg font-bold text-[#D4AF37] mt-1">
-                    {formatCurrency(totalInvestments + totalProperties + totalVehicles + totalBusinesses)}
-                  </div>
-                  <div className="text-[10px] text-[#8E8A82] mt-0.5 break-words leading-snug">
-                    Imóveis {formatCurrency(totalProperties)} · Aplicações {formatCurrency(totalInvestments)}
-                  </div>
+                <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-[#C5C0B8] whitespace-nowrap truncate min-w-0">Total em Ativos</span>
+                  <span className="font-mono-num font-bold text-[#D4AF37] whitespace-nowrap shrink-0">
+                    {formatCurrency(totalAssetsValue)}
+                  </span>
                 </div>
-
-                <div className="rounded-xl border border-white/8 bg-[#17171E] p-3">
-                  <div className="text-[11px] text-[#9C978E]">Fluxo Anualizado</div>
-                  <div className="font-mono-num text-xs font-bold text-emerald-400 mt-1">
-                    +{formatCurrency(finances.lastYearIncome)}/ano
-                  </div>
-                  <div className="font-mono-num text-xs font-bold text-red-400 mt-0.5">
-                    -{formatCurrency(finances.lastYearExpenses)}/ano
-                  </div>
+                <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-[#C5C0B8] whitespace-nowrap truncate min-w-0">Entradas Anteriores</span>
+                  <span className="font-mono-num font-bold text-emerald-400 whitespace-nowrap shrink-0">
+                    +{formatCurrency(lastRoundIncome)}
+                  </span>
+                </div>
+                <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-[#C5C0B8] whitespace-nowrap truncate min-w-0">Saídas Anteriores</span>
+                  <span className="font-mono-num font-bold text-red-400 whitespace-nowrap shrink-0">
+                    -{formatCurrency(lastRoundExpenses)}
+                  </span>
                 </div>
               </div>
             </section>
 
-            {/* Último Fechamento Mensal + Previsão de Gastos */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              {/* Último Fechamento */}
-              <section
-                data-testid="financas-last-monthly-summary"
-                className="lg:col-span-7 rounded-xl border border-[#D4AF37]/30 bg-[#121216] p-4 sm:p-5 space-y-3.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-display text-sm sm:text-base font-bold text-[#F4F1EA] flex items-center gap-2">
-                    <Coins className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                    <span>Último Fechamento Mensal</span>
-                  </h3>
-                  {lastSummary && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-mono-num text-[#A6A199]">
-                      <Calendar className="w-3 h-3 text-[#D4AF37] shrink-0" />
-                      <span>
-                        {lastSummary.age} {lastSummary.age === 1 ? 'ano' : 'anos'} · {lastSummary.dateLabel}
+            {/* 2. Composição Patrimonial */}
+            <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
+              <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+                  <Coins className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                  <span>Composição Patrimonial</span>
+                </h3>
+                <span className="font-mono-num text-xs font-bold text-[#D4AF37] whitespace-nowrap shrink-0">
+                  {formatCurrency(totalAssetsValue)}
+                </span>
+              </div>
+
+              <div className="h-1.5 w-full bg-white/6 flex">
+                {totalAssetsValue > 0 &&
+                  assetShares.map((item) => {
+                    const pct = (item.value / totalAssetsValue) * 100;
+                    if (pct <= 0) return null;
+                    return (
+                      <div
+                        key={item.label}
+                        className={`h-full ${item.color} transition-all`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    );
+                  })}
+              </div>
+
+              <div className="divide-y divide-white/6">
+                {assetShares.map((item) => {
+                  const pct = totalAssetsValue > 0 ? Math.round((item.value / totalAssetsValue) * 100) : 0;
+                  return (
+                    <div
+                      key={item.label}
+                      className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <span className="inline-flex items-center gap-2 text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${item.color}`} />
+                        <span>{item.label}</span>
                       </span>
+                      <span className={`font-mono-num font-bold whitespace-nowrap shrink-0 ${item.textClass}`}>
+                        {formatCurrency(item.value)} ({pct}%)
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* 3. Último Fechamento */}
+            <section
+              data-testid="financas-last-monthly-summary"
+              className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden"
+            >
+              <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+                  <Calendar className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                  <span>Último Fechamento</span>
+                </h3>
+                <span className="font-mono-num text-[11px] text-[#9C978E] whitespace-nowrap shrink-0">
+                  {lastSummary
+                    ? formatFinanceRoundLabel(lastSummary.dateLabel, history.length > 0 ? history.length : undefined)
+                    : 'Sem registros'}
+                </span>
+              </div>
+
+              {!lastSummary ? (
+                <div className="px-4 py-3 text-xs text-[#9C978E] whitespace-nowrap truncate">
+                  Avance 1 rodada para ver o fechamento.
+                </div>
+              ) : (
+                <div className="divide-y divide-white/6">
+                  <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                    <span className="text-[#C5C0B8] whitespace-nowrap">Entradas</span>
+                    <span className="font-mono-num font-bold text-emerald-400 whitespace-nowrap shrink-0">
+                      +{formatCurrency(lastSummary.totalIncome)}
                     </span>
+                  </div>
+                  <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                    <span className="text-[#C5C0B8] whitespace-nowrap">Saídas</span>
+                    <span className="font-mono-num font-bold text-red-400 whitespace-nowrap shrink-0">
+                      -{formatCurrency(lastSummary.totalExpenses)}
+                    </span>
+                  </div>
+                  <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs bg-white/[0.02]">
+                    <span className="font-semibold text-[#F4F1EA] whitespace-nowrap">Resultado</span>
+                    <span
+                      className={`font-mono-num font-bold whitespace-nowrap shrink-0 ${
+                        lastSummary.totalNetResult >= 0 ? 'text-emerald-400' : 'text-red-400'
+                      }`}
+                    >
+                      {lastSummary.totalNetResult >= 0 ? '+' : ''}
+                      {formatCurrency(lastSummary.totalNetResult)}
+                    </span>
+                  </div>
+
+                  {lastSummary.items.length > 0 && (
+                    <div className="max-h-72 overflow-y-auto divide-y divide-white/6">
+                      {lastSummary.items.map((item) => {
+                        const Icon = getFinancialItemIcon(item.category);
+                        const positive = item.amount >= 0;
+                        return (
+                          <div
+                            key={item.id}
+                            className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                          >
+                            <span className="inline-flex items-center gap-2 text-[#D5D0C8] whitespace-nowrap truncate min-w-0">
+                              <Icon
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  positive ? 'text-[#D4AF37]' : 'text-red-400'
+                                }`}
+                              />
+                              <span className="truncate">{item.label}</span>
+                            </span>
+                            <span
+                              className={`font-mono-num font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-0.5 ${
+                                positive ? 'text-emerald-400' : 'text-red-400'
+                              }`}
+                            >
+                              {positive ? (
+                                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                              ) : (
+                                <ArrowDownRight className="w-3.5 h-3.5 shrink-0" />
+                              )}
+                              <span>
+                                {positive ? '+' : ''}
+                                {formatCurrency(item.amount)}
+                              </span>
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
+              )}
+            </section>
 
-                {!lastSummary ? (
-                  <div className="rounded-xl border border-white/8 bg-[#17171E] p-5 text-center text-xs text-[#9C978E]">
-                    Nenhum fechamento mensal registrado ainda. Avance 1 mês para consultar o detalhamento de receitas e despesas aqui.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-3 gap-2.5">
-                      <div className="rounded-xl border border-white/8 bg-[#17171F] p-2.5">
-                        <div className="text-[10px] uppercase tracking-wider text-[#9C978E]">Entradas</div>
-                        <div className="font-mono-num text-sm sm:text-base font-bold text-emerald-400 mt-0.5">
-                          +{formatCurrency(lastSummary.totalIncome)}
-                        </div>
-                      </div>
-                      <div className="rounded-xl border border-white/8 bg-[#17171F] p-2.5">
-                        <div className="text-[10px] uppercase tracking-wider text-[#9C978E]">Saídas</div>
-                        <div className="font-mono-num text-sm sm:text-base font-bold text-red-400 mt-0.5">
-                          -{formatCurrency(lastSummary.totalExpenses)}
-                        </div>
-                      </div>
-                      <div
-                        className={`rounded-xl border p-2.5 ${
-                          lastSummary.totalNetResult >= 0
-                            ? 'border-emerald-500/35 bg-emerald-950/25'
-                            : 'border-red-500/35 bg-red-950/25'
-                        }`}
-                      >
-                        <div className="text-[10px] uppercase tracking-wider text-[#C5C0B8]">Resultado</div>
-                        <div
-                          className={`font-mono-num text-sm sm:text-base font-bold mt-0.5 ${
-                            lastSummary.totalNetResult >= 0 ? 'text-emerald-400' : 'text-red-400'
-                          }`}
-                        >
-                          {lastSummary.totalNetResult >= 0 ? '+' : ''}
-                          {formatCurrency(lastSummary.totalNetResult)}
-                        </div>
-                      </div>
-                    </div>
+            {/* 4. Gastos Previstos */}
+            <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
+              <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+                  <Receipt className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                  <span>Gastos Previstos</span>
+                </h3>
+                <span className="font-mono-num text-xs font-bold text-red-400 whitespace-nowrap shrink-0">
+                  -{formatCurrency(projectedMonthly.total)}
+                </span>
+              </div>
 
-                    {lastSummary.items.length === 0 ? (
-                      <div className="rounded-xl border border-white/8 bg-[#17171F] p-3.5 text-center text-xs text-[#9C978E]">
-                        Sem movimentações financeiras registradas neste mês.
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-white/8 rounded-xl border border-white/8 bg-[#17171F] max-h-72 overflow-y-auto">
-                        {lastSummary.items.map((item) => {
-                          const Icon = getFinancialItemIcon(item.category);
-                          const positive = item.amount >= 0;
-                          return (
-                            <div
-                              key={item.id}
-                              className="px-3 py-2.5 flex items-center justify-between gap-3"
-                            >
-                              <div className="flex items-start gap-2.5 min-w-0">
-                                <Icon
-                                  className={`w-4 h-4 shrink-0 mt-0.5 ${
-                                    positive ? 'text-[#D4AF37]' : 'text-red-400'
-                                  }`}
-                                />
-                                <div className="min-w-0">
-                                  <div className="text-xs font-semibold text-[#F4F1EA] leading-snug">
-                                    {item.label}
-                                  </div>
-                                  {item.detail && (
-                                    <div className="text-[11px] text-[#9C978E] leading-snug break-words">
-                                      {item.detail}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                              <span
-                                className={`font-mono-num text-xs font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-0.5 ${
-                                  positive ? 'text-emerald-400' : 'text-red-400'
-                                }`}
-                              >
-                                {positive ? (
-                                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-                                ) : (
-                                  <ArrowDownRight className="w-3.5 h-3.5 shrink-0" />
-                                )}
-                                <span>
-                                  {positive ? '+' : ''}
-                                  {formatCurrency(item.amount)}
-                                </span>
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </section>
-
-              {/* Previsão de Gastos Mensais */}
-              <section className="lg:col-span-5 rounded-xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display text-sm sm:text-base font-bold text-[#F4F1EA] flex items-center gap-2">
-                    <Receipt className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                    <span>Gastos Mensais Previstos</span>
-                  </h3>
-                  <span className="font-mono-num text-xs font-bold text-red-400">
-                    -{formatCurrency(projectedMonthly.total)}
-                  </span>
+              {projectedBreakdown.length === 0 ? (
+                <div className="px-4 py-3 text-xs text-[#9C978E] whitespace-nowrap truncate">
+                  Nenhum custo fixo previsto.
                 </div>
-
-                {projectedBreakdown.length === 0 ? (
-                  <div className="rounded-xl border border-white/8 bg-[#17171E] p-4 text-center text-xs text-[#9C978E]">
-                    Nenhum custo fixo previsto para o próximo mês.
-                  </div>
-                ) : (
-                  <div className="divide-y divide-white/8 rounded-xl border border-white/8 bg-[#17171F]">
-                    {projectedBreakdown.map((row) => (
-                      <div
-                        key={row.label}
-                        className="px-3 py-2.5 flex items-center justify-between gap-2 text-xs"
-                      >
-                        <span className="text-[#C5C0B8]">{row.label}</span>
-                        <span className="font-mono-num font-bold text-red-400 whitespace-nowrap">
-                          -{formatCurrency(row.amount)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="rounded-lg border border-white/8 bg-[#16161C] p-3 grid grid-cols-2 gap-2 text-[11px]">
-                  <div>
-                    <span className="text-[#8E8A82]">Patrimônio em Imóveis</span>
-                    <div className="font-mono-num font-bold text-[#F4F1EA] mt-0.5">
-                      {formatCurrency(totalProperties)}
+              ) : (
+                <div className="divide-y divide-white/6">
+                  {projectedBreakdown.map((row) => (
+                    <div
+                      key={row.label}
+                      className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <span className="text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+                        {row.label}
+                      </span>
+                      <span className="font-mono-num font-bold text-red-400 whitespace-nowrap shrink-0">
+                        -{formatCurrency(row.amount)}
+                      </span>
                     </div>
-                  </div>
-                  <div>
-                    <span className="text-[#8E8A82]">Patrimônio em Veículos</span>
-                    <div className="font-mono-num font-bold text-[#F4F1EA] mt-0.5">
-                      {formatCurrency(totalVehicles)}
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-[#8E8A82]">Valor em Negócios</span>
-                    <div className="font-mono-num font-bold text-[#D4AF37] mt-0.5">
-                      {formatCurrency(totalBusinesses)}
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-[#8E8A82]">Carteira de Aplicações</span>
-                    <div className="font-mono-num font-bold text-emerald-400 mt-0.5">
-                      {formatCurrency(totalInvestments)}
-                    </div>
-                  </div>
+                  ))}
                 </div>
-              </section>
-            </div>
+              )}
+            </section>
 
-            {/* Histórico dos Últimos Meses */}
+            {/* 5. Histórico */}
             {history.length > 0 && (
               <section
                 data-testid="financas-monthly-history"
-                className="rounded-xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3"
+                className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display text-sm sm:text-base font-bold text-[#F4F1EA]">
-                    Histórico dos Últimos Meses ({history.length})
+                <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+                  <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+                    <BarChart3 className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                    <span>Histórico</span>
                   </h3>
-                  <span className="text-[11px] text-[#8E8A82]">Entradas e Saídas</span>
+                  <span className="font-mono-num text-[11px] text-[#9C978E] whitespace-nowrap shrink-0">
+                    {history.length} {history.length === 1 ? 'rodada' : 'rodadas'}
+                  </span>
                 </div>
 
-                <div className="divide-y divide-white/8 rounded-xl border border-white/8 bg-[#17171F] overflow-hidden">
+                <div className="divide-y divide-white/6">
                   {history
                     .slice()
                     .reverse()
                     .map((entry, idx) => {
                       const pos = entry.totalNetResult >= 0;
-                      const barPct = Math.min(100, Math.round((Math.abs(entry.totalNetResult) / maxHistoryAbs) * 100));
                       return (
                         <div
                           key={`${entry.dateLabel}-${idx}`}
-                          className="px-3 py-2 grid grid-cols-12 items-center gap-2 text-xs"
+                          className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
                         >
-                          <div className="col-span-4 sm:col-span-3 font-mono-num text-[11px] text-[#C5C0B8] break-words">
-                            {entry.dateLabel}
-                          </div>
-                          <div className="hidden sm:block sm:col-span-3">
-                            <div className="h-1.5 rounded-full bg-white/8 overflow-hidden">
-                              <div
-                                className={`h-full rounded-full ${pos ? 'bg-emerald-500' : 'bg-red-500'}`}
-                                style={{ width: `${Math.max(6, barPct)}%` }}
-                              />
-                            </div>
-                          </div>
-                          <div className="col-span-4 sm:col-span-3 text-right font-mono-num text-[11px] text-emerald-400">
-                            +{formatCurrency(entry.totalIncome)}
-                          </div>
-                          <div
-                            className={`col-span-4 sm:col-span-3 text-right font-mono-num font-bold text-[11px] ${
-                              pos ? 'text-emerald-300' : 'text-red-400'
+                          <span className="font-mono-num text-[#C5C0B8] whitespace-nowrap truncate min-w-0">
+                            {formatFinanceRoundLabel(entry.dateLabel, history.length - idx)}
+                          </span>
+                          <span
+                            className={`font-mono-num font-bold whitespace-nowrap shrink-0 ${
+                              pos ? 'text-emerald-400' : 'text-red-400'
                             }`}
                           >
                             {pos ? '+' : ''}
                             {formatCurrency(entry.totalNetResult)}
-                          </div>
+                          </span>
                         </div>
                       );
                     })}
@@ -635,12 +726,18 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
       )}
 
       {subTab === 'banco' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <section className="rounded-xl border border-white/10 bg-[#121216] p-5 space-y-4">
-            <h3 className="font-display text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap">
-              <Banknote className="w-5 h-5 text-[#D4AF37] shrink-0" />
-              <span>Movimentação Bancária</span>
-            </h3>
+        <div className="space-y-4">
+          <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
+            <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+                <Banknote className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                <span>Movimentação Bancária</span>
+              </h3>
+              <span className="text-[11px] text-[#9C978E] whitespace-nowrap shrink-0">
+                0,25% por rodada
+              </span>
+            </div>
+            <div className="p-4 space-y-3">
             <div className="space-y-2.5">
               <GameInput
                 id="transferAmtInput"
@@ -674,22 +771,24 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                 </button>
               </div>
             </div>
-            <p className="text-xs text-[#9C978E]">
-              Saldos em conta rendem 3% ao ano. Heranças recebidas:{' '}
-              <span className="font-mono-num text-[#D4AF37]">{formatCurrency(finances.inheritanceReceived)}</span>.
+            <p className="text-xs text-[#9C978E] whitespace-nowrap truncate">
+              Heranças recebidas:{' '}
+              <span className="font-mono-num text-[#D4AF37]">{formatCurrency(finances.inheritanceReceived)}</span>
             </p>
+            </div>
           </section>
 
-          <section className="rounded-xl border border-white/10 bg-[#121216] p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap">
-                <CreditCard className="w-5 h-5 text-[#D4AF37] shrink-0" />
-                <span>Empréstimos & Dívidas</span>
+          <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
+            <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+                <CreditCard className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                <span>Empréstimos &amp; Dívidas</span>
               </h3>
-              <span className="text-xs text-[#9C978E] font-mono-num whitespace-nowrap shrink-0">
+              <span className="text-[11px] text-[#9C978E] font-mono-num whitespace-nowrap shrink-0">
                 {finances.debts.length}/4 ativos
               </span>
             </div>
+            <div className="p-4 space-y-3">
 
             <div className="space-y-2.5">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -736,14 +835,14 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                   className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold text-[#F4F1EA] cursor-pointer whitespace-nowrap"
                 >
                   <CreditCard className="w-3.5 h-3.5 shrink-0" />
-                  <span>Solicitar Empréstimo (5 anos · {Math.round(ABUSIVE_LOAN_INTEREST_RATE * 100)}% ao ano)</span>
+                  <span>Solicitar Empréstimo</span>
                 </button>
               </div>
               <p className="text-[11px] text-[#8E8A82] leading-relaxed">
                 Valores entre{' '}
                 <strong className="font-mono-num text-[#D4AF37]">$1.000</strong> e{' '}
                 <strong className="font-mono-num text-[#D4AF37]">{formatCurrency(maxLoanAmount)}</strong>.
-                {' '}Juros abusivos de {Math.round(ABUSIVE_LOAN_INTEREST_RATE * 100)}% ao ano. Sua renda mensal precisa ser maior que a parcela ({formatCurrency(Math.round((Math.max(1000, Number(loanAmt) || 1000) / 5 + Math.max(1000, Number(loanAmt) || 1000) * ABUSIVE_LOAN_INTEREST_RATE) / 12))}/mês).
+                {' '}Juros abusivos de {((ABUSIVE_LOAN_INTEREST_RATE / 12) * 100).toFixed(1).replace('.', ',')}% por rodada. Sua renda por rodada precisa ser maior que a parcela ({formatCurrency(Math.round((Math.max(1000, Number(loanAmt) || 1000) / 5 + Math.max(1000, Number(loanAmt) || 1000) * ABUSIVE_LOAN_INTEREST_RATE) / 12))} por rodada).
               </p>
             </div>
 
@@ -760,7 +859,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                     <div>
                       <div className="font-semibold text-[#F4F1EA]">{d.creditor}</div>
                       <div className="text-[#A6A199] font-mono-num">
-                        Saldo: {formatCurrency(d.principal)} · {d.yearsLeft} ano(s) restantes
+                        Saldo: {formatCurrency(d.principal)} · {d.yearsLeft * 12} rodadas restantes
                       </div>
                     </div>
                     <button
@@ -779,26 +878,25 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                 ))
               )}
             </div>
+            </div>
           </section>
 
-          <div className="lg:col-span-2">
-            <StreetLoanPanel
-              state={state}
-              onBorrow={(lenderId, amount) => onStreetLoanBorrow?.(lenderId, amount)}
-              onRepay={(loanId, amount) => onStreetLoanRepay?.(loanId, amount)}
-            />
-          </div>
         </div>
       )}
 
       {subTab === 'investimentos' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {finances.investments.length > 0 && (
-            <section className="rounded-xl border border-white/10 bg-[#121216] p-5 space-y-3">
-              <h3 className="font-display text-[clamp(0.95rem,3.6vw,1.1rem)] font-bold text-[#F4F1EA] whitespace-nowrap">
-                Carteira Ativa
-              </h3>
-              <div className="space-y-2">
+            <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
+              <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-[#F4F1EA] whitespace-nowrap">
+                  Carteira Ativa
+                </h3>
+                <span className="font-mono-num text-[11px] text-[#9C978E] whitespace-nowrap shrink-0">
+                  {finances.investments.length} {finances.investments.length === 1 ? 'ativo' : 'ativos'}
+                </span>
+              </div>
+              <div className="p-4 space-y-2">
                 {finances.investments.map((inv) => {
                   const diff = inv.currentValue - inv.investedAmount;
                   return (
@@ -831,26 +929,21 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
             </section>
           )}
 
-          <section className="rounded-xl border border-white/10 bg-[#121216] p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 min-w-0">
-                <TrendingUp className="w-5 h-5 text-[#D4AF37] shrink-0" />
-                <h3 className="font-display text-[clamp(0.95rem,3.6vw,1.1rem)] font-bold text-[#F4F1EA] whitespace-nowrap">
-                  Aplicar Capital
-                </h3>
-                <span
-                  data-testid="investments-era-year"
-                  className="font-mono-num text-[11px] text-[#D4AF37] whitespace-nowrap"
-                >
-                  · Mercado Financeiro
-                </span>
-              </div>
-              <span className="text-xs text-[#9C978E]">
-                Escolha o ativo e clique em <strong className="text-[#F4F1EA]">Investir</strong> para definir o valor.
+          <section className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden">
+            <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap min-w-0 truncate">
+                <TrendingUp className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                <span>Aplicar Capital</span>
+              </h3>
+              <span
+                data-testid="investments-era-year"
+                className="font-mono-num text-[11px] text-[#D4AF37] whitespace-nowrap shrink-0"
+              >
+                Mercado Financeiro
               </span>
             </div>
 
-            <div data-testid="investments-grid" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div data-testid="investments-grid" className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
               {availableInvestments.map((item) => (
                 <div
                   key={item.id}
@@ -867,7 +960,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                     <div className="text-sm font-bold text-[#F4F1EA]">{item.name}</div>
                     <p className="text-[11px] text-[#9C978E] leading-snug">{item.description}</p>
                     <div className="text-xs text-[#A6A199] pt-0.5 font-mono-num">
-                      Retorno esperado: {Math.round(item.annualYieldRate * 100)}%/ano · Volatilidade: ±{Math.round(item.volatility * 100)}%
+                      Retorno esperado: {((item.annualYieldRate / 12) * 100).toFixed(2).replace('.', ',')}% por rodada · Volatilidade: ±{Math.round(item.volatility * 100)}%
                     </div>
                   </div>
                   <button
@@ -894,24 +987,111 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-2 text-[#D4AF37] font-display text-sm sm:text-base font-bold">
                 <Sparkles className="w-4 h-4 shrink-0" />
-                <span>Plano Mensal de Estilo de Vida</span>
+                <span>Plano de Estilo de Vida</span>
               </div>
               <p className="text-xs text-[#9C978E]">
-                Defina sua alimentação, academia e plano de saúde. Os valores são debitados automaticamente a cada mês.
+                Defina sua alimentação, academia e plano de saúde. Os valores são debitados automaticamente a cada rodada.
               </p>
             </div>
             <div className="text-left sm:text-right shrink-0">
-              <div className="text-[11px] text-[#9C978E]">Custo Mensal Total</div>
+              <div className="text-[11px] text-[#9C978E]">Custo Total por Rodada</div>
               <div
                 data-testid="lifestyle-monthly-total"
                 className="font-mono-num text-base sm:text-lg font-bold text-[#D4AF37]"
               >
-                {formatCurrency(totalLifestyleMonthlyCost)}/mês
+                {formatCurrency(totalLifestyleMonthlyCost)}/rodada
               </div>
             </div>
           </section>
 
+          {/* Dropdown de Categoria no mesmo modelo do menu Atividades */}
+          {(() => {
+            const lifestyleCats = [
+              { id: 'alimentacao' as const, label: 'Alimentação', icon: Utensils, activeName: activeFoodPlan.name },
+              { id: 'academia' as const, label: 'Academia', icon: Dumbbell, activeName: activeGymPlan.name },
+              { id: 'saude' as const, label: 'Plano de Saúde', icon: ShieldCheck, activeName: activeHealthPlan.name },
+            ];
+            const currentCat = lifestyleCats.find((c) => c.id === selectedLifestyleCat) || lifestyleCats[0];
+            const CurrentIcon = currentCat.icon;
+            return (
+              <div ref={lifestyleMenuRef} className="relative" data-testid="lifestyle-category-selector">
+                <button
+                  type="button"
+                  data-testid="lifestyle-category-dropdown"
+                  aria-expanded={lifestyleMenuOpen}
+                  aria-haspopup="listbox"
+                  onClick={() => {
+                    playUiClick();
+                    setLifestyleMenuOpen((open) => !open);
+                  }}
+                  className="btn-tactile w-full flex items-center justify-between gap-2.5 rounded-xl border border-[#D4AF37]/40 bg-[#14141B] hover:border-[#D4AF37]/75 px-3.5 py-2.5 text-left cursor-pointer shadow-sm"
+                >
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <CurrentIcon className="w-4 h-4 shrink-0 text-[#D4AF37]" />
+                    <span className="font-display text-sm font-bold text-[#F4F1EA] truncate">
+                      {currentCat.label}
+                    </span>
+                    <span className="text-[11px] text-[#9C978E] truncate">
+                      · {currentCat.activeName}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-[#D4AF37] shrink-0 transition-transform duration-150 ${
+                      lifestyleMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {lifestyleMenuOpen && (
+                  <div
+                    role="listbox"
+                    aria-label="Categorias de estilo de vida"
+                    className="animate-modal-pop absolute left-0 right-0 top-full mt-1.5 z-40 rounded-xl border border-[#D4AF37]/35 bg-[#121218] shadow-2xl overflow-hidden py-1"
+                  >
+                    {lifestyleCats.map((cat) => {
+                      const Icon = cat.icon;
+                      const isActive = selectedLifestyleCat === cat.id;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          role="option"
+                          aria-selected={isActive}
+                          data-testid={`lifestyle-cat-${cat.id}`}
+                          onClick={() => {
+                            playUiClick();
+                            setSelectedLifestyleCat(cat.id);
+                            setLifestyleMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                            isActive
+                              ? 'bg-[#241E11] text-[#F5D77A]'
+                              : 'text-[#D6D2CA] hover:bg-white/5 hover:text-[#F4F1EA]'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2.5 min-w-0">
+                            <Icon
+                              className={`w-4 h-4 shrink-0 ${
+                                isActive ? 'text-[#D4AF37]' : 'text-[#A6A199]'
+                              }`}
+                            />
+                            <span className="truncate">{cat.label}</span>
+                            <span className="text-[11px] font-normal text-[#9C978E] truncate">
+                              ({cat.activeName})
+                            </span>
+                          </span>
+                          {isActive && <Check className="w-4 h-4 text-[#D4AF37] shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {/* 1. Alimentação (do mais barato ao mais caro mensal) */}
+          {selectedLifestyleCat === 'alimentacao' && (
           <section
             data-testid="lifestyle-section-alimentacao"
             className="rounded-xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3.5"
@@ -928,7 +1108,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {FOOD_PLANS.map((plan) => {
                 const isActive = lifestylePlans.foodPlanId === plan.id;
                 return (
@@ -964,7 +1144,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                         )}
                       </div>
                       <div className="font-mono-num text-sm font-bold text-[#D4AF37]">
-                        {formatCurrency(plan.monthlyCost)}/mês
+                        {formatCurrency(plan.monthlyCost)}/rodada
                       </div>
                       <p className="text-[11px] text-[#A6A199] leading-snug">{plan.tagline}</p>
                     </div>
@@ -980,7 +1160,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                               : 'text-[#A6A199]'
                           }
                         >
-                          {plan.monthlyHealthDelta >= 0 ? `+${plan.monthlyHealthDelta}` : plan.monthlyHealthDelta}/mês
+                          {plan.monthlyHealthDelta >= 0 ? `+${plan.monthlyHealthDelta}` : plan.monthlyHealthDelta}/rodada
                         </span>
                       </div>
                       <div>
@@ -997,7 +1177,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                           {plan.monthlyHappinessDelta >= 0
                             ? `+${plan.monthlyHappinessDelta}`
                             : plan.monthlyHappinessDelta}
-                          /mês
+                          /rodada
                         </span>
                       </div>
                     </div>
@@ -1006,8 +1186,10 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               })}
             </div>
           </section>
+          )}
 
           {/* 2. Academia */}
+          {selectedLifestyleCat === 'academia' && (
           <section
             data-testid="lifestyle-section-academia"
             className="rounded-xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3.5"
@@ -1024,7 +1206,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {GYM_PLANS.map((plan) => {
                 const isActive = lifestylePlans.gymPlanId === plan.id;
                 return (
@@ -1060,7 +1242,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                         )}
                       </div>
                       <div className="font-mono-num text-sm font-bold text-[#D4AF37]">
-                        {plan.monthlyCost === 0 ? 'Grátis ($0)' : `${formatCurrency(plan.monthlyCost)}/mês`}
+                        {plan.monthlyCost === 0 ? 'Grátis ($0)' : `${formatCurrency(plan.monthlyCost)}/rodada`}
                       </div>
                       <p className="text-[11px] text-[#A6A199] leading-snug">{plan.tagline}</p>
                     </div>
@@ -1068,7 +1250,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                       <div>
                         Saúde:{' '}
                         <span className={plan.monthlyHealthDelta > 0 ? 'text-emerald-400 font-semibold' : 'text-[#A6A199]'}>
-                          +{plan.monthlyHealthDelta}/mês
+                          +{plan.monthlyHealthDelta}/rodada
                         </span>
                       </div>
                       <div>
@@ -1083,8 +1265,10 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               })}
             </div>
           </section>
+          )}
 
           {/* 3. Plano de Saúde */}
+          {selectedLifestyleCat === 'saude' && (
           <section
             data-testid="lifestyle-section-plano-saude"
             className="rounded-xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3.5"
@@ -1101,7 +1285,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {HEALTH_PLANS.map((plan) => {
                 const isActive = lifestylePlans.healthPlanId === plan.id;
                 return (
@@ -1137,7 +1321,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                         )}
                       </div>
                       <div className="font-mono-num text-sm font-bold text-[#D4AF37]">
-                        {plan.monthlyCost === 0 ? 'Sem mensalidade' : `${formatCurrency(plan.monthlyCost)}/mês`}
+                        {plan.monthlyCost === 0 ? 'Sem custo por rodada' : `${formatCurrency(plan.monthlyCost)}/rodada`}
                       </div>
                       <p className="text-[11px] text-[#A6A199] leading-snug">{plan.tagline}</p>
                     </div>
@@ -1164,6 +1348,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               })}
             </div>
           </section>
+          )}
         </div>
       )}
 
@@ -1215,9 +1400,9 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
 
             <div className="grid grid-cols-3 gap-2 text-xs">
               <div className="rounded-lg border border-white/8 bg-[#18181F] px-2.5 py-2">
-                <div className="text-[10px] text-[#9C978E]">Retorno Est.</div>
+                <div className="text-[10px] text-[#9C978E]">Retorno Estimado</div>
                 <div className="font-mono-num text-xs sm:text-sm font-bold text-emerald-400 mt-0.5">
-                  +{Math.round(selectedInvestItem.annualYieldRate * 100)}%/ano
+                  +{((selectedInvestItem.annualYieldRate / 12) * 100).toFixed(2).replace('.', ',')}% por rodada
                 </div>
               </div>
               <div className="rounded-lg border border-white/8 bg-[#18181F] px-2.5 py-2">

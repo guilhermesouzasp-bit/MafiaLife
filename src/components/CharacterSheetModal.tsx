@@ -66,8 +66,6 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
                   {profile.name}
                 </h2>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#C5C0B8]">
-                  <span className="font-mono-num text-[#D4AF37]">{profile.age} anos</span>
-                  <span aria-hidden="true">·</span>
                   <span className="break-words">{specialtyOrApproach}</span>
                 </div>
               </div>
@@ -184,10 +182,6 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
                   {person.name}
                 </h2>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#C5C0B8]">
-                  <span className="font-mono-num text-[#D4AF37]">
-                    {person.age} {person.age === 1 ? 'ano' : 'anos'}
-                  </span>
-                  <span aria-hidden="true">·</span>
                   <span>{person.gender === 'F' ? 'Feminino' : 'Masculino'}</span>
                   <span aria-hidden="true">·</span>
                   <span className={person.alive ? 'text-emerald-400 font-medium' : 'text-red-400 font-medium'}>
@@ -304,8 +298,6 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
                   {contact.name}
                 </h2>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#C5C0B8]">
-                  <span className="font-mono-num text-[#D4AF37]">{age} anos</span>
-                  <span aria-hidden="true">·</span>
                   <span>{gender === 'F' ? 'Feminino' : 'Masculino'}</span>
                   <span aria-hidden="true">·</span>
                   <span className="text-emerald-400 font-medium">Em Exercício</span>

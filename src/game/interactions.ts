@@ -420,7 +420,7 @@ const PERSONALITY_MAP: Record<string, PersonalityProfile> = {
     bribeReceptivity: 0.25,
     killRetaliation: 0.12,
     talkLines: [
-      '“Pode contar comigo nos dias bons e nos dias difíceis. Palavra empenhada aqui não tem prazo de validade.”',
+      '“Pode contar comigo nos momentos bons e nos momentos difíceis. Palavra empenhada aqui não tem prazo de validade.”',
       '“É bom sentar e conversar sem pressa. Nesse mundo cheio de interesses, confiança vale mais que ouro.”',
       '“Se precisar de alguém para vigiar suas costas, você já sabe onde me encontrar.”',
     ],
@@ -510,7 +510,7 @@ const PERSONALITY_MAP: Record<string, PersonalityProfile> = {
       '“Aí sim! É disso que eu gosto — gente direta que reconhece coragem de verdade!”',
     ],
     giftLines: [
-      '“Caramba, sensacional! Você sabe mesmo como animar o dia de alguém!”',
+      '“Caramba, sensacional! Você sabe mesmo como animar o astral de alguém!”',
     ],
     intimidateSuccessLines: [
       '“Tsc... tá bom, tá bom! Hoje eu baixo a bola, mas não testa minha paciência de novo!”',
@@ -571,7 +571,7 @@ const PERSONALITY_MAP: Record<string, PersonalityProfile> = {
       '“Isso é arriscado demais para mim. Prefiro dormir tranquilo sem esse dinheiro.”',
     ],
     killLastWords: [
-      '“Eu sabia que esse dia acabaria chegando... que Deus tenha piedade...”',
+      '“Eu sabia que essa hora acabaria chegando... que Deus tenha piedade...”',
     ],
   },
   Carismático: {
@@ -713,7 +713,7 @@ const PERSONALITY_MAP: Record<string, PersonalityProfile> = {
       '“Gesto inteligente. Eu sempre lembro de quem me trata com a devida deferência.”',
     ],
     intimidateSuccessLines: [
-      '“Vou engolir isso hoje... mas grave bem este dia na memória. Eu não esqueço.”',
+      '“Vou engolir isso hoje... mas grave bem este momento na memória. Eu não esqueço.”',
     ],
     intimidateFailLines: [
       '“Você acabou de cavar uma guerra pessoal comigo! Vai pagar por cada palavra!”',
@@ -832,7 +832,7 @@ export const FATHER_MAFIA_LESSONS: Array<{
   {
     title: 'Cabeça Fria sob Pressão',
     dialogue: () =>
-      '“Se algum dia a situação apertar na rua ou alguém tentar intimidar você, respire fundo, não corra e não dê explicações demais. Mantenha a calma e lembre-se de que nossa gente sempre ampara quem sabe se portar.”',
+      '“Se em algum momento a situação apertar na rua ou alguém tentar intimidar você, respire fundo, não corra e não dê explicações demais. Mantenha a calma e lembre-se de que nossa gente sempre ampara quem sabe se portar.”',
     outcome: 'Seu pai ensinou você a manter a serenidade em momentos de pressão.',
     rep: 3,
     loy: 3,
@@ -898,9 +898,9 @@ export function resolveNpcInteraction(params: {
       case 'Mãe':
         return [
           '“Ai, que bom te ver! Comeu direito hoje? Tá mais magro, não me engana.”',
-          '“Senta aqui um pouquinho, filho. Quero saber de tudo que aconteceu essa semana.”',
+          '“Senta aqui um pouquinho, filho. Quero saber de tudo que aconteceu nessa rodada.”',
           '“Você some e deixa sua mãe preocupada! Mas vem cá, me conta as novidades.”',
-          '“Passei o dia fazendo comida boa. Fica mais um pouco pra gente conversar.”',
+          '“Passei horas fazendo comida boa. Fica mais um pouco pra gente conversar.”',
         ];
       case 'Irmão':
         return person.gender === 'F'
@@ -912,14 +912,14 @@ export function resolveNpcInteraction(params: {
             ]
           : [
               '“Fala, cara! Sumiu por quê? Me conta o que tá pegando.”',
-              '“Bora sentar aí, tomar uma gelada e colocar o papo em dia.”',
+              '“Bora sentar aí, tomar uma gelada e botar a conversa em ordem.”',
               '“Tava lembrando das besteiras que a gente fazia mais novo. Que fase, hein.”',
               '“Se precisar de uma mão pra qualquer coisa é só falar, você sabe.”',
             ];
       case 'Avô':
         return [
           '“Chega aqui, meu neto! Puxa essa cadeira e conta pro vô como é que tá tudo.”',
-          '“Você tá cada dia mais parecido com a família. Me conta suas histórias.”',
+          '“Você tá cada vez mais parecido com a família. Me conta suas histórias.”',
           '“Deixa essa pressa de lado um minuto e vem jogar conversa fora com seu velho.”',
           '“No meu tempo a gente não corria tanto assim. E aí, tá feliz de verdade?”',
         ];
@@ -945,7 +945,7 @@ export function resolveNpcInteraction(params: {
       case 'Namorada':
       case 'Esposa':
         return [
-          '“Que bom ficar um tempinho só com você. Me conta como foi seu dia.”',
+          '“Que bom ficar um tempinho só com você. Me conta como andam suas coisas.”',
           '“Estava com saudade de conversar sem pressa. Senta aqui pertinho.”',
           '“A gente ri tanto junto que o tempo até voa.”',
         ];
@@ -1052,7 +1052,7 @@ export function resolveNpcInteraction(params: {
       actionLabel: 'Conversar',
       dialogue: pick(getRoleTalkLines()),
       outcomeText: isCloseWarm
-        ? `Você colocou o papo em dia com ${displayName} e vocês deram boas risadas.`
+        ? `Você colocou a conversa em ordem com ${displayName} e vocês deram boas risadas.`
         : `Você conversou com ${displayName} (${formatPersonalityForGender(person.personality, person.gender)}) e se aproximou mais.`,
       tone: 'positive',
       relationDelta: relGain,
@@ -1212,17 +1212,17 @@ export function resolveNpcInteraction(params: {
     if (!accepted) {
       const refuseLines = isRomanticPartner
         ? [
-            '“Amor, este mês meu orçamento está muito apertado. Queria poder ajudar, mas não consigo agora.”',
+            '“Amor, nesta rodada meu orçamento está muito apertado. Queria poder ajudar, mas não consigo agora.”',
             '“Eu gosto muito de você, mas prefiro não misturar nosso relacionamento com dívidas neste momento.”',
           ]
         : isGrandparents
           ? [
-              '“Minha aposentadoria este mês foi toda para os remédios, meu neto. Na próxima eu ajudo.”',
+              '“Minha aposentadoria nesta rodada foi toda para os remédios, meu neto. Na próxima eu ajudo.”',
               '“Guarde bem o que ganha, querido. Hoje a caixinha dos avós está vazia.”',
             ]
         : isParents
           ? [
-              '“Hoje não dá, meu filho. As contas deste mês estão apertadas e precisamos segurar os gastos.”',
+              '“Hoje não dá, meu filho. As contas desta rodada estão apertadas e precisamos segurar os gastos.”',
               '“Você precisa aprender a controlar melhor o que tem. Desta vez não vou ajudar.”',
             ]
           : [
@@ -1265,7 +1265,7 @@ export function resolveNpcInteraction(params: {
     const acceptLines = isRomanticPartner
       ? [
           `“Aqui estão ${formatted}, amor. Estamos juntos nessa, use com cuidado.”`,
-          `“Separei ${formatted} para te ajudar este mês. Sei que você vai dar a volta por cima.”`,
+          `“Separei ${formatted} para te ajudar nesta rodada. Sei que você vai dar a volta por cima.”`,
         ]
       : isGrandparents
         ? [
@@ -1438,7 +1438,7 @@ export function resolveNpcInteraction(params: {
     if (person.role === 'Pai') {
       return success
         ? [
-            '“Você vai se arrepender amargamente de falar assim com o seu pai. Um dia a vida cobra.”',
+            '“Você vai se arrepender amargamente de falar assim com o seu pai. Uma hora a vida cobra.”',
             '“Olha pro meu rosto e repete isso se tiver coragem. Você me envergonha.”',
           ]
         : [

@@ -20,7 +20,6 @@ export const VehicleIllustration: React.FC<VehicleIllustrationProps> = ({
 }) => {
   const catalogImage = VEHICLE_CATALOG.find((item) => item.variantId === variantId)?.image;
   const resolvedImage = catalogImage || image || VEHICLE_CATALOG[0].image;
-  const isVintageEra = true;
   const worn = condition < 70;
 
   const [tilt, setTilt] = useState<{ rx: number; ry: number; active: boolean }>({
@@ -56,17 +55,13 @@ export const VehicleIllustration: React.FC<VehicleIllustrationProps> = ({
       onPointerLeave={releaseTilt}
       onPointerCancel={releaseTilt}
       style={{ perspective: '950px' }}
-      className={`relative w-full h-full flex items-center justify-center overflow-hidden cursor-pointer touch-manipulation ${
-        isVintageEra
-          ? 'bg-[radial-gradient(circle_at_50%_50%,rgba(212,175,55,0.10),rgba(17,15,14,0.96)_76%)]'
-          : 'bg-[radial-gradient(circle_at_50%_50%,rgba(148,163,184,0.10),rgba(13,14,19,0.96)_76%)]'
-      } ${className}`}
+      className={`relative w-full h-full flex items-center justify-center overflow-hidden cursor-pointer touch-manipulation bg-transparent ${className}`}
     >
       <div
-        className="w-full h-full flex items-center justify-center"
+        className="w-full h-full flex items-center justify-center p-4 sm:p-5"
         style={{
           transform: tilt.active
-            ? `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(0.985)`
+            ? `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(1.03)`
             : 'rotateX(0deg) rotateY(0deg) scale(1)',
           transition: tilt.active
             ? 'transform 140ms cubic-bezier(0.22, 1, 0.36, 1)'
@@ -79,7 +74,7 @@ export const VehicleIllustration: React.FC<VehicleIllustrationProps> = ({
           alt={name}
           referrerPolicy="no-referrer"
           loading="lazy"
-          className={`w-full h-full object-contain p-1 select-none transition-transform duration-300 group-hover:scale-[1.04] drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)] ${
+          className={`max-w-[76%] max-h-[80%] w-auto h-auto object-contain select-none transition-transform duration-300 group-hover:scale-[1.03] ${
             worn ? 'saturate-75 contrast-95' : ''
           }`}
         />

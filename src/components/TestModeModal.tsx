@@ -4,7 +4,9 @@ import {
   Building2,
   Crown,
   FlaskConical,
+  Gamepad2,
   Heart,
+  Play,
   Plus,
   RotateCcw,
   ShieldAlert,
@@ -15,17 +17,28 @@ import {
   X,
 } from 'lucide-react';
 import { DevManualModal } from './DevManualModal';
+import { BookReadingModal } from './minigames/BookReadingModal';
+import { BoxingMinigameModal } from './minigames/BoxingMinigameModal';
+import { CargoNegotiationModal } from './minigames/CargoNegotiationModal';
+import { CarTheftModal } from './minigames/CarTheftModal';
+import { ChessMinigameModal } from './minigames/ChessMinigameModal';
+import { DiceBetModal } from './minigames/DiceBetModal';
+import { DocumentFraudModal } from './minigames/DocumentFraudModal';
+import { GymBenchModal } from './minigames/GymBenchModal';
+import { PickpocketMinigameModal } from './minigames/PickpocketMinigameModal';
+import { PoliceEscapeModal } from './minigames/PoliceEscapeModal';
+import { PrisonCafeteriaModal } from './minigames/PrisonCafeteriaModal';
+import { PrisonWorkshopModal } from './minigames/PrisonWorkshopModal';
+import { RankOperationModal } from './minigames/RankOperationModal';
+import { SafeCrackModal } from './minigames/SafeCrackModal';
 import {
   ACCOUNTANT_TIERS,
   BUSINESS_TEMPLATES,
   DEFAULT_AVATAR,
   ILLNESS_CATALOG,
-  JOBS_CATALOG,
   LAWYER_OPTIONS,
   MAFIA_RANKS,
-  MONTH_NAMES_FULL,
   PROPERTY_CATALOG,
-  UNIVERSITY_COURSES,
   VEHICLE_CATALOG,
   getOrgRankLabel,
 } from '../game/constants';
@@ -37,12 +50,18 @@ import {
   ensureHealthState,
   formatCurrency,
 } from '../game/engine';
+import { NEW_NORT_DISTRICTS } from '../game/newNortMapData';
 import { pickNextYearlyEvent } from '../game/events';
 import { EXCLUSIVE_GAME_MAPS } from '../game/mapShapes';
 import {
+  FAMILY_CRIME_TRIBUTE_RATE,
+  MAX_STRENGTH_SCORE,
+  PETTY_CRIME_CONFIGS,
+  getGymStrengthInfo,
+} from '../game/minigames';
+import {
   PRISON_FACTIONS,
   SECURITY_TIERS,
-  STREET_LENDERS,
   ensureSandboxState,
   spawnMoleInvestigation,
 } from '../game/sandbox';
@@ -53,13 +72,11 @@ import {
   Business,
   BusinessCategory,
   GameState,
-  HabitId,
   LawyerTier,
   MafiaRank,
   PrisonFactionId,
   RelationshipRole,
   SecurityTierId,
-  StartingOriginId,
 } from '../game/types';
 
 interface TestModeModalProps {
@@ -68,7 +85,23 @@ interface TestModeModalProps {
   onClose: () => void;
 }
 
-type EditorTab = 'personagem' | 'financas' | 'mafia' | 'policia' | 'relacoes' | 'sandbox';
+type EditorTab = 'personagem' | 'financas' | 'mafia' | 'policia' | 'relacoes' | 'sandbox' | 'minigames';
+
+type TestMiniGameId =
+  | 'pickpocket'
+  | 'document_fraud'
+  | 'car_theft'
+  | 'cargo_negotiation'
+  | 'safe_crack'
+  | 'book_reading'
+  | 'chess'
+  | 'gym_bench'
+  | 'boxing'
+  | 'prison_workshop'
+  | 'prison_cafeteria'
+  | 'police_escape'
+  | 'rank_operation'
+  | 'dice_bet';
 
 const EDITOR_TABS: Array<{ id: EditorTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'personagem', label: 'Personagem', icon: User },
@@ -77,6 +110,7 @@ const EDITOR_TABS: Array<{ id: EditorTab; label: string; icon: React.ComponentTy
   { id: 'policia', label: 'Jurídico & Prisão', icon: ShieldAlert },
   { id: 'relacoes', label: 'Relações & Mundo', icon: Heart },
   { id: 'sandbox', label: 'Sandbox', icon: Sparkles },
+  { id: 'minigames', label: 'Mini-Games', icon: Gamepad2 },
 ];
 
 export const TestModeModal: React.FC<TestModeModalProps> = ({
@@ -89,8 +123,21 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
   const [selectedPropIdx, setSelectedPropIdx] = useState(0);
   const [selectedVehIdx, setSelectedVehIdx] = useState(0);
   const [selectedBizCat, setSelectedBizCat] = useState<BusinessCategory>('Restaurante');
+  const [activeTestGame, setActiveTestGame] = useState<TestMiniGameId | null>(null);
+  const [lastTestGameResult, setLastTestGameResult] = useState<string | null>(null);
 
   const { character, finances, police, membership } = state;
+  const currentOrg = membership
+    ? state.organizations.find((o) => o.id === membership.orgId)
+    : undefined;
+  const strengthInfo = getGymStrengthInfo(character.strengthScore || 0);
+
+  const closeTestGame = (summary?: string) => {
+    setActiveTestGame(null);
+    if (summary) {
+      setLastTestGameResult(summary);
+    }
+  };
 
   const patch = (updater: (draft: GameState) => void) => {
     const clone: GameState = JSON.parse(JSON.stringify(state));
@@ -98,6 +145,202 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
     clampAllGameStateBounds(clone);
     onUpdateState(clone);
   };
+
+  if (activeTestGame) {
+    const tributeRate = currentOrg ? FAMILY_CRIME_TRIBUTE_RATE : 0;
+    const orgName = currentOrg?.name;
+
+    switch (activeTestGame) {
+      case 'pickpocket':
+        return (
+          <PickpocketMinigameModal
+            playerAvatar={character.avatar}
+            targetOrgName={orgName}
+            baseReward={PETTY_CRIME_CONFIGS.furto.reward}
+            tributeRate={tributeRate}
+            onClose={() => closeTestGame('Teste encerrado: Batedor de Carteiras.')}
+            onComplete={(outcome) =>
+              closeTestGame(
+                `Batedor de Carteiras finalizado — ${outcome.success ? 'Sucesso' : outcome.caughtByPolice ? 'Preso' : 'Fuga'} (multiplicador ${outcome.payoutMultiplier.toFixed(2)}x).`
+              )
+            }
+          />
+        );
+      case 'document_fraud':
+        return (
+          <DocumentFraudModal
+            orgName={orgName}
+            baseReward={PETTY_CRIME_CONFIGS.fraude.reward}
+            tributeRate={tributeRate}
+            onCancel={() => closeTestGame('Teste encerrado: Fraude Documental.')}
+            onComplete={(outcome) =>
+              closeTestGame(
+                `Fraude Documental finalizada — ${outcome.success ? 'Sucesso' : outcome.caughtByPolice ? 'Preso' : 'Falha'} (multiplicador ${outcome.payoutMultiplier.toFixed(2)}x).`
+              )
+            }
+          />
+        );
+      case 'car_theft':
+        return (
+          <CarTheftModal
+            orgName={orgName}
+            tributeRate={tributeRate}
+            onCancel={() => closeTestGame('Teste encerrado: Roubo de Carros.')}
+            onComplete={(outcome) =>
+              closeTestGame(
+                `Roubo de Carros finalizado — ${outcome.success ? 'Sucesso' : outcome.caughtByPolice ? 'Preso' : 'Falha'} (${outcome.vehicleLabel || 'Veículo'}).`
+              )
+            }
+          />
+        );
+      case 'cargo_negotiation':
+        return (
+          <CargoNegotiationModal
+            title="Desvio de Carga no Cais (Teste)"
+            subtitle={`Teste de negociação de lote clandestino (${orgName || 'Ruas'}).`}
+            orgName={orgName}
+            baseReward={PETTY_CRIME_CONFIGS.contrabando.reward}
+            tributeRate={tributeRate}
+            onClose={() => closeTestGame('Teste encerrado: Desvio de Carga no Cais.')}
+            onComplete={({ payoutMultiplier }) =>
+              closeTestGame(
+                `Desvio de Carga finalizado — multiplicador ${payoutMultiplier.toFixed(2)}x.`
+              )
+            }
+          />
+        );
+      case 'safe_crack':
+        return (
+          <SafeCrackModal
+            title="Invasão a Cofre Privado (Teste)"
+            subtitle={`Gire o disco e trave os 3 códigos antes da polícia chegar (${orgName || 'Ruas'}).`}
+            orgName={orgName}
+            baseReward={PETTY_CRIME_CONFIGS.assalto.reward}
+            tributeRate={tributeRate}
+            onClose={() => closeTestGame('Teste encerrado: Invasão a Cofre Privado.')}
+            onComplete={(summary) =>
+              closeTestGame(
+                `Cofre Privado finalizado — ${summary.pinsUnlocked}/${summary.totalPins} códigos${summary.caughtByPolice ? ' (Polícia chegou)' : ''} · multiplicador ${summary.payoutMultiplier.toFixed(2)}x.`
+              )
+            }
+          />
+        );
+      case 'book_reading':
+        return (
+          <BookReadingModal
+            characterAge={Math.max(18, character.age)}
+            onClose={() => closeTestGame('Teste encerrado: Leitura de Livro.')}
+            onComplete={(book) =>
+              closeTestGame(`Leitura finalizada — livro "${book.title}".`)
+            }
+          />
+        );
+      case 'chess':
+        return (
+          <ChessMinigameModal
+            onClose={() => closeTestGame('Teste encerrado: Xadrez.')}
+            onComplete={(res) =>
+              closeTestGame(
+                `Xadrez finalizado — resultado ${res.outcome} (${res.difficulty}) · +${res.intelGain} inteligência.`
+              )
+            }
+          />
+        );
+      case 'gym_bench':
+        return (
+          <GymBenchModal
+            avatar={character.avatar}
+            age={character.age}
+            gender={character.avatar.gender}
+            characterName={`${character.firstName} ${character.lastName}`}
+            strengthScore={character.strengthScore || 0}
+            onClose={() => closeTestGame('Teste encerrado: Supino.')}
+            onComplete={({ gain, reps, perfectReps, rating }) =>
+              closeTestGame(
+                `Supino finalizado — ${reps} repetições (${perfectReps} perfeitas) · ${rating} · +${gain} força.`
+              )
+            }
+          />
+        );
+      case 'boxing':
+        return (
+          <BoxingMinigameModal
+            playerName={`${character.firstName} ${character.lastName}`}
+            playerAvatar={character.avatar}
+            playerAge={Math.max(18, character.age)}
+            playerStrengthLevel={strengthInfo.level}
+            playerStrengthScore={character.strengthScore || 0}
+            isAdult={character.age >= 18}
+            onClose={() => closeTestGame('Teste encerrado: Luta de Boxe.')}
+            onComplete={(outcome) =>
+              closeTestGame(
+                `Boxe finalizado contra ${outcome.opponentName} — ${outcome.won ? (outcome.byKo ? 'Vitória por nocaute' : 'Vitória por pontos') : 'Derrota'}.`
+              )
+            }
+          />
+        );
+      case 'prison_workshop':
+        return (
+          <PrisonWorkshopModal
+            onCancel={() => closeTestGame('Teste encerrado: Oficina da Penitenciária.')}
+            onComplete={({ stonesBroken, perfectStrikes }) =>
+              closeTestGame(
+                `Oficina finalizada — ${stonesBroken} pedras quebradas (${perfectStrikes} acertos perfeitos).`
+              )
+            }
+          />
+        );
+      case 'prison_cafeteria':
+        return (
+          <PrisonCafeteriaModal
+            onCancel={() => closeTestGame('Teste encerrado: Refeitório do Presídio.')}
+            onComplete={({ servedPlates, targetPlates, spills }) =>
+              closeTestGame(
+                `Refeitório finalizado — ${servedPlates}/${targetPlates} pratos servidos (${spills} derramamentos).`
+              )
+            }
+          />
+        );
+      case 'police_escape':
+        return (
+          <PoliceEscapeModal
+            onClose={() => closeTestGame('Teste encerrado: Plano de Fuga.')}
+            onComplete={({ evadedSteps, totalSteps }) =>
+              closeTestGame(
+                `Plano de Fuga finalizado — ${evadedSteps}/${totalSteps} etapas superadas.`
+              )
+            }
+          />
+        );
+      case 'rank_operation':
+        return (
+          <RankOperationModal
+            kind="street_patrol"
+            rankLabel={getOrgRankLabel(membership?.rank || 'Associado', membership?.orgId)}
+            title="Operação de Entrega (Teste)"
+            onClose={() => closeTestGame('Teste encerrado: Operação de Entrega.')}
+            onComplete={(outcome) =>
+              closeTestGame(
+                `Operação de Entrega finalizada — ${outcome.gradeLabel} (multiplicador ${outcome.payoutMultiplier.toFixed(2)}x).`
+              )
+            }
+          />
+        );
+      case 'dice_bet':
+        return (
+          <DiceBetModal
+            cash={Math.max(10000, finances.cash)}
+            initialStake={500}
+            onClose={() => closeTestGame('Teste encerrado: Dados do Cassino.')}
+            onResolveBet={(stake, chosenNumber, rolledNumber) =>
+              setLastTestGameResult(
+                `Dados do Cassino — apostou ${formatCurrency(stake)} no ${chosenNumber}, saiu ${rolledNumber} (${chosenNumber === rolledNumber ? 'Vitória' : 'Derrota'}).`
+              )
+            }
+          />
+        );
+    }
+  }
 
   return (
     <div
@@ -119,9 +362,8 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
               >
                 Modo Teste · Controle Total
               </h2>
-              <p className="text-[11px] text-[#C5B996] break-words">
-                Controle total do sandbox adulto · Rodada {state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1)} · {character.age} anos ·{' '}
-                {MONTH_NAMES_FULL[Math.max(0, Math.min(11, (character.currentMonth || 1) - 1))]}
+              <p className="text-[11px] text-[#C5B996] truncate">
+                Sandbox · Rodada {state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1)}
               </p>
             </div>
           </div>
@@ -156,7 +398,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
         )}
 
         {/* Section Tabs */}
-        <div className="px-3 sm:px-5 py-2 border-b border-white/10 bg-[#14141A] grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+        <div className="px-3 sm:px-5 py-2 border-b border-white/10 bg-[#14141A] grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
           {EDITOR_TABS.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -225,65 +467,50 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                   </label>
 
                   <label className="space-y-1 block">
-                    <span className="text-[#A6A199]">Idade (18–95 anos)</span>
-                    <input
-                      type="number"
-                      data-testid="test-input-age"
-                      min={18}
-                      max={95}
-                      value={character.age}
+                    <span className="text-[#A6A199]">Distrito em New Nort</span>
+                    <select
+                      data-testid="test-select-district"
+                      value={ensureSandboxState(state).currentDistrict || 'corino'}
                       onChange={(e) => {
-                        const val = Math.max(18, Math.min(95, Number(e.target.value) || 24));
+                        const val = e.target.value;
                         patch((d) => {
-                          d.character.age = val;
+                          ensureSandboxState(d).currentDistrict = val;
                         });
                       }}
-                      className="w-full rounded-md bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#F4F1EA] font-mono-num"
-                    />
-                  </label>
-
-                  <label className="space-y-1 block">
-                    <span className="text-[#A6A199]">Mês Atual</span>
-                    <select
-                      data-testid="test-select-month"
-                      value={character.currentMonth}
-                      onChange={(e) => patch((d) => { d.character.currentMonth = Number(e.target.value); })}
                       className="w-full rounded-md bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#F4F1EA]"
                     >
-                      {MONTH_NAMES_FULL.map((monthName, idx) => (
-                        <option key={idx + 1} value={idx + 1}>
-                          {monthName}
+                      {NEW_NORT_DISTRICTS.map((dist) => (
+                        <option key={dist.id} value={dist.id}>
+                          {dist.name}
                         </option>
                       ))}
                     </select>
                   </label>
-                </div>
 
-                {/* Quick Age Presets */}
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {[
-                    { label: '20 anos', age: 20 },
-                    { label: '24 anos', age: 24 },
-                    { label: '32 anos', age: 32 },
-                    { label: '45 anos', age: 45 },
-                    { label: '60 anos', age: 60 },
-                  ].map((p) => (
-                    <button
-                      key={p.age}
-                      type="button"
-                      onClick={() => {
-                        playUiClick();
+                  <label className="space-y-1 block">
+                    <span className="text-[#A6A199]">Rodada Atual</span>
+                    <input
+                      type="number"
+                      data-testid="test-input-round-top"
+                      min={1}
+                      value={state.roundNumber ?? ensureSandboxState(state).roundNumber ?? 1}
+                      onChange={(e) => {
+                        const r = Math.max(1, Number(e.target.value) || 1);
                         patch((d) => {
-                          d.character.age = p.age;
+                          d.roundNumber = r;
+                          ensureSandboxState(d).roundNumber = r;
                         });
                       }}
-                      className="px-2.5 py-1 rounded bg-[#22222C] hover:bg-[#2C2C38] text-[#E4E0D8] cursor-pointer"
-                    >
-                      {p.label}
-                    </button>
-                  ))}
+                      className="w-full rounded-md bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#D4AF37] font-mono-num font-bold"
+                    />
+                  </label>
+                </div>
+
+                {/* Quick Reset Actions */}
+                <div className="flex flex-wrap gap-2 pt-1">
                   <button
                     type="button"
+                    data-testid="test-reset-cooldowns-btn"
                     onClick={() => {
                       playSuccess();
                       patch((d) => {
@@ -298,7 +525,22 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                     }}
                     className="px-2.5 py-1 rounded bg-emerald-900/60 hover:bg-emerald-800/70 text-emerald-200 cursor-pointer font-semibold"
                   >
-                    Resetar Limites do Mês &amp; Curar
+                    Resetar Rodada, Cooldowns &amp; Curar
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="test-reset-tutorial-btn"
+                    onClick={() => {
+                      playSuccess();
+                      try {
+                        localStorage.removeItem('mafia_life_tutorial_done_v1');
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded bg-[#22222C] hover:bg-[#2C2C38] text-[#D4AF37] cursor-pointer font-semibold"
+                  >
+                    Resetar Tutorial
                   </button>
                 </div>
 
@@ -393,124 +635,69 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                 </div>
               </section>
 
-              {/* Education & Career */}
+              {/* Physical Strength & Combat */}
               <section className="rounded-lg border border-white/10 bg-[#17171E] p-4 space-y-3">
-                <h3 className="font-display text-sm font-bold text-[#D4AF37]">Faculdade, Diplomas &amp; Carreira</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <label className="space-y-1 block">
-                    <span className="text-[#A6A199]">Curso Matriculado</span>
-                    <select
-                      value={character.enrolledCourseId || ''}
-                      onChange={(e) => {
-                        const cid = e.target.value || null;
-                        patch((d) => {
-                          d.character.enrolledCourseId = cid;
-                          d.character.studying = Boolean(cid);
-                          d.character.courseMonthsCompleted = cid ? d.character.courseMonthsCompleted : 0;
-                          d.character.coursePerformance = cid ? Math.max(60, d.character.coursePerformance || 70) : 0;
-                        });
-                      }}
-                      className="w-full rounded-md bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#F4F1EA]"
-                    >
-                      <option value="">Nenhum</option>
-                      {UNIVERSITY_COURSES.map((c) => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="space-y-1 block">
-                    <span className="text-[#A6A199]">Meses no Curso</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={60}
-                      value={character.courseMonthsCompleted}
-                      onChange={(e) => patch((d) => { d.character.courseMonthsCompleted = Math.max(0, Number(e.target.value) || 0); })}
-                      className="w-full rounded-md bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#F4F1EA] font-mono-num"
-                    />
-                  </label>
-                  <label className="space-y-1 block">
-                    <span className="text-[#A6A199]">Desempenho Faculdade</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      value={character.coursePerformance ?? 0}
-                      onChange={(e) => patch((d) => { d.character.coursePerformance = Math.max(0, Math.min(100, Number(e.target.value) || 0)); })}
-                      className="w-full rounded-md bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#F4F1EA] font-mono-num"
-                    />
-                  </label>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display text-sm font-bold text-[#D4AF37]">Força Física &amp; Início Padrão</h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSuccess();
+                      patch((d) => {
+                        d.character.attributes = {
+                          saude: 100,
+                          felicidade: 100,
+                          inteligencia: 100,
+                          reputacao: 0,
+                          lealdade: 0,
+                        };
+                        d.character.strengthScore = 0;
+                        if (d.membership) d.membership.notoriety = 0;
+                      });
+                    }}
+                    className="px-2.5 py-1 rounded bg-[#22222C] hover:bg-[#2C2C38] text-[#E4E0D8] font-semibold cursor-pointer"
+                  >
+                    Padrão Novo Jogo (100 / Reputação 0)
+                  </button>
                 </div>
-
-                {/* Toggle completed degrees */}
-                <div className="space-y-1.5">
-                  <span className="text-[#A6A199] block">Diplomas Concluídos (clique para alternar)</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {UNIVERSITY_COURSES.map((c) => {
-                      const has = character.completedDegrees.includes(c.id);
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => {
-                            playUiClick();
-                            patch((d) => {
-                              if (d.character.completedDegrees.includes(c.id)) {
-                                d.character.completedDegrees = d.character.completedDegrees.filter((x) => x !== c.id);
-                              } else {
-                                d.character.completedDegrees.push(c.id);
-                                d.character.educationLevel = 'Ensino Superior';
-                              }
-                            });
-                          }}
-                          className={`px-2.5 py-1 rounded border cursor-pointer ${
-                            has
-                              ? 'border-emerald-500/60 bg-emerald-950/50 text-emerald-300 font-semibold'
-                              : 'border-white/10 bg-[#121218] text-[#A6A199]'
-                          }`}
-                        >
-                          {has ? '✓ ' : '+ '}
-                          {c.name}
-                        </button>
-                      );
-                    })}
+                <label className="space-y-1.5 block">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#E4E0D8] font-medium">Força (Supino / Boxe)</span>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        data-testid="test-input-strength-number"
+                        min={0}
+                        max={MAX_STRENGTH_SCORE}
+                        value={character.strengthScore ?? 0}
+                        onChange={(e) => {
+                          const v = Math.max(0, Math.min(MAX_STRENGTH_SCORE, Number(e.target.value) || 0));
+                          patch((d) => {
+                            d.character.strengthScore = v;
+                          });
+                        }}
+                        className="w-20 rounded bg-[#101015] border border-white/15 px-2 py-0.5 text-right font-mono-num text-[#D4AF37] font-bold"
+                      />
+                      <span className="font-mono-num text-[#9C978E] font-bold">
+                        /{MAX_STRENGTH_SCORE}
+                      </span>
+                    </div>
                   </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <label className="space-y-1 block">
-                    <span className="text-[#A6A199]">Profissão Atual</span>
-                    <select
-                      value={character.job?.id || ''}
-                      onChange={(e) => {
-                        const j = JOBS_CATALOG.find((x) => x.id === e.target.value) || null;
-                        patch((d) => {
-                          d.character.job = j ? { ...j, yearsWorked: 1 } : null;
-                          if (!j) d.character.jobAsCover = false;
-                        });
-                      }}
-                      className="w-full rounded-md bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#F4F1EA]"
-                    >
-                      <option value="">Sem emprego formal</option>
-                      {JOBS_CATALOG.map((j) => (
-                        <option key={j.id} value={j.id}>
-                          {j.title} ({formatCurrency(j.salary)}/ano)
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="flex items-center gap-2 pt-5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(character.jobAsCover)}
-                      disabled={!character.job}
-                      onChange={(e) => patch((d) => { d.character.jobAsCover = e.target.checked; })}
-                      className="accent-[#D4AF37]"
-                    />
-                    <span className="text-[#E4E0D8]">Usar Profissão como Fachada Policial</span>
-                  </label>
-                </div>
+                  <input
+                    type="range"
+                    data-testid="test-input-strength"
+                    min={0}
+                    max={MAX_STRENGTH_SCORE}
+                    value={character.strengthScore ?? 0}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      patch((d) => {
+                        d.character.strengthScore = v;
+                      });
+                    }}
+                    className="w-full accent-[#D4AF37]"
+                  />
+                </label>
               </section>
             </div>
           )}
@@ -835,7 +1022,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F1EA] font-semibold cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    Criar Empresa (c/ Contador)
+                    Criar Empresa (com Contador)
                   </button>
                 </div>
                 {state.businesses.length > 0 && (
@@ -900,13 +1087,12 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                   <label className="space-y-1 block">
                     <span className="text-[#A6A199]">Família</span>
                     <select
-                      value={membership?.orgId || ''}
+                      value={membership?.orgId || state.organizations[0]?.id || 'belladonna'}
                       onChange={(e) => {
                         const oid = e.target.value;
+                        if (!oid) return;
                         patch((d) => {
-                          if (!oid) {
-                            d.membership = null;
-                          } else if (d.membership) {
+                          if (d.membership) {
                             d.membership.orgId = oid;
                           } else {
                             d.membership = {
@@ -916,7 +1102,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                               yearsInOrg: 0,
                               missionsCompleted: 0,
                               alias: 'O Sombra',
-                              notoriety: 10,
+                              notoriety: 0,
                               totalMafiaProfit: 0,
                               totalTributePaid: 0,
                             };
@@ -925,7 +1111,6 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                       }}
                       className="w-full rounded-md bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#F4F1EA]"
                     >
-                      <option value="">Sem Família</option>
                       {state.organizations.map((org) => (
                         <option key={org.id} value={org.id}>{org.name}</option>
                       ))}
@@ -1010,7 +1195,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                   </label>
 
                   <label className="space-y-1 block">
-                    <span className="text-[#A6A199]">Meses na Máfia</span>
+                    <span className="text-[#A6A199]">Rodadas na Máfia</span>
                     <input
                       type="number"
                       min={0}
@@ -1217,7 +1402,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
                   <label className="space-y-1 block">
-                    <span className="text-[#A6A199]">Meses Restantes</span>
+                    <span className="text-[#A6A199]">Rodadas Restantes</span>
                     <input
                       type="number"
                       min={0}
@@ -1232,7 +1417,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                     />
                   </label>
                   <label className="space-y-1 block">
-                    <span className="text-[#A6A199]">Pena Total (meses)</span>
+                    <span className="text-[#A6A199]">Pena Total (rodadas)</span>
                     <input
                       type="number"
                       min={1}
@@ -1432,7 +1617,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                       <div>
                         <span className="font-semibold text-[#F4F1EA]">{person.name}</span>
                         <span className="text-[#9C978E] ml-2">
-                          {person.role} · {person.age} {person.age === 1 ? 'ano' : 'anos'}
+                          {person.role}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -1496,11 +1681,6 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
           {/* TAB 6: SANDBOX (NOVOS SISTEMAS) */}
           {tab === 'sandbox' && (() => {
             const sb = ensureSandboxState(state);
-            const habitLabels: Record<HabitId, string> = {
-              alcool: 'Álcool',
-              jogatina: 'Jogatina Clandestina',
-              festas: 'Festas de Luxo',
-            };
             return (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Rodada & Origem */}
@@ -1524,20 +1704,12 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                         className="w-full rounded bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#D4AF37] font-mono-num font-bold"
                       />
                     </label>
-                    <label className="space-y-1 block">
-                      <span className="text-[#A6A199]">Origem Inicial</span>
-                      <select
-                        value={state.startingOrigin || 'civil'}
-                        onChange={(e) => patch((d) => {
-                          d.startingOrigin = e.target.value as StartingOriginId;
-                        })}
-                        className="w-full rounded bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#F4F1EA]"
-                      >
-                        <option value="civil">Civil (Do Zero)</option>
-                        <option value="associado">Associado de Rua</option>
-                        <option value="herdeiro">Herdeiro de Família</option>
-                      </select>
-                    </label>
+                    <div className="space-y-1">
+                      <span className="text-[#A6A199] block">Cargo Inicial</span>
+                      <div className="w-full rounded bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#F4F1EA]">
+                        Associado
+                      </div>
+                    </div>
                   </div>
                 </section>
 
@@ -1580,61 +1752,41 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                   </div>
                 </section>
 
-                {/* Agiota & Dívidas de Rua */}
+                {/* Atalho de Operações & Relacionamentos */}
                 <section className="rounded-lg border border-white/10 bg-[#17171E] p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-display text-sm font-bold text-[#D4AF37]">
-                      Agiota ({sb.streetLoans.length})
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => patch((d) => { ensureSandboxState(d).streetLoans = []; })}
-                      className="px-2 py-1 rounded bg-[#22222C] text-[#E4E0D8] cursor-pointer"
-                    >
-                      Quitar Todas
-                    </button>
-                  </div>
+                  <h3 className="font-display text-sm font-bold text-[#D4AF37]">Crimes &amp; Estado Solo</h3>
                   <div className="flex flex-wrap gap-2">
-                    {STREET_LENDERS.map((lender) => (
-                      <button
-                        key={lender.id}
-                        type="button"
-                        onClick={() => {
-                          playSuccess();
-                          patch((d) => {
-                            const targetSb = ensureSandboxState(d);
-                            targetSb.streetLoans.push({
-                              id: `loan_test_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-                              creditorName: lender.name,
-                              creditorLabel: lender.label,
-                              principal: 10000,
-                              monthlyInterestRate: lender.monthlyRate,
-                              monthsOverdue: 0,
-                              createdRound: targetSb.roundNumber || 1,
-                              lastPaidRound: targetSb.roundNumber || 1,
-                              retaliationLevel: 0,
-                            });
-                          });
-                        }}
-                        className="px-2.5 py-1 rounded bg-[#2B1517] border border-red-700/50 text-red-200 cursor-pointer"
-                      >
-                        +$10 mil ({lender.name})
-                      </button>
-                    ))}
                     <button
                       type="button"
-                      disabled={sb.streetLoans.length === 0}
-                      onClick={() => patch((d) => {
-                        ensureSandboxState(d).streetLoans.forEach((l) => { l.monthsOverdue += 2; });
-                      })}
-                      className="px-2.5 py-1 rounded bg-amber-950/60 border border-amber-600/45 text-amber-200 disabled:opacity-40 cursor-pointer"
+                      onClick={() => {
+                        playSuccess();
+                        patch((d) => {
+                          d.monthlyActivityCounts = {};
+                          d.monthlyDevActionsUsed = 0;
+                        });
+                      }}
+                      className="px-2.5 py-1 rounded bg-[#22222C] hover:bg-[#2C2C38] text-[#E4E0D8] cursor-pointer"
                     >
-                      +2 Rodadas Atraso
+                      Liberar Crimes / Mini-games da Rodada
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playUiClick();
+                        patch((d) => {
+                          d.relationships = [];
+                          d.careerStats.marriages = 0;
+                          d.careerStats.childrenCount = 0;
+                        });
+                      }}
+                      className="px-2.5 py-1 rounded bg-[#2B1517] border border-red-700/50 text-red-200 cursor-pointer"
+                    >
+                      Deixar Solo (Sem Relacionamentos)
                     </button>
                   </div>
                 </section>
 
-                {/* X-9 & Hábitos */}
+                {/* X-9 & Infiltrado */}
                 <section className="rounded-lg border border-white/10 bg-[#17171E] p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-display text-sm font-bold text-[#D4AF37]">X-9 &amp; Infiltrado</h3>
@@ -1682,47 +1834,112 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                     />
                   </label>
                 </section>
+              </div>
+            );
+          })()}
 
-                {/* Hábitos & Vícios */}
-                <section className="md:col-span-2 rounded-lg border border-white/10 bg-[#17171E] p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-display text-sm font-bold text-[#D4AF37]">Hábitos &amp; Vícios (0–100)</h3>
+          {/* TAB 7: MINI-GAMES (TESTE DIRETO SEM ALTERAR O SAVE) */}
+          {tab === 'minigames' && (() => {
+            const groups: Array<{
+              title: string;
+              subtitle: string;
+              games: Array<{ id: TestMiniGameId; label: string; desc: string }>;
+            }> = [
+              {
+                title: 'Crimes',
+                subtitle: 'Todos os mini-games de ações ilegais usando a família e o tributo atual.',
+                games: [
+                  { id: 'pickpocket', label: 'Batedor de Carteiras', desc: 'Furto em primeira pessoa' },
+                  { id: 'document_fraud', label: 'Fraude Documental', desc: 'Falsificação e selo de cartório' },
+                  { id: 'car_theft', label: 'Roubo de Carros', desc: 'Escolha de alvo e ligação direta' },
+                  { id: 'cargo_negotiation', label: 'Desvio de Carga no Cais', desc: 'Negociação clandestina de lote' },
+                  { id: 'safe_crack', label: 'Invasão a Cofre Privado', desc: 'Abertura por disco e resumo financeiro' },
+                ],
+              },
+              {
+                title: 'Desenvolvimento e Combate',
+                subtitle: 'Treinos mentais, físicos e ringue de boxe com sua força atual.',
+                games: [
+                  { id: 'book_reading', label: 'Leitura de Livro', desc: 'Livro em 3D com animação de páginas' },
+                  { id: 'chess', label: 'Xadrez', desc: 'Partida tática para inteligência' },
+                  { id: 'gym_bench', label: 'Supino', desc: 'Treino de força na academia' },
+                  { id: 'boxing', label: 'Luta de Boxe', desc: 'Combate com esquiva, guarda e contra-ataque' },
+                ],
+              },
+              {
+                title: 'Presídio e Operações',
+                subtitle: 'Mini-games internos da penitenciária, fuga e patrulha da família.',
+                games: [
+                  { id: 'prison_workshop', label: 'Oficina da Penitenciária', desc: 'Quebrar pedras para boa conduta' },
+                  { id: 'prison_cafeteria', label: 'Refeitório do Presídio', desc: 'Servir pratos no refeitório' },
+                  { id: 'police_escape', label: 'Plano de Fuga do Presídio', desc: 'Escolha de rotas de evasão' },
+                  { id: 'rank_operation', label: 'Operação de Entrega', desc: 'Patrulha de avenida da família' },
+                ],
+              },
+              {
+                title: 'Cassino',
+                subtitle: 'Aposta rápida nos dados sem alterar seu saldo real.',
+                games: [
+                  { id: 'dice_bet', label: 'Dados do Cassino', desc: 'Escolha o número de 1 a 6' },
+                ],
+              },
+            ];
+
+            return (
+              <div data-testid="test-minigames-panel" className="space-y-4">
+                <div className="rounded-lg border border-[#D4AF37]/30 bg-[#1B170F] px-4 py-3 text-[#E5D7AE] leading-relaxed">
+                  <strong>Laboratório de Mini-Games:</strong> Inicie qualquer mini-game diretamente para testar mecânicas, animações e equilíbrio. Os resultados exibidos aqui não alteram seu dinheiro, atributos ou histórico do jogo.
+                </div>
+
+                {lastTestGameResult && (
+                  <div
+                    data-testid="test-minigame-last-result"
+                    className="rounded-lg border border-emerald-500/35 bg-emerald-950/30 px-4 py-2.5 text-emerald-200 flex items-center justify-between gap-3"
+                  >
+                    <span>{lastTestGameResult}</span>
                     <button
                       type="button"
-                      onClick={() => patch((d) => {
-                        const targetSb = ensureSandboxState(d);
-                        targetSb.habits.alcool.level = 0;
-                        targetSb.habits.jogatina.level = 0;
-                        targetSb.habits.festas.level = 0;
-                      })}
-                      className="px-2.5 py-1 rounded bg-emerald-900/60 text-emerald-200 cursor-pointer"
+                      onClick={() => setLastTestGameResult(null)}
+                      className="text-[11px] text-emerald-300/80 hover:text-emerald-200 cursor-pointer shrink-0"
                     >
-                      Zerar Vícios
+                      Limpar
                     </button>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    {(['alcool', 'jogatina', 'festas'] as HabitId[]).map((hid) => (
-                      <label key={hid} className="space-y-1 block">
-                        <div className="flex justify-between">
-                          <span className="text-[#E4E0D8]">{habitLabels[hid]}</span>
-                          <span className="font-mono-num text-[#D4AF37] font-bold">
-                            {sb.habits[hid].level}/100
+                )}
+
+                {groups.map((group) => (
+                  <section
+                    key={group.title}
+                    className="rounded-lg border border-white/10 bg-[#17171E] p-4 space-y-3"
+                  >
+                    <div>
+                      <h3 className="font-display text-sm font-bold text-[#D4AF37]">{group.title}</h3>
+                      <p className="text-[11px] text-[#9C978E] mt-0.5">{group.subtitle}</p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      {group.games.map((game) => (
+                        <button
+                          key={game.id}
+                          type="button"
+                          data-testid={`test-launch-${game.id}`}
+                          onClick={() => {
+                            playUiClick();
+                            setActiveTestGame(game.id);
+                          }}
+                          className="text-left rounded-lg border border-white/10 bg-[#111117] hover:border-[#D4AF37]/55 hover:bg-[#1C1A15] p-3 flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[#F4F1EA] leading-snug">{game.label}</div>
+                            <div className="text-[11px] text-[#9C978E] mt-0.5 leading-snug">{game.desc}</div>
+                          </div>
+                          <span className="w-8 h-8 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
+                            <Play className="w-3.5 h-3.5 text-[#D4AF37]" />
                           </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          value={sb.habits[hid].level}
-                          onChange={(e) => patch((d) => {
-                            ensureSandboxState(d).habits[hid].level = Number(e.target.value);
-                          })}
-                          className="w-full accent-[#D4AF37]"
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </section>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                ))}
               </div>
             );
           })()}
@@ -1740,9 +1957,9 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
               playUiClick();
               onClose();
             }}
-            className="px-4 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-[#09090B] text-xs font-bold cursor-pointer whitespace-nowrap"
+            className="px-4 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-[#09090B] text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
           >
-            Aplicar e Voltar ao Jogo
+            Aplicar e Voltar
           </button>
         </div>
       </div>

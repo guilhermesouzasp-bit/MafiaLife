@@ -81,14 +81,6 @@ export const PoliceEscapeModal: React.FC<PoliceEscapeModalProps> = ({
             </h3>
             <p className="text-xs text-[#9C978E] mt-0.5">{subtitle}</p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar fuga policial"
-            className="p-2 rounded-lg text-[#9C978E] hover:text-[#F4F1EA] hover:bg-white/5 cursor-pointer shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
         {/* 4-Step Evasion Progress */}

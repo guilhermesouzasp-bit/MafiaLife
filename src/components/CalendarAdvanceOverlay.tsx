@@ -3,10 +3,8 @@ import { ModalPortal } from './ModalPortal';
 
 export interface CalendarTransitionState {
   key: number;
-  fromMonthLabel: string;
-  toMonthLabel: string;
-  fromYear?: number;
-  toYear?: number;
+  fromRound: number;
+  toRound: number;
 }
 
 interface CalendarAdvanceOverlayProps {
@@ -18,7 +16,7 @@ export const CalendarAdvanceOverlay: React.FC<CalendarAdvanceOverlayProps> = ({
   transition,
   onComplete,
 }) => {
-  const [phase, setPhase] = useState<'idle' | 'enter' | 'flip' | 'exit'>('idle');
+  const [phase, setPhase] = useState<'idle' | 'active' | 'exit'>('idle');
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
@@ -30,16 +28,14 @@ export const CalendarAdvanceOverlay: React.FC<CalendarAdvanceOverlayProps> = ({
       return;
     }
 
-    setPhase('enter');
-    const flipTimer = window.setTimeout(() => setPhase('flip'), 55);
-    const exitTimer = window.setTimeout(() => setPhase('exit'), 500);
+    setPhase('active');
+    const exitTimer = window.setTimeout(() => setPhase('exit'), 580);
     const doneTimer = window.setTimeout(() => {
       setPhase('idle');
       onCompleteRef.current?.();
-    }, 680);
+    }, 760);
 
     return () => {
-      window.clearTimeout(flipTimer);
       window.clearTimeout(exitTimer);
       window.clearTimeout(doneTimer);
     };
@@ -47,7 +43,6 @@ export const CalendarAdvanceOverlay: React.FC<CalendarAdvanceOverlayProps> = ({
 
   if (!transition || phase === 'idle') return null;
 
-  const isFlipped = phase === 'flip' || phase === 'exit';
   const isExiting = phase === 'exit';
 
   return (
@@ -55,6 +50,7 @@ export const CalendarAdvanceOverlay: React.FC<CalendarAdvanceOverlayProps> = ({
       <div
         role="presentation"
         data-blocking-overlay="true"
+        data-testid="round-advance-overlay"
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
@@ -62,62 +58,55 @@ export const CalendarAdvanceOverlay: React.FC<CalendarAdvanceOverlayProps> = ({
           isExiting ? 'opacity-0' : 'opacity-100'
         }`}
       >
-        <div className="absolute inset-0 bg-black/35 backdrop-blur-[1.5px]" />
+        <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
 
-      <div
-        className={`relative w-56 sm:w-64 transition-transform duration-200 ${
-          isExiting ? 'scale-95 -translate-y-2' : 'scale-100 translate-y-0'
-        }`}
-        style={{ perspective: '1000px' }}
-      >
-        {/* Top metallic calendar binder bar */}
-        <div className="relative z-20 flex items-center justify-between px-6 py-2.5 rounded-t-xl bg-gradient-to-b from-red-800 via-red-900 to-red-950 border border-amber-300/35 shadow-[0_8px_24px_rgba(0,0,0,0.6)]">
-          <span className="w-3 h-3 rounded-full bg-gradient-to-b from-amber-200 to-amber-500 border border-amber-900 shadow-inner" />
-          <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-amber-200/90">
-            Calendário
-          </span>
-          <span className="w-3 h-3 rounded-full bg-gradient-to-b from-amber-200 to-amber-500 border border-amber-900 shadow-inner" />
-        </div>
+        <div
+          key={transition.key}
+          className={`relative flex flex-col items-center justify-center animate-round-emblem transition-transform duration-200 ${
+            isExiting ? 'scale-95 -translate-y-2' : 'scale-100 translate-y-0'
+          }`}
+        >
+          {/* Expanding pulse halo */}
+          <div className="pointer-events-none absolute w-48 h-48 rounded-full border border-[#D4AF37]/50 animate-round-halo" />
 
-        {/* Stacked paper pages container */}
-        <div className="relative h-36 sm:h-40 rounded-b-xl bg-[#f3ead8] border-x border-b border-amber-950/30 shadow-[0_20px_50px_rgba(0,0,0,0.65)]">
-          {/* Paper thickness bottom deck */}
-          <div className="absolute -bottom-1.5 inset-x-1.5 h-2 rounded-b-lg bg-[#d9ccb2] border-x border-b border-amber-950/30" />
-          <div className="absolute -bottom-3 inset-x-3 h-1.5 rounded-b-lg bg-[#bfb094] border-x border-b border-amber-950/25" />
+          {/* Dark Mafia Noir Brass Medallion */}
+          <div className="relative w-44 h-44 rounded-full flex items-center justify-center shadow-[0_24px_60px_rgba(0,0,0,0.85)]">
+            {/* Rotating golden sweep ring */}
+            <div
+              className="pointer-events-none absolute inset-0 rounded-full p-[3px] animate-round-ring"
+              style={{
+                background:
+                  'conic-gradient(from 0deg, rgba(212,175,55,0.08) 0deg, #E5C158 95deg, #991B1B 165deg, rgba(212,175,55,0.08) 250deg, #F7DF8D 330deg, rgba(212,175,55,0.08) 360deg)',
+                WebkitMask:
+                  'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                WebkitMaskComposite: 'xor',
+                maskComposite: 'exclude',
+              }}
+            />
 
-          {/* Underlying next-month page */}
-          <div className="absolute inset-0 rounded-b-xl bg-gradient-to-b from-[#faf4e6] to-[#efe3cb] flex flex-col items-center justify-center px-4 text-center overflow-hidden">
-            <div className="absolute top-0 inset-x-0 h-5 bg-gradient-to-b from-black/15 to-transparent" />
-            <span className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 tracking-tight">
-              {transition.toMonthLabel}
-            </span>
-            <div className="mt-3 flex items-center gap-1.5">
-              <span className="h-0.5 w-6 rounded-full bg-red-800/40" />
-              <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-stone-500">
-                Novo Mês
+            {/* Inner dark obsidian dial */}
+            <div className="absolute inset-[6px] rounded-full bg-[radial-gradient(circle_at_35%_28%,#231C18_0%,#121116_62%,#0A090D_100%)] border border-[#D4AF37]/30 flex flex-col items-center justify-center text-center px-3 overflow-hidden">
+              <span className="text-[9px] font-bold uppercase tracking-[0.26em] text-[#D4AF37]/90">
+                Rodada
               </span>
-              <span className="h-0.5 w-6 rounded-full bg-red-800/40" />
+
+              <div className="relative h-12 w-full flex items-center justify-center my-0.5 overflow-hidden">
+                <span className="absolute font-display font-mono-num text-4xl font-bold text-[#9C978E] animate-round-num-out">
+                  {transition.fromRound}
+                </span>
+                <span className="absolute font-display font-mono-num text-4xl font-bold text-[#F7DF8D] drop-shadow-[0_0_12px_rgba(212,175,55,0.45)] animate-round-num-in">
+                  {transition.toRound}
+                </span>
+              </div>
+
+              <div className="w-16 h-[1.5px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent animate-round-divider" />
+
+              <span className="mt-1.5 text-[9px] font-semibold uppercase tracking-[0.2em] text-[#B8B3AB]">
+                Nova Rodada
+              </span>
             </div>
           </div>
-
-          {/* Flipping previous-month page */}
-          <div
-            className="absolute inset-0 rounded-b-xl bg-gradient-to-b from-[#fdf8ed] to-[#f1e5ce] flex flex-col items-center justify-center px-4 text-center border-t border-amber-950/15 shadow-lg origin-top transition-all duration-[430ms] ease-[cubic-bezier(0.22,0.88,0.32,1)]"
-            style={{
-              transform: isFlipped
-                ? 'rotateX(128deg) translateY(-4px) scaleY(0.92)'
-                : 'rotateX(0deg) translateY(0px) scaleY(1)',
-              opacity: isFlipped ? 0 : 1,
-              backfaceVisibility: 'hidden',
-            }}
-          >
-            <span className="font-serif text-2xl sm:text-3xl font-bold text-stone-800 tracking-tight">
-              {transition.fromMonthLabel}
-            </span>
-            <div className="mt-3 h-0.5 w-14 rounded-full bg-stone-400/50" />
-          </div>
         </div>
-      </div>
       </div>
     </ModalPortal>
   );

@@ -227,7 +227,7 @@ export const STORY_ARCS: StoryArcDefinition[] = [
           arcTitle: 'Romance Proibido',
           arcStage: 2,
           arcTotalStages: 3,
-          narrative: `Um fotógrafo de tabloide e um olheiro da ${rivalOrg.name} flagraram vocês saindo juntos de um teatro no centro. O assunto pode virar escândalo ainda nesta semana.`,
+          narrative: `Um fotógrafo de tabloide e um olheiro da ${rivalOrg.name} flagraram vocês saindo juntos de um teatro no centro. O assunto pode virar escândalo ainda nesta rodada.`,
           choices: [
             {
               id: 'subornar_olheiro',
@@ -314,7 +314,10 @@ export const STORY_ARCS: StoryArcDefinition[] = [
     isEligible: (state) =>
       !state.police.imprisoned &&
       state.character.age >= 21 &&
-      (state.police.suspicion >= 20 || state.businesses.length > 0 || Boolean(state.membership)),
+      (state.police.suspicion >= 20 ||
+        state.businesses.length > 0 ||
+        (Boolean(state.membership) &&
+          MAFIA_RANKS.indexOf(state.membership!.rank) >= MAFIA_RANKS.indexOf('Caporegime'))),
     buildStage: (state, stage, branch) => {
       const city = state.character.birthCity;
       if (stage === 1) {
@@ -414,12 +417,12 @@ export const STORY_ARCS: StoryArcDefinition[] = [
         arcTitle: 'Operação Dossiê Oculto',
         arcStage: 3,
         arcTotalStages: 3,
-        narrative: `Chegou o dia do parecer final sobre a Operação Dossiê Oculto. O juiz avalia se arquiva definitivamente os autos ou autoriza buscas aprofundadas.`,
+        narrative: `Chegou a rodada do parecer final sobre a Operação Dossiê Oculto. O juiz avalia se arquiva definitivamente os autos ou autoriza buscas aprofundadas.`,
         choices: [
           {
             id: 'encerrar_discreto',
             label: 'Acompanhar o arquivamento com discrição',
-            detail: 'Sair limpo e manter perfil baixo nas semanas seguintes',
+            detail: 'Sair limpo e manter perfil baixo nas rodadas seguintes',
             outcomeText:
               'Por falta de provas consistentes, o processo foi arquivado definitivamente! Sua ficha permanece intacta e a pressão policial despencou.',
             effects: {
@@ -626,6 +629,15 @@ export function tickStoryArcs(
       return null;
     }
     if (state.police.imprisoned) {
+      return null;
+    }
+    // Se o jogador perdeu o cargo ou saiu da Família no meio de um arco mafioso, encerra o arco de forma coerente
+    if (
+      (arcDef.arcId === 'informante_infiltrado' || arcDef.arcId === 'sucessao_do_chefe') &&
+      (!state.membership ||
+        MAFIA_RANKS.indexOf(state.membership.rank) < MAFIA_RANKS.indexOf('Caporegime'))
+    ) {
+      state.activeStoryArc = null;
       return null;
     }
     return arcDef.buildStage(state, state.activeStoryArc.stage, state.activeStoryArc.branch);

@@ -14,47 +14,14 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         injectRegister: null,
         includeAssets: [
+          'manifest.json',
           'icon.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
         ],
-        manifest: {
-          id: '/',
-          name: 'Mafia Life: O Império do Crime',
-          short_name: 'Mafia Life',
-          description:
-            'RPG de simulação de vida e máfia. Construa sua história, controle negócios, enfrente a justiça e domine territórios.',
-          lang: 'pt-BR',
-          theme_color: '#09090B',
-          background_color: '#09090B',
-          display: 'standalone',
-          orientation: 'landscape',
-          start_url: '/',
-          scope: '/',
-          categories: ['games', 'entertainment'],
-          icons: [
-            {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
+        manifest: false,
         workbox: {
           cleanupOutdatedCaches: true,
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
@@ -137,6 +104,7 @@ export default defineConfig(() => {
       },
     ],
     resolve: {
+      dedupe: ['three'],
       alias: {
         '@': path.resolve(__dirname, '.'),
       },

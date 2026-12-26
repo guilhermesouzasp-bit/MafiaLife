@@ -10,19 +10,28 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { formatCurrency } from '../../game/engine';
 import {
+  PETTY_CRIME_CONFIGS,
   PICKPOCKET_DURATION_SEC,
   PickpocketNpcPhase,
   PickpocketOutcome,
+  computeCrimePayout,
   evaluatePickpocketStep,
   summarizePickpocketAttempt,
 } from '../../game/minigames';
-import { playCashGain, playError, playPoliceSiren, playUiClick } from '../../game/sound';
+import {
+  playCashGain,
+  playError,
+  playUiClick,
+} from '../../game/sound';
 import { AvatarConfig } from '../../game/types';
 
 interface PickpocketMinigameModalProps {
   playerAvatar: AvatarConfig;
   targetOrgName?: string;
+  baseReward?: number;
+  tributeRate?: number;
   onComplete: (outcome: PickpocketOutcome) => void;
   onClose: () => void;
 }
@@ -44,6 +53,8 @@ function shadeHex(hex: string, amount: number): string {
 export const PickpocketMinigameModal: React.FC<PickpocketMinigameModalProps> = ({
   playerAvatar,
   targetOrgName,
+  baseReward = PETTY_CRIME_CONFIGS.furto.reward,
+  tributeRate = 0,
   onComplete,
   onClose,
 }) => {
@@ -87,8 +98,6 @@ export const PickpocketMinigameModal: React.FC<PickpocketMinigameModalProps> = (
 
     if (res.success) {
       playCashGain();
-    } else if (res.caughtByPolice) {
-      playPoliceSiren();
     } else {
       playError();
     }
@@ -168,6 +177,8 @@ export const PickpocketMinigameModal: React.FC<PickpocketMinigameModalProps> = (
         // Tempo restante
         s.timeLeft = Math.max(0, s.timeLeft - dt);
         setTimeLeftMs(Math.round(s.timeLeft * 1000));
+      }
+      if (s.running) {
 
         // Ciclo de atenção do NPC: calm -> telegraph -> looking -> calm
         s.phaseTimer -= dt;
@@ -942,17 +953,21 @@ export const PickpocketMinigameModal: React.FC<PickpocketMinigameModalProps> = (
     };
 
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+    };
   }, [playerAvatar.skinTone, playerAvatar.outfit, finishAttempt]);
 
   const timeSecText = (timeLeftMs / 1000).toFixed(1);
   const isLowTime = timeLeftMs <= 3000;
+  const fleeLocked = !outcome && timeLeftMs <= 2000;
 
   const handleTopClose = () => {
     if (outcome?.caughtByPolice) {
       onComplete(outcome);
       return;
     }
+    if (fleeLocked) return;
     onClose();
   };
 
@@ -970,7 +985,7 @@ export const PickpocketMinigameModal: React.FC<PickpocketMinigameModalProps> = (
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#D4AF37] uppercase tracking-wider">
               <Hand className="w-3.5 h-3.5 shrink-0" />
-              <span>Batedor de Carteiras · 1ª Pessoa</span>
+              <span>Batedor de Carteiras · Primeira Pessoa</span>
             </div>
             <h3
               id="pickpocket-title"
@@ -979,14 +994,6 @@ export const PickpocketMinigameModal: React.FC<PickpocketMinigameModalProps> = (
               Saque no Bolso Traseiro{targetOrgName ? ` · ${targetOrgName}` : ''}
             </h3>
           </div>
-          <button
-            type="button"
-            onClick={handleTopClose}
-            aria-label="Sair do furto"
-            className="btn-tactile p-1.5 rounded-lg text-[#9C978E] hover:text-[#F4F1EA] hover:bg-white/5 cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Barra superior: Tempo + Alerta de Olhar do NPC */}
@@ -1002,7 +1009,7 @@ export const PickpocketMinigameModal: React.FC<PickpocketMinigameModalProps> = (
                 isLowTime ? 'text-red-400' : 'text-[#D4AF37]'
               }`}
             >
-              {timeSecText}s
+              {timeSecText} segundos
             </span>
           </div>
 
@@ -1125,7 +1132,34 @@ export const PickpocketMinigameModal: React.FC<PickpocketMinigameModalProps> = (
                   ? 'Flagrado pelo Alvo!'
                   : 'Tempo Esgotado'}
               </div>
-              <p className="text-[11px] text-[#C5C0B8] leading-snug">{outcome.summaryText}</p>
+              {outcome.success ? (
+                (() => {
+                  const payout = computeCrimePayout(baseReward, outcome.payoutMultiplier, tributeRate);
+                  return (
+                    <div
+                      data-testid="pickpocket-payout-breakdown"
+                      className="mt-2 rounded-lg border border-white/10 bg-[#141210] px-2.5 py-2 text-[11px] font-mono-num space-y-0.5 text-left"
+                    >
+                      <div className="flex justify-between gap-2 text-[#A6A199]">
+                        <span>Ganho</span>
+                        <span>{formatCurrency(payout.grossReward)}</span>
+                      </div>
+                      {payout.tribute > 0 && (
+                        <div className="flex justify-between gap-2 text-amber-300/90">
+                          <span>Tributo ({Math.round(payout.tributeRate * 100)}%)</span>
+                          <span>-{formatCurrency(payout.tribute)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between gap-2 text-emerald-400 font-bold pt-0.5 border-t border-white/10">
+                        <span>Líquido</span>
+                        <span>+{formatCurrency(payout.netProfit)}</span>
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : (
+                <p className="text-[11px] text-[#C5C0B8] leading-snug">{outcome.summaryText}</p>
+              )}
             </div>
             <button
               type="button"
@@ -1179,8 +1213,9 @@ export const PickpocketMinigameModal: React.FC<PickpocketMinigameModalProps> = (
             <button
               type="button"
               data-testid="pickpocket-flee-btn"
+              disabled={fleeLocked}
               onClick={onClose}
-              className="btn-tactile w-full py-2 rounded-xl border border-white/15 bg-[#16161D] hover:bg-[#22222C] text-[11px] font-semibold text-[#D6D2CA] cursor-pointer inline-flex items-center justify-center gap-1.5"
+              className="btn-tactile w-full py-2 rounded-xl border border-white/15 bg-[#16161D] hover:bg-[#22222C] disabled:opacity-40 disabled:cursor-not-allowed text-[11px] font-semibold text-[#D6D2CA] cursor-pointer inline-flex items-center justify-center gap-1.5"
             >
               <LogOut className="w-3.5 h-3.5 text-amber-400" />
               <span>Afastar-se e Desistir</span>

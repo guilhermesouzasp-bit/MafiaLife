@@ -7,12 +7,73 @@ import {
   calculateGymHealthGain,
   calculateGymStrengthGain,
   evaluateBenchPressHit,
+  getArmMuscleFactor,
   getGymRatingLabel,
   getGymStrengthInfo,
 } from '../../game/minigames';
 import { AvatarConfig } from '../../game/types';
 import { playGymLift } from '../../game/sound';
 import { Stylized3DHeadContent } from '../AvatarPortrait';
+
+function buildCurvedLimbPath(
+  sx: number,
+  sy: number,
+  ex: number,
+  ey: number,
+  wStart: number,
+  wEnd: number,
+  bulgeDir: number,
+  bulgeAmt: number
+): string {
+  const dx = ex - sx;
+  const dy = ey - sy;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const midX = (sx + ex) * 0.5;
+  const midY = (sy + ey) * 0.5;
+  const bX = midX + nx * bulgeDir * bulgeAmt;
+  const bY = midY + ny * bulgeDir * bulgeAmt;
+
+  const sTopX = sx + nx * wStart;
+  const sTopY = sy + ny * wStart;
+  const sBotX = sx - nx * wStart;
+  const sBotY = sy - ny * wStart;
+
+  const eTopX = ex + nx * wEnd;
+  const eTopY = ey + ny * wEnd;
+  const eBotX = ex - nx * wEnd;
+  const eBotY = ey - ny * wEnd;
+
+  const c1x = bX + nx * (wStart + wEnd) * 0.52;
+  const c1y = bY + ny * (wStart + wEnd) * 0.52;
+  const c2x = bX - nx * (wStart + wEnd) * 0.42;
+  const c2y = bY - ny * (wStart + wEnd) * 0.42;
+
+  return `M${sTopX.toFixed(1)} ${sTopY.toFixed(1)} Q${c1x.toFixed(1)} ${c1y.toFixed(1)} ${eTopX.toFixed(1)} ${eTopY.toFixed(1)} A${wEnd} ${wEnd} 0 0 0 ${eBotX.toFixed(1)} ${eBotY.toFixed(1)} Q${c2x.toFixed(1)} ${c2y.toFixed(1)} ${sBotX.toFixed(1)} ${sBotY.toFixed(1)} A${wStart} ${wStart} 0 0 0 ${sTopX.toFixed(1)} ${sTopY.toFixed(1)} Z`;
+}
+
+function buildLimbHighlightPath(
+  sx: number,
+  sy: number,
+  ex: number,
+  ey: number,
+  offsetDir: number,
+  offsetAmt: number
+): string {
+  const dx = ex - sx;
+  const dy = ey - sy;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const p1x = sx + dx * 0.2 + nx * offsetDir * offsetAmt;
+  const p1y = sy + dy * 0.2 + ny * offsetDir * offsetAmt;
+  const midX = sx + dx * 0.52 + nx * offsetDir * (offsetAmt * 1.45);
+  const midY = sy + dy * 0.52 + ny * offsetDir * (offsetAmt * 1.45);
+  const p2x = sx + dx * 0.82 + nx * offsetDir * (offsetAmt * 0.8);
+  const p2y = sy + dy * 0.82 + ny * offsetDir * (offsetAmt * 0.8);
+  return `M${p1x.toFixed(1)} ${p1y.toFixed(1)} Q${midX.toFixed(1)} ${midY.toFixed(1)} ${p2x.toFixed(1)} ${p2y.toFixed(1)}`;
+}
 
 interface GymBenchModalProps {
   avatar?: AvatarConfig;
@@ -41,11 +102,14 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
   const [totalScore, setTotalScore] = useState(0);
   const [perfectReps, setPerfectReps] = useState(0);
   const [isPressing, setIsPressing] = useState(false);
+  const [pressProgress, setPressProgress] = useState(0);
   const [lastHit, setLastHit] = useState<BenchPressHitResult | null>(null);
 
   const animStartRef = useRef<number>(performance.now());
   const finished = reps >= GYM_TARGET_REPS;
   const pressTimerRef = useRef<number | null>(null);
+  const pressProgressRef = useRef(0);
+  const pressRafRef = useRef<number | null>(null);
   const cycleMs = Math.max(980, 1650 - reps * 55);
 
   useEffect(() => {
@@ -53,8 +117,39 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
   }, [reps]);
 
   useEffect(() => {
+    const target = isPressing ? 1 : 0;
+    const startVal = pressProgressRef.current;
+    const startTime = performance.now();
+    const duration = isPressing ? 185 : 220;
+
+    if (pressRafRef.current) cancelAnimationFrame(pressRafRef.current);
+
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      // Smooth ease-out-cubic for pressing, ease-in-out for lowering
+      const eased = isPressing
+        ? 1 - Math.pow(1 - t, 3)
+        : t < 0.5
+        ? 2 * t * t
+        : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const val = startVal + (target - startVal) * eased;
+      pressProgressRef.current = val;
+      setPressProgress(val);
+      if (t < 1) {
+        pressRafRef.current = requestAnimationFrame(step);
+      }
+    };
+
+    pressRafRef.current = requestAnimationFrame(step);
+    return () => {
+      if (pressRafRef.current) cancelAnimationFrame(pressRafRef.current);
+    };
+  }, [isPressing]);
+
+  useEffect(() => {
     return () => {
       if (pressTimerRef.current) window.clearTimeout(pressTimerRef.current);
+      if (pressRafRef.current) cancelAnimationFrame(pressRafRef.current);
     };
   }, []);
 
@@ -101,6 +196,119 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
   const ratingLabel = getGymRatingLabel(earnedGain);
   const progressPct = Math.round((reps / GYM_TARGET_REPS) * 100);
 
+  const muscleFactor = getArmMuscleFactor(strengthScore);
+  const lerpM = (thin: number, muscular: number) => thin + (muscular - thin) * muscleFactor;
+
+  // Connected anatomical joint kinematics (0 = bar near chest, 1 = arms extended overhead)
+  const p = pressProgress;
+  const lerp = (a: number, b: number) => a + (b - a) * p;
+  const barY = lerp(164, 128);
+
+  // Progressive full-body proportions (slim neck/traps/waist/hips/legs at 0 -> athletic V-taper at max)
+  const neckHalfW = lerpM(9.2, 13.5); // slim neck proportional to scale(0.55) head
+  const trapRiseY = lerpM(131.5, 120.5); // flat relaxed slope when slim, sculpted traps when strong
+  const shOuter = lerpM(32.5, 60.0); // distance from center x=220 to outer shoulder edge
+  const chestHalfW = lerpM(22.0, 39.5); // underarm/lat width
+  const waistHalfW = lerpM(19.0, 27.5); // waist half-width
+  const hipHalfW = waistHalfW + lerpM(2.2, 3.8); // shorts & pelvis always flush with waist
+  const thighInnerHalfW = lerpM(5.8, 5.2);
+  const thighOuterHalfW = hipHalfW - lerpM(0.4, 0.2);
+  const thighKneeOuterW = lerpM(18.5, 29.0);
+  const thighKneeInnerW = lerpM(7.0, 6.2);
+  const shoulderCenterOffset = lerpM(25.0, 45.5);
+  const shoulderTopY = lerpM(135.5, 122.5);
+  const shoulderMidY = lerpM(150.0, 147.0);
+  const shoulderBotY = lerpM(163.5, 168.0);
+  const tankStrapInner = lerpM(10.8, 17.5);
+  const tankStrapOuter = lerpM(22.5, 36.5);
+  const strapClipTopY = trapRiseY - 14;
+  const neckScoopY = lerpM(144.0, 141.5);
+  const armholeBotY = shoulderBotY + 1.5;
+  const torsoPathD = `M ${220 - neckHalfW} 112 C ${220 - neckHalfW} 120 ${220 - neckHalfW - lerpM(1.5, 4.5)} ${trapRiseY - 2} ${220 - shOuter + lerpM(9, 14)} ${shoulderTopY} C ${220 - shOuter + 2} ${shoulderTopY + 4} ${220 - shOuter} ${shoulderMidY - 8} ${220 - shOuter + 1} ${shoulderMidY} C ${220 - shOuter + 2} ${shoulderBotY - 6} ${220 - chestHalfW - 3} ${shoulderBotY - 2} ${220 - chestHalfW} ${shoulderBotY} C ${220 - chestHalfW + 1.5} 176 ${220 - waistHalfW - 1.5} 186 ${220 - waistHalfW} 196 L ${220 + waistHalfW} 196 C ${220 + waistHalfW + 1.5} 186 ${220 + chestHalfW - 1.5} 176 ${220 + chestHalfW} ${shoulderBotY} C ${220 + chestHalfW + 3} ${shoulderBotY - 2} ${220 + shOuter - 2} ${shoulderBotY - 6} ${220 + shOuter - 1} ${shoulderMidY} C ${220 + shOuter} ${shoulderMidY - 8} ${220 + shOuter - 2} ${shoulderTopY + 4} ${220 + shOuter - lerpM(9, 14)} ${shoulderTopY} C ${220 + neckHalfW + lerpM(1.5, 4.5)} ${trapRiseY - 2} ${220 + neckHalfW} 120 ${220 + neckHalfW} 112 Z`;
+  const tankNeckPathD = `M ${220 - tankStrapInner} ${strapClipTopY} L ${220 - tankStrapInner} ${shoulderTopY + 1.5} C ${220 - lerpM(9.2, 14.5)} ${neckScoopY} ${220 - lerpM(4.5, 8)} ${neckScoopY} 220 ${neckScoopY} C ${220 + lerpM(4.5, 8)} ${neckScoopY} ${220 + lerpM(9.2, 14.5)} ${neckScoopY} ${220 + tankStrapInner} ${shoulderTopY + 1.5} L ${220 + tankStrapInner} ${strapClipTopY}`;
+  const tankLeftArmholeD = `M ${220 - tankStrapOuter} ${strapClipTopY} L ${220 - tankStrapOuter} ${shoulderTopY + 2} C ${220 - tankStrapOuter + lerpM(2.2, 3.0)} ${shoulderMidY - 3} ${220 - chestHalfW + lerpM(2.0, 2.6)} ${armholeBotY - 7} ${220 - chestHalfW - 3.5} ${armholeBotY}`;
+  const tankRightArmholeD = `M ${220 + tankStrapOuter} ${strapClipTopY} L ${220 + tankStrapOuter} ${shoulderTopY + 2} C ${220 + tankStrapOuter - lerpM(2.2, 3.0)} ${shoulderMidY - 3} ${220 + chestHalfW - lerpM(2.0, 2.6)} ${armholeBotY - 7} ${220 + chestHalfW + 3.5} ${armholeBotY}`;
+  const tankFillPathD = `${tankNeckPathD} L ${220 + tankStrapOuter} ${strapClipTopY} L ${220 + tankStrapOuter} ${shoulderTopY + 2} C ${220 + tankStrapOuter - lerpM(2.2, 3.0)} ${shoulderMidY - 3} ${220 + chestHalfW - lerpM(2.0, 2.6)} ${armholeBotY - 7} ${220 + chestHalfW + 3.5} ${armholeBotY} L ${220 + chestHalfW + 5} 199 L ${220 - chestHalfW - 5} 199 L ${220 - chestHalfW - 3.5} ${armholeBotY} C ${220 - chestHalfW + lerpM(2.0, 2.6)} ${armholeBotY - 7} ${220 - tankStrapOuter + lerpM(2.2, 3.0)} ${shoulderMidY - 3} ${220 - tankStrapOuter} ${shoulderTopY + 2} L ${220 - tankStrapOuter} ${strapClipTopY} Z`;
+  const wristWrapW = lerpM(12.5, 20.0);
+
+  const lShoulderX = 220 - shoulderCenterOffset;
+  const lShoulderY = lerp(lerpM(146, 143), lerpM(141, 138));
+  const rShoulderX = 220 + shoulderCenterOffset;
+  const rShoulderY = lerp(lerpM(146, 143), lerpM(141, 138));
+
+  // Natural elbow flare & curvature proportional to shoulder width
+  const lElbowX = lerp(lerpM(148, 131), lerpM(158, 150));
+  const lElbowY = lerp(lerpM(174, 179), lerpM(140, 136));
+  const rElbowX = lerp(lerpM(292, 309), lerpM(282, 290));
+  const rElbowY = lerp(lerpM(174, 179), lerpM(140, 136));
+
+  // Wrists stay locked directly inside the gripping hands centered on the barbell at ALL progress values
+  const lWristX = lerp(lerpM(148, 140), lerpM(152, 144));
+  const lWristY = barY;
+  const rWristX = lerp(lerpM(292, 300), lerpM(288, 296));
+  const rWristY = barY;
+
+  // Progressive arm thickness: slim at Level 1 (0 score) -> thick & muscular at Level 5 (320 score)
+  const upperStartW = lerpM(6.8, 15.8);
+  const upperEndW = lerpM(5.3, 12.2);
+  const upperBulge = lerpM(0.8, 6.2) + (isPressing ? 0.6 + muscleFactor * 0.9 : 0);
+  const forearmStartW = lerpM(5.3, 11.8);
+  const forearmEndW = lerpM(4.3, 9.2);
+  const forearmBulge = lerpM(0.6, 3.8);
+  const deltoidRx = lerpM(7.6, 15.0);
+  const deltoidRy = lerpM(8.0, 15.4);
+  const elbowR = lerpM(4.8, 8.8);
+  const wristR = lerpM(4.6, 9.2);
+
+  const lUpperArmPath = buildCurvedLimbPath(
+    lShoulderX,
+    lShoulderY,
+    lElbowX,
+    lElbowY,
+    upperStartW,
+    upperEndW,
+    -1,
+    upperBulge
+  );
+  const rUpperArmPath = buildCurvedLimbPath(
+    rShoulderX,
+    rShoulderY,
+    rElbowX,
+    rElbowY,
+    upperStartW,
+    upperEndW,
+    1,
+    upperBulge
+  );
+  const lUpperHi = buildLimbHighlightPath(lShoulderX, lShoulderY, lElbowX, lElbowY, -1, lerpM(1.8, 5.2));
+  const rUpperHi = buildLimbHighlightPath(rShoulderX, rShoulderY, rElbowX, rElbowY, 1, lerpM(1.8, 5.2));
+
+  const lForearmPath = buildCurvedLimbPath(
+    lElbowX,
+    lElbowY,
+    lWristX,
+    lWristY + 2,
+    forearmStartW,
+    forearmEndW,
+    -1,
+    forearmBulge
+  );
+  const rForearmPath = buildCurvedLimbPath(
+    rElbowX,
+    rElbowY,
+    rWristX,
+    rWristY + 2,
+    forearmStartW,
+    forearmEndW,
+    1,
+    forearmBulge
+  );
+  const lForearmHi = buildLimbHighlightPath(lElbowX, lElbowY, lWristX, lWristY + 2, -1, lerpM(1.2, 3.4));
+  const rForearmHi = buildLimbHighlightPath(rElbowX, rElbowY, rWristX, rWristY + 2, 1, lerpM(1.2, 3.4));
+
+  const lWristAngle = (Math.atan2(lWristY + 2 - lElbowY, lWristX - lElbowX) * 180) / Math.PI + 90;
+  const rWristAngle = (Math.atan2(rWristY + 2 - rElbowY, rWristX - rElbowX) * 180) / Math.PI + 90;
+
   return (
     <div
       role="dialog"
@@ -124,14 +332,6 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
               Academia · Supino Reto
             </h3>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar mini-game de academia"
-            className="p-1.5 rounded-lg border border-white/10 bg-[#1B1B23] hover:bg-[#252530] text-[#D6D2CA] cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Fixed No-Scroll Body */}
@@ -200,38 +400,56 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
               viewBox="0 16 440 248"
               className="w-full h-44 sm:h-52 block"
               role="img"
-              aria-label="Personagem realizando supino com braços flutuantes"
+              aria-label="Personagem deitado no banco realizando supino"
             >
               <defs>
-                <radialGradient id="gymSpotlight" cx="50%" cy="42%" r="60%">
-                  <stop offset="0%" stopColor="#2A241A" stopOpacity="0.55" />
-                  <stop offset="65%" stopColor="#121218" stopOpacity="0.88" />
+                <radialGradient id="gymSpotlight" cx="50%" cy="38%" r="62%">
+                  <stop offset="0%" stopColor="#32281D" stopOpacity="0.62" />
+                  <stop offset="60%" stopColor="#131319" stopOpacity="0.92" />
                   <stop offset="100%" stopColor="#09090D" stopOpacity="1" />
                 </radialGradient>
                 <linearGradient id="benchLeather" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#1B1316" />
-                  <stop offset="50%" stopColor="#2B181E" />
-                  <stop offset="100%" stopColor="#181114" />
+                  <stop offset="0%" stopColor="#191014" />
+                  <stop offset="28%" stopColor="#311A21" />
+                  <stop offset="50%" stopColor="#3A1E26" />
+                  <stop offset="72%" stopColor="#2D181F" />
+                  <stop offset="100%" stopColor="#160E12" />
                 </linearGradient>
                 <linearGradient id="barMetal" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#F5F5F7" />
-                  <stop offset="45%" stopColor="#A1A1AA" />
-                  <stop offset="100%" stopColor="#52525B" />
+                  <stop offset="0%" stopColor="#FAFAFA" />
+                  <stop offset="35%" stopColor="#D4D4D8" />
+                  <stop offset="70%" stopColor="#71717A" />
+                  <stop offset="100%" stopColor="#3F3F46" />
                 </linearGradient>
-                <linearGradient id="armShade" x1="0" y1="0" x2="1" y2="1">
+                <radialGradient id="skinTorso" cx="50%" cy="30%" r="72%">
                   <stop offset="0%" stopColor={avatar.skinTone} />
-                  <stop offset="100%" stopColor="#000000" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="#000000" stopOpacity="0.28" />
+                </radialGradient>
+                <clipPath id="gymTorsoTankClip">
+                  <path d={torsoPathD} />
+                </clipPath>
+                <linearGradient id="singletGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#5B1111" />
+                  <stop offset="28%" stopColor="#991B1B" />
+                  <stop offset="52%" stopColor="#B42323" />
+                  <stop offset="78%" stopColor="#8A1919" />
+                  <stop offset="100%" stopColor="#4F0F0F" />
+                </linearGradient>
+                <linearGradient id="shortsGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#111118" />
+                  <stop offset="50%" stopColor="#23232F" />
+                  <stop offset="100%" stopColor="#101016" />
                 </linearGradient>
                 <linearGradient id="plateIron" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#27272A" />
-                  <stop offset="45%" stopColor="#3F3F46" />
-                  <stop offset="100%" stopColor="#18181B" />
+                  <stop offset="0%" stopColor="#1F1F24" />
+                  <stop offset="45%" stopColor="#45454E" />
+                  <stop offset="100%" stopColor="#17171B" />
                 </linearGradient>
               </defs>
 
               {/* Gym Floor & Spotlight */}
               <rect width="440" height="280" fill="url(#gymSpotlight)" />
-              <g stroke="#FFFFFF" strokeOpacity="0.04" strokeWidth="1">
+              <g stroke="#FFFFFF" strokeOpacity="0.035" strokeWidth="1">
                 <line x1="0" y1="70" x2="440" y2="70" />
                 <line x1="0" y1="140" x2="440" y2="140" />
                 <line x1="0" y1="210" x2="440" y2="210" />
@@ -240,44 +458,240 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
                 <line x1="330" y1="0" x2="330" y2="280" />
               </g>
 
-              {/* Bench Press Steel Rack Frame */}
-              <rect x="132" y="138" width="176" height="12" rx="4" fill="#27272E" stroke="#3F3F48" strokeWidth="1" />
-              <rect x="122" y="114" width="16" height="58" rx="4" fill="#1F1F26" stroke="#52525B" strokeWidth="1.2" />
-              <rect x="302" y="114" width="16" height="58" rx="4" fill="#1F1F26" stroke="#52525B" strokeWidth="1.2" />
-              <circle cx="130" cy="126" r="3" fill="#D4AF37" />
-              <circle cx="310" cy="126" r="3" fill="#D4AF37" />
+              {/* Steel Rack Uprights */}
+              <rect x="130" y="132" width="180" height="12" rx="4" fill="#23232B" stroke="#3F3F4B" strokeWidth="1" />
+              <rect x="118" y="102" width="17" height="68" rx="4.5" fill="#1D1D25" stroke="#52525E" strokeWidth="1.2" />
+              <rect x="305" y="102" width="17" height="68" rx="4.5" fill="#1D1D25" stroke="#52525E" strokeWidth="1.2" />
+              <circle cx="126.5" cy="116" r="3" fill="#D4AF37" />
+              <circle cx="313.5" cy="116" r="3" fill="#D4AF37" />
 
               {/* Padded Leather Bench */}
               <rect
-                x="176"
-                y="26"
-                width="88"
-                height="232"
-                rx="18"
+                x="178"
+                y="22"
+                width="84"
+                height="216"
+                rx="19"
                 fill="url(#benchLeather)"
                 stroke="#7F1D1D"
-                strokeOpacity="0.55"
+                strokeOpacity="0.58"
                 strokeWidth="2"
               />
-              {/* Subtle leather stitching */}
               <rect
-                x="184"
-                y="34"
-                width="72"
-                height="216"
-                rx="12"
+                x="186"
+                y="30"
+                width="68"
+                height="200"
+                rx="13"
                 fill="none"
                 stroke="#D4AF37"
-                strokeOpacity="0.14"
+                strokeOpacity="0.16"
                 strokeWidth="1"
                 strokeDasharray="4 4"
               />
+              {/* Soft contact shadow cast onto bench */}
+              <ellipse cx="220" cy="168" rx="40" ry="74" fill="#000000" fillOpacity="0.38" />
 
-              {/* Subtle bench shadow under character head */}
-              <ellipse cx="220" cy="112" rx="34" ry="38" fill="#000000" fillOpacity="0.35" />
+              {/* SCULPTED ATHLETIC CHARACTER BODY */}
+              <g data-testid="gym-character-body">
+                {/* Left & Right Sculpted Thighs/Knees bent naturally over edge (proportional to hips) */}
+                <path
+                  d={`M ${220 - thighOuterHalfW} 226 C ${220 - thighOuterHalfW - lerpM(1.0, 2.5)} 238 ${220 - thighKneeOuterW - 1} 252 ${220 - thighKneeOuterW} 268 L ${220 - thighKneeInnerW} 268 C ${220 - thighKneeInnerW + 1} 253 ${220 - thighInnerHalfW - 0.5} 240 ${220 - thighInnerHalfW} 226 Z`}
+                  fill={avatar.skinTone}
+                  stroke="#000000"
+                  strokeOpacity="0.28"
+                  strokeWidth="1.2"
+                />
+                <path
+                  d={`M ${220 - thighOuterHalfW} 226 C ${220 - thighOuterHalfW - lerpM(1.0, 2.5)} 238 ${220 - thighKneeOuterW - 1} 252 ${220 - thighKneeOuterW} 268 L ${220 - thighKneeOuterW + lerpM(6, 11)} 268 C ${220 - thighKneeOuterW + lerpM(6, 11)} 252 ${220 - thighOuterHalfW + lerpM(5, 8)} 238 ${220 - thighOuterHalfW + lerpM(5, 8)} 226 Z`}
+                  fill="#000000"
+                  fillOpacity="0.15"
+                />
+                <path
+                  d={`M ${220 + thighOuterHalfW} 226 C ${220 + thighOuterHalfW + lerpM(1.0, 2.5)} 238 ${220 + thighKneeOuterW + 1} 252 ${220 + thighKneeOuterW} 268 L ${220 + thighKneeInnerW} 268 C ${220 + thighKneeInnerW - 1} 253 ${220 + thighInnerHalfW + 0.5} 240 ${220 + thighInnerHalfW} 226 Z`}
+                  fill={avatar.skinTone}
+                  stroke="#000000"
+                  strokeOpacity="0.28"
+                  strokeWidth="1.2"
+                />
+                <path
+                  d={`M ${220 + thighOuterHalfW} 226 C ${220 + thighOuterHalfW + lerpM(1.0, 2.5)} 238 ${220 + thighKneeOuterW + 1} 252 ${220 + thighKneeOuterW} 268 L ${220 + thighKneeOuterW - lerpM(6, 11)} 268 C ${220 + thighKneeOuterW - lerpM(6, 11)} 252 ${220 + thighOuterHalfW - lerpM(5, 8)} 238 ${220 + thighOuterHalfW - lerpM(5, 8)} 226 Z`}
+                  fill="#000000"
+                  fillOpacity="0.15"
+                />
 
-              {/* CHARACTER FACE (Stylized 3D Cartoon Head lying on bench) */}
-              <g transform="translate(174, 46) scale(0.58)">
+                {/* Athletic Shorts with Curved Leg Cuffs & Gold Piping (flush with waistHalfW) */}
+                <path
+                  d={`M ${220 - waistHalfW} 196 L ${220 + waistHalfW} 196 C ${220 + hipHalfW + 2.5} 208 ${220 + hipHalfW + 2.5} 224 ${220 + hipHalfW - 0.5} 236 Q ${220 + hipHalfW * 0.55} 240 ${220 + thighInnerHalfW * 0.75} 235 L 220 221 L ${220 - thighInnerHalfW * 0.75} 235 Q ${220 - hipHalfW * 0.55} 240 ${220 - hipHalfW + 0.5} 236 C ${220 - hipHalfW - 2.5} 224 ${220 - hipHalfW - 2.5} 208 ${220 - waistHalfW} 196 Z`}
+                  fill="url(#shortsGrad)"
+                  stroke="#000000"
+                  strokeOpacity="0.45"
+                  strokeWidth="1.25"
+                />
+                {/* Side gold stripes */}
+                <path d={`M ${220 - waistHalfW - 0.5} 202 C ${220 - hipHalfW - 1} 214 ${220 - hipHalfW - 0.5} 225 ${220 - hipHalfW + 1.5} 235`} stroke="#D4AF37" strokeOpacity="0.55" strokeWidth="1.8" fill="none" />
+                <path d={`M ${220 + waistHalfW + 0.5} 202 C ${220 + hipHalfW + 1} 214 ${220 + hipHalfW + 0.5} 225 ${220 + hipHalfW - 1.5} 235`} stroke="#D4AF37" strokeOpacity="0.55" strokeWidth="1.8" fill="none" />
+                {/* Shorts Waistband (exact flush fit to waistHalfW) */}
+                <path
+                  d={`M ${220 - waistHalfW - 0.8} 193 Q 220 197 ${220 + waistHalfW + 0.8} 193 L ${220 + waistHalfW + 1.2} 202 Q 220 206 ${220 - waistHalfW - 1.2} 202 Z`}
+                  fill="#7F1D1D"
+                  stroke="#D4AF37"
+                  strokeOpacity="0.65"
+                  strokeWidth="1"
+                />
+                {/* Drawstring */}
+                <path d="M217.5 202 L215 211 M222.5 202 L225 210" stroke="#E5E7EB" strokeOpacity="0.65" strokeWidth="1.05" strokeLinecap="round" />
+
+                {/* Progressive Neck -> Sloped Trapezius -> Deltoid -> Torso Anatomy */}
+                <path
+                  d={torsoPathD}
+                  fill={avatar.skinTone}
+                />
+                {/* Soft neck shadow under chin (scaled to neckHalfW) */}
+                <ellipse cx="220" cy="126" rx={neckHalfW * 0.96} ry="4.5" fill="#000000" fillOpacity="0.26" />
+                {/* Natural rounded trapezius-to-deltoid specular shading */}
+                <path
+                  d={`M ${220 - shOuter + 10} ${shoulderTopY + 7} C ${220 - shOuter + 5} ${shoulderTopY + 11} ${220 - shOuter + 3} ${shoulderMidY - 4} ${220 - shOuter + 5} ${shoulderMidY + 3}`}
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeOpacity={lerpM(0.08, 0.18)}
+                  strokeWidth={lerpM(1.4, 3.2)}
+                  strokeLinecap="round"
+                />
+                <path
+                  d={`M ${220 + shOuter - 10} ${shoulderTopY + 7} C ${220 + shOuter - 5} ${shoulderTopY + 11} ${220 + shOuter - 3} ${shoulderMidY - 4} ${220 + shOuter - 5} ${shoulderMidY + 3}`}
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeOpacity={lerpM(0.08, 0.18)}
+                  strokeWidth={lerpM(1.4, 3.2)}
+                  strokeLinecap="round"
+                />
+                {/* Organic deltoid-to-pec crease */}
+                {muscleFactor > 0.2 && (
+                  <path
+                    d={`M ${220 - chestHalfW + 3} 135 C ${220 - chestHalfW - 2} 144 ${220 - chestHalfW - 3} 154 ${220 - chestHalfW + 2} 162 M ${220 + chestHalfW - 3} 135 C ${220 + chestHalfW + 2} 144 ${220 + chestHalfW + 3} 154 ${220 + chestHalfW - 2} 162`}
+                    fill="none"
+                    stroke="#000000"
+                    strokeOpacity={lerpM(0, 0.22)}
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                )}
+                {/* Soft collarbone contour */}
+                <path
+                  d={`M ${220 - lerpM(11, 22)} ${lerpM(133, 126)} Q ${220 - lerpM(4.5, 9)} ${lerpM(136, 131)} 220 ${lerpM(134, 129)} Q ${220 + lerpM(4.5, 9)} ${lerpM(136, 131)} ${220 + lerpM(11, 22)} ${lerpM(133, 126)}`}
+                  fill="none"
+                  stroke="#000000"
+                  strokeOpacity="0.2"
+                  strokeWidth="1.25"
+                  strokeLinecap="round"
+                />
+
+                {/* Complete Crimson Athletic Tank-Top / Regata (clipped cleanly to exact torso silhouette) */}
+                <g data-testid="gym-tank-top" clipPath="url(#gymTorsoTankClip)">
+                  <path d={tankFillPathD} fill="url(#singletGrad)" />
+                  {/* Subtle side-seam shading for tailored athletic drape */}
+                  <path
+                    d={`M ${220 - chestHalfW + 2} ${armholeBotY} L ${220 - waistHalfW + 1.5} 196 M ${220 + chestHalfW - 2} ${armholeBotY} L ${220 + waistHalfW - 1.5} 196`}
+                    fill="none"
+                    stroke="#000000"
+                    strokeOpacity="0.22"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                  />
+                  {/* Soft inner pectoral shading & sculpted chest curves (grow with strength) */}
+                  {muscleFactor > 0.25 && (
+                    <>
+                      <path
+                        d={`M ${220 - lerpM(15, 30)} 151 Q ${220 - lerpM(9, 16)} 161 217 154 M 223 154 Q ${220 + lerpM(9, 16)} 161 ${220 + lerpM(15, 30)} 151`}
+                        fill="none"
+                        stroke="#000000"
+                        strokeOpacity={lerpM(0, 0.32)}
+                        strokeWidth={lerpM(1.2, 2.4)}
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d={`M ${220 - lerpM(14, 28)} 148 Q ${220 - lerpM(8, 16)} 156 216 151 M 224 151 Q ${220 + lerpM(8, 16)} 156 ${220 + lerpM(14, 28)} 148`}
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeOpacity={lerpM(0, 0.1)}
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                      />
+                    </>
+                  )}
+                  {/* Subtle sternum & core contours (defined at higher strength) */}
+                  {muscleFactor > 0.4 && (
+                    <>
+                      <path
+                        d="M220 146 L220 190"
+                        stroke="#000000"
+                        strokeOpacity={lerpM(0, 0.24)}
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M203 169 Q212 172 218 170 M222 170 Q228 172 237 169 M204 181 Q212 184 218 182 M222 182 Q228 184 236 181"
+                        fill="none"
+                        stroke="#000000"
+                        strokeOpacity={lerpM(0, 0.22)}
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                      />
+                    </>
+                  )}
+                  {/* Gold athletic piping along scoop neckline and both armholes */}
+                  <path
+                    d={tankNeckPathD}
+                    fill="none"
+                    stroke="#D4AF37"
+                    strokeOpacity="0.82"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d={tankLeftArmholeD}
+                    fill="none"
+                    stroke="#D4AF37"
+                    strokeOpacity="0.82"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d={tankRightArmholeD}
+                    fill="none"
+                    stroke="#D4AF37"
+                    strokeOpacity="0.82"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                  />
+                </g>
+                {/* Continuous anatomical torso contour outline framed over tank top */}
+                <path
+                  d={torsoPathD}
+                  fill="none"
+                  stroke="#000000"
+                  strokeOpacity="0.28"
+                  strokeWidth="1.2"
+                  strokeLinejoin="round"
+                />
+                {/* Shorts waistband layered cleanly over the tucked tank-top hem */}
+                <path
+                  d={`M ${220 - waistHalfW - 0.8} 193 Q 220 197 ${220 + waistHalfW + 0.8} 193 L ${220 + waistHalfW + 1.2} 202 Q 220 206 ${220 - waistHalfW - 1.2} 202 Z`}
+                  fill="#7F1D1D"
+                  stroke="#D4AF37"
+                  strokeOpacity="0.7"
+                  strokeWidth="1.05"
+                />
+                <path d="M217.5 202 L215 211 M222.5 202 L225 210" stroke="#E5E7EB" strokeOpacity="0.65" strokeWidth="1.05" strokeLinecap="round" />
+              </g>
+
+              {/* Soft bench shadow under head */}
+              <ellipse cx="220" cy="107" rx="28" ry="27" fill="#000000" fillOpacity="0.35" />
+
+              {/* CHARACTER FACE (Stylized 3D Head lying on bench, seated snugly into neck) */}
+              <g transform={`translate(176, ${isPressing ? (52 - p * 1.4).toFixed(1) : '52'}) scale(0.55)`}>
                 <Stylized3DHeadContent
                   uid="gym_bench_3d"
                   avatar={avatar}
@@ -287,108 +701,222 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
                   isPressingEffort={isPressing}
                 />
                 {isPressing && (
-                  <g fill="#38BDF8" opacity="0.88">
-                    <path d="M 22 52 Q 17 62 22 66 Q 27 62 22 52 Z" />
-                    <path d="M 138 56 Q 133 66 138 70 Q 143 66 138 56 Z" />
+                  <g data-testid="gym-effort-overlay">
+                    {/* Forehead & temple exertion blush */}
+                    <ellipse cx="80" cy="48" rx="34" ry="12" fill="#DC2626" opacity="0.22" />
+                    {/* Strained temple vein when pushing heavy load */}
+                    <path
+                      d="M 116 44 Q 112 52 118 58 M 115 51 L 122 50"
+                      fill="none"
+                      stroke="#991B1B"
+                      strokeWidth="1.6"
+                      strokeOpacity="0.62"
+                      strokeLinecap="round"
+                    />
+                    {/* Dynamic sweat droplets sliding down temples */}
+                    <g fill="#7DD3FC" opacity="0.92">
+                      <path d={`M 24 ${(52 + p * 8).toFixed(1)} Q 19 ${(62 + p * 8).toFixed(1)} 24 ${(66 + p * 8).toFixed(1)} Q 29 ${(62 + p * 8).toFixed(1)} 24 ${(52 + p * 8).toFixed(1)} Z`} />
+                      <path d={`M 136 ${(50 + p * 11).toFixed(1)} Q 131 ${(60 + p * 11).toFixed(1)} 136 ${(64 + p * 11).toFixed(1)} Q 141 ${(60 + p * 11).toFixed(1)} 136 ${(50 + p * 11).toFixed(1)} Z`} />
+                      <circle cx="34" cy={(46 + p * 5).toFixed(1)} r="2.2" fill="#E0F2FE" />
+                    </g>
+                    {/* Exertion puff lines near clenched mouth */}
+                    <path
+                      d="M 16 106 L 8 102 M 16 113 L 7 114 M 144 106 L 152 102 M 144 113 L 153 114"
+                      stroke="#FDE68A"
+                      strokeWidth="2.1"
+                      strokeOpacity="0.55"
+                      strokeLinecap="round"
+                    />
                   </g>
                 )}
               </g>
 
-              {/* FLOATING MODELED 2D ARMS + BARBELL GROUP (animated smoothly up & toward viewer on press!) */}
-              <g
-                style={{
-                  transformOrigin: '220px 175px',
-                  transform: isPressing ? 'translateY(-26px) scale(1.08)' : 'translateY(8px) scale(0.98)',
-                  transition: 'transform 190ms cubic-bezier(0.16, 1, 0.3, 1)',
-                }}
-              >
-                {/* Drop shadow on bench underneath bar */}
-                <ellipse
-                  cx="220"
-                  cy="198"
-                  rx={isPressing ? 155 : 135}
-                  ry={isPressing ? 12 : 7}
-                  fill="#000000"
-                  fillOpacity={isPressing ? 0.25 : 0.48}
+              {/* Dynamic Barbell Shadow Cast Over Chest */}
+              <ellipse
+                cx="220"
+                cy={lerp(178, 168)}
+                rx={lerp(126, 144)}
+                ry={lerp(5.5, 9.5)}
+                fill="#000000"
+                fillOpacity={lerp(0.42, 0.18)}
+              />
+
+              {/* CONNECTED CURVED ARMS (Shoulder -> Elbow -> Wrist, never detached) */}
+              <g data-testid="gym-arms-group">
+                {/* Left & Right Upper Arms */}
+                <path
+                  d={lUpperArmPath}
+                  fill={avatar.skinTone}
+                  stroke="#000000"
+                  strokeOpacity="0.28"
+                  strokeWidth="1.25"
+                />
+                <path
+                  d={lUpperHi}
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeOpacity="0.16"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                />
+                <path
+                  d={rUpperArmPath}
+                  fill={avatar.skinTone}
+                  stroke="#000000"
+                  strokeOpacity="0.28"
+                  strokeWidth="1.25"
+                />
+                <path
+                  d={rUpperHi}
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeOpacity="0.16"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
                 />
 
-                {/* Left Floating Modeled Arm (sculpted deltoid -> bicep -> forearm -> wrist wrap) */}
-                <g>
-                  {/* Floating upper arm / bicep */}
-                  <path
-                    d="M116 226 C104 206 112 182 130 176 C146 171 160 184 156 202 C152 218 136 236 116 226 Z"
-                    fill={avatar.skinTone}
-                    stroke="#000000"
-                    strokeOpacity="0.28"
-                    strokeWidth="1.5"
-                  />
-                  {/* Bicep contour highlight */}
-                  <path
-                    d="M123 190 C130 183 142 184 146 194"
+                {/* Smooth Rounded Shoulder Blend Caps over upper-arm socket (scaled by muscleFactor) */}
+                <ellipse
+                  cx={lShoulderX - lerpM(1.0, 3.0)}
+                  cy={lShoulderY + 1}
+                  rx={deltoidRx}
+                  ry={deltoidRy}
+                  fill={avatar.skinTone}
+                />
+                <path
+                  d={`M${lShoulderX - deltoidRx * 0.78} ${lShoulderY - deltoidRy * 0.48} A${(deltoidRx * 0.86).toFixed(1)} ${(deltoidRy * 0.86).toFixed(1)} 0 0 0 ${lShoulderX - deltoidRx * 0.78} ${lShoulderY + deltoidRy * 0.68}`}
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeOpacity={lerpM(0.1, 0.24)}
+                  strokeWidth={lerpM(1.4, 2.8)}
+                  strokeLinecap="round"
+                />
+                <ellipse
+                  cx={rShoulderX + lerpM(1.0, 3.0)}
+                  cy={rShoulderY + 1}
+                  rx={deltoidRx}
+                  ry={deltoidRy}
+                  fill={avatar.skinTone}
+                />
+                <path
+                  d={`M${rShoulderX + deltoidRx * 0.78} ${rShoulderY - deltoidRy * 0.48} A${(deltoidRx * 0.86).toFixed(1)} ${(deltoidRy * 0.86).toFixed(1)} 0 0 1 ${rShoulderX + deltoidRx * 0.78} ${rShoulderY + deltoidRy * 0.68}`}
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeOpacity={lerpM(0.1, 0.24)}
+                  strokeWidth={lerpM(1.4, 2.8)}
+                  strokeLinecap="round"
+                />
+
+                {/* Left & Right Curved Forearms (Elbow -> Wrist) */}
+                <path
+                  d={lForearmPath}
+                  fill={avatar.skinTone}
+                  stroke="#000000"
+                  strokeOpacity="0.28"
+                  strokeWidth="1.2"
+                />
+                <path
+                  d={lForearmHi}
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeOpacity={lerpM(0.08, 0.22)}
+                  strokeWidth={lerpM(1.3, 2.8)}
+                  strokeLinecap="round"
+                />
+                <path
+                  d={rForearmPath}
+                  fill={avatar.skinTone}
+                  stroke="#000000"
+                  strokeOpacity="0.28"
+                  strokeWidth="1.2"
+                />
+                <path
+                  d={rForearmHi}
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeOpacity={lerpM(0.08, 0.22)}
+                  strokeWidth={lerpM(1.3, 2.8)}
+                  strokeLinecap="round"
+                />
+
+                {/* Muscle definition ridges & subtle vascularity emerging with strength */}
+                {muscleFactor > 0.3 && (
+                  <g
                     fill="none"
-                    stroke="#FFFFFF"
-                    strokeOpacity="0.26"
-                    strokeWidth="3"
+                    stroke="#000000"
+                    strokeOpacity={((muscleFactor - 0.3) * 0.32).toFixed(2)}
+                    strokeWidth="1.25"
                     strokeLinecap="round"
-                  />
-                  {/* Forearm extending to barbell */}
-                  <path
-                    d="M132 186 C130 170 135 156 146 154 C157 152 163 166 160 184 C157 195 135 196 132 186 Z"
-                    fill={avatar.skinTone}
-                    stroke="#000000"
-                    strokeOpacity="0.24"
-                    strokeWidth="1.4"
-                  />
-                  {/* Athletic Wrist Wrap */}
-                  <rect x="134" y="160" width="24" height="10" rx="4" fill="#991B1B" stroke="#D4AF37" strokeWidth="1" />
-                </g>
+                  >
+                    <path
+                      d={buildLimbHighlightPath(lShoulderX, lShoulderY, lElbowX, lElbowY, 1, lerpM(0.6, 3.6))}
+                    />
+                    <path
+                      d={buildLimbHighlightPath(rShoulderX, rShoulderY, rElbowX, rElbowY, -1, lerpM(0.6, 3.6))}
+                    />
+                    <path
+                      d={buildLimbHighlightPath(lElbowX, lElbowY, lWristX, lWristY + 2, 1, lerpM(0.5, 2.2))}
+                    />
+                    <path
+                      d={buildLimbHighlightPath(rElbowX, rElbowY, rWristX, rWristY + 2, -1, lerpM(0.5, 2.2))}
+                    />
+                  </g>
+                )}
 
-                {/* Right Floating Modeled Arm */}
-                <g>
-                  <path
-                    d="M324 226 C336 206 328 182 310 176 C294 171 280 184 284 202 C288 218 304 236 324 226 Z"
-                    fill={avatar.skinTone}
-                    stroke="#000000"
-                    strokeOpacity="0.28"
-                    strokeWidth="1.5"
-                  />
-                  <path
-                    d="M317 190 C310 183 298 184 294 194"
-                    fill="none"
-                    stroke="#FFFFFF"
-                    strokeOpacity="0.26"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M308 186 C310 170 305 156 294 154 C283 152 277 166 280 184 C283 195 305 196 308 186 Z"
-                    fill={avatar.skinTone}
-                    stroke="#000000"
-                    strokeOpacity="0.24"
-                    strokeWidth="1.4"
-                  />
-                  <rect x="282" y="160" width="24" height="10" rx="4" fill="#991B1B" stroke="#D4AF37" strokeWidth="1" />
-                </g>
+                {/* Subtle Elbow Joint Shading */}
+                <circle cx={lElbowX} cy={lElbowY} r={elbowR} fill={avatar.skinTone} opacity="0.92" />
+                <circle cx={lElbowX} cy={lElbowY + 1} r={elbowR * 0.56} fill="#000000" opacity="0.09" />
+                <circle cx={rElbowX} cy={rElbowY} r={elbowR} fill={avatar.skinTone} opacity="0.92" />
+                <circle cx={rElbowX} cy={rElbowY + 1} r={elbowR * 0.56} fill="#000000" opacity="0.09" />
 
-                {/* Steel Chrome Barbell Shaft */}
-                <rect x="38" y="150" width="364" height="11" rx="5.5" fill="url(#barMetal)" stroke="#27272A" strokeWidth="1" />
-                {/* Knurling grip texture */}
-                <line x1="125" y1="155.5" x2="170" y2="155.5" stroke="#3F3F46" strokeWidth="4" strokeDasharray="2 2" opacity="0.55" />
-                <line x1="270" y1="155.5" x2="315" y2="155.5" stroke="#3F3F46" strokeWidth="4" strokeDasharray="2 2" opacity="0.55" />
+                {/* Connected Wrist Joints (centered snugly between forearm end and gripping palm) */}
+                <circle cx={lWristX} cy={lWristY + 2} r={wristR} fill={avatar.skinTone} />
+                <circle cx={rWristX} cy={rWristY + 2} r={wristR} fill={avatar.skinTone} />
 
-                {/* Dynamic Left & Right Weight Plates (Starts with 1 plate per side at Level 1, +1 plate per side per strength level) */}
+                {/* Wrist Wraps Angled Naturally Along Forearms (scaled to wrist width) */}
+                <rect
+                  x={lWristX - wristWrapW / 2}
+                  y={lWristY - 1}
+                  width={wristWrapW}
+                  height={lerpM(6.8, 8.5)}
+                  rx="3.4"
+                  fill="#991B1B"
+                  stroke="#D4AF37"
+                  strokeWidth="1"
+                  transform={`rotate(${lWristAngle.toFixed(1)} ${lWristX.toFixed(1)} ${(lWristY + 3).toFixed(1)})`}
+                />
+                <rect
+                  x={rWristX - wristWrapW / 2}
+                  y={rWristY - 1}
+                  width={wristWrapW}
+                  height={lerpM(6.8, 8.5)}
+                  rx="3.4"
+                  fill="#991B1B"
+                  stroke="#D4AF37"
+                  strokeWidth="1"
+                  transform={`rotate(${rWristAngle.toFixed(1)} ${rWristX.toFixed(1)} ${(rWristY + 3).toFixed(1)})`}
+                />
+              </g>
+
+              {/* BARBELL + WEIGHT PLATES + GRIPPING HANDS (exact 1:1 wrist coordinates, never scaled off-axis) */}
+              <g>
+                {/* Chrome Olympic Barbell Shaft */}
+                <rect x="38" y={barY - 5.5} width="364" height="11" rx="5.5" fill="url(#barMetal)" stroke="#27272A" strokeWidth="1" />
+                <line x1="125" y1={barY} x2="170" y2={barY} stroke="#3F3F46" strokeWidth="4" strokeDasharray="2 2" opacity="0.55" />
+                <line x1="270" y1={barY} x2="315" y2={barY} stroke="#3F3F46" strokeWidth="4" strokeDasharray="2 2" opacity="0.55" />
+
+                {/* Dynamic Weight Plates */}
                 <g
                   data-testid="gym-plates-per-side"
                   data-plates-per-side={strengthInfo.platesPerSide}
                 >
-                  {/* Collar clamps */}
-                  <rect x="98" y="146" width="8" height="19" rx="2" fill="#D4AF37" />
-                  <rect x="334" y="146" width="8" height="19" rx="2" fill="#D4AF37" />
+                  <rect x="98" y={barY - 9.5} width="8" height="19" rx="2" fill="#D4AF37" />
+                  <rect x="334" y={barY - 9.5} width="8" height="19" rx="2" fill="#D4AF37" />
 
                   {Array.from({ length: strengthInfo.platesPerSide }).map((_, idx) => {
                     const plateW = Math.max(10, 15 - idx);
                     const plateH = Math.max(46, 84 - idx * 8);
-                    const plateY = 155.5 - plateH / 2;
+                    const plateY = barY - plateH / 2;
                     const leftX = 83 - idx * 14;
                     const rightX = 342 + idx * 14;
                     const strokeColor =
@@ -430,20 +958,18 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
                   })}
                 </g>
 
-                {/* Modeled Hands & Fingers Gripping the Bar */}
-                {/* Left Hand */}
-                <g>
-                  <rect x="133" y="145" width="26" height="18" rx="6" fill={avatar.skinTone} stroke="#000000" strokeOpacity="0.3" strokeWidth="1.2" />
-                  <line x1="140" y1="146" x2="140" y2="162" stroke="#000000" strokeOpacity="0.18" strokeWidth="1.2" />
-                  <line x1="146" y1="146" x2="146" y2="162" stroke="#000000" strokeOpacity="0.18" strokeWidth="1.2" />
-                  <line x1="152" y1="146" x2="152" y2="162" stroke="#000000" strokeOpacity="0.18" strokeWidth="1.2" />
+                {/* Gripping Hands & Fingers Wrapped Directly Around Barbell Center */}
+                <g data-testid="gym-hand-left">
+                  <rect x={lWristX - 12} y={barY - 8.5} width="24" height="17" rx="6" fill={avatar.skinTone} stroke="#000000" strokeOpacity="0.32" strokeWidth="1.2" />
+                  <line x1={lWristX - 6} y1={barY - 7.5} x2={lWristX - 6} y2={barY + 7.5} stroke="#000000" strokeOpacity="0.2" strokeWidth="1.2" />
+                  <line x1={lWristX} y1={barY - 7.5} x2={lWristX} y2={barY + 7.5} stroke="#000000" strokeOpacity="0.2" strokeWidth="1.2" />
+                  <line x1={lWristX + 6} y1={barY - 7.5} x2={lWristX + 6} y2={barY + 7.5} stroke="#000000" strokeOpacity="0.2" strokeWidth="1.2" />
                 </g>
-                {/* Right Hand */}
-                <g>
-                  <rect x="281" y="145" width="26" height="18" rx="6" fill={avatar.skinTone} stroke="#000000" strokeOpacity="0.3" strokeWidth="1.2" />
-                  <line x1="288" y1="146" x2="288" y2="162" stroke="#000000" strokeOpacity="0.18" strokeWidth="1.2" />
-                  <line x1="294" y1="146" x2="294" y2="162" stroke="#000000" strokeOpacity="0.18" strokeWidth="1.2" />
-                  <line x1="300" y1="146" x2="300" y2="162" stroke="#000000" strokeOpacity="0.18" strokeWidth="1.2" />
+                <g data-testid="gym-hand-right">
+                  <rect x={rWristX - 12} y={barY - 8.5} width="24" height="17" rx="6" fill={avatar.skinTone} stroke="#000000" strokeOpacity="0.32" strokeWidth="1.2" />
+                  <line x1={rWristX - 6} y1={barY - 7.5} x2={rWristX - 6} y2={barY + 7.5} stroke="#000000" strokeOpacity="0.2" strokeWidth="1.2" />
+                  <line x1={rWristX} y1={barY - 7.5} x2={rWristX} y2={barY + 7.5} stroke="#000000" strokeOpacity="0.2" strokeWidth="1.2" />
+                  <line x1={rWristX + 6} y1={barY - 7.5} x2={rWristX + 6} y2={barY + 7.5} stroke="#000000" strokeOpacity="0.2" strokeWidth="1.2" />
                 </g>
               </g>
             </svg>

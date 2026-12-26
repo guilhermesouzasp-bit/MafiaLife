@@ -69,7 +69,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
         }`}
       >
         <div>
-          <div className="relative h-40 w-full border-b border-white/8 bg-[#101015]">
+          <div className="relative h-40 sm:h-44 w-full border-b border-white/10 bg-[#23232C]">
             <VehicleIllustration
               variantId={v.variantId}
               condition={v.condition}
@@ -92,7 +92,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
               <div className="flex items-center justify-between gap-2 text-[11px] text-[#9C978E]">
                 <span>{v.category}</span>
                 <span className="font-mono-num">
-                  {vehicleAge === 0 ? 'Novo' : `${vehicleAge} ${vehicleAge === 1 ? 'ano' : 'anos'} de uso`} · -{monthlyWear}%/mês
+                  {vehicleAge === 0 ? 'Novo' : `${vehicleAge} ${vehicleAge === 1 ? 'ano' : 'anos'} de uso`} · -{monthlyWear}%/rodada
                 </span>
               </div>
               <h5 className="text-sm font-bold text-[#F4F1EA] leading-snug">{v.name}</h5>
@@ -147,7 +147,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                     v.irreparable ? 'text-[#8E8A82]' : 'text-red-400'
                   }`}
                 >
-                  {v.irreparable ? '$0/ano' : `-${formatCurrency(v.annualUpkeep ?? 0)}/ano`}
+                  {v.irreparable ? '$0 por rodada' : `-${formatCurrency(Math.round((v.annualUpkeep ?? 0) / 12))} por rodada`}
                 </div>
               </div>
             </div>
@@ -211,7 +211,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
           <div className="min-w-0">
             <h2 className="font-display text-[clamp(1rem,3.8vw,1.3rem)] font-bold text-[#F4F1EA] flex items-center gap-2 whitespace-nowrap">
               <Home className="w-5 h-5 text-[#D4AF37] shrink-0" />
-              <span>Patrimônio &amp; Garagens</span>
+              <span>Patrimônio</span>
             </h2>
             <p className="text-xs text-[#A6A199] mt-1">
               Acompanhe seus imóveis e os veículos estacionados na garagem de cada propriedade.
@@ -302,19 +302,19 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                 data-testid={`patrimonio-property-${p.id}`}
                 className="rounded-xl border border-white/12 bg-[#121216] overflow-hidden"
               >
-                {/* Property Overview Row */}
-                <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-                  <div className="lg:col-span-4 h-48 rounded-lg border border-white/8 bg-[#101015] overflow-hidden">
-                    <HouseIllustration
-                      variantId={p.variantId}
-                      condition={p.condition}
-                      name={p.name}
-                      image={p.image}
-                      className="w-full h-full rounded-none border-0"
-                    />
-                  </div>
+                {/* Full-bleed Property Showcase */}
+                <div className="relative h-44 sm:h-48 w-full border-b border-white/10 bg-[#23232C] overflow-hidden">
+                  <HouseIllustration
+                    variantId={p.variantId}
+                    condition={p.condition}
+                    name={p.name}
+                    image={p.image}
+                    className="w-full h-full rounded-none border-0"
+                  />
+                </div>
 
-                  <div className="lg:col-span-8 flex flex-col justify-between gap-4">
+                {/* Property Details */}
+                <div className="p-4 sm:p-5 flex flex-col justify-between gap-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 space-y-1">
                         <div className="text-[11px] text-[#9C978E]">
@@ -373,8 +373,8 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                           }`}
                         >
                           {p.forRent
-                            ? `+${formatCurrency(p.annualRentIncome ?? 0)}/ano`
-                            : `-${formatCurrency(p.annualUpkeep ?? 0)}/ano`}
+                            ? `+${formatCurrency(Math.round((p.annualRentIncome ?? 0) / 12))} por rodada`
+                            : `-${formatCurrency(Math.round((p.annualUpkeep ?? 0) / 12))} por rodada`}
                         </div>
                       </div>
 
@@ -401,7 +401,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                             disabled={imprisoned || Boolean(p.rentToggledThisMonth)}
                             title={
                               p.rentToggledThisMonth
-                                ? 'Aluguel já alterado neste mês'
+                                ? 'Aluguel já alterado nesta rodada'
                                 : undefined
                             }
                             onClick={() =>
@@ -446,11 +446,10 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                         </div>
                       );
                     })()}
-                  </div>
                 </div>
 
                 {/* Highlighted Garage Nested Inside Each Property */}
-                <div className="border-t border-[#D4AF37]/20 bg-[#0D0D12] p-5 space-y-3.5">
+                <div className="border-t border-[#D4AF37]/20 bg-[#0D0D12] p-3.5 sm:p-4 space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <Warehouse className="w-4 h-4 text-[#D4AF37] shrink-0" />
@@ -463,7 +462,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 gap-4">
                     {parkedVehicles.map((v) => renderVehicleCard(v))}
 
                     {Array.from({ length: freeSlots }).map((_, idx) => (
@@ -496,7 +495,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
           <h3 className="font-display text-base font-bold text-[#D4AF37]">
             Veículos sem garagem vinculada ({orphanVehicles.length})
           </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-4">
             {orphanVehicles.map((v) => renderVehicleCard(v))}
           </div>
         </section>
@@ -542,11 +541,13 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                   const used = getPropertyGarageOccupancy(state, prop.id);
                   const cap = prop.garageCapacity || 1;
                   const full = used >= cap;
+                  const isRented = Boolean(prop.forRent);
+                  const blocked = full || isRented;
                   return (
                     <button
                       key={prop.id}
                       type="button"
-                      disabled={full}
+                      disabled={blocked}
                       onClick={() => {
                         onFinanceAction({
                           type: 'move_vehicle_garage',
@@ -556,7 +557,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                         setTransferringVehicle(null);
                       }}
                       className={`w-full text-left p-2.5 sm:p-3 rounded-lg border flex items-center justify-between gap-3 transition-colors ${
-                        full
+                        blocked
                           ? 'border-white/5 bg-[#121216] opacity-50 cursor-not-allowed'
                           : 'border-white/12 bg-[#1A1A22] hover:border-[#D4AF37] cursor-pointer'
                       }`}
@@ -577,15 +578,16 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                           </div>
                           <div className="text-[11px] text-[#A6A199]">
                             {prop.type.replace(/\s*\(Anos\s+\d{4}\)/gi, '')}
+                            {isRented ? ' · Alugada' : ''}
                           </div>
                         </div>
                       </div>
                       <span
                         className={`font-mono-num text-xs font-semibold whitespace-nowrap shrink-0 ${
-                          full ? 'text-red-400' : 'text-emerald-400'
+                          isRented ? 'text-amber-300' : full ? 'text-red-400' : 'text-emerald-400'
                         }`}
                       >
-                        {full ? `Lotada (${used}/${cap})` : `${used}/${cap} vagas`}
+                        {isRented ? 'Alugada' : full ? `Lotada (${used}/${cap})` : `${used}/${cap} vagas`}
                       </span>
                     </button>
                   );

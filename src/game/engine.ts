@@ -1,3 +1,11 @@
+import { getNewNortDistrictById } from './newNortMapData';
+import { sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from './timelineFormat';
+import {
+  FAMILY_CRIME_TRIBUTE_RATE,
+  PETTY_CRIME_CONFIGS,
+  PettyCrimeId,
+  computeCrimePayout,
+} from './minigames';
 import {
   ABUSIVE_LOAN_INTEREST_RATE,
   ACCOUNTANT_BENEFITS,
@@ -64,6 +72,7 @@ import {
 } from './interactions';
 import { formatOrgPreposition, formatRelativeName, getSchoolStageForAge } from './grammar';
 import {
+  BoxingMatchOutcome,
   MAX_STRENGTH_SCORE,
   MIN_READING_AGE,
   calculateBookIntelGain,
@@ -95,6 +104,7 @@ import {
   AccountantTier,
   ActiveIllness,
   AssaultMethodId,
+  AssociadoFamilyMode,
   Attributes,
   AvatarConfig,
   AvatarOutfit,
@@ -358,11 +368,11 @@ export function rollNextEventCooldownMonths(rng: () => number = Math.random): nu
  */
 export function computeAttributeBaselineFloor(initial: Attributes): Attributes {
   return {
-    saude: clamp(Math.round(initial.saude * 0.72), 30, initial.saude),
-    felicidade: clamp(Math.round(initial.felicidade * 0.72), 25, initial.felicidade),
-    inteligencia: clamp(Math.round(initial.inteligencia * 0.75), 25, initial.inteligencia),
-    reputacao: clamp(Math.round(initial.reputacao * 0.75), 10, initial.reputacao),
-    lealdade: clamp(Math.round(initial.lealdade * 0.75), 20, initial.lealdade),
+    saude: clamp(Math.round(initial.saude * 0.2), 16, initial.saude),
+    felicidade: clamp(Math.round(initial.felicidade * 0.05), 0, initial.felicidade),
+    inteligencia: clamp(Math.round(initial.inteligencia * 0.1), 0, initial.inteligencia),
+    reputacao: 0,
+    lealdade: 0,
   };
 }
 
@@ -422,27 +432,24 @@ function applyDriftWithFloor(current: number, delta: number, floor: number): num
 }
 
 /**
- * Calcula a redução progressiva de um atributo apenas após tempo prolongado sem
- * praticar atividades que preservam ou desenvolvem aquele atributo:
- * - Nos primeiros 3 meses sem atividade: nenhuma queda automática (0).
- * - A partir do 4º mês consecutivo parado:
- *   - Juventude (4 a 17 anos): -1 nos meses 4 e 6; -2 a cada 2 meses a partir do 8º mês parado.
- *   - Vida adulta (18+ anos): -1 a cada 3 meses (meses 4, 7, 10...).
+ * Calcula a redução progressiva e crescente de um atributo quando o jogador não
+ * pratica ações que aumentem ou preservem aquele atributo ao longo das rodadas:
+ * - Rodada 1–2 parada: -1
+ * - Rodada 3–4 parada: -2
+ * - Rodada 5–6 parada: -3
+ * - ... escalando progressivamente até -8 por rodada se continuar negligenciado.
  */
 export function computeInactivityDecayForAge(inactivityMonths: number, age: number): number {
-  if (inactivityMonths < 4) return 0;
-  if (age <= 17) {
-    if (inactivityMonths % 2 !== 0) return 0;
-    return inactivityMonths >= 8 ? -2 : -1;
-  }
-  // Vida adulta (18+): deterioração moderada e espaçada somente após 4+ meses parado (meses 4, 7, 10...)
-  return (inactivityMonths - 4) % 3 === 0 ? -1 : 0;
+  if (inactivityMonths <= 0) return 0;
+  const baseDecay = 1 + Math.floor((inactivityMonths - 1) / 2);
+  const youthExtra = age <= 17 && inactivityMonths >= 4 ? 1 : 0;
+  return -Math.min(6, baseDecay + youthExtra);
 }
 
 /**
  * Evolução mensal dinâmica dos atributos conforme a condição atual do jogador,
- * a fase da vida (infância/adolescência vs. vida adulta) e o tempo sem realizar
- * atividades relacionadas a cada atributo, respeitando o piso mínimo relativo.
+ * a fase da vida e o tempo consecutivo sem praticar ações que aumentem cada
+ * atributo: quanto mais tempo sem praticar, maior o desgaste progressivo.
  */
 export function applyMonthlyAttributeTrends(
   state: GameState,
@@ -464,13 +471,7 @@ export function applyMonthlyAttributeTrends(
   const imprisoned = state.police.imprisoned;
   const fugitive = Boolean(state.police.fugitive);
   const enrolled = Boolean(state.character.enrolledCourseId) && !imprisoned && !fugitive;
-  const hasJob = Boolean(state.character.job) && !imprisoned;
   const liquidWealth = state.finances.cash + state.finances.bankBalance;
-  const hasStrongPartner = state.relationships.some(
-    (r) => r.alive && (r.role === 'Esposa' || r.role === 'Namorada') && r.relation >= 65
-  );
-  const ownsAssets =
-    state.businesses.length > 0 || state.territories.some((t) => t.playerControl >= 50);
 
   const deltas: Record<keyof Attributes, number> = {
     inteligencia: 0,
@@ -480,17 +481,13 @@ export function applyMonthlyAttributeTrends(
     lealdade: 0,
   };
 
-  // 1) Inteligência: leitura (4+ anos), reforço escolar ou faculdade/trabalho mantém e desenvolve;
-  // inatividade prolongada reduz progressivamente (mais perceptível até 17 anos, mais lenta na vida adulta)
+  // 1) Inteligência: leitura, estudo ou faculdade mantém/aumenta; sem prática, desgasta progressivamente
   if (enrolled && tracker.studiedOrRead) {
     inactivity.inteligencia = 0;
     deltas.inteligencia = rng() < 0.45 ? 2 : 1;
   } else if (enrolled || tracker.studiedOrRead) {
     inactivity.inteligencia = 0;
     deltas.inteligencia = rng() < 0.25 ? 2 : 1;
-  } else if (hasJob) {
-    inactivity.inteligencia = 0;
-    deltas.inteligencia = rng() < 0.4 ? 1 : 0;
   } else if (age >= MIN_READING_AGE) {
     inactivity.inteligencia = (inactivity.inteligencia || 0) + 1;
     deltas.inteligencia = computeInactivityDecayForAge(inactivity.inteligencia, age);
@@ -498,50 +495,51 @@ export function applyMonthlyAttributeTrends(
 
   const lifestyle = calculateLifestyleStatus(state);
 
-  // 2) Saúde: academia, check-up, futebol de rua, boxe ou descanso de imóveis mantém e desenvolve;
-  // prisão/doença penaliza, e inatividade prolongada reduz conforme a fase da vida
+  // 2) Saúde: academia, check-up, esportes ou médico mantém/aumenta; sem prática, desgasta progressivamente
   if (tracker.trainedHealth && !imprisoned && !state.character.illness) {
     inactivity.saude = 0;
     deltas.saude = (rng() < 0.3 ? 2 : 1) + Math.min(2, lifestyle.monthlyRestHealthGain);
-  } else if (!imprisoned && !state.character.illness && lifestyle.monthlyRestHealthGain > 0) {
-    inactivity.saude = 0;
+  } else if (
+    !imprisoned &&
+    !state.character.illness &&
+    lifestyle.monthlyRestHealthGain > 0 &&
+    (inactivity.saude || 0) === 0
+  ) {
+    inactivity.saude = 1;
     deltas.saude = lifestyle.monthlyRestHealthGain;
-  } else if (imprisoned || state.character.illness) {
+  } else if (state.character.illness) {
     inactivity.saude = (inactivity.saude || 0) + 1;
     deltas.saude = -1;
+  } else if (imprisoned) {
+    inactivity.saude = (inactivity.saude || 0) + 1;
+    deltas.saude = Math.min(-2, computeInactivityDecayForAge(inactivity.saude, age));
   } else if (age >= 4) {
     inactivity.saude = (inactivity.saude || 0) + 1;
     deltas.saude = computeInactivityDecayForAge(inactivity.saude, age);
   }
 
-  // 3) Felicidade: cai com mais facilidade do que os outros atributos sem lazer, em aperto financeiro ou na prisão
+  // 3) Felicidade: lazer/socialização mantém/aumenta; sem prática, desgasta progressivamente
   if (imprisoned || fugitive) {
     inactivity.felicidade = (inactivity.felicidade || 0) + 1;
-    deltas.felicidade = -3;
+    deltas.felicidade = Math.min(-3, computeInactivityDecayForAge(inactivity.felicidade, age) - 1);
   } else if (tracker.hadLeisureOrSocial) {
     inactivity.felicidade = 0;
     deltas.felicidade = (rng() < 0.3 ? 2 : 1) + Math.min(2, lifestyle.monthlyLeisureHappinessGain);
-  } else if (lifestyle.monthlyLeisureHappinessGain > 0) {
-    inactivity.felicidade = 0;
-    deltas.felicidade = Math.max(0, lifestyle.monthlyLeisureHappinessGain - (rng() < 0.35 ? 1 : 0));
-  } else if (hasStrongPartner && liquidWealth >= 20000) {
-    inactivity.felicidade = 0;
-    deltas.felicidade = rng() < 0.25 ? 1 : rng() < 0.45 ? 0 : -1;
+  } else if (lifestyle.monthlyLeisureHappinessGain > 0 && (inactivity.felicidade || 0) === 0) {
+    inactivity.felicidade = 1;
+    deltas.felicidade = lifestyle.monthlyLeisureHappinessGain;
   } else if (age >= 4) {
     inactivity.felicidade = (inactivity.felicidade || 0) + 1;
     const baseDecay = computeInactivityDecayForAge(inactivity.felicidade, age);
     const stressPenalty = liquidWealth < 0 ? -1 : 0;
-    deltas.felicidade = Math.min(-1, baseDecay - 1 + stressPenalty);
+    deltas.felicidade = baseDecay + stressPenalty;
   }
 
-  // 4) Reputação (unificada com Lealdade; ativa e visível a partir dos 18 anos)
+  // 4) Reputação (ativa e visível a partir dos 18 anos): ações que elevam reputação zeram o desgaste
   if (age >= 18) {
     if (tracker.boostedReputation || tracker.boostedLoyalty) {
       inactivity.reputacao = 0;
       deltas.reputacao = rng() < 0.3 ? 2 : 1;
-    } else if (ownsAssets && !imprisoned) {
-      inactivity.reputacao = 0;
-      deltas.reputacao = rng() < 0.4 ? 1 : 0;
     } else {
       inactivity.reputacao = (inactivity.reputacao || 0) + 1;
       deltas.reputacao = computeInactivityDecayForAge(inactivity.reputacao, age);
@@ -833,20 +831,17 @@ export const MIN_ORG_JOIN_REPUTATION = 50;
 export const FAMILY_ORIGIN_ORG_REPUTATION_BOOST = 35;
 
 export function ensureOrgReputations(state: GameState): Record<string, number> {
-  if (!state.orgReputations) {
-    const father = state.relationships?.find((r) => r.role === 'Pai');
-    const map: Record<string, number> = {};
-    for (const org of state.organizations || INITIAL_ORGANIZATIONS) {
-      map[org.id] = father?.orgId === org.id ? FAMILY_ORIGIN_ORG_REPUTATION_BOOST : 0;
-    }
-    state.orgReputations = map;
+  const unifiedRep = clamp(state.character?.attributes?.reputacao ?? 0, 0, 100);
+  const map: Record<string, number> = state.orgReputations ? { ...state.orgReputations } : {};
+  for (const org of state.organizations || INITIAL_ORGANIZATIONS) {
+    map[org.id] = unifiedRep;
   }
+  state.orgReputations = map;
   return state.orgReputations;
 }
 
-export function getOrgReputation(state: GameState, orgId: string): number {
-  const map = ensureOrgReputations(state);
-  return clamp(map[orgId] ?? 0, 0, 100);
+export function getOrgReputation(state: GameState, _orgId: string): number {
+  return clamp(state.character?.attributes?.reputacao ?? 0, 0, 100);
 }
 
 export function getFatherOrgId(state: GameState): string | null {
@@ -854,15 +849,16 @@ export function getFatherOrgId(state: GameState): string | null {
   return father?.orgId || null;
 }
 
-export function addOrgReputation(state: GameState, orgId: string, delta: number): number {
-  const map = ensureOrgReputations(state);
-  const fatherOrgId = getFatherOrgId(state);
-  // Se o pai pertence a uma família, o jogador só pode conquistar reputação na família do pai
-  if (fatherOrgId && orgId !== fatherOrgId && delta > 0) {
-    return clamp(map[orgId] ?? 0, 0, 100);
+export function addOrgReputation(state: GameState, _orgId: string, delta: number): number {
+  const next = clamp((state.character?.attributes?.reputacao ?? 0) + delta, 0, 100);
+  if (state.character?.attributes) {
+    state.character.attributes.reputacao = next;
   }
-  const next = clamp((map[orgId] ?? 0) + delta, 0, 100);
-  map[orgId] = next;
+  const map: Record<string, number> = state.orgReputations ? { ...state.orgReputations } : {};
+  for (const org of state.organizations || INITIAL_ORGANIZATIONS) {
+    map[org.id] = next;
+  }
+  state.orgReputations = map;
   return next;
 }
 
@@ -1047,9 +1043,18 @@ export function getTotalGarageStats(state: GameState): {
   usedSlots: number;
   freeSlots: number;
 } {
-  const totalSlots = state.finances.properties.reduce((sum, p) => sum + (p.garageCapacity || 1), 0);
-  const usedSlots = state.finances.vehicles.length;
-  return { totalSlots, usedSlots, freeSlots: Math.max(0, totalSlots - usedSlots) };
+  // Rented houses cannot receive new vehicles; count only own-use properties for free capacity
+  const ownUseProperties = state.finances.properties.filter((p) => !p.forRent);
+  const totalSlots = ownUseProperties.reduce((sum, p) => sum + (p.garageCapacity || 1), 0);
+  const usedInOwnUse = ownUseProperties.reduce(
+    (sum, p) => sum + getPropertyGarageOccupancy(state, p.id),
+    0
+  );
+  return {
+    totalSlots,
+    usedSlots: usedInOwnUse,
+    freeSlots: Math.max(0, totalSlots - usedInOwnUse),
+  };
 }
 
 export function getAccountantMonthlyTotalCost(acc: BusinessAccountant): number {
@@ -1080,19 +1085,15 @@ export function formatGameDate(character: Pick<CharacterProfile, 'birthYear' | '
   return MONTH_NAMES_FULL[monthNum - 1] ?? 'Janeiro';
 }
 
+export function formatRoundLabel(roundNumber?: number): string {
+  return `Rodada ${Math.max(1, Math.round(roundNumber ?? 1))}`;
+}
+
 export function formatPrisonRemaining(daysLeft: number, isLifeSentence?: boolean): string {
   if (isLifeSentence || daysLeft >= 36000) return 'Prisão Perpétua';
-  if (daysLeft <= 0) return '0 meses';
-  const totalMonths = Math.max(1, Math.ceil(daysLeft / 30));
-  if (totalMonths >= 12) {
-    const years = Math.floor(totalMonths / 12);
-    const remMonths = totalMonths % 12;
-    const yearsLabel = years === 1 ? '1 ano' : `${years} anos`;
-    if (remMonths === 0) return yearsLabel;
-    const monthsLabel = remMonths === 1 ? '1 mês' : `${remMonths} meses`;
-    return `${yearsLabel} e ${monthsLabel}`;
-  }
-  return totalMonths === 1 ? '1 mês' : `${totalMonths} meses`;
+  if (daysLeft <= 0) return '0 rodadas';
+  const totalRounds = Math.max(1, Math.ceil(daysLeft / 30));
+  return totalRounds === 1 ? '1 rodada' : `${totalRounds} rodadas`;
 }
 
 export function getLawyerRetainer(tier: LawyerTier, imprisoned: boolean): number {
@@ -1214,10 +1215,11 @@ export function addTimeline(
     day: state.character.currentDay || 1,
     month: state.character.currentMonth || 1,
     year: getCurrentYear(state.character),
+    round: state.roundNumber ?? state.sandbox?.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1),
     category,
     title,
-    description,
-    impact,
+    description: stripAttributeLossesFromTimeline(description),
+    impact: sanitizeTimelineImpact(impact),
   };
   state.timeline.unshift(entry);
   if (state.timeline.length > 280) {
@@ -1277,8 +1279,122 @@ export function getCharacterCargoLabel(state: GameState): string {
     if (state.character.age <= 13) return 'Pré-Adolescente';
     return 'Adolescente';
   }
-  return 'Cidadão';
+  return 'Associado';
 }
+
+function hashStringDeterministic(value: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+/**
+ * Calcula ou retorna o atributo Riqueza (0-100) de um personagem em Relacionamentos.
+ * Mantém compatibilidade com saves antigos derivando de forma determinística a partir do cargo/profissão.
+ */
+export function getRelationshipWealth(person: Pick<RelationshipPerson, 'id' | 'wealth' | 'mafiaRank' | 'orgId' | 'profession' | 'role' | 'age'>): number {
+  if (typeof person.wealth === 'number' && Number.isFinite(person.wealth)) {
+    return clamp(Math.round(person.wealth), 0, 100);
+  }
+  const seed = hashStringDeterministic(`${person.id}:${person.profession}:${person.role}`);
+  const jitter = (seed % 15) - 7; // -7..+7
+  const prof = (person.profession || '').toLowerCase();
+
+  let base = 42;
+  if (person.mafiaRank === 'Chefe') base = 94;
+  else if (person.mafiaRank === 'Subchefe') base = 86;
+  else if (person.mafiaRank === 'Conselheiro') base = 83;
+  else if (person.mafiaRank === 'Caporegime') base = 74;
+  else if (person.mafiaRank === 'Soldado') base = 58;
+  else if (person.mafiaRank === 'Associado') base = 44;
+  else if (person.age < 16) base = 18;
+  else if (/(juiz|desembargador|banqueir|empres[áa]ri|diretor|executivo|investidor|magnata|dono|milion)/.test(prof)) base = 84;
+  else if (/(m[ée]dic|cirurgi|advogad|promotor|engenheir|arquitet|piloto|contador|delegad)/.test(prof)) base = 74;
+  else if (/(professor|enfermeir|jornalista|chef|comerciante|gerente|corretor|detetive|policial)/.test(prof)) base = 56;
+  else if (/(mec[âa]nic|eletricista|barbeir|gar[çc]om|motorista|porteiro|vendedor|balconista|oper[áa]ri|padeir)/.test(prof)) base = 36;
+  else if (/(estudante|estagi[áa]ri|desempregad|aposentad|aprendiz)/.test(prof)) base = 26;
+  else if (person.role === 'Pai' || person.role === 'Mãe') base = 46;
+  else if (person.role === 'Avô' || person.role === 'Avó') base = 38;
+  else if (person.orgId) base = 52;
+
+  return clamp(base + jitter, 5, 100);
+}
+
+const SOCIAL_SCENES_ADULT = [
+  'Você foi a um bar no centro tomar uma cerveja gelada com os amigos e rir das histórias antigas.',
+  'Você passou a noite em um salão de sinuca disputando partidas apertadas entre drinks e piadas.',
+  'Você se juntou a uma roda de conversa em um boteco da esquina e acabou fazendo ótimas conexões.',
+  'Você subiu até um terraço movimentado ao pôr do sol para brindar com conhecidos ao som de jazz.',
+  'Você passou a noite em uma lanchonete 24h tomando café forte e conversando bastante com a turma.',
+  'Você apareceu em um jantar improvisado na casa de conhecidos e saiu de lá com boas risadas.',
+  'Você entrou em um lounge enfumaçado para ouvir música ao vivo e conversar até tarde.',
+];
+
+const SOCIAL_SCENES_YOUTH = [
+  'Você passou a tarde na praça conversando com a turma e tomando refrigerante na banca.',
+  'Você foi ao fliperama com os colegas do bairro e virou a tarde quebrando recordes.',
+  'Você se reuniu com amigos na lanchonete para dividir batatas fritas e contar novidades da escola.',
+  'Você jogou uma partida animada na quadra da vizinhança e deu boas risadas com a galera.',
+  'Você foi à festa de aniversário de um conhecido e fez o tempo voar em boa companhia.',
+];
+
+const RELAX_SCENES = [
+  'Você apagou cedo e dormiu oito horas seguidas sem interrupções.',
+  'Você tirou um cochilo profundo e acordou com a mente renovada.',
+  'Você descansou bem a noite inteira e recuperou toda a disposição.',
+  'Você dormiu tranquilamente ouvindo a chuva leve do lado de fora.',
+  'Você teve uma noite de sono pesado e acordou com a cabeça leve.',
+];
+
+const HOBBY_SCENES = [
+  'Você passou a tarde desmontando e consertando um rádio antigo na bancada até ele voltar a tocar.',
+  'Você desenhou fachadas e becos de New Nort em um caderno enquanto tomava um café forte.',
+  'Você praticou truques de baralho diante do espelho até dominar o corte falso.',
+  'Você cuidou da oficina improvisada lixando madeira e restaurando uma velha caixa de relógios.',
+  'Você preparou receitas novas na cozinha testando temperos até acertar o ponto.',
+  'Você passou horas montando maquetes e organizando sua coleção pessoal com calma.',
+];
+
+const MUSIC_SCENES = [
+  'Você colocou um disco de jazz antigo na vitrola e deixou o saxofone preencher a sala inteira.',
+  'Você sentou perto da janela ouvindo blues clássico enquanto as luzes da cidade acendiam.',
+  'Você sintonizou uma rádio noturna independente e descobriu faixas marcantes dos anos 70.',
+  'Você ouviu soul e rock clássico no volume alto para espantar o cansaço da rotina.',
+  'Você revirou uma pilha de fitas antigas e passou uma hora relembrando músicas da juventude.',
+];
+
+const MEDITATE_SCENES = [
+  'Você caminhou pelo parque logo ao amanhecer, ouvindo o vento nas árvores e respirando fundo.',
+  'Você subiu no terraço com uma xícara de chá e passou vinte minutos em silêncio olhando a baía.',
+  'Você fez alongamentos calmos no chão da sala e treinou respiração profunda até desacelerar.',
+  'Você percorreu o calçadão vazio antes do trânsito começar, limpando a cabeça de preocupações.',
+  'Você se sentou em um banco sombreado na praça e ficou apenas observando o movimento tranquilo.',
+];
+
+const FRIEND_MEET_ADULT = [
+  'Vocês puxaram papo no balcão de um bar debatendo um jogo de boxe e dividiram a próxima rodada.',
+  'Vocês se ajudaram a trocar um pneu na avenida chuvosa e acabaram tomando café juntos depois.',
+  'Vocês dividiram a última mesa livre de uma lanchonete cheia e a conversa rendeu por horas.',
+  'Vocês se conheceram em uma noite de sinuca no bairro e rapidamente criaram afinidade.',
+  'Amigos em comum apresentaram vocês em um churrasco de domingo e logo trocaram contato.',
+];
+
+const FRIEND_MEET_YOUTH = [
+  'Vocês se conheceram disputando partida no fliperama do bairro e riram o resto da tarde.',
+  'Vocês fizeram dupla em um trabalho da escola e descobriram gostar das mesmas coisas.',
+  'Vocês se esbarraram na quadra da praça e passaram horas jogando juntos.',
+];
+
+const ROMANCE_MEET_SCENES = [
+  'Vocês trocaram olhares em uma cafeteria movimentada e a conversa não teve fim até o fechamento.',
+  'Vocês se conheceram em uma noite de jazz ao vivo e dançaram bem perto do palco.',
+  'Vocês esbarraram em uma livraria do centro e descobriram o mesmo gosto por romances policiais.',
+  'Conhecidos apresentaram vocês em um jantar animado e logo marcaram o próximo encontro.',
+  'Vocês dividiram o guarda-chuva esperando o ônibus e acabaram jantando em uma cantina italiana.',
+];
 
 export function getCareerTrajectory(state: GameState): string {
   const netWorth = calculateNetWorth(state);
@@ -1307,7 +1423,7 @@ export function getCareerTrajectory(state: GameState): string {
   if (state.character.job) {
     return `Carreira Civil · ${state.character.job.title}`;
   }
-  return state.character.age < 18 ? 'Em Formação' : 'Cidadão Independente';
+  return state.character.age < 18 ? 'Em Formação' : 'Associado';
 }
 
 function confiscateOrganizedCrimeAssets(state: GameState, reasonLabel: string): string {
@@ -1342,12 +1458,16 @@ export interface CreateCharacterInput {
   forceAffair?: boolean;
   /** Permite controlar explicitamente se o personagem nasce com pai presente */
   hasFather?: boolean;
-  /** Origem sandbox: 'classic' (1 ano), 'civil', 'associado' ou 'herdeiro' (início adulto) */
+  /** Origem sandbox: 'associado' ou 'herdeiro' (mantém compatibilidade interna com 'classic'/'civil') */
   startingOrigin?: StartingOriginId;
-  /** Idade inicial no modo sandbox (20 a 32 anos, padrão 24) */
+  /** Mantido apenas para compatibilidade interna de cálculos legados */
   startingAge?: number;
   /** Família inicial escolhida para as origens 'associado' ou 'herdeiro' */
   startingOrgId?: string;
+  /** Para Associado de Rua: iniciar com esposa e filhos, apenas esposa, solteiro ou aleatório */
+  associadoFamilyMode?: AssociadoFamilyMode;
+  /** Distrito inicial de New Nort (orkle, sabar, corino, bronx, atlantic) */
+  startingDistrict?: string;
 }
 
 let lastRandomFatherOrgId: string | null = null;
@@ -1418,18 +1538,13 @@ export function createNewLife(
 ): GameState {
   const firstName = input.firstName.trim() || MALE_NAMES[Math.floor(rng() * MALE_NAMES.length)];
   const lastName = input.lastName.trim() || LAST_NAMES[Math.floor(rng() * LAST_NAMES.length)];
-  const validCities = EXCLUSIVE_GAME_MAPS.map((m) => m.cityName);
-  const country = 'República de Valdoria';
-  const normalizedCity = (input.birthCity || '').trim();
-  const birthCity = validCities.includes(normalizedCity)
-    ? normalizedCity
-    : getRandomGameMap(rng).cityName;
+  const country = 'New Nort';
+  const birthCity = 'New Nort';
 
-  const baseAttr = () => Math.floor(42 + rng() * 28);
-  const inteligencia = baseAttr();
-  const reputacao = Math.floor(25 + rng() * 25);
-  const saude = Math.floor(72 + rng() * 20);
-  const felicidade = Math.floor(64 + rng() * 24);
+  const inteligencia = 100;
+  const reputacao = 0;
+  const saude = 100;
+  const felicidade = 100;
 
   const playerAvatar: AvatarConfig = { ...DEFAULT_AVATAR, ...(input.avatar || {}), gender: 'M' };
 
@@ -1638,7 +1753,7 @@ export function createNewLife(
     felicidade,
     inteligencia,
     reputacao,
-    lealdade: 55,
+    lealdade: 0,
   };
 
   const initialTerritories = JSON.parse(JSON.stringify(INITIAL_TERRITORIES)) as Territory[];
@@ -1777,7 +1892,7 @@ export function createNewLife(
     ? ' As más línguas da vizinhança comentam em voz baixa que sua aparência não puxou nenhum dos pais e que sua mãe teria pulado a cerca.'
     : '';
   const familyOriginNote = hasMafiaFather
-    ? ` Seu pai tem vínculos diretos com a ${fatherOrg!.name} (+${FAMILY_ORIGIN_ORG_REPUTATION_BOOST}% de reputação inicial com a família dele).`
+    ? ` Seu pai tem vínculos diretos com a ${fatherOrg!.name} (+${FAMILY_ORIGIN_ORG_REPUTATION_BOOST} de reputação inicial com a família dele).`
     : '';
   const birthNarrative = hasFather
     ? `Você nasceu em ${birthCity} no seio da família ${lastName}. Seus pais são ${fatherName} (pai) (${fatherProfession}) e ${motherName} (mãe) (${motherProfession}).${familyOriginNote}${affairNote}`
@@ -1788,7 +1903,11 @@ export function createNewLife(
     state.character.age = sandboxStartAge;
     state.character.educationLevel = 'Ensino Médio';
     state.character.birthYear = (input.birthYear ?? matchedEra?.birthYear ?? 1972) - sandboxStartAge;
-    state.character.attributes.reputacao = clamp(Math.max(originDef.startingRep, reputacao));
+    state.character.attributes.saude = 100;
+    state.character.attributes.felicidade = 100;
+    state.character.attributes.inteligencia = 100;
+    state.character.attributes.reputacao = 0;
+    state.character.attributes.lealdade = 0;
     state.finances.cash = originDef.startingCash + inheritanceCash;
     state.finances.bankBalance = originDef.startingBank;
     state.police.suspicion = originDef.startingSuspicion;
@@ -1798,18 +1917,18 @@ export function createNewLife(
       streetRespect: originDef.startingRespect,
     };
 
-    // Age relatives naturally to match adult protagonist
-    state.relationships.forEach((rel) => {
-      if (rel.role === 'Pai' || rel.role === 'Mãe') rel.age += sandboxStartAge - 1;
-      else if (rel.role === 'Avô' || rel.role === 'Avó') rel.age += Math.min(20, sandboxStartAge - 4);
-      else if (rel.role === 'Irmão') rel.age += Math.max(12, sandboxStartAge - 3);
-      rel.profession = evolveProfessionByAge(rel, rng);
-    });
+    // Player starts completely alone — no spouse, children, parents, or relatives
+    state.relationships = [];
+    state.careerStats.marriages = 0;
+    state.careerStats.childrenCount = 0;
 
+    const startDistrictDefForOrg = getNewNortDistrictById(input.startingDistrict || 'corino');
+    const districtOwnerOrg = state.organizations.find((o) => o.id === startDistrictDefForOrg.ownerOrgId);
     const chosenOrg =
       (input.startingOrgId
         ? state.organizations.find((o) => o.id === input.startingOrgId)
-        : undefined) ||
+        : districtOwnerOrg) ||
+      districtOwnerOrg ||
       fatherOrg ||
       state.organizations[Math.floor(rng() * state.organizations.length)] ||
       state.organizations[0];
@@ -1822,17 +1941,21 @@ export function createNewLife(
         yearsInOrg: 0,
         missionsCompleted: 1,
         alias: firstName,
-        notoriety: 16,
+        notoriety: 0,
         totalMafiaProfit: 0,
         totalTributePaid: 0,
       };
-      addOrgReputation(state, chosenOrg.id, 58);
-      state.currentSituationSummary = `Rodada 1 · Associado da ${chosenOrg.name} em ${birthCity}.`;
+
+      const startDistDef = getNewNortDistrictById(input.startingDistrict || 'corino');
+      const familyNote = ' Chegou à cidade completamente sozinho, sem esposa, filhos ou família.';
+      const fixedReason =
+        ' Decidiu entrar na máfia para construir o próprio império em New Nort.';
+      state.currentSituationSummary = `Rodada 1 · Associado da ${chosenOrg.name} em ${startDistDef.name}, New Nort.`;
       addTimeline(
         state,
         'organizacao',
-        `Início como Associado (${originDef.title})`,
-        `Você inicia sua trajetória adulta aos ${sandboxStartAge} anos em ${birthCity}, já prestando serviços como Associado para a ${chosenOrg.name}.`,
+        `Sua História até Aqui · ${startDistDef.name}`,
+        `Nascido e criado em ${startDistDef.name}, na cidade de New Nort.${familyNote}${fixedReason} Agora dá seus primeiros passos como Associado da ${chosenOrg.name}.`,
         `+${formatCurrency(originDef.startingCash)}`
       );
     } else if (startingOrigin === 'herdeiro' && chosenOrg) {
@@ -1843,7 +1966,7 @@ export function createNewLife(
         yearsInOrg: 1,
         missionsCompleted: 4,
         alias: `${firstName} "${lastName}"`,
-        notoriety: 34,
+        notoriety: 0,
         totalMafiaProfit: 18000,
         totalTributePaid: 3200,
       };
@@ -1866,26 +1989,30 @@ export function createNewLife(
       if (rng() < 0.65) {
         spawnMoleInvestigation(state, rng);
       }
-      state.currentSituationSummary = `Rodada 1 · Herdeiro da ${chosenOrg.name} em ${birthCity}.`;
+      const heirDistDef = getNewNortDistrictById(input.startingDistrict || 'corino');
+      state.currentSituationSummary = `Rodada 1 · Herdeiro da ${chosenOrg.name} em ${heirDistDef.name}, New Nort.`;
       addTimeline(
         state,
         'organizacao',
-        `Início como Herdeiro (${chosenOrg.name})`,
-        `Você assume a vida adulta aos ${sandboxStartAge} anos como Soldado e herdeiro de respeito na ${chosenOrg.name}. Rivalidades antigas e desconfiança interna já estão em jogo.`,
+        `Sua História até Aqui · ${heirDistDef.name}`,
+        `Nascido e criado em ${heirDistDef.name}, na cidade de New Nort. Começa sozinho, sem esposa, filhos ou parentes próximos, pronto para erguer o próprio nome na ${chosenOrg.name}.`,
         `+${formatCurrency(originDef.startingCash + originDef.startingBank)}`
       );
     } else {
-      // Civil (Do Zero)
-      state.currentSituationSummary = `Rodada 1 · Civil independente em ${birthCity}.`;
+      const startDistDef = getNewNortDistrictById(input.startingDistrict || 'corino');
+      state.currentSituationSummary = `Rodada 1 em ${startDistDef.name}, New Nort.`;
       addTimeline(
         state,
         'vida',
-        'Início Sandbox: Civil (Do Zero)',
-        `Você inicia sua trajetória adulta aos ${sandboxStartAge} anos em ${birthCity} com ficha limpa. Escolha entre seguir a lei, abrir sua própria gangue de rua ou ganhar respeito para entrar em uma Família.`,
+        `Sua História até Aqui · ${startDistDef.name}`,
+        `Nascido e criado em ${startDistDef.name}, na cidade de New Nort. Começa sua jornada completamente sozinho, sem ninguém ao lado.`,
         `+${formatCurrency(originDef.startingCash)}`
       );
     }
-    ensureSandboxState(state);
+    const sb = ensureSandboxState(state);
+    const chosenStartDist = input.startingDistrict || 'corino';
+    sb.startingDistrict = chosenStartDist;
+    sb.currentDistrict = chosenStartDist;
   } else {
     addTimeline(
       state,
@@ -2024,15 +2151,15 @@ function applyEffects(state: GameState, effects: EventEffects, rng: () => number
           state,
           'organizacao',
           `Ingresso na ${org.name}`,
-          `Com ${currentRep}% de reputação junto ao clã, você foi aceito como Associado na ${org.name}.`
+          `Com ${currentRep} de reputação junto ao clã, você foi aceito como Associado na ${org.name}.`
         );
       } else {
         const updatedRep = addOrgReputation(state, org.id, 15);
         addTimeline(
           state,
           'organizacao',
-          `Reputação com a ${org.name}: ${updatedRep}%`,
-          `Sua colaboração aproximou você da ${org.name} (${updatedRep}%/${MIN_ORG_JOIN_REPUTATION}% necessários para ingressar).`
+          `Reputação com a ${org.name}: ${updatedRep}`,
+          `Sua colaboração aproximou você da ${org.name} (${updatedRep}/${MIN_ORG_JOIN_REPUTATION} necessários para ingressar).`
         );
       }
     }
@@ -2046,8 +2173,8 @@ function applyEffects(state: GameState, effects: EventEffects, rng: () => number
   }
 
   if (effects.expelOrg && state.membership) {
-    state.membership = null;
-    state.character.formerCriminal = true;
+    state.character.attributes.reputacao = clamp(state.character.attributes.reputacao - 15);
+    state.character.attributes.lealdade = state.character.attributes.reputacao;
   }
 
   if (effects.relationshipDelta || effects.trustDelta) {
@@ -2254,9 +2381,12 @@ export function resolveEventChoice(
   const targetTag = choice.killTargetName ? `${choice.killTargetName} foi ${chosenMethod?.pastTenseVerb}` : `Ordem executada (${chosenMethod?.label})`;
   let effAdjusted = eff;
   let eventTributeNote = '';
+  const isExecutionMission =
+    Boolean(chosenMethod || choice.requiresKillMethod) || ev.id.includes('hitorder');
   const isMafiaCrimeEvent =
+    !isExecutionMission &&
     Boolean(eff.cash && eff.cash > 0) &&
-    (ev.category === 'crime' || ev.category === 'organizacao' || Boolean(chosenMethod));
+    (ev.category === 'crime' || ev.category === 'organizacao');
   if (isMafiaCrimeEvent && eff.cash && eff.cash > 0) {
     const fatherOrgId = getFatherOrgId(state);
     const activeFamilyId = state.membership?.orgId || fatherOrgId;
@@ -2313,6 +2443,48 @@ export function resolveEventChoice(
   return { nextState: state, outcomeText: text };
 }
 
+export function resolveBoxingEventChallenge(
+  prevState: GameState,
+  choiceIndex: number,
+  outcome: BoxingMatchOutcome
+): { nextState: GameState; outcomeText: string } {
+  const state = cloneState(prevState);
+  const ev = state.pendingEvent;
+  if (!ev) {
+    return { nextState: state, outcomeText: '' };
+  }
+  const choice = ev.choices[choiceIndex] || ev.choices[0];
+  const resolvedKey = getEventTemplateKey(ev.id);
+  if (!state.usedEventIds.includes(ev.id)) {
+    state.usedEventIds.push(ev.id);
+  }
+  if (resolvedKey !== ev.id && !state.usedEventIds.includes(resolvedKey)) {
+    state.usedEventIds.push(resolvedKey);
+  }
+  state.pendingEvent = null;
+
+  const fightRes = performActivity(state, {
+    type: 'boxing_match',
+    won: outcome.won,
+    byKo: outcome.byKo,
+    opponentName: outcome.opponentName,
+    healthDelta: outcome.healthDelta,
+    happinessDelta: outcome.happinessDelta,
+    strengthGain: outcome.strengthGain,
+    reputationGain: outcome.reputationGain,
+    cashReward: outcome.cashReward,
+    summaryText: outcome.summaryText,
+    allowEventChallenge: true,
+  });
+
+  fightRes.nextState.currentSituationSummary = fightRes.message || choice?.outcomeText || '';
+  checkAndUnlockAchievements(fightRes.nextState);
+  return {
+    nextState: fightRes.nextState,
+    outcomeText: fightRes.message || outcome.summaryText,
+  };
+}
+
 /** Escolha de máfia (ou opção de seguir vida civil) ao completar 18 anos */
 export function chooseStartingMafia(
   prevState: GameState,
@@ -2320,22 +2492,18 @@ export function chooseStartingMafia(
 ): { nextState: GameState; message: string; success: boolean } {
   const state = cloneState(prevState);
   if (orgId === 'none' || orgId === 'civil') {
-    state.membership = null;
-    state.pendingMafiaChoice = false;
-    state.character.attributes.inteligencia = clamp(state.character.attributes.inteligencia + 2);
-    state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + 3);
-    addTimeline(
-      state,
-      'vida',
-      'Escolha aos 18 Anos: Vida Civil Independente',
-      'Ao completar 18 anos, você decidiu não jurar lealdade a nenhuma Família da Máfia para tentar seguir uma carreira civil. Ainda assim, as Famílias da cidade permanecem à espreita.'
-    );
-    checkAndUnlockAchievements(state);
-    return {
-      nextState: state,
-      message: 'Você escolheu seguir uma carreira civil aos 18 anos. Cuidado: as Famílias da cidade ainda cruzarão seu caminho!',
-      success: true,
-    };
+    const fallbackOrg = state.organizations[0];
+    if (!fallbackOrg) {
+      return {
+        nextState: state,
+        message: 'Nenhuma Família disponível.',
+        success: false,
+      };
+    }
+    orgId = fallbackOrg.id;
+    if (getOrgReputation(state, fallbackOrg.id) < MIN_ORG_JOIN_REPUTATION) {
+      addOrgReputation(state, fallbackOrg.id, MIN_ORG_JOIN_REPUTATION);
+    }
   }
   const org = state.organizations.find((o) => o.id === orgId);
   if (!org) {
@@ -2345,7 +2513,7 @@ export function chooseStartingMafia(
   if (orgRep < MIN_ORG_JOIN_REPUTATION) {
     return {
       nextState: state,
-      message: `Reputação insuficiente com a ${org.name} (${orgRep}%/${MIN_ORG_JOIN_REPUTATION}%). Realize roubos e crimes relacionados à Família para alcançar ${MIN_ORG_JOIN_REPUTATION}% ou siga uma vida civil.`,
+      message: `Reputação insuficiente com a ${org.name} (${orgRep}/${MIN_ORG_JOIN_REPUTATION}).`,
       success: false,
     };
   }
@@ -2369,12 +2537,12 @@ export function chooseStartingMafia(
     state,
     'organizacao',
     `Escolha aos 18 Anos: ${org.name}`,
-    `Ao atingir a maioridade com ${orgRep}% de reputação no clã, você jurou lealdade à ${org.name} e ingressou como Associado sob o comando de ${org.leader}.`
+    `Ao atingir a maioridade com ${orgRep} de reputação no clã, você jurou lealdade à ${org.name} e ingressou como Associado sob o comando de ${org.leader}.`
   );
   checkAndUnlockAchievements(state);
   return {
     nextState: state,
-    message: `Você escolheu a ${org.name} (${orgRep}% de reputação) e iniciou sua trajetória na máfia como Associado!`,
+    message: `Você escolheu a ${org.name} (${orgRep} de reputação) e iniciou sua trajetória na máfia como Associado!`,
     success: true,
   };
 }
@@ -2438,7 +2606,7 @@ export function advanceOneMonth(
       nextState: state,
       logs: ['A história deste personagem já foi encerrada.'],
       summary: {
-        dateLabel: formatGameDate(state.character),
+        dateLabel: formatRoundLabel(state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1)),
         age: state.character.age,
         items: [],
         totalIncome: 0,
@@ -2705,7 +2873,7 @@ export function advanceOneMonth(
       const paidMonthly = spendFunds(state, course.tuition);
       if (!paidMonthly) {
         state.character.coursePerformance = clamp((state.character.coursePerformance ?? 60) - 6);
-        logs.push(`Mensalidade da faculdade (${formatCurrency(course.tuition)}/mês) em atraso! Sem avanço acadêmico neste mês.`);
+        logs.push(`Taxa da faculdade (${formatCurrency(course.tuition)}/rodada) em atraso! Sem avanço acadêmico nesta rodada.`);
       } else {
         universityTuitionPaidThisMonth = course.tuition;
         universityCourseNamePaid = course.name;
@@ -2834,7 +3002,7 @@ export function advanceOneMonth(
       summaryItems.push({
         id: 'mafia_stipend',
         label: `Repasse da Máfia (${rankLabel})`,
-        detail: state.police.imprisoned ? 'Auxílio reduzido na prisão' : 'Cota mensal da Família',
+        detail: state.police.imprisoned ? 'Auxílio reduzido na prisão' : 'Cota por rodada da Família',
         amount: roundedStipend,
         category: 'mafia',
       });
@@ -2968,7 +3136,7 @@ export function advanceOneMonth(
       summaryItems.push({
         id: 'properties_rent',
         label: `Aluguel de Imóveis (${rentedCount} ${rentedCount === 1 ? 'alugado' : 'alugados'})`,
-        detail: 'Renda mensal de locação',
+        detail: 'Renda por rodada de locação',
         amount: roundedRent,
         category: 'ativo',
       });
@@ -3041,7 +3209,7 @@ export function advanceOneMonth(
     summaryItems.push({
       id: 'investments',
       label: `Investimentos (${state.finances.investments.length} ${state.finances.investments.length === 1 ? 'ativo' : 'ativos'})`,
-      detail: 'Variação mensal da carteira',
+      detail: 'Variação da carteira na rodada',
       amount: investmentDeltaTotal,
       category: 'ativo',
     });
@@ -3055,7 +3223,7 @@ export function advanceOneMonth(
       summaryItems.push({
         id: 'bank_interest',
         label: 'Rendimento Bancário',
-        detail: 'Juros de 3% ao ano sobre saldo em conta',
+        detail: 'Juros de 0,25% por rodada sobre saldo em conta',
         amount: bankInterestGain,
         category: 'banco',
       });
@@ -3091,7 +3259,7 @@ export function advanceOneMonth(
   if (universityTuitionPaidThisMonth > 0) {
     summaryItems.push({
       id: 'university_tuition',
-      label: `Mensalidade da Faculdade`,
+      label: `Taxa da Faculdade`,
       detail: universityCourseNamePaid,
       amount: -universityTuitionPaidThisMonth,
       category: 'despesa',
@@ -3114,8 +3282,8 @@ export function advanceOneMonth(
           id: 'legal_defense',
           label: `Honorários: ${lawyerOpt.name}`,
           detail: state.police.imprisoned
-            ? 'Cobrança mensal fixa (+100% taxa prisional)'
-            : 'Honorários jurídicos mensais',
+            ? 'Cobrança fixa por rodada (+100% taxa prisional)'
+            : 'Honorários jurídicos por rodada',
           amount: -lawyerMonthlyFee,
           category: 'despesa',
         });
@@ -3125,9 +3293,9 @@ export function advanceOneMonth(
           state,
           'policia',
           'Contrato Jurídico Encerrado',
-          `Sem saldo para cobrir os honorários mensais de ${lawyerOpt.name} (${formatCurrency(lawyerMonthlyFee)}/mês), sua defesa foi revertida para o Defensor Público.`
+          `Sem saldo para cobrir os honorários por rodada de ${lawyerOpt.name} (${formatCurrency(lawyerMonthlyFee)}/rodada), sua defesa foi revertida para o Defensor Público.`
         );
-        logs.push(`Defesa jurídica revertida para Defensor Público por falta de saldo para honorários mensais.`);
+        logs.push(`Defesa jurídica revertida para Defensor Público por falta de saldo para honorários por rodada.`);
       }
     }
   }
@@ -3175,7 +3343,7 @@ export function advanceOneMonth(
     summaryItems.push({
       id: 'lifestyle_food',
       label: `Alimentação (${activeFood.name})`,
-      detail: 'Despesa mensal de estilo de vida',
+      detail: 'Despesa de estilo de vida por rodada',
       amount: -activeFood.monthlyCost,
       category: 'despesa',
     });
@@ -3188,7 +3356,7 @@ export function advanceOneMonth(
         summaryItems.push({
           id: 'lifestyle_gym',
           label: `Academia (${activeGym.name})`,
-          detail: 'Mensalidade de treino e bem-estar',
+          detail: 'Taxa de treino e bem-estar',
           amount: -activeGym.monthlyCost,
           category: 'despesa',
         });
@@ -3199,7 +3367,7 @@ export function advanceOneMonth(
           state,
           'financas',
           'Matrícula na Academia Cancelada',
-          `Sem saldo para cobrir ${gymPlan.name} (${formatCurrency(gymPlan.monthlyCost)}/mês), sua academia foi cancelada.`
+          `Sem saldo para cobrir ${gymPlan.name} (${formatCurrency(gymPlan.monthlyCost)}/rodada), sua academia foi cancelada.`
         );
       }
     }
@@ -3215,7 +3383,7 @@ export function advanceOneMonth(
         summaryItems.push({
           id: 'lifestyle_health_plan',
           label: activeHealthPlan.name,
-          detail: 'Mensalidade do plano de saúde',
+          detail: 'Taxa do plano de saúde',
           amount: -activeHealthPlan.monthlyCost,
           category: 'despesa',
         });
@@ -3226,7 +3394,7 @@ export function advanceOneMonth(
           state,
           'saude',
           'Plano de Saúde Cancelado',
-          `Sem saldo para cobrir ${healthPlan.name} (${formatCurrency(healthPlan.monthlyCost)}/mês), seu plano foi suspenso.`
+          `Sem saldo para cobrir ${healthPlan.name} (${formatCurrency(healthPlan.monthlyCost)}/rodada), seu plano foi suspenso.`
         );
       }
     }
@@ -3379,7 +3547,7 @@ export function advanceOneMonth(
       const rankLabel = getOrgRankLabel(state.membership.rank, state.membership.orgId);
       summaryItems.push({
         id: 'mafia_tribute',
-        label: `Tributo da Máfia (${Math.round(tributeRate * 100)}%)`,
+        label: `Tributo da Família (${Math.round(tributeRate * 100)}%)`,
         detail: `Parcela da Família (${rankLabel})`,
         amount: -monthlyTribute,
         category: 'mafia',
@@ -3410,7 +3578,7 @@ export function advanceOneMonth(
     .filter((i) => i.amount < 0)
     .reduce((sum, i) => sum + Math.abs(i.amount), 0);
   const summary: MonthlyFinancialSummary = {
-    dateLabel: formatGameDate(state.character),
+    dateLabel: formatRoundLabel(state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1)),
     age: state.character.age,
     items: summaryItems,
     totalIncome: summaryIncomeTotal,
@@ -3451,7 +3619,7 @@ export function advanceOneMonth(
         state.police.prisonActivitiesDoneThisMonth = [];
         state.police.suspicion = 100;
         state.careerStats.arrests += 1;
-        state.police.criminalRecord.push(`Recaptura após fuga (${totalMonths} meses)`);
+        state.police.criminalRecord.push(`Recaptura após fuga (${totalMonths} rodadas)`);
         addTimeline(
           state,
           'policia',
@@ -3515,7 +3683,7 @@ export function advanceOneMonth(
         const priorFugitiveDays = state.police.fugitive ? Math.max(0, state.police.fugitiveDaysOwed || 0) : 0;
         const totalDays = (state.police.prisonDaysLeft || 0) + priorFugitiveDays + newDays;
         const totalMonths = Math.max(1, Math.round(totalDays / 30));
-        state.police.criminalRecord.push(`${c.charge} (${totalMonths} meses - mandado cumprido)`);
+        state.police.criminalRecord.push(`${c.charge} (${totalMonths} rodadas - mandado cumprido)`);
         state.police.activeCase = null;
         const wasImprisoned = state.police.imprisoned;
         state.police.imprisoned = true;
@@ -3538,12 +3706,12 @@ export function advanceOneMonth(
           'Prisão Preventiva Executada',
           priorFugitiveDays > 0
             ? `Você ignorou o processo de "${c.charge}" enquanto foragido e foi preso por ${formatPrisonRemaining(totalDays)} (somando a pena anterior pendente).`
-            : `Você ignorou o processo de "${c.charge}" e foi preso por ${months} meses.`
+            : `Você ignorou o processo de "${c.charge}" e foi preso por ${months} rodadas.`
         );
         if (c.isOrganizedCrime) {
           confiscateOrganizedCrimeAssets(state, c.charge);
         }
-        logs.push(`Mandado cumprido: você foi preso por ${months} meses!`);
+        logs.push(`Mandado cumprido: você foi preso por ${months} rodadas!`);
       }
     } else if (!state.police.imprisoned && !state.police.fugitive && age >= 18 && state.fortnightsElapsed % 3 === 0) {
       const controlledCount = state.territories.filter((t) => t.playerControl >= 50).length;
@@ -3604,7 +3772,7 @@ export function advanceOneMonth(
           state,
           'policia',
           'Operação Federal e Processo',
-          `A polícia reuniu provas contra você por "${charge}". Enfrente o julgamento ou pague fiança na aba Jurídico.`
+          `A polícia reuniu provas contra você por "${charge}". Enfrente o julgamento na aba Jurídico.`
         );
         logs.push(`Alerta máximo: processo criminal aberto por "${charge}"!`);
       }
@@ -3741,6 +3909,19 @@ export function performActivity(
   activity:
     | { type: 'study_intel'; bookId?: string }
     | {
+        type: 'play_chess';
+        difficulty: 'easy' | 'medium' | 'hard';
+        outcome:
+          | 'checkmate_win'
+          | 'checkmate_loss'
+          | 'stalemate'
+          | 'draw_material'
+          | 'draw_moves'
+          | 'resign';
+        playerMoves: number;
+        intelGain: number;
+      }
+    | {
         type: 'train_vitality';
         minigameGain?: number;
         repsCompleted?: number;
@@ -3761,6 +3942,7 @@ export function performActivity(
         reputationGain: number;
         cashReward: number;
         summaryText: string;
+        allowEventChallenge?: boolean;
       }
     | { type: 'ask_parents_doctor' }
     | { type: 'ask_parents_psychologist' }
@@ -3787,12 +3969,14 @@ export function performActivity(
     | { type: 'quit_job' }
     | {
         type: 'petty_crime';
-        crimeType: 'furto' | 'fraude' | 'contrabando' | 'assalto';
+        crimeType: 'furto' | 'fraude' | 'roubo_carro' | 'contrabando' | 'assalto';
         targetOrgId?: string;
         minigameMultiplier?: number;
         suspicionMultiplier?: number;
         caughtByPolice?: boolean;
         minigameSucceeded?: boolean;
+        baseRewardOverride?: number;
+        crimeLabelOverride?: string;
       }
     | { type: 'gamble'; stake: number; chosenNumber?: number; rolledNumber?: number }
     | { type: 'dev_hobby' }
@@ -3801,7 +3985,8 @@ export function performActivity(
     | { type: 'school_talk_teacher' }
     | { type: 'school_interact_student'; studentId: string; interaction: 'talk' | 'study' | 'hangout' }
     | { type: 'school_befriend_student'; studentId: string }
-    | { type: 'abandon_crime' },
+    | { type: 'abandon_crime' }
+    | { type: 'flee_crime'; crimeType: 'furto' | 'fraude' | 'roubo_carro' | 'contrabando' | 'assalto' },
   rng: () => number = Math.random
 ): { nextState: GameState; message: string; success: boolean } {
   const state = cloneState(prevState);
@@ -3822,6 +4007,47 @@ export function performActivity(
   };
 
   switch (activity.type) {
+    case 'play_chess': {
+      if (alreadyDoneThisMonth('play_chess')) {
+        return {
+          nextState: state,
+          message: 'Você já disputou uma partida no Clube de Xadrez nesta rodada.',
+          success: false,
+        };
+      }
+      const usesBefore = getActivityMonthlyCount(state, 'play_chess');
+      recordActivityUse('play_chess');
+      state.monthlyDevActionsUsed = (state.monthlyDevActionsUsed || 0) + 1;
+      markMonthlyActivity(state, 'studiedOrRead');
+      const diffName =
+        activity.difficulty === 'hard'
+          ? 'Mestre de New Nort'
+          : activity.difficulty === 'medium'
+          ? 'Enxadrista do Clube'
+          : 'Amador do Bar';
+      const clampedBase = clamp(Math.round(activity.intelGain), 0, 12);
+      const gain = clampedBase > 0 ? scaleGainByWear(clampedBase, usesBefore) : 0;
+      if (gain > 0) {
+        attr.inteligencia = clamp(attr.inteligencia + gain);
+        addSchoolGrade(scaleGainByWear(2, usesBefore));
+      }
+      const outcomeSummary =
+        activity.outcome === 'checkmate_win'
+          ? `Venceu por xeque-mate contra ${diffName} em ${activity.playerMoves} lances.`
+          : activity.outcome === 'checkmate_loss'
+          ? `Foi derrotado por ${diffName} após ${activity.playerMoves} lances, mas aprendeu novas linhas.`
+          : activity.outcome === 'resign'
+          ? `Encerrou a partida contra ${diffName} após ${activity.playerMoves} lances.`
+          : `Empatou contra ${diffName} após ${activity.playerMoves} lances.`;
+      addTimeline(state, 'vida', `Xadrez: ${diffName}`, outcomeSummary);
+      clampAllGameStateBounds(state);
+      return {
+        nextState: state,
+        message: `${outcomeSummary}${gain > 0 ? ` (+${gain} Inteligência)` : ''}`,
+        success: true,
+      };
+    }
+
     case 'study_intel': {
       if (!isReadingUnlockedForAge(state.character.age)) {
         return {
@@ -3831,14 +4057,7 @@ export function performActivity(
         };
       }
       if (alreadyDoneThisMonth('study_intel')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
-      }
-      if (state.character.age >= 18 && attr.inteligencia >= 100) {
-        return {
-          nextState: state,
-          message: 'Sua Inteligência já atingiu o nível máximo (100%).',
-          success: false,
-        };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'study_intel');
       recordActivityUse('study_intel');
@@ -3880,7 +4099,7 @@ export function performActivity(
       if (gain === 0) {
         return {
           nextState: state,
-          message: `Você leu mais páginas, mas o cansaço mental impediu ganhos extras neste mês.`,
+          message: `Você leu mais páginas, mas o cansaço mental impediu ganhos extras nesta rodada.`,
           success: true,
         };
       }
@@ -3897,12 +4116,9 @@ export function performActivity(
         return { nextState: state, message: 'A academia é liberada somente a partir dos 12 anos de idade.', success: false };
       }
       if (alreadyDoneThisMonth('train_vitality')) {
-        return { nextState: state, message: 'Você já treinou na academia neste mês.', success: false };
+        return { nextState: state, message: 'Você já treinou na academia nesta rodada.', success: false };
       }
       const curStrength = state.character.strengthScore || 0;
-      if (attr.saude >= 100 && curStrength >= MAX_STRENGTH_SCORE) {
-        return { nextState: state, message: 'Sua Saúde e Força já atingiram o nível máximo.', success: false };
-      }
       const usesBefore = getActivityMonthlyCount(state, 'train_vitality');
       recordActivityUse('train_vitality');
       state.monthlyDevActionsUsed = (state.monthlyDevActionsUsed || 0) + 1;
@@ -3946,7 +4162,7 @@ export function performActivity(
       if (gain === 0) {
         return {
           nextState: state,
-          message: `Corpo fatigado pelos treinos repetidos neste mês (Força: ${strengthInfo.score}/${MAX_STRENGTH_SCORE} pontos).`,
+          message: `Corpo fatigado pelos treinos repetidos nesta rodada (Força: ${strengthInfo.score}/${MAX_STRENGTH_SCORE} pontos).`,
           success: true,
         };
       }
@@ -3964,14 +4180,7 @@ export function performActivity(
     }
     case 'practice_prestige': {
       if (alreadyDoneThisMonth('practice_prestige')) {
-        return { nextState: state, message: 'Você já participou de eventos sociais neste mês.', success: false };
-      }
-      if (attr.felicidade >= 100) {
-        return {
-          nextState: state,
-          message: 'Sua Felicidade já atingiu o nível máximo (100%).',
-          success: false,
-        };
+        return { nextState: state, message: 'Você já participou de eventos sociais nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'practice_prestige');
       recordActivityUse('practice_prestige');
@@ -3983,22 +4192,19 @@ export function performActivity(
       attr.felicidade = clamp(attr.felicidade + gain);
       clampAllGameStateBounds(state);
       const wearSuffix = getWearFeedbackSuffix(usesBefore);
-      addTimeline(
-        state,
-        'vida',
-        'Círculos Sociais',
-        'Você frequentou encontros sociais e passou bons momentos em ótima companhia.'
-      );
+      const socialPool = state.character.age >= 18 ? SOCIAL_SCENES_ADULT : SOCIAL_SCENES_YOUTH;
+      const socialScene = socialPool[Math.floor(rng() * socialPool.length)];
+      addTimeline(state, 'vida', 'Círculos Sociais', socialScene);
       if (gain === 0) {
         return {
           nextState: state,
-          message: 'Você frequentou os círculos sociais e manteve sua presença discreta neste mês.',
+          message: `${socialScene} Sua presença ficou mais discreta nesta rodada.`,
           success: true,
         };
       }
       return {
         nextState: state,
-        message: `Você frequentou os círculos sociais e elevou sua felicidade${wearSuffix}.`,
+        message: `${socialScene}${wearSuffix}`,
         success: true,
       };
     }
@@ -4010,9 +4216,6 @@ export function performActivity(
             'Menores de idade não podem ir ao médico por conta própria. Quando ficar doente, use a opção "Pedir para ir ao médico" em Bem-estar.',
           success: false,
         };
-      }
-      if (alreadyDoneThisMonth('medical_checkup')) {
-        return { nextState: state, message: 'Você já passou por consulta médica neste mês.', success: false };
       }
       const docProfile = activity.doctorId
         ? getDoctorProfileById(activity.doctorId)
@@ -4028,13 +4231,6 @@ export function performActivity(
       }
       const health = ensureHealthState(state);
       const activeIllness = health.activeIllness;
-      if (!activeIllness && attr.saude >= 100) {
-        return {
-          nextState: state,
-          message: 'Sua Saúde já está no nível máximo (100%) e você não possui doenças ativas.',
-          success: false,
-        };
-      }
 
       const cost = getDoctorConsultationCost(state, specialtyId, docProfile.id);
       if (cost > 0 && !spendFunds(state, cost)) {
@@ -4138,18 +4334,25 @@ export function performActivity(
 
       const rawCheckupGain = Math.round(9 + efficacyRatio * 8);
       const checkupGain = scaleGainByWear(rawCheckupGain, usesBefore);
+      const prevHealth = attr.saude;
       attr.saude = clamp(attr.saude + checkupGain);
+      const actualHealthGain = Math.max(0, attr.saude - prevHealth);
       const wearSuffix = getWearFeedbackSuffix(usesBefore);
       addTimeline(
         state,
         'saude',
         `Consulta: ${docProfile.name}`,
-        `Consulta preventiva com ${docProfile.name} (${docProfile.specialtyLabel} · Eficácia ${docProfile.efficacy}%, ${costDesc}) trouxe bons resultados (+${checkupGain} Saúde).`
+        actualHealthGain > 0
+          ? `Consulta preventiva com ${docProfile.name} (${docProfile.specialtyLabel} · Eficácia ${docProfile.efficacy}%, ${costDesc}) trouxe bons resultados (+${actualHealthGain} Saúde).`
+          : `Consulta de acompanhamento realizada com ${docProfile.name} (${docProfile.specialtyLabel}, ${costDesc}).`
       );
       clampAllGameStateBounds(state);
       return {
         nextState: state,
-        message: `Consulta concluída com ${docProfile.name} (${costDesc}): +${checkupGain} Saúde${wearSuffix}.`,
+        message:
+          actualHealthGain > 0
+            ? `Consulta concluída com ${docProfile.name} (${costDesc}), trazendo melhora na sua saúde${wearSuffix}.`
+            : `Consulta concluída com ${docProfile.name} (${costDesc}).`,
         success: true,
       };
     }
@@ -4162,7 +4365,7 @@ export function performActivity(
         };
       }
       if (alreadyDoneThisMonth('psychologist_visit')) {
-        return { nextState: state, message: 'Você já passou por sessão psicológica neste mês.', success: false };
+        return { nextState: state, message: 'Você já passou por sessão psicológica nesta rodada.', success: false };
       }
       const psy = getPsychologistProfileById(activity.psychologistId);
       const cost = getPsychologistConsultationCost(state, psy.id);
@@ -4195,19 +4398,32 @@ export function performActivity(
       }
       const happyGain = scaleGainByWear(psy.happinessGain, usesBefore);
       const healthGain = scaleGainByWear(psy.healthGain, usesBefore);
+      const prevHap = attr.felicidade;
+      const prevHealth = attr.saude;
       attr.felicidade = clamp(attr.felicidade + happyGain);
       attr.saude = clamp(attr.saude + healthGain);
+      const actualHapGain = Math.max(0, attr.felicidade - prevHap);
+      const actualHealthGain = Math.max(0, attr.saude - prevHealth);
+      const gainParts = [
+        actualHapGain > 0 ? `+${actualHapGain} Felicidade` : null,
+        actualHealthGain > 0 ? `+${actualHealthGain} Saúde` : null,
+      ].filter((v): v is string => Boolean(v));
       const wearSuffix = getWearFeedbackSuffix(usesBefore);
       addTimeline(
         state,
         'saude',
         `Psicólogo: ${psy.name}`,
-        `Sessão de ${psy.approach} com ${psy.name} (${costDesc}) gerou bons resultados (+${happyGain} Felicidade${healthGain > 0 ? `, +${healthGain} Saúde` : ''}).`
+        gainParts.length > 0
+          ? `Sessão de ${psy.approach} com ${psy.name} (${costDesc}) gerou bons resultados (${gainParts.join(', ')}).`
+          : `Sessão de ${psy.approach} com ${psy.name} (${costDesc}) concluída com bom acompanhamento.`
       );
       clampAllGameStateBounds(state);
       return {
         nextState: state,
-        message: `Sessão com ${psy.name} (${costDesc}): +${happyGain} Felicidade${healthGain > 0 ? ` · +${healthGain} Saúde` : ''}${wearSuffix}.`,
+        message:
+          gainParts.length > 0
+            ? `Sessão com ${psy.name} (${costDesc}): ${gainParts.join(' · ')}${wearSuffix}.`
+            : `Sessão com ${psy.name} (${costDesc}) concluída.`,
         success: true,
       };
     }
@@ -4219,8 +4435,8 @@ export function performActivity(
           success: false,
         };
       }
-      if (alreadyDoneThisMonth('boxing_match')) {
-        return { nextState: state, message: 'Você já lutou no ringue neste mês.', success: false };
+      if (!activity.allowEventChallenge && alreadyDoneThisMonth('boxing_match')) {
+        return { nextState: state, message: 'Você já lutou no ringue nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'boxing_match');
       recordActivityUse('boxing_match');
@@ -4276,14 +4492,7 @@ export function performActivity(
       if (usesBefore >= 1) {
         return {
           nextState: state,
-          message: 'Você já aproveitou seu momento de lazer e descanso.',
-          success: false,
-        };
-      }
-      if (attr.felicidade >= 100) {
-        return {
-          nextState: state,
-          message: 'Sua Felicidade já está no nível máximo (100%).',
+          message: 'Você já dormiu nesta rodada.',
           success: false,
         };
       }
@@ -4294,9 +4503,11 @@ export function performActivity(
       const assetBonus = Math.min(6, Math.floor((lifestyle.lazerScore + lifestyle.descansoScore) / 35));
       const gain = 10 + assetBonus;
       attr.felicidade = clamp(attr.felicidade + gain);
+      const relaxScene = RELAX_SCENES[Math.floor(rng() * RELAX_SCENES.length)];
+      addTimeline(state, 'vida', 'Dormir', relaxScene);
       return {
         nextState: state,
-        message: 'Você aproveitou um momento de lazer e descanso para recarregar as energias.',
+        message: relaxScene,
         success: true,
       };
     }
@@ -4318,7 +4529,7 @@ export function performActivity(
         };
       }
       if (alreadyDoneThisMonth('ask_parents_doctor')) {
-        return { nextState: state, message: 'Seus pais já levaram você ao médico neste mês.', success: false };
+        return { nextState: state, message: 'Seus pais já levaram você ao médico nesta rodada.', success: false };
       }
       recordActivityUse('ask_parents_doctor');
       state.monthlyCheckupUsed = true;
@@ -4389,7 +4600,7 @@ export function performActivity(
         };
       }
       if (alreadyDoneThisMonth('ask_parents_psychologist')) {
-        return { nextState: state, message: 'Você já passou pelo psicólogo com seus pais neste mês.', success: false };
+        return { nextState: state, message: 'Você já passou pelo psicólogo com seus pais nesta rodada.', success: false };
       }
       const health = ensureHealthState(state);
       const wasSchoolMandated = Boolean(health.schoolPsychologistRequired);
@@ -4438,7 +4649,7 @@ export function performActivity(
         return { nextState: state, message: 'Disponível na primeira infância (0 a 3 anos).', success: false };
       }
       if (alreadyDoneThisMonth('baby_play_blocks')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'baby_play_blocks');
       recordActivityUse('baby_play_blocks');
@@ -4457,7 +4668,7 @@ export function performActivity(
         return { nextState: state, message: 'Disponível na primeira infância (0 a 3 anos).', success: false };
       }
       if (alreadyDoneThisMonth('baby_storytime')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'baby_storytime');
       recordActivityUse('baby_storytime');
@@ -4476,7 +4687,7 @@ export function performActivity(
         return { nextState: state, message: 'Disponível na primeira infância (0 a 3 anos).', success: false };
       }
       if (alreadyDoneThisMonth('baby_nap_care')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'baby_nap_care');
       recordActivityUse('baby_nap_care');
@@ -4493,7 +4704,7 @@ export function performActivity(
         return { nextState: state, message: 'A escolinha infantil é destinada a crianças de até 3 anos.', success: false };
       }
       if (alreadyDoneThisMonth('school_daycare_play')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'school_daycare_play');
       recordActivityUse('school_daycare_play');
@@ -4510,21 +4721,23 @@ export function performActivity(
         return { nextState: state, message: 'Disponível durante a fase escolar (4 a 17 anos).', success: false };
       }
       if (alreadyDoneThisMonth('school_class_focus')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'school_class_focus');
       recordActivityUse('school_class_focus');
       markMonthlyActivity(state, 'studiedOrRead');
       const intelGain = scaleGainByWear(2 + (rng() < 0.45 ? 1 : 0), usesBefore);
       const gradeGain = scaleGainByWear(6, usesBefore);
+      const prevIntelClass = attr.inteligencia;
       attr.inteligencia = clamp(attr.inteligencia + intelGain);
+      const actualIntelClass = Math.max(0, attr.inteligencia - prevIntelClass);
       attr.felicidade = clamp(attr.felicidade + scaleGainByWear(1, usesBefore));
       addSchoolGrade(gradeGain);
       addTimeline(state, 'vida', 'Dedicação na Sala de Aula', 'Você prestou atenção nas explicações da escola e se destacou nas tarefas da turma.');
       clampAllGameStateBounds(state);
       return {
         nextState: state,
-        message: `Você se dedicou nas aulas${gradeGain > 0 ? ` (+${gradeGain} Nota)` : ''}${intelGain > 0 ? ` · +${intelGain} Inteligência` : ''}${getWearFeedbackSuffix(usesBefore)}.`,
+        message: `Você se dedicou nas aulas${gradeGain > 0 ? ` (+${gradeGain} Nota)` : ''}${actualIntelClass > 0 ? ` · +${actualIntelClass} Inteligência` : ''}${getWearFeedbackSuffix(usesBefore)}.`,
         success: true,
       };
     }
@@ -4533,7 +4746,7 @@ export function performActivity(
         return { nextState: state, message: 'Disponível durante a fase escolar (4 a 17 anos).', success: false };
       }
       if (alreadyDoneThisMonth('school_group_project')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'school_group_project');
       recordActivityUse('school_group_project');
@@ -4558,21 +4771,27 @@ export function performActivity(
         return { nextState: state, message: 'Aulas de reforço ficam disponíveis entre 6 e 17 anos.', success: false };
       }
       if (alreadyDoneThisMonth('school_extra_tutoring')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'school_extra_tutoring');
       recordActivityUse('school_extra_tutoring');
       markMonthlyActivity(state, 'studiedOrRead');
       const intelGain = scaleGainByWear(3, usesBefore);
       const gradeGain = scaleGainByWear(8, usesBefore);
+      const prevIntelTutor = attr.inteligencia;
       attr.inteligencia = clamp(attr.inteligencia + intelGain);
+      const actualIntelTutor = Math.max(0, attr.inteligencia - prevIntelTutor);
       attr.felicidade = clamp(attr.felicidade - 1);
       addSchoolGrade(gradeGain);
       addTimeline(state, 'vida', 'Aula de Reforço Escolar', 'Você revisou provas anteriores e tirou dúvidas diretamente com o professor.');
       clampAllGameStateBounds(state);
+      const tutorDetails = [
+        gradeGain > 0 ? `+${gradeGain} Nota` : null,
+        actualIntelTutor > 0 ? `+${actualIntelTutor} Inteligência` : null,
+      ].filter((v): v is string => Boolean(v));
       return {
         nextState: state,
-        message: `Aula de reforço concluída${gradeGain > 0 ? ` (+${gradeGain} Nota · +${intelGain} Inteligência)` : ''}${getWearFeedbackSuffix(usesBefore)}.`,
+        message: `Aula de reforço concluída${tutorDetails.length > 0 ? ` (${tutorDetails.join(' · ')})` : ''}${getWearFeedbackSuffix(usesBefore)}.`,
         success: true,
       };
     }
@@ -4581,7 +4800,7 @@ export function performActivity(
         return { nextState: state, message: 'Disponível durante a fase escolar (4 a 17 anos).', success: false };
       }
       if (alreadyDoneThisMonth('school_recess_friends')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'school_recess_friends');
       recordActivityUse('school_recess_friends');
@@ -4621,7 +4840,7 @@ export function performActivity(
         return { nextState: state, message: 'Disponível durante a fase escolar (4 a 17 anos).', success: false };
       }
       if (alreadyDoneThisMonth('school_pe_sports')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'school_pe_sports');
       recordActivityUse('school_pe_sports');
@@ -4639,7 +4858,7 @@ export function performActivity(
         return { nextState: state, message: 'Disponível durante a infância (4 a 11 anos).', success: false };
       }
       if (alreadyDoneThisMonth('youth_street_play')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'youth_street_play');
       recordActivityUse('youth_street_play');
@@ -4656,7 +4875,7 @@ export function performActivity(
         return { nextState: state, message: 'Disponível durante a fase escolar (4 a 17 anos).', success: false };
       }
       if (alreadyDoneThisMonth('youth_school_study')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'youth_school_study');
       recordActivityUse('youth_school_study');
@@ -4679,7 +4898,7 @@ export function performActivity(
         return { nextState: state, message: 'Disponível entre 8 e 13 anos.', success: false };
       }
       if (alreadyDoneThisMonth('youth_errands')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'youth_errands');
       recordActivityUse('youth_errands');
@@ -4698,7 +4917,7 @@ export function performActivity(
         return { nextState: state, message: 'Disponível na adolescência (12 a 17 anos).', success: false };
       }
       if (alreadyDoneThisMonth('youth_boxing')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'youth_boxing');
       recordActivityUse('youth_boxing');
@@ -4716,7 +4935,7 @@ export function performActivity(
         return { nextState: state, message: 'Disponível na adolescência (13 a 17 anos).', success: false };
       }
       if (alreadyDoneThisMonth('youth_apprentice')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'youth_apprentice');
       recordActivityUse('youth_apprentice');
@@ -4766,7 +4985,7 @@ export function performActivity(
       if (!spendFunds(state, course.tuition)) {
         return {
           nextState: state,
-          message: `A primeira mensalidade de ${course.name} custa ${formatCurrency(course.tuition)}/mês.`,
+          message: `A primeira taxa de ${course.name} custa ${formatCurrency(course.tuition)}/rodada.`,
           success: false,
         };
       }
@@ -4780,11 +4999,11 @@ export function performActivity(
         state,
         'vida',
         `Ingresso na Faculdade: ${course.name}`,
-        `Você se matriculou em ${course.name} (${course.durationMonths} meses · mensalidade ${formatCurrency(course.tuition)}/mês).`
+        `Você se matriculou em ${course.name} (${course.durationMonths} rodadas · ${formatCurrency(course.tuition)}/rodada).`
       );
       return {
         nextState: state,
-        message: `Matriculado em ${course.name} (${formatCurrency(course.tuition)}/mês)! Avance ${course.durationMonths} meses para se formar.`,
+        message: `Matriculado em ${course.name} (${formatCurrency(course.tuition)}/rodada)! Avance ${course.durationMonths} rodadas para se formar.`,
         success: true,
       };
     }
@@ -4799,19 +5018,20 @@ export function performActivity(
         return { nextState: state, message: 'Você não está matriculado em nenhum curso.', success: false };
       }
       if (alreadyDoneThisMonth('study_course')) {
-        return { nextState: state, message: 'Você já estudou para a faculdade neste mês.', success: false };
-      }
-      if (state.character.coursePerformance >= 100) {
-        return { nextState: state, message: 'Seu desempenho acadêmico já atingiu o máximo (100%).', success: false };
+        return { nextState: state, message: 'Você já estudou para a faculdade nesta rodada.', success: false };
       }
       recordActivityUse('study_course');
-      state.character.coursePerformance = clamp((state.character.coursePerformance ?? 60) + 12);
+      const prevPerf = state.character.coursePerformance ?? 60;
+      state.character.coursePerformance = clamp(prevPerf + 12);
       markMonthlyActivity(state, 'studiedOrRead');
       attr.inteligencia = clamp(attr.inteligencia + 2);
       attr.felicidade = clamp(attr.felicidade - 2);
       return {
         nextState: state,
-        message: `Você se dedicou aos estudos! Desempenho subiu para ${state.character.coursePerformance}%.`,
+        message:
+          state.character.coursePerformance > prevPerf
+            ? `Você se dedicou aos estudos! Desempenho subiu para ${state.character.coursePerformance}%.`
+            : 'Você revisou a matéria e manteve seu ritmo de estudos na faculdade.',
         success: true,
       };
     }
@@ -4870,7 +5090,7 @@ export function performActivity(
         state,
         'vida',
         needsDegree ? 'Nova Carreira Superior' : 'Novo Emprego',
-        `Você assumiu o cargo de ${jobDef.title} (${formatCurrency(jobDef.salary)}/ano).`
+        `Você assumiu o cargo de ${jobDef.title} (${formatCurrency(Math.round(jobDef.salary / 12))} por rodada).`
       );
       return { nextState: state, message: `Contratado como ${jobDef.title}! Você pode usá-lo como fachada contra a polícia.`, success: true };
     }
@@ -4891,7 +5111,7 @@ export function performActivity(
         );
         return {
           nextState: state,
-          message: `Fachada ativa (${state.character.job.title}): reduz -${state.character.job.coverPower} suspeita/mês e desvincula da máfia!`,
+          message: `Fachada ativa (${state.character.job.title}): reduz -${state.character.job.coverPower} suspeita/rodada e desvincula da máfia!`,
           success: true,
         };
       }
@@ -4909,78 +5129,83 @@ export function performActivity(
       addTimeline(state, 'vida', 'Demissão Voluntária', `Você deixou o cargo de ${title}.`);
       return { nextState: state, message: `Você pediu demissão de ${title}.`, success: true };
     }
+    case 'flee_crime': {
+      const crimeMonthKey = `petty_crime:${activity.crimeType}`;
+      recordActivityUse(crimeMonthKey);
+      return {
+        nextState: state,
+        message: 'Você fugiu da operação. Só poderá tentar novamente na próxima rodada.',
+        success: false,
+      };
+    }
     case 'petty_crime': {
       if (state.character.age < 12 || state.police.imprisoned) {
         return { nextState: state, message: 'Indisponível no momento.', success: false };
       }
       const crimeMonthKey = `petty_crime:${activity.crimeType}`;
       if (alreadyDoneThisMonth(crimeMonthKey)) {
-        return { nextState: state, message: 'Você já executou esta operação neste mês.', success: false };
+        return { nextState: state, message: 'Você já executou esta operação nesta rodada.', success: false };
       }
       recordActivityUse(crimeMonthKey);
       state.careerStats.crimesCommitted += 1;
-      const configs = {
-        furto: { label: 'Batedor de Carteiras', reward: 320, heat: 9, risk: 0.28, orgRepGain: 10 },
-        fraude: { label: 'Fraude Documental', reward: 2100, heat: 15, risk: 0.34, orgRepGain: 14 },
-        contrabando: { label: 'Desvio de Carga', reward: 4800, heat: 19, risk: 0.39, orgRepGain: 18 },
-        assalto: { label: 'Invasão a Cofre Privado', reward: 11500, heat: 28, risk: 0.48, orgRepGain: 22 },
+      const baseCfg = PETTY_CRIME_CONFIGS[activity.crimeType];
+      const cfg = {
+        ...baseCfg,
+        label: activity.crimeLabelOverride || baseCfg.label,
+        reward:
+          typeof activity.baseRewardOverride === 'number' && activity.baseRewardOverride > 0
+            ? Math.round(activity.baseRewardOverride)
+            : baseCfg.reward,
       };
-      const cfg = configs[activity.crimeType];
-      const fatherOrgId = getFatherOrgId(state);
-      const resolvedTargetOrgId = fatherOrgId
-        ? fatherOrgId
-        : activity.targetOrgId || state.membership?.orgId || state.organizations[0]?.id || 'belladonna';
-      const targetOrg =
-        state.organizations.find((o) => o.id === resolvedTargetOrgId) ||
-        state.organizations[0];
+      const targetOrg = state.membership
+        ? state.organizations.find((o) => o.id === state.membership?.orgId) || null
+        : null;
 
       if (activity.caughtByPolice) {
-        const sentenceDays = activity.crimeType === 'assalto' ? 180 : 90;
-        const severity = activity.crimeType === 'assalto' ? 3 : 2;
+        const severity: 1 | 2 | 3 =
+          activity.crimeType === 'assalto' ? 3 : activity.crimeType === 'furto' ? 1 : 2;
+        const bailByCrime: Record<PettyCrimeId, number> = {
+          furto: 5000,
+          fraude: 14000,
+          roubo_carro: 18000,
+          contrabando: 22000,
+          assalto: 35000,
+        };
+        const evidenceByCrime: Record<PettyCrimeId, number> = {
+          furto: 68,
+          fraude: 74,
+          roubo_carro: 76,
+          contrabando: 78,
+          assalto: 82,
+        };
         state.police.suspicion = clampSuspicion(state.police.suspicion + cfg.heat + 18, state.police.fugitive);
+        addOrgReputation(state, targetOrg?.id || '', -cfg.failRepLoss);
 
         if (state.character.age >= 18) {
-          const priorFugitiveDays = state.police.fugitive ? Math.max(0, state.police.fugitiveDaysOwed || 0) : 0;
-          const addedDays = sentenceDays + priorFugitiveDays;
-          const wasImprisoned = state.police.imprisoned;
-          state.police.imprisoned = true;
-          applyImprisonmentHappinessShock(state, wasImprisoned);
-          state.police.fugitive = false;
-          state.police.fugitiveDaysOwed = 0;
-          state.police.suspicion = Math.min(100, state.police.suspicion);
-          state.police.activeCase = null;
-          state.police.prisonDaysLeft = (state.police.prisonDaysLeft || 0) + addedDays;
-          state.police.prisonSentenceTotalDays = Math.max(
-            state.police.prisonDaysLeft,
-            (state.police.prisonSentenceTotalDays || 0) + addedDays
-          );
-          const nextSeverity = Math.max(state.police.prisonCrimeSeverity || 1, severity);
-          state.police.prisonCrimeSeverity = (nextSeverity >= 3 ? 3 : nextSeverity === 2 ? 2 : 1);
-          state.police.prisonGoodBehavior = priorFugitiveDays > 0 ? 10 : state.police.prisonGoodBehavior || 20;
-          state.police.prisonActivitiesDoneThisMonth = [];
-          state.character.job = null;
-          state.character.jobAsCover = false;
-          state.police.criminalRecord.push(
-            priorFugitiveDays > 0
-              ? `Recaptura em flagrante: ${cfg.label} + pena anterior (${formatPrisonRemaining(state.police.prisonDaysLeft)})`
-              : `Flagrante: ${cfg.label} (${state.character.age} anos)`
-          );
-          state.careerStats.arrests += 1;
+          const wasFugitive = Boolean(state.police.fugitive);
+          state.police.activeCase = {
+            id: uid('case', rng),
+            charge: cfg.label,
+            severity,
+            isOrganizedCrime: Boolean(state.membership),
+            evidenceStrength: evidenceByCrime[activity.crimeType],
+            bailAmount: bailByCrime[activity.crimeType],
+            nonBailable: false,
+            isAggravated: wasFugitive,
+            caughtInTheAct: true,
+            interrogated: true,
+            fortnightsPending: 0,
+          };
           addTimeline(
             state,
             'policia',
-            priorFugitiveDays > 0 ? `Foragido Preso em Flagrante · ${cfg.label}` : `Preso em Flagrante · ${cfg.label}`,
-            priorFugitiveDays > 0
-              ? `A polícia prendeu você em flagrante durante ${cfg.label.toLowerCase()} e somou a nova pena (${sentenceDays} dias) à sentença pendente da fuga (${priorFugitiveDays} dias). Total: ${formatPrisonRemaining(state.police.prisonDaysLeft)} (-50 Felicidade).`
-              : `A polícia chegou a tempo e prendeu você em flagrante durante ${cfg.label.toLowerCase()}. Pena imediata: ${sentenceDays} dias de detenção (-50 Felicidade).`
+            wasFugitive ? `Foragido Detido em Flagrante · ${cfg.label}` : `Preso em Flagrante · ${cfg.label}`,
+            `A polícia deteve você em flagrante durante ${cfg.label.toLowerCase()}. Um processo criminal foi aberto e você aguarda julgamento.`
           );
           checkAndUnlockAchievements(state);
           return {
             nextState: state,
-            message:
-              priorFugitiveDays > 0
-                ? `Recapturado em flagrante em ${cfg.label}! Sua pena pendente (${formatPrisonRemaining(priorFugitiveDays)}) foi somada à nova condenação (${sentenceDays} dias). Total: ${formatPrisonRemaining(state.police.prisonDaysLeft)}.`
-                : `Preso em flagrante em ${cfg.label}! Você foi levado à penitenciária (${sentenceDays} dias, -50 Felicidade).`,
+            message: `Detido em flagrante em ${cfg.label}! Você deve ir a julgamento na aba Jurídico.`,
             success: false,
           };
         }
@@ -4989,7 +5214,8 @@ export function performActivity(
         attr.felicidade = clamp(attr.felicidade - 12);
         const fine = Math.min(state.finances.cash, activity.crimeType === 'assalto' ? 500 : 150);
         state.finances.cash -= fine;
-        state.police.criminalRecord.push(`Ocorrência Juvenil: ${cfg.label} (${state.character.age} anos)`);
+        const curRoundJuv = state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1);
+        state.police.criminalRecord.push(`Ocorrência Juvenil: ${cfg.label} (Rodada ${curRoundJuv})`);
         addTimeline(
           state,
           'policia',
@@ -4998,7 +5224,7 @@ export function performActivity(
         );
         return {
           nextState: state,
-          message: `Você foi pego pela polícia em ${cfg.label}! Ocorrência registrada e suspeita elevada.`,
+          message: `Você foi pego pela polícia em ${cfg.label}! Suspeita elevada e reputação em queda.`,
           success: false,
         };
       }
@@ -5007,9 +5233,12 @@ export function performActivity(
       const failed =
         activity.minigameSucceeded === true
           ? false
+          : activity.minigameSucceeded === false
+          ? true
           : rng() < Math.max(0.14, cfg.risk - skillBonus);
       if (failed) {
         state.police.suspicion = clampSuspicion(state.police.suspicion + cfg.heat + 12, state.police.fugitive);
+        addOrgReputation(state, targetOrg?.id || '', -cfg.failRepLoss);
         // Lethal gunfight risk on high-stakes crimes
         const lethalBase = activity.crimeType === 'assalto' ? 0.16 : activity.crimeType === 'contrabando' ? 0.08 : 0;
         if (lethalBase > 0) {
@@ -5025,91 +5254,80 @@ export function performActivity(
             return { nextState: state, message: state.character.deathReason || 'Você morreu durante a ação.', success: false };
           }
         }
-        if (targetOrg) {
-          addOrgReputation(state, targetOrg.id, 3);
-        }
         if (rng() < 0.55 && state.character.age >= 18) {
-          if (state.police.fugitive) {
-            const newCrimeDays = activity.crimeType === 'assalto' ? 180 : 90;
-            const priorFugitiveDays = Math.max(0, state.police.fugitiveDaysOwed || 0);
-            const totalDays = (state.police.prisonDaysLeft || 0) + priorFugitiveDays + newCrimeDays;
-            const wasImprisoned = state.police.imprisoned;
-            state.police.imprisoned = true;
-            applyImprisonmentHappinessShock(state, wasImprisoned);
-            state.police.fugitive = false;
-            state.police.fugitiveDaysOwed = 0;
-            state.police.suspicion = 100;
-            state.police.activeCase = null;
-            state.police.prisonDaysLeft = totalDays;
-            state.police.prisonSentenceTotalDays = Math.max(totalDays, (state.police.prisonSentenceTotalDays || 0) + priorFugitiveDays + newCrimeDays);
-            state.police.prisonCrimeSeverity = activity.crimeType === 'assalto' ? 3 : 2;
-            state.police.prisonGoodBehavior = 10;
-            state.police.prisonActivitiesDoneThisMonth = [];
-            state.character.job = null;
-            state.character.jobAsCover = false;
-            state.careerStats.arrests += 1;
-            state.police.criminalRecord.push(`Recaptura em ${cfg.label} + pena anterior (${formatPrisonRemaining(totalDays)})`);
-            addTimeline(
-              state,
-              'policia',
-              `Foragido Recapturado · ${cfg.label}`,
-              `Você falhou em ${cfg.label.toLowerCase()} enquanto foragido e foi recapturado. A nova pena (${newCrimeDays} dias) foi somada ao restante pendente (${priorFugitiveDays} dias). Total: ${formatPrisonRemaining(totalDays)}.`
-            );
-            checkAndUnlockAchievements(state);
-            return {
-              nextState: state,
-              message: `Recapturado durante ${cfg.label}! Pena acumulada com sua condenação anterior: ${formatPrisonRemaining(totalDays)}.`,
-              success: false,
-            };
-          }
+          const severity: 1 | 2 | 3 =
+            activity.crimeType === 'assalto' ? 3 : activity.crimeType === 'furto' ? 1 : 2;
+          const bailByCrime: Record<PettyCrimeId, number> = {
+            furto: 5000,
+            fraude: 14000,
+            roubo_carro: 18000,
+            contrabando: 22000,
+            assalto: 35000,
+          };
+          const wasFugitive = Boolean(state.police.fugitive);
           state.police.activeCase = {
             id: uid('case', rng),
             charge: cfg.label,
-            severity: activity.crimeType === 'assalto' ? 3 : 2,
+            severity,
             isOrganizedCrime: Boolean(state.membership),
-            evidenceStrength: 70,
-            bailAmount: activity.crimeType === 'assalto' ? 35000 : 14000,
+            evidenceStrength: wasFugitive ? 82 : 70,
+            bailAmount: bailByCrime[activity.crimeType],
+            nonBailable: false,
+            isAggravated: wasFugitive,
+            caughtInTheAct: true,
             interrogated: true,
             fortnightsPending: 0,
           };
-          addTimeline(state, 'policia', `Flagrante em ${cfg.label}`, 'A polícia abriu processo contra você.');
-          return { nextState: state, message: `A operação "${cfg.label}" falhou! Processo criminal aberto.`, success: false };
+          addTimeline(
+            state,
+            'policia',
+            wasFugitive ? `Foragido Detido em ${cfg.label}` : `Flagrante em ${cfg.label}`,
+            'A polícia deteve você e abriu processo criminal para julgamento.'
+          );
+          return {
+            nextState: state,
+            message: `A operação "${cfg.label}" falhou! Você deve ir a julgamento na aba Jurídico.`,
+            success: false,
+          };
         }
         addTimeline(state, 'crime', `Falha em ${cfg.label}`, 'Você escapou por pouco sem lucro.');
         return { nextState: state, message: `A tentativa de ${cfg.label} falhou e aumentou a suspeita.`, success: false };
       }
-      const rewardMult =
-        typeof activity.minigameMultiplier === 'number'
-          ? Math.max(0.65, Math.min(1.75, activity.minigameMultiplier))
-          : 1;
+      const committedForMafia = Boolean(state.membership || targetOrg);
+      const payout = computeCrimePayout(
+        cfg.reward,
+        typeof activity.minigameMultiplier === 'number' ? activity.minigameMultiplier : 1,
+        committedForMafia ? FAMILY_CRIME_TRIBUTE_RATE : 0
+      );
       const heatMult =
         typeof activity.suspicionMultiplier === 'number'
           ? Math.max(0.5, Math.min(1.4, activity.suspicionMultiplier))
           : 1;
-      const scaledReward = Math.round(cfg.reward * rewardMult);
       const scaledHeat = Math.max(3, Math.round(cfg.heat * heatMult));
-      const committedForMafia = Boolean(state.membership || targetOrg);
       let crimeCut: { netProfit: number; tribute: number };
       if (state.membership) {
-        crimeCut = applyMafiaProfitCut(state, scaledReward, {
+        crimeCut = applyMafiaProfitCut(state, payout.grossReward, {
           countAsMafiaProfit: true,
           notorietyBonus: activity.crimeType === 'assalto' ? 3 : activity.crimeType === 'contrabando' ? 2 : 1,
-          rateOverride: 0.3,
+          rateOverride: FAMILY_CRIME_TRIBUTE_RATE,
         });
       } else if (committedForMafia) {
-        const tribute = Math.round(scaledReward * 0.3);
-        crimeCut = { netProfit: Math.max(0, scaledReward - tribute), tribute };
+        crimeCut = { netProfit: payout.netProfit, tribute: payout.tribute };
       } else {
-        crimeCut = { netProfit: scaledReward, tribute: 0 };
+        crimeCut = { netProfit: payout.grossReward, tribute: 0 };
       }
       state.finances.cash += crimeCut.netProfit;
       state.police.suspicion = clampSuspicion(state.police.suspicion + scaledHeat, state.police.fugitive);
-      attr.reputacao = clamp(attr.reputacao + 2);
-      markMonthlyActivity(state, 'boostedReputation');
+      const repGain = Math.max(cfg.personalRepGain, cfg.orgRepGain);
       let orgRepInfo = '';
-      if (targetOrg) {
-        const nextOrgRep = addOrgReputation(state, targetOrg.id, cfg.orgRepGain);
-        orgRepInfo = ` · +${cfg.orgRepGain}% Reputação com ${targetOrg.name} (${nextOrgRep}%)`;
+      if (repGain > 0) {
+        const prevRep = attr.reputacao;
+        const nextRep = addOrgReputation(state, targetOrg?.id || '', repGain);
+        const actualDelta = nextRep - prevRep;
+        markMonthlyActivity(state, 'boostedReputation');
+        if (actualDelta > 0) {
+          orgRepInfo = ` · +${actualDelta} Reputação`;
+        }
       }
       const tributeLabel = targetOrg ? `30% para ${targetOrg.name}` : '30% para a Família';
       const tributeInfo =
@@ -5142,14 +5360,12 @@ export function performActivity(
             ? Math.max(1, Math.min(6, Math.round(activity.rolledNumber)))
             : 1 + Math.floor(rng() * 6);
         if (rolled === chosen) {
-          const gambleCut = applyMafiaProfitCut(state, stake);
-          state.finances.cash += gambleCut.netProfit;
+          // Cassino é isento de tributos da Máfia
+          state.finances.cash += stake;
           attr.felicidade = clamp(attr.felicidade + 7);
-          const tributeNote =
-            gambleCut.tribute > 0 ? ` (Tributo máfia: -${formatCurrency(gambleCut.tribute)})` : '';
           return {
             nextState: state,
-            message: `Dado caiu em ${rolled}! Você acertou e dobrou sua aposta (+${formatCurrency(gambleCut.netProfit)} líquido / ${formatCurrency(stake * 2)} no total)${tributeNote}.`,
+            message: `Dado caiu em ${rolled}! Você acertou e dobrou sua aposta (+${formatCurrency(stake)} líquido / ${formatCurrency(stake * 2)} no total).`,
             success: true,
           };
         }
@@ -5162,13 +5378,12 @@ export function performActivity(
         };
       }
       if (rng() < 0.46) {
-        const gambleCut = applyMafiaProfitCut(state, stake);
-        state.finances.cash += gambleCut.netProfit;
+        // Cassino é isento de tributos da Máfia
+        state.finances.cash += stake;
         attr.felicidade = clamp(attr.felicidade + 5);
-        const tributeNote = gambleCut.tribute > 0 ? ` (Tributo máfia: -${formatCurrency(gambleCut.tribute)})` : '';
         return {
           nextState: state,
-          message: `Vitória na mesa! Você ganhou +${formatCurrency(gambleCut.netProfit)}${tributeNote}.`,
+          message: `Vitória na mesa! Você ganhou +${formatCurrency(stake)}.`,
           success: true,
         };
       }
@@ -5181,7 +5396,7 @@ export function performActivity(
         return { nextState: state, message: 'Disponível a partir dos 4 anos de idade.', success: false };
       }
       if (alreadyDoneThisMonth('dev_hobby')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'dev_hobby');
       recordActivityUse('dev_hobby');
@@ -5190,16 +5405,12 @@ export function performActivity(
       const intelGain = scaleGainByWear(rng() < 0.45 ? 1 : 0, usesBefore);
       attr.felicidade = clamp(attr.felicidade + hapGain);
       attr.inteligencia = clamp(attr.inteligencia + intelGain);
-      addTimeline(
-        state,
-        'vida',
-        'Praticar Hobby Pessoal',
-        'Você dedicou tempo a um passatempo pessoal, renovando o ânimo e a criatividade.'
-      );
+      const hobbyScene = HOBBY_SCENES[Math.floor(rng() * HOBBY_SCENES.length)];
+      addTimeline(state, 'vida', 'Praticar Hobby Pessoal', hobbyScene);
       clampAllGameStateBounds(state);
       return {
         nextState: state,
-        message: `Você praticou seu hobby pessoal e elevou seu bem-estar.${getWearFeedbackSuffix(usesBefore)}`,
+        message: `${hobbyScene}${getWearFeedbackSuffix(usesBefore)}`,
         success: true,
       };
     }
@@ -5208,23 +5419,19 @@ export function performActivity(
         return { nextState: state, message: 'Disponível a partir dos 4 anos de idade.', success: false };
       }
       if (alreadyDoneThisMonth('dev_music')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'dev_music');
       recordActivityUse('dev_music');
       markMonthlyActivity(state, 'hadLeisureOrSocial');
       const hapGain = scaleGainByWear(5, usesBefore);
       attr.felicidade = clamp(attr.felicidade + hapGain);
-      addTimeline(
-        state,
-        'vida',
-        'Ouvir Música',
-        'Você separou um momento tranquilo para ouvir música e aliviar o peso da rotina.'
-      );
+      const musicScene = MUSIC_SCENES[Math.floor(rng() * MUSIC_SCENES.length)];
+      addTimeline(state, 'vida', 'Ouvir Música', musicScene);
       clampAllGameStateBounds(state);
       return {
         nextState: state,
-        message: `Momento musical concluído com a mente mais leve.${getWearFeedbackSuffix(usesBefore)}`,
+        message: `${musicScene}${getWearFeedbackSuffix(usesBefore)}`,
         success: true,
       };
     }
@@ -5233,7 +5440,7 @@ export function performActivity(
         return { nextState: state, message: 'Disponível a partir dos 6 anos de idade.', success: false };
       }
       if (alreadyDoneThisMonth('dev_meditate')) {
-        return { nextState: state, message: 'Você já realizou esta atividade neste mês.', success: false };
+        return { nextState: state, message: 'Você já realizou esta atividade nesta rodada.', success: false };
       }
       const usesBefore = getActivityMonthlyCount(state, 'dev_meditate');
       recordActivityUse('dev_meditate');
@@ -5243,16 +5450,12 @@ export function performActivity(
       const healthGain = scaleGainByWear(2, usesBefore);
       attr.felicidade = clamp(attr.felicidade + hapGain);
       attr.saude = clamp(attr.saude + healthGain);
-      addTimeline(
-        state,
-        'saude',
-        'Caminhar e Meditar',
-        'Você caminhou ao ar livre e praticou respiração serena, equilibrando corpo e humor.'
-      );
+      const meditateScene = MEDITATE_SCENES[Math.floor(rng() * MEDITATE_SCENES.length)];
+      addTimeline(state, 'saude', 'Meditar', meditateScene);
       clampAllGameStateBounds(state);
       return {
         nextState: state,
-        message: `Caminhada e meditação concluídas com serenidade.${getWearFeedbackSuffix(usesBefore)}`,
+        message: `${meditateScene}${getWearFeedbackSuffix(usesBefore)}`,
         success: true,
       };
     }
@@ -5265,7 +5468,7 @@ export function performActivity(
         return { nextState: state, message: 'Turma escolar indisponível.', success: false };
       }
       if (sc.teacherTalkedStep === state.fortnightsElapsed) {
-        return { nextState: state, message: `Você já conversou com ${sc.teacher.name} neste mês.`, success: false };
+        return { nextState: state, message: `Você já conversou com ${sc.teacher.name} nesta rodada.`, success: false };
       }
       sc.teacherTalkedStep = state.fortnightsElapsed;
       sc.teacher.relation = clamp(sc.teacher.relation + 8);
@@ -5303,7 +5506,7 @@ export function performActivity(
       if (sc.studentInteractedSteps[student.id] === state.fortnightsElapsed) {
         return {
           nextState: state,
-          message: `Você já interagiu com ${student.name} neste mês.`,
+          message: `Você já interagiu com ${student.name} nesta rodada.`,
           success: false,
         };
       }
@@ -5471,7 +5674,7 @@ export const PYRAMID_COMMAND_RANKS: MafiaRank[] = ['Chefe', 'Conselheiro', 'Subc
 
 export const PYRAMID_SLOTS_BY_RANK: Record<MafiaRank, { slots: number; baseAge: number }> = {
   Chefe: { slots: 1, baseAge: 54 },
-  Conselheiro: { slots: 2, baseAge: 48 },
+  Conselheiro: { slots: 1, baseAge: 48 },
   Subchefe: { slots: 2, baseAge: 44 },
   Caporegime: { slots: 3, baseAge: 39 },
   Soldado: { slots: 4, baseAge: 31 },
@@ -5480,15 +5683,15 @@ export const PYRAMID_SLOTS_BY_RANK: Record<MafiaRank, { slots: number; baseAge: 
 
 const ORG_MEMBER_NAMES_BY_ORIGIN: Record<string, { first: string[]; last: string[] }> = {
   belladonna: {
-    first: ['Marco', 'Santino', 'Salvatore', 'Enzo', 'Carmine', 'Matteo', 'Paolo', 'Vito', 'Dante', 'Gino', 'Luca', 'Carlo'],
+    first: ['Marco', 'Santino', 'Salvatore', 'Enzo', 'Carmine', 'Matteo', 'Paolo', 'Vito', 'Dante', 'Gino', 'Luca', 'Carlo', 'Filippo', 'Alessio', 'Ettore', 'Riccardo', 'Stefano', 'Tiziano'],
     last: ['Belladonna', 'Rinaldi', 'Moretti', 'Conti', 'Ferraro', 'Lombardi', 'Gallo', 'Greco', 'Marino', 'Romano'],
   },
   ndrangheta: {
-    first: ['Domenico', 'Pasquale', 'Giuseppe', 'Antonio', 'Francesco', 'Rocco', 'Rosario', 'Nicola', 'Pietro', 'Michele', 'Bruno', 'Giorgio'],
+    first: ['Domenico', 'Pasquale', 'Giuseppe', 'Antonio', 'Francesco', 'Rocco', 'Rosario', 'Nicola', 'Pietro', 'Michele', 'Bruno', 'Giorgio', 'Sandro', 'Saverio', 'Cosimo', 'Eugenio', 'Franco', 'Nino'],
     last: ['Mancuso', 'Piromalli', 'De Stefano', 'Nirta', 'Strangio', 'Barbaro', 'Morabito', 'Pelle', 'Romeo', 'Pesce'],
   },
   camorra: {
-    first: ['Gennaro', 'Ciro', 'Raffaele', 'Vincenzo', 'Luigi', 'Gaetano', 'Emanuele', 'Fabio', 'Lorenzo', 'Sergio', 'Massimo', 'Claudio'],
+    first: ['Gennaro', 'Ciro', 'Raffaele', 'Vincenzo', 'Luigi', 'Gaetano', 'Emanuele', 'Fabio', 'Lorenzo', 'Sergio', 'Massimo', 'Claudio', 'Aniello', 'Pasqualino', 'Carmelo', 'Dario', 'Giacomo', 'Umberto'],
     last: ['Di Lauro', 'Esposito', 'Russo', 'Savastano', 'Licciardi', 'Contini', 'Mallardo', 'Schiavone', 'Amato', 'Pagano'],
   },
 };
@@ -5545,18 +5748,38 @@ export interface OrgHierarchySlotMember {
 }
 
 /** Monta a lista de personagens pertencentes a cada cargo na pirâmide hierárquica com ficha completa */
+function extractGivenName(fullName: string): string {
+  return fullName
+    .replace(/^Don\s+/i, '')
+    .trim()
+    .split(/\s+/)[0]
+    .toLowerCase();
+}
+
 export function getOrgHierarchyMembers(
   state: GameState,
   org: Organization,
-  rank: MafiaRank
+  rank: MafiaRank,
+  sharedUsedNames?: Set<string>,
+  sharedUsedFirstNames?: Set<string>
 ): OrgHierarchySlotMember[] {
   const cfg = PYRAMID_SLOTS_BY_RANK[rank];
   const rankLabel = getOrgRankLabel(rank, org.id);
   const isPlayerTier = state.membership?.orgId === org.id && state.membership?.rank === rank;
   const members: OrgHierarchySlotMember[] = [];
+  const playerFullName = `${state.character.firstName} ${state.character.lastName}`.trim();
+  const usedNames = sharedUsedNames ?? new Set<string>();
+  const usedFirstNames = sharedUsedFirstNames ?? new Set<string>();
+  usedNames.add(playerFullName);
+  usedFirstNames.add(extractGivenName(playerFullName));
+  if (org.leader) {
+    usedNames.add(org.leader);
+    usedFirstNames.add(extractGivenName(org.leader));
+  }
 
   if (rank === 'Chefe') {
     const leader = getEffectiveOrgLeader(org, state);
+    usedNames.add(leader.name);
     if (leader.isPlayer) {
       members.push({
         slotKey: `${org.id}:Chefe:player`,
@@ -5606,7 +5829,7 @@ export function getOrgHierarchyMembers(
     members.push({
       slotKey: `${org.id}:${rank}:player`,
       id: `player-${rank}`,
-      name: `${state.character.firstName} ${state.character.lastName}`.trim(),
+      name: playerFullName,
       rank,
       rankLabel,
       avatar: state.character.avatar,
@@ -5615,11 +5838,6 @@ export function getOrgHierarchyMembers(
       isLeader: false,
     });
   }
-
-  const usedNames = new Set<string>([
-    `${state.character.firstName} ${state.character.lastName}`.trim(),
-    org.leader,
-  ]);
 
   const realOrgNpcs = state.relationships.filter(
     (r) => r.alive && r.orgId === org.id && r.mafiaRank === rank
@@ -5663,19 +5881,48 @@ export function getOrgHierarchyMembers(
     const baseAvatar = generateNpcAvatar('M', rng);
 
     let fullName = '';
-    for (let tries = 0; tries < 8; tries++) {
+    for (let tries = 0; tries < 36; tries++) {
       const f = namePool.first[Math.floor(rng() * namePool.first.length)];
       const l = namePool.last[Math.floor(rng() * namePool.last.length)];
       const candidate = `${f} ${l}`;
-      if (!usedNames.has(candidate)) {
+      const given = extractGivenName(candidate);
+      if (!usedNames.has(candidate) && !usedFirstNames.has(given)) {
         fullName = candidate;
         break;
       }
     }
     if (!fullName) {
-      fullName = `${namePool.first[slotIdx % namePool.first.length]} ${namePool.last[(slotIdx + generation) % namePool.last.length]}`;
+      for (let fi = 0; fi < namePool.first.length; fi++) {
+        const f = namePool.first[(fi + slotIdx) % namePool.first.length];
+        if (usedFirstNames.has(extractGivenName(f))) continue;
+        const l = namePool.last[(fi + slotIdx + generation) % namePool.last.length];
+        const candidate = `${f} ${l}`;
+        if (!usedNames.has(candidate)) {
+          fullName = candidate;
+          break;
+        }
+      }
+    }
+    if (!fullName) {
+      outer: for (let fi = 0; fi < namePool.first.length; fi++) {
+        for (let li = 0; li < namePool.last.length; li++) {
+          const candidate = `${namePool.first[(fi + slotIdx) % namePool.first.length]} ${
+            namePool.last[(li + generation) % namePool.last.length]
+          }`;
+          if (!usedNames.has(candidate)) {
+            fullName = candidate;
+            break outer;
+          }
+        }
+      }
+    }
+    if (!fullName) {
+      fullName = `${namePool.first[slotIdx % namePool.first.length]} ${
+        namePool.last[(slotIdx + generation) % namePool.last.length]
+      } ${slotIdx + 2}`;
     }
     usedNames.add(fullName);
+    usedFirstNames.add(extractGivenName(fullName));
 
     const age = Math.max(19, cfg.baseAge + Math.floor(rng() * 11) - 4);
     const personality = PERSONALITIES[Math.floor(rng() * PERSONALITIES.length)];
@@ -5718,11 +5965,39 @@ export function getOrgHierarchyMembers(
   return members;
 }
 
+/** Constrói toda a pirâmide hierárquica da família garantindo nomes únicos entre todos os cargos */
+export function getAllOrgHierarchyByRank(
+  state: GameState,
+  org: Organization
+): Record<MafiaRank, OrgHierarchySlotMember[]> {
+  const sharedUsedNames = new Set<string>([
+    `${state.character.firstName} ${state.character.lastName}`.trim(),
+    org.leader,
+  ]);
+  const sharedUsedFirstNames = new Set<string>([
+    extractGivenName(`${state.character.firstName} ${state.character.lastName}`.trim()),
+    extractGivenName(org.leader),
+  ]);
+  for (const rel of state.relationships) {
+    if (rel.alive && rel.orgId === org.id) {
+      sharedUsedNames.add(rel.name);
+      sharedUsedFirstNames.add(extractGivenName(rel.name));
+    }
+  }
+  const order: MafiaRank[] = ['Chefe', 'Conselheiro', 'Subchefe', 'Caporegime', 'Soldado', 'Associado'];
+  const byRank = {} as Record<MafiaRank, OrgHierarchySlotMember[]>;
+  for (const rank of order) {
+    byRank[rank] = getOrgHierarchyMembers(state, org, rank, sharedUsedNames, sharedUsedFirstNames);
+  }
+  return byRank;
+}
+
 export function performOrgAction(
   prevState: GameState,
   action:
     | { type: 'join'; orgId: string }
     | { type: 'mission'; missionId: string; minigameMultiplier?: number; suspicionMultiplier?: number }
+    | { type: 'flee_mission'; missionId: string }
     | { type: 'request_promotion' }
     | { type: 'challenge_leader' }
     | { type: 'rename_org'; newName: string }
@@ -5756,7 +6031,7 @@ export function performOrgAction(
       if (orgRep < MIN_ORG_JOIN_REPUTATION) {
         return {
           nextState: state,
-          message: `Para ingressar na ${org.name}, você precisa de no mínimo ${MIN_ORG_JOIN_REPUTATION}% de reputação com esta Família (atual: ${orgRep}%). Realize roubos e crimes relacionados a ela na aba Atividades.`,
+          message: `Para ingressar na ${org.name}, você precisa de no mínimo ${MIN_ORG_JOIN_REPUTATION} de reputação com esta Família (atual: ${orgRep}/100). Realize roubos e crimes relacionados a ela na aba Atividades.`,
           success: false,
         };
       }
@@ -5786,10 +6061,20 @@ export function performOrgAction(
         state,
         'organizacao',
         `Batismo na ${org.name}`,
-        `Com ${orgRep}% de reputação junto à Família, você ingressou na ${org.name} como ${entryRankLabel}.`
+        `Com ${orgRep} de reputação junto à Família, você ingressou na ${org.name} como ${entryRankLabel}.`
       );
       checkAndUnlockAchievements(state);
       return { nextState: state, message: `Bem-vindo à ${org.name}! Você agora é ${entryRankLabel}.`, success: true };
+    }
+    case 'flee_mission': {
+      if (!state.monthlyActivityCounts) state.monthlyActivityCounts = {};
+      const key = `org_mission:${action.missionId}`;
+      state.monthlyActivityCounts[key] = (state.monthlyActivityCounts[key] || 0) + 1;
+      return {
+        nextState: state,
+        message: 'Você recuou da operação. Só poderá tentar novamente na próxima rodada.',
+        success: false,
+      };
     }
     case 'mission': {
       if (!state.membership) return { nextState: state, message: 'Entre em uma Família primeiro.', success: false };
@@ -5799,6 +6084,12 @@ export function performOrgAction(
       if (!spec) {
         return { nextState: state, message: 'Esta operação não corresponde ao seu cargo atual na Família.', success: false };
       }
+      const missionKey = `org_mission:${action.missionId}`;
+      if (getActivityMonthlyCount(state, missionKey) >= 1) {
+        return { nextState: state, message: 'Esta operação só pode ser tentada novamente na próxima rodada.', success: false };
+      }
+      if (!state.monthlyActivityCounts) state.monthlyActivityCounts = {};
+      state.monthlyActivityCounts[missionKey] = (state.monthlyActivityCounts[missionKey] || 0) + 1;
       const rankIdx = MAFIA_RANKS.indexOf(state.membership.rank);
 
       const bonus = (attr.inteligencia + attr.reputacao + attr.saude) / 600;
@@ -5869,7 +6160,7 @@ export function performOrgAction(
       checkAndUnlockAchievements(state);
       return {
         nextState: state,
-        message: `${spec.title} concluída! +${formatCurrency(cut.netProfit)}${tributeLabel} · Notoriedade: ${state.membership.notoriety ?? 0}%.`,
+        message: `${spec.title} concluída! +${formatCurrency(cut.netProfit)}${tributeLabel} · Notoriedade: ${state.membership.notoriety ?? 0}/100.`,
         success: true,
       };
     }
@@ -5895,9 +6186,11 @@ export function performOrgAction(
       const curNotoriety = state.membership.notoriety ?? 0;
       const lifestyle = calculateLifestyleStatus(state);
       const effectiveRep = attr.reputacao + Math.floor(lifestyle.summitCredibilityBonus / 2);
+      const totalMissionsWithCrimes =
+        state.membership.missionsCompleted + (state.careerStats?.crimesCommitted ?? 0);
       if (
         effectiveRep < req.minReputacao ||
-        state.membership.missionsCompleted < req.minMissions ||
+        totalMissionsWithCrimes < req.minMissions ||
         monthsInOrg < req.minMonthsInOrg ||
         curNotoriety < req.minNotoriety
       ) {
@@ -5913,7 +6206,7 @@ export function performOrgAction(
         );
         return {
           nextState: state,
-          message: `Promoção negada para ${nextRankLabel}! A precipitação reduziu seus atributos (-5 Reputação, -5% Notoriedade). Requisitos: Reputação ${req.minReputacao}, Notoriedade ${req.minNotoriety}%, ${req.minMissions} missões e ${req.minMonthsInOrg} meses (atual: ${monthsInOrg} meses).`,
+          message: `Promoção negada para ${nextRankLabel}! A precipitação reduziu sua moral (-5 Reputação, -5% Notoriedade).`,
           success: false,
         };
       }
@@ -6028,23 +6321,60 @@ export function performOrgAction(
 
         if (isBossTarget) {
           const topRankLabel = getOrgRankLabel('Chefe', org.id);
-          org.leader = `${state.character.firstName} ${state.character.lastName}`.trim();
-          org.leaderAvatar = { ...state.character.avatar };
-          state.membership.rank = 'Chefe';
-          attr.reputacao = clamp(attr.reputacao + 10);
-          attr.lealdade = attr.reputacao;
+          const consLabel = getOrgRankLabel('Conselheiro', org.id);
           attr.saude = clamp(attr.saude - (method.id === 'veneno' || method.id === 'freios' ? 4 : 14));
+
+          if (state.membership.rank === 'Conselheiro') {
+            org.leader = `${state.character.firstName} ${state.character.lastName}`.trim();
+            org.leaderAvatar = { ...state.character.avatar };
+            state.membership.rank = 'Chefe';
+            attr.reputacao = clamp(attr.reputacao + 10);
+            attr.lealdade = attr.reputacao;
+            addTimeline(
+              state,
+              'organizacao',
+              `Golpe Fatal (${method.label}): ${action.memberName}`,
+              `${action.memberName} (${targetRankLabel}) foi ${method.pastTenseVerb} e você, como ${consLabel}, assumiu o posto de ${topRankLabel} da ${org.name}.`,
+              `+10 Reputação · +${suspGain} Suspeita`
+            );
+            checkAndUnlockAchievements(state);
+            return {
+              nextState: state,
+              message: `${action.memberName} foi ${method.pastTenseVerb}! Como ${consLabel}, você assumiu como ${topRankLabel} da ${org.name}.`,
+              success: true,
+            };
+          }
+
+          // When a non-Consigliere kills the Don, the family's single Consigliere assumes leadership.
+          const consigliere = getOrgHierarchyMembers(state, org, 'Conselheiro').find((m) => !m.isPlayer);
+          const successorName = consigliere?.name || `${consLabel} da ${org.name}`;
+          if (consigliere) {
+            org.leader = consigliere.name;
+            org.leaderAvatar = { ...consigliere.avatar };
+            if (!state.eliminatedHierarchySlots) state.eliminatedHierarchySlots = {};
+            state.eliminatedHierarchySlots[consigliere.slotKey] =
+              (state.eliminatedHierarchySlots[consigliere.slotKey] ?? 0) + 1;
+            if (consigliere.relationshipId) {
+              const relNpc = state.relationships.find((r) => r.id === consigliere.relationshipId);
+              if (relNpc) {
+                relNpc.mafiaRank = 'Chefe';
+                relNpc.profession = `${topRankLabel} ${formatOrgPreposition(org.name)}`;
+              }
+            }
+          }
+          attr.reputacao = clamp(attr.reputacao + 12);
+          attr.lealdade = attr.reputacao;
           addTimeline(
             state,
             'organizacao',
             `Golpe Fatal (${method.label}): ${action.memberName}`,
-            `${action.memberName} (${targetRankLabel}) foi ${method.pastTenseVerb} e você assumiu o posto de ${topRankLabel} da ${org.name}.`,
-            `+10 Rep · +${suspGain} Suspeita`
+            `${action.memberName} (${targetRankLabel}) foi ${method.pastTenseVerb}. Seguindo a hierarquia, o ${consLabel} ${successorName} assumiu como novo ${topRankLabel} da ${org.name}.`,
+            `+12 Reputação · +${suspGain} Suspeita`
           );
           checkAndUnlockAchievements(state);
           return {
             nextState: state,
-            message: `${action.memberName} foi ${method.pastTenseVerb}! Você sobreviveu ao golpe e assumiu como ${topRankLabel} da ${org.name}.`,
+            message: `${action.memberName} foi ${method.pastTenseVerb}! O ${consLabel} ${successorName} assumiu como ${topRankLabel} da ${org.name}.`,
             success: true,
           };
         }
@@ -6060,7 +6390,7 @@ export function performOrgAction(
             'organizacao',
             `Execução Interna Suspeita (${method.label}): ${action.memberName}`,
             `${action.memberName} (${targetRankLabel}) foi ${method.pastTenseVerb}, mas oficiais da ${org.name} desconfiaram da sua participação e você sofreu represálias.`,
-            `-18 Rep · -18 Saúde · +${suspGain} Suspeita`
+            `-18 Reputação · -18 Saúde · +${suspGain} Suspeita`
           );
           return {
             nextState: state,
@@ -6076,7 +6406,7 @@ export function performOrgAction(
           'organizacao',
           `Queima de Arquivo (${method.label}): ${action.memberName}`,
           `${action.memberName} (${targetRankLabel}) foi ${method.pastTenseVerb} dentro da ${org.name}.`,
-          `+6 Rep · +${suspGain} Suspeita`
+          `+6 Reputação · +${suspGain} Suspeita`
         );
         return {
           nextState: state,
@@ -6085,112 +6415,24 @@ export function performOrgAction(
         };
       }
 
-      // ATENTADO FRACASSADO — consequências extremamente severas!
-      const healthLoss = isBossTarget ? 45 : targetRankIdx >= 3 ? 36 : 28;
-      const repLoss = isBossTarget ? 34 : targetRankIdx >= 3 ? 26 : 20;
-      const suspLoss = Math.max(16, (isBossTarget ? 30 : 22) + method.suspicionModifier);
-      attr.saude = clamp(attr.saude - healthLoss);
-      attr.felicidade = clamp(attr.felicidade - 22);
-      attr.reputacao = clamp(attr.reputacao - repLoss);
+      // ATENTADO FRACASSADO — emboscada fatal garantida por traição!
+      const deathReason = `Emboscado e morto por traição pela ${org.name} após falhar na tentativa de ${method.label.toLowerCase()} ${action.memberName} (${targetRankLabel}).`;
+      attr.saude = 0;
+      attr.felicidade = 0;
+      attr.reputacao = clamp(attr.reputacao - (isBossTarget ? 34 : 24));
       attr.lealdade = attr.reputacao;
-      state.police.suspicion = clampSuspicion(state.police.suspicion + suspLoss, state.police.fugitive);
-
-      const lethalBase = isBossTarget
-        ? 0.48
-        : targetRankIdx >= 3
-        ? 0.36
-        : targetRankIdx >= 2
-        ? 0.26
-        : 0.18;
-      const lethalChance = Math.max(0.12, Math.min(0.68, lethalBase + method.retaliationModifier));
-
-      if (
-        rollLethalRisk(
-          state,
-          lethalChance,
-          `Executado pela escolta da ${org.name} após tentar ${method.label.toLowerCase()} ${action.memberName} (${targetRankLabel}).`,
-          rng
-        )
-      ) {
-        return {
-          nextState: state,
-          message: state.character.deathReason || 'Você foi executado após a tentativa de eliminação falhar.',
-          success: false,
-        };
-      }
-
-      // Se sobreviveu ao contra-ataque, risco muito alto de expulsão da família ou prisão imediata
-      const fateRoll = rng();
-      if (fateRoll < 0.42) {
-        state.membership = null;
-        if (!state.orgReputations) state.orgReputations = {};
-        state.orgReputations[org.id] = 0;
-        addTimeline(
-          state,
-          'organizacao',
-          `Traição Descoberta · Expulso da ${org.name}`,
-          `Sua tentativa de ${method.label.toLowerCase()} ${action.memberName} (${targetRankLabel}) falhou. Você escapou ferido, mas foi expulso da família como traidor.`,
-          `-${healthLoss} Saúde · -${repLoss} Rep · Expulso`
-        );
-        return {
-          nextState: state,
-          message: `DESASTRE! ${action.memberName} sobreviveu ao ataque (${method.label}). A ${org.name} descobriu a traição e expulsou você (-${healthLoss} Saúde, -${repLoss} Reputação)!`,
-          success: false,
-        };
-      }
-
-      if (fateRoll < 0.68) {
-        const sentenceDays = isBossTarget ? 720 : 360;
-        const priorFugitiveDays = state.police.fugitive ? Math.max(0, state.police.fugitiveDaysOwed || 0) : 0;
-        const addedDays = sentenceDays + priorFugitiveDays;
-        const wasImprisoned = state.police.imprisoned;
-        state.police.imprisoned = true;
-        applyImprisonmentHappinessShock(state, wasImprisoned);
-        state.police.fugitive = false;
-        state.police.fugitiveDaysOwed = 0;
-        state.police.suspicion = Math.min(100, state.police.suspicion);
-        state.police.activeCase = null;
-        state.police.prisonDaysLeft = (state.police.prisonDaysLeft || 0) + addedDays;
-        state.police.prisonSentenceTotalDays = Math.max(
-          state.police.prisonDaysLeft,
-          (state.police.prisonSentenceTotalDays || 0) + addedDays
-        );
-        state.police.prisonCrimeSeverity = 3;
-        state.police.prisonActivitiesDoneThisMonth = [];
-        state.character.job = null;
-        state.character.jobAsCover = false;
-        const totalMonths = Math.max(1, Math.round(state.police.prisonDaysLeft / 30));
-        state.police.criminalRecord.push(`Tentativa de homicídio (${method.label}) contra ${action.memberName}`);
-        state.careerStats.arrests += 1;
-        addTimeline(
-          state,
-          'policia',
-          `Preso após Atentado Fracassado contra ${action.memberName}`,
-          priorFugitiveDays > 0
-            ? `A emboscada (${method.label}) contra ${action.memberName} saiu do controle e você foi recapturado. A nova pena (${Math.round(sentenceDays / 30)}m) somou-se à condenação anterior pendente (${formatPrisonRemaining(priorFugitiveDays)}). Total: ${formatPrisonRemaining(state.police.prisonDaysLeft)} (-50 Felicidade).`
-            : `A emboscada (${method.label}) contra ${action.memberName} saiu do controle e a polícia cercou o local. Você foi preso por ${totalMonths} meses (-50 Felicidade).`,
-          `-${healthLoss} Saúde · Prisão (${totalMonths}m)`
-        );
-        return {
-          nextState: state,
-          message:
-            priorFugitiveDays > 0
-              ? `Atentado fracassado (${method.label})! Recapturado com pena acumulada (${formatPrisonRemaining(state.police.prisonDaysLeft)}, -50 Felicidade).`
-              : `Atentado fracassado (${method.label})! A escolta reagiu, a polícia cercou a cena e você foi preso (${totalMonths} meses, -50 Felicidade).`,
-          success: false,
-        };
-      }
-
+      state.character.alive = false;
+      state.character.deathReason = deathReason;
       addTimeline(
         state,
         'organizacao',
-        `Atentado Fracassado (${method.label}) contra ${action.memberName}`,
-        `${action.memberName} (${targetRankLabel}) escapou da tentativa de ${method.label.toLowerCase()} e seus homens retaliaram brutalmente.`,
-        `-${healthLoss} Saúde · -${repLoss} Rep · +${suspLoss} Suspeita`
+        'Emboscado e Morto por Traição',
+        `${action.memberName} (${targetRankLabel}) escapou da tentativa de ${method.label.toLowerCase()}. A ${org.name} cercou você em uma emboscada fatal e encerrou sua vida por traição.`,
+        'Traição Fatal'
       );
       return {
         nextState: state,
-        message: `Tentativa fracassada (${method.label})! ${action.memberName} escapou e a retaliação foi brutal (-${healthLoss} Saúde, -${repLoss} Reputação, +${suspLoss} Suspeita).`,
+        message: deathReason,
         success: false,
       };
     }
@@ -6440,7 +6682,7 @@ export function performBusinessAction(
       biz.accountant.loyalty = clamp(biz.accountant.loyalty + 14);
       return {
         nextState: state,
-        message: `Salário de ${biz.accountant.name} reajustado para ${formatCurrency(biz.accountant.monthlySalary)}/mês (+14 Lealdade).`,
+        message: `Salário de ${biz.accountant.name} reajustado para ${formatCurrency(biz.accountant.monthlySalary)}/rodada (+14 Lealdade).`,
         success: true,
       };
     }
@@ -6623,7 +6865,7 @@ export function performFinanceAction(
       if (monthlyIncome <= monthlyInstallment) {
         return {
           nextState: state,
-          message: `Empréstimo negado pelo banco! Sua renda mensal (${formatCurrency(monthlyIncome)}) precisa ser maior que a parcela mensal (${formatCurrency(monthlyInstallment)}).`,
+          message: `Empréstimo negado pelo banco! Sua renda por rodada (${formatCurrency(monthlyIncome)}) precisa ser maior que a parcela (${formatCurrency(monthlyInstallment)}).`,
           success: false,
         };
       }
@@ -6642,11 +6884,11 @@ export function performFinanceAction(
         state,
         'financas',
         'Empréstimo Bancário (Juros Abusivos)',
-        `Você tomou empréstimo de ${formatCurrency(rawAmt)} com juros abusivos de ${Math.round(ABUSIVE_LOAN_INTEREST_RATE * 100)}% ao ano (parcela est. ${formatCurrency(monthlyInstallment)}/mês).`
+        `Você tomou empréstimo de ${formatCurrency(rawAmt)} com juros abusivos de ${((ABUSIVE_LOAN_INTEREST_RATE / 12) * 100).toFixed(1).replace('.', ',')}% por rodada (parcela estimada ${formatCurrency(monthlyInstallment)} por rodada).`
       );
       return {
         nextState: state,
-        message: `Empréstimo de ${formatCurrency(rawAmt)} liberado com juros abusivos (${Math.round(ABUSIVE_LOAN_INTEREST_RATE * 100)}% ao ano · parcela ${formatCurrency(monthlyInstallment)}/mês)!`,
+        message: `Empréstimo de ${formatCurrency(rawAmt)} liberado com juros abusivos (${((ABUSIVE_LOAN_INTEREST_RATE / 12) * 100).toFixed(1).replace('.', ',')}% por rodada · parcela ${formatCurrency(monthlyInstallment)} por rodada)!`,
         success: true,
       };
     }
@@ -6754,16 +6996,26 @@ export function performFinanceAction(
       if (prop.rentToggledThisMonth) {
         return {
           nextState: state,
-          message: `O status de aluguel de ${prop.name} só pode ser alterado 1 vez por mês. Avance para o próximo mês para alterar novamente.`,
+          message: `O status de aluguel de ${prop.name} só pode ser alterado 1 vez por rodada. Avance para a próxima rodada para alterar novamente.`,
           success: false,
         };
+      }
+      if (!prop.forRent) {
+        const parkedCount = getPropertyGarageOccupancy(state, prop.id);
+        if (parkedCount > 0) {
+          return {
+            nextState: state,
+            message: `Não é possível alugar ${prop.name}: existem ${parkedCount} ${parkedCount === 1 ? 'veículo estacionado' : 'veículos estacionados'} na garagem. Remova ou venda ${parkedCount === 1 ? 'o veículo' : 'os veículos'} antes de alugar.`,
+            success: false,
+          };
+        }
       }
       prop.forRent = !prop.forRent;
       prop.rentToggledThisMonth = true;
       return {
         nextState: state,
         message: prop.forRent
-          ? `${prop.name} colocado para aluguel (+${formatCurrency(prop.annualRentIncome)}/ano).`
+          ? `${prop.name} colocado para aluguel (+${formatCurrency(Math.round(prop.annualRentIncome / 12))} por rodada).`
           : `${prop.name} retirado do aluguel (uso próprio).`,
         success: true,
       };
@@ -6818,12 +7070,26 @@ export function performFinanceAction(
       if (!tpl) return { nextState: state, message: 'Veículo inválido.', success: false };
       const targetProp = action.garagePropertyId
         ? state.finances.properties.find((p) => p.id === action.garagePropertyId)
-        : state.finances.properties.find((p) => getPropertyGarageOccupancy(state, p.id) < (p.garageCapacity || 1));
+        : state.finances.properties.find(
+            (p) => !p.forRent && getPropertyGarageOccupancy(state, p.id) < (p.garageCapacity || 1)
+          );
 
       if (!targetProp) {
+        const hasOnlyRentedWithSpace = state.finances.properties.some(
+          (p) => p.forRent && getPropertyGarageOccupancy(state, p.id) < (p.garageCapacity || 1)
+        );
         return {
           nextState: state,
-          message: 'Todas as suas garagens estão lotadas! Compre um imóvel com mais vagas ou venda um veículo.',
+          message: hasOnlyRentedWithSpace
+            ? 'Casas alugadas não podem receber veículos novos! Retire um imóvel do aluguel ou compre outra casa.'
+            : 'Todas as suas garagens estão lotadas! Compre um imóvel com mais vagas ou venda um veículo.',
+          success: false,
+        };
+      }
+      if (targetProp.forRent) {
+        return {
+          nextState: state,
+          message: `${targetProp.name} está alugada e não pode receber veículos novos. Retire do aluguel ou escolha outra casa.`,
           success: false,
         };
       }
@@ -6915,6 +7181,13 @@ export function performFinanceAction(
       if (!veh) return { nextState: state, message: 'Veículo não encontrado.', success: false };
       const targetProp = state.finances.properties.find((p) => p.id === action.targetPropertyId);
       if (!targetProp) return { nextState: state, message: 'Imóvel de destino não encontrado.', success: false };
+      if (targetProp.forRent) {
+        return {
+          nextState: state,
+          message: `Não é possível transferir ${veh.name} para ${targetProp.name} porque este imóvel está alugado.`,
+          success: false,
+        };
+      }
       if (veh.garagePropertyId === targetProp.id) {
         return { nextState: state, message: `${veh.name} já está guardado na garagem de ${targetProp.name}.`, success: false };
       }
@@ -7069,12 +7342,12 @@ export function performFinanceAction(
           state,
           'financas',
           `Alimentação: ${target.name}`,
-          `Categoria mensal de alimentação alterada para ${target.name} (${formatCurrency(target.monthlyCost)}/mês).`
+          `Categoria de alimentação alterada para ${target.name} (${formatCurrency(target.monthlyCost)}/rodada).`
         );
         clampAllGameStateBounds(state);
         return {
           nextState: state,
-          message: `Alimentação alterada para ${target.name} (${formatCurrency(target.monthlyCost)}/mês).`,
+          message: `Alimentação alterada para ${target.name} (${formatCurrency(target.monthlyCost)}/rodada).`,
           success: true,
         };
       }
@@ -7089,12 +7362,12 @@ export function performFinanceAction(
           state,
           'saude',
           `Academia: ${target.name}`,
-          `Plano mensal de academia atualizado para ${target.name} (${formatCurrency(target.monthlyCost)}/mês).`
+          `Plano de academia atualizado para ${target.name} (${formatCurrency(target.monthlyCost)}/rodada).`
         );
         clampAllGameStateBounds(state);
         return {
           nextState: state,
-          message: `Academia alterada para ${target.name} (${formatCurrency(target.monthlyCost)}/mês).`,
+          message: `Academia alterada para ${target.name} (${formatCurrency(target.monthlyCost)}/rodada).`,
           success: true,
         };
       }
@@ -7110,14 +7383,14 @@ export function performFinanceAction(
           'saude',
           `Plano de Saúde: ${target.name}`,
           target.unlocksSpecialists
-            ? `${target.name} contratado (${formatCurrency(target.monthlyCost)}/mês). Especialistas liberados em Ir ao Médico!`
+            ? `${target.name} contratado (${formatCurrency(target.monthlyCost)}/rodada). Especialistas liberados em Ir ao Médico!`
             : `Plano de saúde cancelado. Apenas Clínico Geral disponível.`
         );
         clampAllGameStateBounds(state);
         return {
           nextState: state,
           message: target.unlocksSpecialists
-            ? `${target.name} contratado (${formatCurrency(target.monthlyCost)}/mês)! Especialistas médicos desbloqueados.`
+            ? `${target.name} contratado (${formatCurrency(target.monthlyCost)}/rodada)! Especialistas médicos desbloqueados.`
             : `Plano de saúde cancelado. Apenas Clínico Geral disponível.`,
           success: true,
         };
@@ -7175,7 +7448,7 @@ export function performRelationshipAction(
       if (p.lastActionSteps?.[action.type] === state.fortnightsElapsed) {
         return {
           nextState: state,
-          message: `Você já realizou esta ação com ${pDisplayName} neste mês.`,
+          message: `Você já realizou esta ação com ${pDisplayName} nesta rodada.`,
           success: false,
         };
       }
@@ -7445,7 +7718,50 @@ export function performRelationshipAction(
         diedFromZeroHealth = true;
       }
 
-      const finalOutcomeText = `${resolved.outcomeText}${familyRetaliationText}`;
+      let birthNote = '';
+      if (
+        action.type === 'intimate' &&
+        resolved.tone === 'positive' &&
+        (originalRole === 'Esposa' || originalRole === 'Namorada')
+      ) {
+        const livingChildren = state.relationships.filter((r) => r.role === 'Filho(a)' && r.alive).length;
+        const pregnancyChance = originalRole === 'Esposa' ? 0.28 : 0.15;
+        if (livingChildren < 6 && rng() < pregnancyChance) {
+          const g: 'M' | 'F' = rng() > 0.5 ? 'F' : 'M';
+          const childName = `${g === 'F' ? FEMALE_NAMES[Math.floor(rng() * FEMALE_NAMES.length)] : MALE_NAMES[Math.floor(rng() * MALE_NAMES.length)]} ${state.character.lastName}`;
+          const rawChildAvatar = generateNpcAvatar(g, rng);
+          const childAvatar: AvatarConfig = {
+            ...rawChildAvatar,
+            skinTone: rng() < 0.55 ? state.character.avatar.skinTone : p.avatar.skinTone,
+            hairColor: rng() < 0.55 ? state.character.avatar.hairColor : p.avatar.hairColor,
+            eyeColor: rng() < 0.55 ? state.character.avatar.eyeColor : p.avatar.eyeColor,
+          };
+          state.relationships.push({
+            id: uid('rel', rng),
+            name: childName,
+            role: 'Filho(a)',
+            gender: g,
+            age: 0,
+            personality: PERSONALITIES[Math.floor(rng() * PERSONALITIES.length)],
+            profession: g === 'F' ? 'Recém-nascida' : 'Recém-nascido',
+            relation: 92,
+            trust: 95,
+            alive: true,
+            avatar: childAvatar,
+          });
+          attr.felicidade = clamp(attr.felicidade + 18);
+          state.careerStats.childrenCount += 1;
+          birthNote = ` Rodadas depois, nasceu ${childName}, fruto desse encontro com ${p.name}!`;
+          addTimeline(
+            state,
+            'relacionamentos',
+            'Nascimento de Filho(a)',
+            `Nasceu ${childName}, fruto da sua relação com ${p.name}.`
+          );
+        }
+      }
+
+      const finalOutcomeText = `${resolved.outcomeText}${familyRetaliationText}${birthNote}`;
 
       if (diedFromRetaliation || diedFromZeroHealth) {
         return {
@@ -7500,28 +7816,39 @@ export function performRelationshipAction(
       if (state.police.imprisoned) return { nextState: state, message: 'Indisponível preso.', success: false };
       if (!state.monthlyActivityCounts) state.monthlyActivityCounts = {};
       if (getActivityMonthlyCount(state, 'make_friend') >= 1) {
-        return { nextState: state, message: 'Você já procurou novas amizades neste mês.', success: false };
+        return { nextState: state, message: 'Você já procurou novas amizades nesta rodada.', success: false };
       }
       state.monthlyActivityCounts['make_friend'] = 1;
       const g: 'M' | 'F' = rng() > 0.5 ? 'F' : 'M';
       const name = `${g === 'F' ? FEMALE_NAMES[Math.floor(rng() * FEMALE_NAMES.length)] : MALE_NAMES[Math.floor(rng() * MALE_NAMES.length)]} ${LAST_NAMES[Math.floor(rng() * LAST_NAMES.length)]}`;
       const friendAge = Math.max(5, state.character.age + Math.floor(rng() * 6 - 3));
+      const friendProfession = assignNpcProfession('Amigo(a)', friendAge, g, undefined, undefined, rng);
+      const friendId = uid('rel', rng);
+      const friendMeetPool = state.character.age >= 18 ? FRIEND_MEET_ADULT : FRIEND_MEET_YOUTH;
+      const friendScene = friendMeetPool[Math.floor(rng() * friendMeetPool.length)];
       state.relationships.push({
-        id: uid('rel', rng),
+        id: friendId,
         name,
         role: 'Amigo(a)',
         gender: g,
         age: friendAge,
         personality: PERSONALITIES[Math.floor(rng() * PERSONALITIES.length)],
-        profession: assignNpcProfession('Amigo(a)', friendAge, g, undefined, undefined, rng),
+        profession: friendProfession,
         relation: 62,
         trust: 55,
+        wealth: getRelationshipWealth({
+          id: friendId,
+          role: 'Amigo(a)',
+          profession: friendProfession,
+          age: friendAge,
+        }),
         alive: true,
         avatar: generateNpcAvatar(g, rng),
       });
       state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + 5);
       markMonthlyActivity(state, 'hadLeisureOrSocial');
-      return { nextState: state, message: `Você fez uma nova amizade: ${name}!`, success: true };
+      addTimeline(state, 'relacionamentos', 'Nova Amizade', `Você conheceu ${name}. ${friendScene}`);
+      return { nextState: state, message: `Você fez amizade com ${name}! ${friendScene}`, success: true };
     }
     case 'date_new': {
       if (state.character.age < 16 || state.police.imprisoned) {
@@ -7529,7 +7856,7 @@ export function performRelationshipAction(
       }
       if (!state.monthlyActivityCounts) state.monthlyActivityCounts = {};
       if (getActivityMonthlyCount(state, 'date_new') >= 1) {
-        return { nextState: state, message: 'Você já procurou romance neste mês.', success: false };
+        return { nextState: state, message: 'Você já procurou romance nesta rodada.', success: false };
       }
       const existingPartner = state.relationships.find((r) => (r.role === 'Namorada' || r.role === 'Esposa') && r.alive);
       if (existingPartner) {
@@ -7538,23 +7865,32 @@ export function performRelationshipAction(
       state.monthlyActivityCounts['date_new'] = 1;
       const name = `${FEMALE_NAMES[Math.floor(rng() * FEMALE_NAMES.length)]} ${LAST_NAMES[Math.floor(rng() * LAST_NAMES.length)]}`;
       const partnerAge = Math.max(18, state.character.age + Math.floor(rng() * 5 - 3));
+      const partnerProfession = assignNpcProfession('Namorada', partnerAge, 'F', undefined, undefined, rng);
+      const partnerId = uid('rel', rng);
+      const romanceScene = ROMANCE_MEET_SCENES[Math.floor(rng() * ROMANCE_MEET_SCENES.length)];
       state.relationships.push({
-        id: uid('rel', rng),
+        id: partnerId,
         name,
         role: 'Namorada',
         gender: 'F',
         age: partnerAge,
         personality: PERSONALITIES[Math.floor(rng() * PERSONALITIES.length)],
-        profession: assignNpcProfession('Namorada', partnerAge, 'F', undefined, undefined, rng),
+        profession: partnerProfession,
         relation: 72,
         trust: 65,
+        wealth: getRelationshipWealth({
+          id: partnerId,
+          role: 'Namorada',
+          profession: partnerProfession,
+          age: partnerAge,
+        }),
         alive: true,
         avatar: generateNpcAvatar('F', rng),
       });
       state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + 10);
       markMonthlyActivity(state, 'hadLeisureOrSocial');
-      addTimeline(state, 'relacionamentos', 'Novo Romance', `Você começou a namorar ${name}.`);
-      return { nextState: state, message: `Você iniciou um namoro com ${name}!`, success: true };
+      addTimeline(state, 'relacionamentos', 'Novo Romance', `Você começou a namorar ${name}. ${romanceScene}`);
+      return { nextState: state, message: `Você começou a namorar ${name}! ${romanceScene}`, success: true };
     }
     case 'propose_marriage': {
       const p = state.relationships.find((r) => r.id === action.personId && r.role === 'Namorada' && r.alive);
@@ -7562,7 +7898,7 @@ export function performRelationshipAction(
       if (p.lastActionSteps?.propose_marriage === state.fortnightsElapsed) {
         return {
           nextState: state,
-          message: `Você já pediu ${formatRelativeName(p)} em casamento neste mês.`,
+          message: `Você já pediu ${formatRelativeName(p)} em casamento nesta rodada.`,
           success: false,
         };
       }
@@ -7646,14 +7982,14 @@ function applyPrisonTerritoryDiscovery(
     (state.police.prisonSentenceTotalDays || state.police.prisonDaysLeft) + extraDays;
   state.police.prisonGoodBehavior = clamp((state.police.prisonGoodBehavior ?? 20) - 12);
   state.police.prisonParoleBonus = Math.max(0, (state.police.prisonParoleBonus || 0) - 5);
-  state.police.criminalRecord.push(`Comando da máfia na prisão (+${extraMonths} meses)`);
+  state.police.criminalRecord.push(`Comando da máfia na prisão (+${extraMonths} ${extraMonths === 1 ? 'rodada' : 'rodadas'})`);
   addTimeline(
     state,
     'policia',
     'Comando Descoberto na Prisão',
-    `A inteligência policial interceptou suas ordens para ${territoryName} e ampliou sua pena em +${extraMonths} meses.`
+    `A inteligência policial interceptou suas ordens para ${territoryName} e ampliou sua pena em +${extraMonths} ${extraMonths === 1 ? 'rodada' : 'rodadas'}.`
   );
-  return ` Alerta: a polícia descobriu que você comandava a máfia de dentro do presídio (+${extraMonths} meses de pena)!`;
+  return ` Alerta: a polícia descobriu que você comandava a máfia de dentro do presídio (+${extraMonths} ${extraMonths === 1 ? 'rodada' : 'rodadas'} de pena)!`;
 }
 
 export function performTerritoryAction(
@@ -7871,6 +8207,7 @@ export function performPoliceAction(
   action:
     | { type: 'hire_lawyer'; tier: LawyerTier }
     | { type: 'pay_bail' }
+    | { type: 'accept_prison_sentence' }
     | { type: 'face_trial' }
     | { type: 'bribe_reduce_suspicion' }
     | { type: 'surrender_to_police' }
@@ -7896,7 +8233,7 @@ export function performPoliceAction(
       if (state.police.lawyerChangedThisMonth) {
         return {
           nextState: state,
-          message: 'A defesa jurídica só pode ser alterada 1 vez por mês.',
+          message: 'A defesa jurídica só pode ser alterada 1 vez por rodada.',
           success: false,
         };
       }
@@ -7905,7 +8242,7 @@ export function performPoliceAction(
       if (!spendFunds(state, cost)) {
         return {
           nextState: state,
-          message: `Honorários mensais de ${formatCurrency(cost)}/mês insuficientes${state.police.imprisoned ? ' (taxa prisional +100%)' : ''}.`,
+          message: `Honorários de ${formatCurrency(cost)}/rodada insuficientes${state.police.imprisoned ? ' (taxa prisional +100%)' : ''}.`,
           success: false,
         };
       }
@@ -7914,7 +8251,7 @@ export function performPoliceAction(
       state.finances.lastYearExpenses = calculateProjectedMonthlyExpenses(state).total * 12;
       return {
         nextState: state,
-        message: `Contratado: ${opt.name}${cost > 0 ? ` (${formatCurrency(cost)}/mês)` : ' (Gratuito)'}.`,
+        message: `Contratado: ${opt.name}${cost > 0 ? ` (${formatCurrency(cost)}/rodada)` : ' (Gratuito)'}.`,
         success: true,
       };
     }
@@ -7928,17 +8265,64 @@ export function performPoliceAction(
           success: false,
         };
       }
+      if (!c.bailGrantedByJudge) {
+        return {
+          nextState: state,
+          message: 'A fiança só pode ser paga após o julgamento, caso o juiz conceda esse direito.',
+          success: false,
+        };
+      }
       if (!spendFunds(state, c.bailAmount)) {
         return { nextState: state, message: `Fiança exige ${formatCurrency(c.bailAmount)}.`, success: false };
       }
       state.police.activeCase = null;
-      state.police.suspicion = clampSuspicion(state.police.suspicion - 25, state.police.fugitive);
-      addTimeline(state, 'policia', 'Acordo e Fiança', `Você pagou ${formatCurrency(c.bailAmount)} e encerrou a custódia preventiva.`);
-      return { nextState: state, message: 'Fiança quitada e processo suspenso!', success: true };
+      state.police.suspicion = clampSuspicion(state.police.suspicion - 20, state.police.fugitive);
+      state.police.criminalRecord.push(`${c.charge} (Fiança paga: ${formatCurrency(c.bailAmount)})`);
+      addTimeline(state, 'policia', 'Fiança Concedida e Paga', `Você pagou ${formatCurrency(c.bailAmount)} conforme sentença judicial e respondeu em liberdade.`);
+      return { nextState: state, message: 'Fiança quitada! Você permanece em liberdade.', success: true };
+    }
+    case 'accept_prison_sentence': {
+      const c = state.police.activeCase;
+      if (!c || !c.bailGrantedByJudge) {
+        return { nextState: state, message: 'Não há sentença aguardando decisão de fiança.', success: false };
+      }
+      const totalDays = Math.max(30, c.sentencedDays || c.severity * 180);
+      const totalLabel = formatPrisonRemaining(totalDays, Boolean(c.sentencedLife));
+      state.police.criminalRecord.push(`${c.charge} (${totalLabel})`);
+      state.police.activeCase = null;
+      const wasImprisoned = state.police.imprisoned;
+      state.police.imprisoned = true;
+      if (c.sentencedLife) state.police.isLifeSentence = true;
+      applyImprisonmentHappinessShock(state, wasImprisoned);
+      state.police.fugitive = false;
+      state.police.fugitiveDaysOwed = 0;
+      state.police.suspicion = Math.min(100, state.police.suspicion);
+      state.police.prisonDaysLeft = totalDays;
+      state.police.prisonSentenceTotalDays = Math.max(totalDays, (state.police.prisonSentenceTotalDays || 0) + totalDays);
+      state.police.prisonCrimeSeverity = c.severity;
+      state.police.prisonGoodBehavior = 20;
+      state.police.prisonParoleBonus = 0;
+      state.police.prisonActivitiesDoneThisMonth = [];
+      state.police.prisonConfiscated = false;
+      state.character.job = null;
+      state.character.jobAsCover = false;
+      state.careerStats.arrests += 1;
+      addTimeline(state, 'policia', 'Condenação Judicial', `Você optou por cumprir pena de ${totalLabel} por "${c.charge}".`);
+      if (c.isOrganizedCrime) {
+        confiscateOrganizedCrimeAssets(state, c.charge);
+      }
+      return { nextState: state, message: `Encaminhado ao presídio por ${totalLabel}.`, success: false };
     }
     case 'face_trial': {
       const c = state.police.activeCase;
       if (!c) return { nextState: state, message: 'Não há processo para julgar.', success: false };
+      if (c.bailGrantedByJudge) {
+        return {
+          nextState: state,
+          message: 'O juiz já proferiu a sentença. Pague a fiança ou cumpra a pena.',
+          success: false,
+        };
+      }
       const lawyer = LAWYER_OPTIONS[state.police.lawyerTier];
       const judgeBonus = getPoliticalTrialBonus(state);
       const acquittalChance = Math.min(
@@ -7969,21 +8353,51 @@ export function performPoliceAction(
           sentencedLife = true;
           newDays = 36500;
         } else {
-          const years = 20 + Math.floor(rng() * 16); // 20–35 anos
+          const years = 20 + Math.floor(rng() * 16); // 240–420 rodadas
           newDays = years * 360;
         }
       } else if (c.isHeinous) {
-        const years = 8 + Math.floor(rng() * 11); // 8–18 anos
+        const years = 8 + Math.floor(rng() * 11); // 96–216 rodadas
         newDays = years * 360;
+      } else if (c.severity === 1) {
+        const rounds = 6 + Math.floor(rng() * 7); // 6–12 rodadas
+        newDays = rounds * 30;
+      } else if (c.severity === 2) {
+        const rounds = 14 + Math.floor(rng() * 13); // 14–26 rodadas
+        newDays = rounds * 30;
       } else {
-        const months = c.severity * 18 + Math.floor(rng() * 18) + 6;
-        newDays = months * 30;
+        const rounds = 28 + Math.floor(rng() * 21); // 28–48 rodadas
+        newDays = rounds * 30;
       }
 
       const priorFugitiveDays = state.police.fugitive ? Math.max(0, state.police.fugitiveDaysOwed || 0) : 0;
       const totalDays = sentencedLife ? 36500 : (state.police.prisonDaysLeft || 0) + priorFugitiveDays + newDays;
       const sentenceLabel = formatPrisonRemaining(newDays, sentencedLife);
       const totalLabel = formatPrisonRemaining(totalDays, sentencedLife || state.police.isLifeSentence);
+
+      const canGrantBail = !sentencedLife && !c.isHomicide && !c.isHeinous && !c.nonBailable && !state.police.imprisoned && !state.police.fugitive;
+      const bailGrantChance = canGrantBail
+        ? (c.severity === 1 ? 0.6 : c.severity === 2 ? 0.45 : 0.28) + lawyer.defenseBonus * 0.004
+        : 0;
+      if (canGrantBail && rng() < bailGrantChance) {
+        state.police.activeCase = {
+          ...c,
+          bailGrantedByJudge: true,
+          sentencedDays: totalDays,
+          sentencedLife: false,
+        };
+        addTimeline(
+          state,
+          'policia',
+          'Sentença com Direito à Fiança',
+          `O juiz condenou você a ${sentenceLabel} por "${c.charge}", mas concedeu direito à fiança de ${formatCurrency(c.bailAmount)}.`
+        );
+        return {
+          nextState: state,
+          message: `Condenado a ${sentenceLabel} com direito à fiança de ${formatCurrency(c.bailAmount)}! Escolha pagar ou cumprir pena.`,
+          success: false,
+        };
+      }
 
       state.police.criminalRecord.push(
         sentencedLife
@@ -8105,11 +8519,11 @@ export function performPoliceAction(
     case 'prison_good_behavior': {
       if (!state.police.imprisoned) return { nextState: state, message: 'Você não está preso.', success: false };
       if (state.police.prisonDaysLeft <= 30) {
-        return { nextState: state, message: 'Falta apenas 1 mês para sua soltura; as atividades do presídio estão inativas.', success: false };
+        return { nextState: state, message: 'Falta apenas 1 rodada para sua soltura; as atividades do presídio estão inativas.', success: false };
       }
       const done = state.police.prisonActivitiesDoneThisMonth || [];
       if (done.includes('prison_good_behavior') || state.police.lastBehaviorActionStep === state.fortnightsElapsed) {
-        return { nextState: state, message: 'Você já registrou conduta exemplar neste mês. Avance 1 mês.', success: false };
+        return { nextState: state, message: 'Você já registrou conduta exemplar nesta rodada. Avance 1 rodada.', success: false };
       }
       if (state.police.prisonGoodBehavior >= 100 && (state.police.prisonParoleBonus || 0) >= 35) {
         return { nextState: state, message: 'Seu bom comportamento e bônus de condicional já estão no máximo.', success: false };
@@ -8121,18 +8535,18 @@ export function performPoliceAction(
       markMonthlyActivity(state, 'boostedLoyalty');
       return {
         nextState: state,
-        message: 'Conduta exemplar registrada neste mês.',
+        message: 'Conduta exemplar registrada nesta rodada.',
         success: true,
       };
     }
     case 'prison_work_program': {
       if (!state.police.imprisoned) return { nextState: state, message: 'Você não está preso.', success: false };
       if (state.police.prisonDaysLeft <= 30) {
-        return { nextState: state, message: 'Falta apenas 1 mês para sua soltura; as atividades do presídio estão inativas.', success: false };
+        return { nextState: state, message: 'Falta apenas 1 rodada para sua soltura; as atividades do presídio estão inativas.', success: false };
       }
       const done = state.police.prisonActivitiesDoneThisMonth || [];
       if (done.includes('prison_work_program')) {
-        return { nextState: state, message: 'Você já trabalhou na oficina prisional neste mês. Avance 1 mês.', success: false };
+        return { nextState: state, message: 'Você já trabalhou na oficina prisional nesta rodada. Avance 1 rodada.', success: false };
       }
       const summary = summarizePrisonWorkshop(
         action.stonesBroken ?? 3,
@@ -8151,7 +8565,7 @@ export function performPoliceAction(
       return {
         nextState: state,
         message: `Oficina prisional concluída (${summary.ratingLabel}): +${formatCurrency(summary.cashEarned)}, +${summary.goodBehaviorGain}% bom comportamento${
-          reducedMonths > 0 ? ` e -${reducedMonths} ${reducedMonths === 1 ? 'mês' : 'meses'} de pena` : ''
+          reducedMonths > 0 ? ` e -${reducedMonths} ${reducedMonths === 1 ? 'rodada' : 'rodadas'} de pena` : ''
         }.`,
         success: true,
       };
@@ -8159,11 +8573,11 @@ export function performPoliceAction(
     case 'prison_serve_food': {
       if (!state.police.imprisoned) return { nextState: state, message: 'Você não está preso.', success: false };
       if (state.police.prisonDaysLeft <= 30) {
-        return { nextState: state, message: 'Falta apenas 1 mês para sua soltura; as atividades do presídio estão inativas.', success: false };
+        return { nextState: state, message: 'Falta apenas 1 rodada para sua soltura; as atividades do presídio estão inativas.', success: false };
       }
       const done = state.police.prisonActivitiesDoneThisMonth || [];
       if (done.includes('prison_serve_food')) {
-        return { nextState: state, message: 'Você já serviu comida aos presos neste mês. Avance 1 mês.', success: false };
+        return { nextState: state, message: 'Você já serviu comida aos presos nesta rodada. Avance 1 rodada.', success: false };
       }
       const summary = summarizePrisonCafeteria(
         action.servedPlates ?? 4,
@@ -8183,7 +8597,7 @@ export function performPoliceAction(
       return {
         nextState: state,
         message: `Refeitório prisional concluído (${summary.ratingLabel}): +${summary.goodBehaviorGain}% bom comportamento, +${summary.respectGain} respeito${
-          reducedMonths > 0 ? ` e -${reducedMonths} ${reducedMonths === 1 ? 'mês' : 'meses'} de pena` : ''
+          reducedMonths > 0 ? ` e -${reducedMonths} ${reducedMonths === 1 ? 'rodada' : 'rodadas'} de pena` : ''
         }.`,
         success: true,
       };
@@ -8191,11 +8605,11 @@ export function performPoliceAction(
     case 'prison_study_program': {
       if (!state.police.imprisoned) return { nextState: state, message: 'Você não está preso.', success: false };
       if (state.police.prisonDaysLeft <= 30) {
-        return { nextState: state, message: 'Falta apenas 1 mês para sua soltura; as atividades do presídio estão inativas.', success: false };
+        return { nextState: state, message: 'Falta apenas 1 rodada para sua soltura; as atividades do presídio estão inativas.', success: false };
       }
       const done = state.police.prisonActivitiesDoneThisMonth || [];
       if (done.includes('prison_study_program')) {
-        return { nextState: state, message: 'Você já frequentou a biblioteca da cela neste mês. Avance 1 mês.', success: false };
+        return { nextState: state, message: 'Você já frequentou a biblioteca da cela nesta rodada. Avance 1 rodada.', success: false };
       }
       state.police.prisonActivitiesDoneThisMonth = [...done, 'prison_study_program'];
       state.police.prisonGoodBehavior = clamp((state.police.prisonGoodBehavior ?? 20) + 8);
@@ -8207,18 +8621,18 @@ export function performPoliceAction(
       markMonthlyActivity(state, 'studiedOrRead');
       return {
         nextState: state,
-        message: 'Estudos na biblioteca da cela registrados com remição de pena em meses.',
+        message: 'Estudos na biblioteca da cela registrados com remição de pena em rodadas.',
         success: true,
       };
     }
     case 'prison_rehab_course': {
       if (!state.police.imprisoned) return { nextState: state, message: 'Você não está preso.', success: false };
       if (state.police.prisonDaysLeft <= 30) {
-        return { nextState: state, message: 'Falta apenas 1 mês para sua soltura; as atividades do presídio estão inativas.', success: false };
+        return { nextState: state, message: 'Falta apenas 1 rodada para sua soltura; as atividades do presídio estão inativas.', success: false };
       }
       const done = state.police.prisonActivitiesDoneThisMonth || [];
       if (done.includes('prison_rehab_course')) {
-        return { nextState: state, message: 'Você já participou do curso de ressocialização neste mês. Avance 1 mês.', success: false };
+        return { nextState: state, message: 'Você já participou do curso de ressocialização nesta rodada. Avance 1 rodada.', success: false };
       }
       state.police.prisonActivitiesDoneThisMonth = [...done, 'prison_rehab_course'];
       state.police.prisonGoodBehavior = clamp((state.police.prisonGoodBehavior ?? 20) + 12);
@@ -8251,7 +8665,7 @@ export function performPoliceAction(
       if (state.fortnightsElapsed - (state.police.lastParoleAttemptStep ?? -99) < 2) {
         return {
           nextState: state,
-          message: 'Aguarde pelo menos 2 meses entre pedidos de liberdade condicional.',
+          message: 'Aguarde pelo menos 2 rodadas entre pedidos de liberdade condicional.',
           success: false,
         };
       }
@@ -8324,8 +8738,8 @@ export function performPoliceAction(
       ) {
         return { nextState: state, message: state.character.deathReason || 'Você morreu durante a tentativa de fuga.', success: false };
       }
-      addTimeline(state, 'policia', 'Tentativa de Fuga Frustrada', `Sua tentativa falhou e rendeu +${penaltyMonths} meses de pena.`);
-      return { nextState: state, message: `Fuga frustrada! Pena estendida em +${penaltyMonths} meses.`, success: false };
+      addTimeline(state, 'policia', 'Tentativa de Fuga Frustrada', `Sua tentativa falhou e rendeu +${penaltyMonths} rodadas de pena.`);
+      return { nextState: state, message: `Fuga frustrada! Pena estendida em +${penaltyMonths} rodadas.`, success: false };
     }
     case 'cultivate_contact': {
       if (state.character.age < 18) {
@@ -8337,7 +8751,7 @@ export function performPoliceAction(
       const contact = state.police.politicalContacts.find((c) => c.id === action.role);
       if (!contact) return { nextState: state, message: 'Contato não encontrado.', success: false };
       if (contact.lastActionTick === state.fortnightsElapsed) {
-        return { nextState: state, message: `Você já cultivou influência com ${contact.name} neste mês.`, success: false };
+        return { nextState: state, message: `Você já cultivou influência com ${contact.name} nesta rodada.`, success: false };
       }
       if (contact.influence >= 100) {
         return { nextState: state, message: `Sua influência junto a ${contact.name} já está no máximo (100%).`, success: false };
@@ -8431,7 +8845,7 @@ export function performPoliceAction(
         addTimeline(state, 'policia', `Revisão de Pena (${contact.name})`, 'Seu contato no tribunal antecipou a progressão de regime e reforçou a condicional.');
         return {
           nextState: state,
-          message: `${contact.name} concedeu revisão favorável (-6 meses de pena e +15% bônus de condicional)!`,
+          message: `${contact.name} concedeu revisão favorável (-6 rodadas de pena e +15% bônus de condicional)!`,
           success: true,
         };
       }
@@ -8453,11 +8867,11 @@ export function performPoliceAction(
         state,
         'policia',
         `Blindagem Política (${contact.name})`,
-        'Seus negócios receberam proteção contra fiscalização fiscal pelos próximos 3 meses.'
+        'Seus negócios receberam proteção contra fiscalização fiscal pelas próximas 3 rodadas.'
       );
       return {
         nextState: state,
-        message: `${contact.name} blindou seus negócios por 3 meses contra a Receita e reforçou seu prestígio (+4 Reputação)!`,
+        message: `${contact.name} blindou seus negócios por 3 rodadas contra a Receita e reforçou seu prestígio (+4 Reputação)!`,
         success: true,
       };
     }
@@ -8517,7 +8931,7 @@ export function continueAsHeir(
     peakNetWorth: Math.max(netWorth, prevState.careerStats.peakNetWorth),
     highestRank: prevState.membership
       ? getOrgRankLabel(prevState.membership.rank, prevState.membership.orgId)
-      : prevState.character.job?.title ?? 'Cidadão Independente',
+      : prevState.character.job?.title ?? 'Associado',
     orgName: prevOrg?.name,
     deathReason: prevState.character.deathReason || 'Causas naturais.',
     avatar: { ...prevState.character.avatar },
@@ -8611,17 +9025,24 @@ function migrateSaveState(parsed: GameState): GameState {
     };
   }
 
-  // Migrar cidade para os mapas exclusivos de Valdoria
-  const validCities = EXCLUSIVE_GAME_MAPS.map((m) => m.cityName);
-  parsed.character.country = 'República de Valdoria';
-  if (parsed.character.birthCity === 'São Paulo') parsed.character.birthCity = 'Valdoro';
-  else if (parsed.character.birthCity === 'Rio de Janeiro') parsed.character.birthCity = 'Porto Bruma';
-  if (!validCities.includes(parsed.character.birthCity)) {
-    parsed.character.birthCity = validCities[0];
-  }
+  // Migrar cidade para New Nort
+  parsed.character.country = 'New Nort';
+  parsed.character.birthCity = 'New Nort';
   if (parsed.finances?.vehicles) {
     parsed.finances.vehicles.forEach((v) => {
       if (v.monthsOwned === undefined) v.monthsOwned = 0;
+    });
+  }
+  if (parsed.finances?.properties) {
+    parsed.finances.properties.forEach((prop) => {
+      const tpl = PROPERTY_CATALOG.find(
+        (t) => t.variantId === prop.variantId || (prop.image && t.image === prop.image)
+      );
+      if (tpl) {
+        prop.name = tpl.name;
+        prop.type = tpl.type;
+        prop.styleDesc = tpl.styleDesc;
+      }
     });
   }
 
@@ -8630,6 +9051,14 @@ function migrateSaveState(parsed: GameState): GameState {
   if (!parsed.fortnightsElapsed) parsed.fortnightsElapsed = 0;
   if (!parsed.character.baseAttributes) {
     parsed.character.baseAttributes = computeAttributeBaselineFloor(parsed.character.attributes);
+  } else {
+    parsed.character.baseAttributes = {
+      saude: Math.min(parsed.character.baseAttributes.saude, 20),
+      felicidade: Math.min(parsed.character.baseAttributes.felicidade, 5),
+      inteligencia: Math.min(parsed.character.baseAttributes.inteligencia, 10),
+      reputacao: 0,
+      lealdade: 0,
+    };
   }
   if (!parsed.monthlyActivityTracker) {
     parsed.monthlyActivityTracker = createEmptyActivityTracker();
@@ -8696,12 +9125,8 @@ function migrateSaveState(parsed: GameState): GameState {
   };
 
   if (parsed.character) {
-    if (parsed.character.birthCity === 'São Paulo') parsed.character.birthCity = 'Valdoro';
-    else if (parsed.character.birthCity === 'Rio de Janeiro') parsed.character.birthCity = 'Porto Bruma';
-    if (!EXCLUSIVE_GAME_MAPS.some((m) => m.cityName === parsed.character.birthCity)) {
-      parsed.character.birthCity = EXCLUSIVE_GAME_MAPS[0].cityName;
-    }
-    parsed.character.country = 'República de Valdoria';
+    parsed.character.birthCity = 'New Nort';
+    parsed.character.country = 'New Nort';
     if (parsed.character.schoolGrade === undefined) {
       parsed.character.schoolGrade = 74;
     }
@@ -8922,16 +9347,17 @@ function migrateSaveState(parsed: GameState): GameState {
 const TEST_SAVE_STORAGE_KEY = 'mafia_life_test_mode_save_v1';
 
 export function createTestLife(rng: () => number = Math.random): GameState {
-  const randomMap = getRandomGameMap(rng);
   const randomAvatar = generateNpcAvatar('M', rng);
   const base = createNewLife(
     {
       firstName: MALE_NAMES[Math.floor(rng() * MALE_NAMES.length)],
       lastName: LAST_NAMES[Math.floor(rng() * LAST_NAMES.length)],
-      birthCity: randomMap.cityName,
-      country: 'República de Valdoria',
+      birthCity: 'New Nort',
+      country: 'New Nort',
       avatar: randomAvatar,
-      startingOrigin: 'civil',
+      startingOrigin: 'associado',
+      associadoFamilyMode: 'solteiro',
+      startingDistrict: 'corino',
       startingAge: 24,
     },
     rng
@@ -8948,7 +9374,7 @@ export function createTestLife(rng: () => number = Math.random): GameState {
     category: 'vida',
     title: 'Modo Teste Sandbox ativado',
     description:
-      'Personagem adulto (24 anos) iniciado com $250.000 em caixa e $100.000 no banco. Use o botão de frasco em Configurações para editar rodada, dinheiro, agiota, segurança, X-9, vícios, máfia, prisão ou herdeiros.',
+      'Personagem adulto iniciado sozinho com atributos 100 (Reputação 0), $250.000 em caixa e $100.000 no banco. Use Configurações para editar rodada, notoriedade, força, distrito, dinheiro, máfia, prisão ou relacionamentos.',
     impact: 'Sandbox',
   });
   clampAllGameStateBounds(base);

@@ -5,28 +5,32 @@ import {
   Clock,
   Lock,
   LogOut,
-  RotateCcw,
-  RotateCw,
   ShieldAlert,
   Unlock,
   Volume2,
   X,
 } from 'lucide-react';
+import { formatCurrency } from '../../game/engine';
 import {
+  PETTY_CRIME_CONFIGS,
   SAFE_CRACK_DURATION_SEC,
   SAFE_CRACK_PIN_BONUS_SEC,
   SafeCrackSummary,
+  computeCrimePayout,
   generateSafeCombination,
   getSafeDialDistance,
   getSafeDialProximity,
   isSafeDialHit,
   summarizeSafeCrack,
 } from '../../game/minigames';
-import { playError, playPoliceSiren, playSuccess } from '../../game/sound';
+import { playError, playSuccess } from '../../game/sound';
 
 interface SafeCrackModalProps {
   title: string;
   subtitle?: string;
+  orgName?: string;
+  baseReward?: number;
+  tributeRate?: number;
   onComplete: (summary: SafeCrackSummary) => void;
   onClose: () => void;
 }
@@ -80,6 +84,9 @@ function playSafeDialAudio(proximity: number, isClickLock = false) {
 export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
   title,
   subtitle,
+  orgName,
+  baseReward = PETTY_CRIME_CONFIGS.assalto.reward,
+  tributeRate = 0,
   onComplete,
   onClose,
 }) => {
@@ -87,6 +94,7 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
   const [pinIndex, setPinIndex] = useState(0);
   const [dial, setDial] = useState(0);
   const [isDangerTime, setIsDangerTime] = useState(false);
+  const [fleeLocked, setFleeLocked] = useState(false);
   const [pinResults, setPinResults] = useState<Array<'pending' | 'hit'>>([
     'pending',
     'pending',
@@ -103,6 +111,7 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
   const timerBarRef = useRef<HTMLDivElement | null>(null);
   const timerTextRef = useRef<HTMLSpanElement | null>(null);
   const dangerFlagRef = useRef(false);
+  const fleeLockedRef = useRef(false);
   const deadlineRef = useRef<number>(0);
   const barMaxMsRef = useRef<number>(SAFE_CRACK_DURATION_SEC * 1000);
   const dragAngleRef = useRef<number | null>(null);
@@ -131,7 +140,9 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
     deadlineRef.current = startTs + initialMs;
     barMaxMsRef.current = initialMs;
     dangerFlagRef.current = false;
+    fleeLockedRef.current = false;
     setIsDangerTime(false);
+    setFleeLocked(false);
     let lastTenths = Math.ceil(SAFE_CRACK_DURATION_SEC * 10);
     let rafId = 0;
 
@@ -139,11 +150,13 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
       timerBarRef.current.style.transform = 'scaleX(1)';
     }
     if (timerTextRef.current) {
-      timerTextRef.current.textContent = `${SAFE_CRACK_DURATION_SEC.toFixed(1)}s`;
+      timerTextRef.current.textContent = `${SAFE_CRACK_DURATION_SEC.toFixed(1)} segundos`;
     }
 
     const tick = (now: number) => {
-      if (summaryRef.current) return;
+      if (summaryRef.current) {
+        return;
+      }
       const remaining = Math.max(0, deadlineRef.current - now);
       const ratio = Math.max(0, Math.min(1, remaining / Math.max(1000, barMaxMsRef.current)));
 
@@ -155,7 +168,7 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
       if (tenths !== lastTenths) {
         lastTenths = tenths;
         if (timerTextRef.current) {
-          timerTextRef.current.textContent = `${(tenths / 10).toFixed(1)}s`;
+          timerTextRef.current.textContent = `${(tenths / 10).toFixed(1)} segundos`;
         }
       }
 
@@ -167,14 +180,22 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
         setIsDangerTime(false);
       }
 
+      if (!fleeLockedRef.current && remaining <= 2000) {
+        fleeLockedRef.current = true;
+        setFleeLocked(true);
+      } else if (fleeLockedRef.current && remaining > 2000) {
+        fleeLockedRef.current = false;
+        setFleeLocked(false);
+      }
+
       if (remaining <= 0) {
         if (timerBarRef.current) {
           timerBarRef.current.style.transform = 'scaleX(0)';
         }
         if (timerTextRef.current) {
-          timerTextRef.current.textContent = '0.0s';
+          timerTextRef.current.textContent = '0.0 segundos';
         }
-        playPoliceSiren();
+        playError();
         const caughtSummary = summarizeSafeCrack(
           unlockedRef.current,
           perfectRef.current,
@@ -189,7 +210,9 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
     };
 
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+    };
   }, [summary]);
 
   const stepDial = useCallback(
@@ -329,6 +352,7 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
       onComplete(summary);
       return;
     }
+    if (fleeLockedRef.current) return;
     onClose();
   };
 
@@ -376,14 +400,6 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
               <p className="text-[11px] text-[#9C978E] leading-snug break-words mt-0.5">{subtitle}</p>
             )}
           </div>
-          <button
-            type="button"
-            onClick={handleTopClose}
-            aria-label="Sair do arrombamento"
-            className="btn-tactile p-1.5 rounded-lg text-[#9C978E] hover:text-[#F4F1EA] hover:bg-white/5 cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Barra de Tempo (6.0s antes da chegada da polícia) */}
@@ -397,19 +413,19 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
               {timeBonusFlash && (
                 <span
                   data-testid="safe-crack-time-bonus"
-                  className="text-[11px] font-bold text-emerald-300 bg-emerald-500/20 border border-emerald-400/40 px-1.5 py-0.5 rounded"
+                  className="text-[11px] font-bold text-emerald-300 bg-emerald-500/20 border border-emerald-400/40 px-1.5 py-0.5 rounded whitespace-nowrap"
                 >
-                  +{SAFE_CRACK_PIN_BONUS_SEC}s
+                  +{SAFE_CRACK_PIN_BONUS_SEC} segundos
                 </span>
               )}
               <span
                 ref={timerTextRef}
                 data-testid="safe-crack-timer"
-                className={`font-mono-num text-sm font-black tabular-nums ${
+                className={`font-mono-num text-sm font-black tabular-nums whitespace-nowrap ${
                   isDangerTime ? 'text-red-400' : 'text-[#D4AF37]'
                 }`}
               >
-                {SAFE_CRACK_DURATION_SEC.toFixed(1)}s
+                {SAFE_CRACK_DURATION_SEC.toFixed(1)} segundos
               </span>
             </div>
           </div>
@@ -423,7 +439,7 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
             />
           </div>
           <div className="text-[10px] text-[#9C978E]">
-            Cada trava destravada concede <span className="text-emerald-400 font-semibold">+{SAFE_CRACK_PIN_BONUS_SEC}s</span> extras.
+            Cada trava destravada concede <span className="text-emerald-400 font-semibold">+{SAFE_CRACK_PIN_BONUS_SEC} segundos</span> extras.
           </div>
         </div>
 
@@ -435,7 +451,7 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
               className={`rounded-lg border py-1.5 text-center text-[11px] font-mono-num font-semibold flex items-center justify-center gap-1 ${
                 r === 'hit'
                   ? 'border-emerald-500/60 bg-[#122019] text-emerald-300'
-                  : i === pinIndex && !summary
+                  : i === pinIndex
                   ? 'border-[#D4AF37] bg-[#1F1B12] text-[#D4AF37]'
                   : 'border-white/10 bg-[#16161C] text-[#8E8A82]'
               }`}
@@ -448,7 +464,7 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
           ))}
         </div>
 
-        {/* Mostrador Metálico Giratório (arrastável ou por botões) */}
+        {/* Mostrador Metálico Giratório (arrastável diretamente no disco) */}
         <div
           className={`rounded-xl border border-white/10 bg-[#0D0E13] p-3 flex flex-col items-center gap-2 transition-transform ${
             pulseShake ? 'translate-x-1 border-red-500/70' : ''
@@ -551,6 +567,12 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
             </svg>
           </div>
 
+          {!summary && (
+            <div className="text-[10px] text-[#8E8A82]">
+              Arraste o disco para girar até o pico dourado.
+            </div>
+          )}
+
           {/* Estetoscópio: título mantido, SEM texto de status — somente a barra crescendo/diminuindo */}
           <div className="w-full space-y-1" data-testid="safe-stethoscope-box">
             <div className="flex items-center justify-between text-[11px]">
@@ -570,27 +592,54 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
           </div>
         </div>
 
-        {/* Controles ou Resultado Final */}
+        {/* Controles ou Resumo Final */}
         {summary ? (
-          <div className="space-y-2.5">
+          <div className="space-y-2.5" data-testid="safe-crack-summary">
             <div
-              className={`rounded-xl border p-3 text-center space-y-1 ${
+              className={`rounded-xl border p-3.5 text-center space-y-2 ${
                 summary.caughtByPolice
                   ? 'border-red-600/60 bg-[#241115]'
                   : 'border-[#D4AF37]/40 bg-[#1B1810]'
               }`}
             >
               {summary.caughtByPolice ? (
-                <ShieldAlert className="w-6 h-6 text-red-400 mx-auto" />
+                <>
+                  <ShieldAlert className="w-6 h-6 text-red-400 mx-auto" />
+                  <div className="font-display text-sm sm:text-base font-bold text-[#F4F1EA]">
+                    Tempo Esgotado — Preso em Flagrante!
+                  </div>
+                </>
               ) : (
                 <CheckCircle2 className="w-6 h-6 text-[#D4AF37] mx-auto" />
               )}
-              <div className="font-display text-sm sm:text-base font-bold text-[#F4F1EA]">
-                {summary.caughtByPolice
-                  ? 'Tempo Esgotado — Preso em Flagrante!'
-                  : `Cofre Aberto (${summary.pinsUnlocked}/${summary.totalPins} códigos)`}
-              </div>
-              <p className="text-[11px] text-[#C5C0B8] leading-snug">{summary.summaryText}</p>
+              {!summary.caughtByPolice && summary.pinsUnlocked >= summary.totalPins ? (
+                (() => {
+                  const payout = computeCrimePayout(baseReward, summary.payoutMultiplier, tributeRate);
+                  return (
+                    <div
+                      data-testid="safe-payout-breakdown"
+                      className="rounded-lg border border-white/10 bg-[#141210] px-3 py-2.5 text-xs font-mono-num space-y-1 text-left"
+                    >
+                      <div className="flex justify-between gap-2 text-[#C5C0B8]">
+                        <span>Ganho</span>
+                        <span>{formatCurrency(payout.grossReward)}</span>
+                      </div>
+                      {payout.tribute > 0 && (
+                        <div className="flex justify-between gap-2 text-amber-300/90">
+                          <span>Tributo ({Math.round(payout.tributeRate * 100)}%)</span>
+                          <span>-{formatCurrency(payout.tribute)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between gap-2 text-emerald-400 font-bold text-sm pt-1 border-t border-white/10">
+                        <span>Líquido</span>
+                        <span>+{formatCurrency(payout.netProfit)}</span>
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : (
+                <p className="text-xs text-[#C5C0B8] leading-snug">{summary.summaryText}</p>
+              )}
             </div>
             <button
               type="button"
@@ -607,44 +656,6 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
           </div>
         ) : (
           <div className="space-y-2">
-            {/* Botões de giro fino e rápido */}
-            <div className="grid grid-cols-4 gap-1.5">
-              <button
-                type="button"
-                data-testid="safe-dial-left-5"
-                onClick={() => stepDial(-5)}
-                className="btn-tactile py-2 rounded-lg border border-white/12 bg-[#18181F] hover:bg-[#23232D] text-xs font-mono-num font-bold text-[#E4E0D8] inline-flex items-center justify-center gap-1 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>-5</span>
-              </button>
-              <button
-                type="button"
-                data-testid="safe-dial-left-1"
-                onClick={() => stepDial(-1)}
-                className="btn-tactile py-2 rounded-lg border border-white/12 bg-[#18181F] hover:bg-[#23232D] text-xs font-mono-num font-bold text-[#E4E0D8] cursor-pointer"
-              >
-                -1
-              </button>
-              <button
-                type="button"
-                data-testid="safe-dial-right-1"
-                onClick={() => stepDial(1)}
-                className="btn-tactile py-2 rounded-lg border border-white/12 bg-[#18181F] hover:bg-[#23232D] text-xs font-mono-num font-bold text-[#E4E0D8] cursor-pointer"
-              >
-                +1
-              </button>
-              <button
-                type="button"
-                data-testid="safe-dial-right-5"
-                onClick={() => stepDial(5)}
-                className="btn-tactile py-2 rounded-lg border border-white/12 bg-[#18181F] hover:bg-[#23232D] text-xs font-mono-num font-bold text-[#E4E0D8] inline-flex items-center justify-center gap-1 cursor-pointer"
-              >
-                <span>+5</span>
-                <RotateCw className="w-3.5 h-3.5 text-[#D4AF37]" />
-              </button>
-            </div>
-
             <button
               type="button"
               data-testid="safe-crack-stop-btn"
@@ -658,8 +669,9 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
             <button
               type="button"
               data-testid="safe-crack-flee-btn"
+              disabled={fleeLocked}
               onClick={onClose}
-              className="btn-tactile w-full py-2 rounded-xl border border-white/15 bg-[#16161D] hover:bg-[#22222C] text-[11px] font-semibold text-[#D6D2CA] cursor-pointer inline-flex items-center justify-center gap-1.5"
+              className="btn-tactile w-full py-2 rounded-xl border border-white/15 bg-[#16161D] hover:bg-[#22222C] disabled:opacity-40 disabled:cursor-not-allowed text-[11px] font-semibold text-[#D6D2CA] cursor-pointer inline-flex items-center justify-center gap-1.5"
             >
               <LogOut className="w-3.5 h-3.5 text-amber-400" />
               <span>Fugir Agora (Evitar Prisão)</span>

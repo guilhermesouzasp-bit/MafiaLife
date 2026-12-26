@@ -14,11 +14,15 @@ import {
 import { KILL_METHODS } from '../game/constants';
 import { formatCurrency } from '../game/engine';
 import { playUiClick } from '../game/sound';
-import { KillMethodId } from '../game/types';
+import { AvatarConfig, KillMethodId } from '../game/types';
+import { AvatarPortrait } from './AvatarPortrait';
 
 interface KillMethodModalProps {
   targetName: string;
   targetSubtitle?: string;
+  targetAvatar?: AvatarConfig;
+  targetGender?: 'M' | 'F';
+  targetAge?: number;
   isFamilyMember?: boolean;
   availableFunds: number;
   onConfirm: (method: KillMethodId) => void;
@@ -37,6 +41,9 @@ const METHOD_ICONS: Record<KillMethodId, React.ComponentType<{ className?: strin
 export const KillMethodModal: React.FC<KillMethodModalProps> = ({
   targetName,
   targetSubtitle,
+  targetAvatar,
+  targetGender = 'M',
+  targetAge = 38,
   isFamilyMember = false,
   availableFunds,
   onConfirm,
@@ -62,8 +69,20 @@ export const KillMethodModal: React.FC<KillMethodModalProps> = ({
       >
         {/* Header */}
         <div className="shrink-0 px-4 sm:px-5 py-3.5 border-b border-white/10 bg-[#1C1013] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Skull className="w-5 h-5 text-red-400 shrink-0" />
+          <div className="flex items-center gap-3 min-w-0">
+            {targetAvatar ? (
+              <div className="rounded-full p-[1.5px] bg-gradient-to-b from-red-500 to-red-900 shrink-0">
+                <AvatarPortrait
+                  avatar={targetAvatar}
+                  age={targetAge}
+                  gender={targetGender}
+                  size={44}
+                  className="rounded-full"
+                />
+              </div>
+            ) : (
+              <Skull className="w-5 h-5 text-red-400 shrink-0" />
+            )}
             <div className="min-w-0">
               <h2
                 id="kill-method-modal-title"

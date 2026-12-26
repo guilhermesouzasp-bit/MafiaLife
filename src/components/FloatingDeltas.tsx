@@ -12,7 +12,7 @@ export const FloatingDeltas: React.FC<FloatingDeltasProps> = ({ items }) => {
     <div
       data-testid="floating-deltas-hud"
       aria-live="polite"
-      className="pointer-events-none fixed top-14 sm:top-16 right-3 sm:right-6 z-40 flex flex-col items-end gap-1.5"
+      className="pointer-events-none fixed top-[56px] sm:top-[60px] right-3 sm:right-6 z-[72] flex flex-col items-end gap-1.5"
     >
       {items.map((item, idx) => {
         const toneClasses =

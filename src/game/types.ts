@@ -524,14 +524,7 @@ export interface MafiaMembership {
   totalTributePaid?: number;
 }
 
-export type MafiaMissionMinigameType =
-  | 'street_patrol'
-  | 'tactical_strike'
-  | 'crew_dispatch'
-  | 'cargo_negotiation'
-  | 'safe_crack'
-  | 'consigliere_ledger'
-  | 'boss_command';
+export type MafiaMissionMinigameType = 'street_patrol';
 
 export interface MafiaMissionDef {
   id: string;
@@ -661,6 +654,7 @@ export interface RelationshipPerson {
   mafiaRank?: MafiaRank;
   relation: number;
   trust: number;
+  wealth?: number;
   alive: boolean;
   avatar: AvatarConfig;
   orgId?: string;
@@ -695,6 +689,10 @@ export interface LegalCase {
   isAggravated?: boolean;
   interrogated: boolean;
   fortnightsPending: number;
+  bailGrantedByJudge?: boolean;
+  sentencedDays?: number;
+  sentencedLife?: boolean;
+  caughtInTheAct?: boolean;
 }
 
 export type PoliticalContactRole = 'delegado' | 'juiz' | 'politico';
@@ -810,6 +808,7 @@ export interface TimelineEntry {
   day: number;
   month: number;
   year: number;
+  round?: number;
   category: TimelineCategory;
   title: string;
   description: string;
@@ -866,7 +865,12 @@ export interface EventChoice {
   failEffects?: EventEffects;
   /** Quando verdadeiro, aceitar esta escolha abre o seletor de forma de execução */
   requiresKillMethod?: boolean;
+  /** Quando verdadeiro, aceitar esta escolha abre o seletor de lutador no clube de boxe */
+  requiresBoxingMatch?: boolean;
   killTargetName?: string;
+  killTargetAvatar?: AvatarConfig;
+  killTargetGender?: 'M' | 'F';
+  killTargetAge?: number;
 }
 
 export interface GameEvent {
@@ -888,6 +892,12 @@ export interface GameEvent {
   arcTitle?: string;
   arcStage?: 1 | 2 | 3;
   arcTotalStages?: number;
+  /** Alvo opcional com retrato para missões de execução */
+  targetName?: string;
+  targetRoleLabel?: string;
+  targetAvatar?: AvatarConfig;
+  targetGender?: 'M' | 'F';
+  targetAge?: number;
   choices: EventChoice[];
 }
 
@@ -950,6 +960,8 @@ export interface MonthlyFinancialSummary {
 }
 
 export type StartingOriginId = 'classic' | 'civil' | 'associado' | 'herdeiro';
+
+export type AssociadoFamilyMode = 'aleatorio' | 'solteiro' | 'casado' | 'casado_filhos';
 
 export type SecurityTierId =
   | 'nenhuma'
@@ -1040,6 +1052,8 @@ export interface FamilyDiplomacyTreaty {
 export interface SandboxState {
   startingOrigin: StartingOriginId;
   roundNumber: number;
+  startingDistrict?: string;
+  currentDistrict?: string;
   streetLoans: StreetLoan[];
   securityTier: SecurityTierId;
   mole: MoleInvestigationState;

@@ -28,15 +28,14 @@ import {
   AVATAR_NOSE_SHAPES,
   AVATAR_SKIN_TONES,
   DEFAULT_AVATAR,
-  INITIAL_ORGANIZATIONS,
   LAST_NAMES,
   MALE_NAMES,
 } from '../game/constants';
-import { EXCLUSIVE_GAME_MAPS, getGameMapInfoByCity } from '../game/mapShapes';
-import { STARTING_ORIGINS } from '../game/sandbox';
-import { AvatarConfig, StartingOriginId } from '../game/types';
+import { getNewNortDistrictById } from '../game/newNortMapData';
+import { AvatarConfig } from '../game/types';
 import { CreateCharacterInput } from '../game/engine';
 import { AvatarPortrait } from './AvatarPortrait';
+import { NewNort3DMap } from './NewNort3DMap';
 import { GameInput } from './VirtualKeyboard';
 
 interface CharacterCreatorProps {
@@ -80,12 +79,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
   const [lastName, setLastName] = useState(
     () => LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)]
   );
-  const [birthCity, setBirthCity] = useState<string>(
-    () => EXCLUSIVE_GAME_MAPS[Math.floor(Math.random() * EXCLUSIVE_GAME_MAPS.length)].cityName
-  );
-  const [startingOrigin, setStartingOrigin] = useState<Exclude<StartingOriginId, 'classic'>>('civil');
-  const [startingAge, setStartingAge] = useState<number>(24);
-  const [startingOrgId, setStartingOrgId] = useState<string>(INITIAL_ORGANIZATIONS[0].id);
+  const [startingDistrict, setStartingDistrict] = useState<string>('corino');
   const [avatar, setAvatar] = useState<AvatarConfig>(() => buildRandomCreatorAvatar());
   const [studioTab, setStudioTab] = useState<StudioCategoryTab>('rosto');
   const [error, setError] = useState<string | null>(null);
@@ -97,10 +91,10 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
   const handleRandomize = () => {
     const f = MALE_NAMES[Math.floor(Math.random() * MALE_NAMES.length)];
     const l = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
-    const map = EXCLUSIVE_GAME_MAPS[Math.floor(Math.random() * EXCLUSIVE_GAME_MAPS.length)];
+    const dists = ['corino', 'sabar', 'orkle', 'bronx', 'atlantic'];
     setFirstName(f);
     setLastName(l);
-    setBirthCity(map.cityName);
+    setStartingDistrict(dists[Math.floor(Math.random() * dists.length)]);
     randomizeFaceOnly();
     setError(null);
   };
@@ -121,33 +115,32 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
       setError('Preencha nome e sobrenome para iniciar sua história.');
       return;
     }
+    const chosenDistrict = getNewNortDistrictById(startingDistrict);
     onConfirm({
       firstName: firstName.trim(),
       lastName: lastName.trim(),
-      birthCity,
-      country: 'República de Valdoria',
+      birthCity: 'New Nort',
+      country: 'New Nort',
       avatar: { ...avatar, gender: 'M', agingLevel: 'auto', outfit: 'neutro' },
-      startingOrigin,
-      startingAge,
-      startingOrgId: startingOrigin === 'civil' ? undefined : startingOrgId,
+      startingOrigin: 'associado',
+      startingAge: 24,
+      startingOrgId: chosenDistrict.ownerOrgId,
+      startingDistrict,
+      associadoFamilyMode: 'aleatorio',
     });
   };
 
   const sectionSteps: { id: CreatorSectionTab; step: string; label: string; icon: React.ElementType }[] = [
-    { id: 'registro', step: '1', label: 'Origem & Início', icon: FileText },
+    { id: 'registro', step: '1', label: 'Identidade & Mapa', icon: FileText },
     { id: 'personalizacao', step: '2', label: 'Personalização', icon: Palette },
     { id: 'descricao', step: '3', label: 'Descrição', icon: User },
   ];
-  const selectedOriginDef =
-    STARTING_ORIGINS.find((o) => o.id === startingOrigin) ?? STARTING_ORIGINS[0];
 
-  const selectedMap = getGameMapInfoByCity(birthCity);
-  const cityUf = selectedMap.code;
-  const cityDescription = selectedMap.tagline;
+  const selectedDistrict = getNewNortDistrictById(startingDistrict);
 
   return (
-    <div className="min-h-screen bg-[#09090B] text-[#F4F1EA] flex flex-col justify-center px-3 py-4 sm:px-6 lg:px-8">
-      <div className="max-w-3xl w-full mx-auto space-y-4">
+    <div className="min-h-screen bg-[#09090B] text-[#F4F1EA] flex flex-col justify-start px-3 py-4">
+      <div className="max-w-[520px] w-full mx-auto space-y-4">
         {/* Top Navigation Bar */}
         <div className="flex items-center justify-between gap-3">
           <button
@@ -206,105 +199,15 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
             <div data-testid="creator-view-registro" className="space-y-5">
               <div>
                 <h1 className="font-display text-xl sm:text-2xl font-bold text-[#F4F1EA]">
-                  Origem &amp; Início da Trajetória
+                  Identidade &amp; Distrito
                 </h1>
-                <p className="text-xs sm:text-sm text-[#A6A199] mt-1">
-                  Escolha sua classe social inicial no modo sandbox com passagem de tempo por rodadas e envelhecimento realista.
+                <p className="text-xs text-[#A6A199] mt-1">
+                  Defina seu nome e selecione seu distrito inicial em New Nort. Você começará como Associado.
                 </p>
               </div>
 
-              {/* 3 Adult Starting Origins */}
-              <div className="space-y-2">
-                <span className="block text-xs font-medium text-[#C5C0B8]">
-                  Escolha sua Origem (3 Caminhos)
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {STARTING_ORIGINS.map((origin) => {
-                    const active = startingOrigin === origin.id;
-                    return (
-                      <button
-                        key={origin.id}
-                        type="button"
-                        data-testid={`origin-card-${origin.id}`}
-                        onClick={() => setStartingOrigin(origin.id)}
-                        className={`text-left rounded-xl border p-3.5 space-y-2 transition-colors cursor-pointer ${
-                          active
-                            ? 'border-[#D4AF37] bg-[#1F1A10]'
-                            : 'border-white/12 bg-[#18181F] hover:border-white/25'
-                        }`}
-                      >
-                        <div>
-                          <div className="font-display text-sm font-bold text-[#F4F1EA] leading-snug">
-                            {origin.title}
-                          </div>
-                          <div className="text-[11px] text-[#D4AF37] mt-0.5">{origin.subtitle}</div>
-                        </div>
-                        <p className="text-[11px] text-[#B5B0A8] leading-snug">{origin.description}</p>
-                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-mono-num text-emerald-400 pt-1.5 border-t border-white/8">
-                          <span className="whitespace-nowrap">
-                            Caixa: ${origin.startingCash.toLocaleString('pt-BR')}
-                          </span>
-                          <span className="whitespace-nowrap">
-                            Banco: ${origin.startingBank.toLocaleString('pt-BR')}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Starting Age & Org Selection */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-white/10 bg-[#15151B] p-3.5">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[#C5C0B8]">Idade Inicial</span>
-                    <span className="font-mono-num font-bold text-[#D4AF37]">{startingAge} anos</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={20}
-                    max={32}
-                    step={1}
-                    value={startingAge}
-                    onChange={(e) => setStartingAge(Number(e.target.value))}
-                    aria-label="Idade inicial do personagem"
-                    className="w-full accent-[#D4AF37]"
-                  />
-                  <div className="flex justify-between text-[10px] font-mono-num text-[#8E8A82]">
-                    <span>20 anos</span>
-                    <span>Rodada 1</span>
-                    <span>32 anos</span>
-                  </div>
-                </div>
-
-                {startingOrigin !== 'civil' ? (
-                  <div className="space-y-1.5">
-                    <label htmlFor="startingOrgSelect" className="block text-xs font-medium text-[#C5C0B8]">
-                      Família Inicial
-                    </label>
-                    <select
-                      id="startingOrgSelect"
-                      data-testid="starting-org-select"
-                      value={startingOrgId}
-                      onChange={(e) => setStartingOrgId(e.target.value)}
-                      className="w-full min-h-[42px] rounded-lg bg-[#1A1A22] border border-white/15 px-3 text-xs sm:text-sm text-[#F4F1EA] focus:outline-none focus:border-[#D4AF37]"
-                    >
-                      {INITIAL_ORGANIZATIONS.map((org) => (
-                        <option key={org.id} value={org.id}>
-                          {org.name} ({org.territory})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : (
-                  <div className="text-xs text-[#9C978E] flex items-center leading-snug">
-                    Como Civil você começa sem vínculo com Famílias, livre para criar sua própria gangue ou seguir a lei.
-                  </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* 1. Nome e Sobrenome */}
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="firstName" className="block text-xs font-medium text-[#C5C0B8] mb-1.5">
                     Nome
@@ -318,9 +221,9 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
                       setFirstName(val);
                       setError(null);
                     }}
-                    placeholder="Ex: Lorenzo"
+                    placeholder="Exemplo: Lorenzo"
                     maxLength={24}
-                    className="w-full h-11 rounded-lg bg-[#18181F] border border-white/12 px-3.5 text-sm text-[#F4F1EA] focus:outline-none focus:border-[#D4AF37]"
+                    className="w-full h-11 rounded-lg bg-[#18181F] border border-white/12 px-3 text-sm text-[#F4F1EA] focus:outline-none focus:border-[#D4AF37]"
                   />
                 </div>
 
@@ -337,49 +240,33 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
                       setLastName(val);
                       setError(null);
                     }}
-                    placeholder="Ex: Bellini"
+                    placeholder="Exemplo: Bellini"
                     maxLength={24}
-                    className="w-full h-11 rounded-lg bg-[#18181F] border border-white/12 px-3.5 text-sm text-[#F4F1EA] focus:outline-none focus:border-[#D4AF37]"
+                    className="w-full h-11 rounded-lg bg-[#18181F] border border-white/12 px-3 text-sm text-[#F4F1EA] focus:outline-none focus:border-[#D4AF37]"
                   />
                 </div>
+              </div>
 
+              <p className="text-[11px] text-[#9C978E] leading-snug">
+                Você inicia sua trajetória como Associado completamente sozinho, sem esposa, filhos ou família.
+              </p>
 
-                <div className="sm:col-span-2 space-y-2">
-                  <span className="block text-xs font-medium text-[#C5C0B8]">
-                    Mapa de Origem (Exclusivo do Jogo)
+              {/* 3. Interactive 3D Map of New Nort */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-medium text-[#C5C0B8] inline-flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    New Nort · Distrito Inicial (Mapa)
                   </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                    {EXCLUSIVE_GAME_MAPS.map((map) => {
-                      const active = birthCity === map.cityName;
-                      return (
-                        <button
-                          key={map.key}
-                          type="button"
-                          data-testid={`creator-map-${map.key}`}
-                          onClick={() => setBirthCity(map.cityName)}
-                          className={`text-left p-3.5 rounded-xl border transition-colors cursor-pointer ${
-                            active
-                              ? 'border-[#D4AF37] bg-[#1E1A10]'
-                              : 'border-white/12 bg-[#18181F] hover:border-white/25'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold text-[#F4F1EA]">
-                              <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                              {map.cityName}
-                            </span>
-                            <span className="font-mono-num text-[11px] font-bold text-[#D4AF37]">
-                              {map.code}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-[#A6A199] mt-1 leading-snug">
-                            {map.tagline}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <span className="font-semibold text-[#D4AF37]">{selectedDistrict.name}</span>
                 </div>
+                <NewNort3DMap
+                  compact
+                  selectedDistrictId={startingDistrict}
+                  playerDistrictId={startingDistrict}
+                  onSelectDistrict={(id) => setStartingDistrict(id)}
+                  heightClassName="h-[340px]"
+                />
               </div>
             </div>
           )}
@@ -827,17 +714,17 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
                         {firstName || 'Nome'} {lastName || 'Sobrenome'}
                       </div>
                       <div className="text-xs text-[#A6A199] mt-1">
-                        {birthCity} ({cityUf}) · República de Valdoria
+                        {selectedDistrict.name} · New Nort
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3 border-t border-white/10 text-xs text-left">
+                    <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-white/10 text-xs text-left">
                       <div className="rounded-lg bg-[#1A1B24] border border-white/10 p-3">
                         <div className="text-[10px] uppercase tracking-wider text-[#9C978E]">
-                          Origem Escolhida
+                          Cargo Inicial
                         </div>
                         <div className="font-display text-sm font-bold text-[#D4AF37] mt-0.5">
-                          {selectedOriginDef.title}
+                          Associado
                         </div>
                       </div>
 
@@ -846,15 +733,18 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
                           Início da Trajetória
                         </div>
                         <div className="font-mono-num text-sm font-bold text-[#F4F1EA] mt-0.5">
-                          Rodada 1 · {startingAge} anos
+                          Rodada 1
                         </div>
                       </div>
 
-                      <div className="sm:col-span-2 rounded-lg bg-[#1A1B24] border border-white/10 p-3">
+                      <div className="col-span-2 rounded-lg bg-[#1A1B24] border border-white/10 p-3 space-y-1">
                         <div className="text-[10px] uppercase tracking-wider text-[#9C978E]">
-                          Origem · {birthCity} ({cityUf})
+                          Distrito · {selectedDistrict.name}, New Nort
                         </div>
-                        <p className="text-xs text-[#D6D2CA] mt-1 leading-relaxed">{cityDescription}</p>
+                        <div className="text-xs font-semibold" style={{ color: selectedDistrict.color }}>
+                          Família: {selectedDistrict.ownerOrgName}
+                        </div>
+                        <p className="text-xs text-[#D6D2CA] leading-relaxed">{selectedDistrict.tagline}</p>
                       </div>
                     </div>
                   </div>
@@ -905,10 +795,10 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
             <button
               type="submit"
               data-start="true"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F1EA] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
+              className="w-full inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F1EA] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
             >
               <UserCheck className="w-4 h-4" />
-              Iniciar Trajetória (Rodada 1 · {startingAge} anos)
+              Iniciar Trajetória (Rodada 1)
             </button>
           </div>
         </form>

@@ -1,23 +1,34 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Clock, FileCheck2, LogOut, ShieldAlert, Stamp, X } from 'lucide-react';
+import { formatCurrency } from '../../game/engine';
 import {
   DOCUMENT_FRAUD_DURATION_SEC,
   DOCUMENT_FRAUD_MAX_MISTAKES,
   DocumentFraudOutcome,
+  PETTY_CRIME_CONFIGS,
+  computeCrimePayout,
   evaluateDocumentFraudStamp,
   generateDocumentFraudSession,
   summarizeDocumentFraud,
 } from '../../game/minigames';
-import { playError, playSuccess, playUiClick } from '../../game/sound';
+import {
+  playError,
+  playSuccess,
+  playUiClick,
+} from '../../game/sound';
 
 interface DocumentFraudModalProps {
   orgName?: string;
+  baseReward?: number;
+  tributeRate?: number;
   onComplete: (outcome: DocumentFraudOutcome) => void;
   onCancel: () => void;
 }
 
 export const DocumentFraudModal: React.FC<DocumentFraudModalProps> = ({
   orgName,
+  baseReward = PETTY_CRIME_CONFIGS.fraude.reward,
+  tributeRate = 0,
   onComplete,
   onCancel,
 }) => {
@@ -100,7 +111,9 @@ export const DocumentFraudModal: React.FC<DocumentFraudModalProps> = ({
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+    };
   }, [finalize]);
 
   const currentCase = cases[Math.min(docIndex, cases.length - 1)];
@@ -109,7 +122,9 @@ export const DocumentFraudModal: React.FC<DocumentFraudModalProps> = ({
     if (finishedRef.current || step !== 'protocol') return;
     if (chosen === currentCase.targetProtocol) {
       playUiClick();
-      setFeedback({ text: 'Protocolo idêntico! Agora alinhe e pressione o carimbo oficial.', tone: 'emerald' });
+      deadlineRef.current += 2000;
+      setTimeLeftMs(Math.max(0, deadlineRef.current - performance.now()));
+      setFeedback({ text: 'Protocolo idêntico! (+2 segundos) Agora alinhe e pressione o carimbo oficial.', tone: 'emerald' });
       cursorRef.current = 12;
       dirRef.current = 1;
       setCursorPct(12);
@@ -167,6 +182,8 @@ export const DocumentFraudModal: React.FC<DocumentFraudModalProps> = ({
     }
 
     playSuccess();
+    deadlineRef.current += 2000;
+    setTimeLeftMs(Math.max(0, deadlineRef.current - performance.now()));
     const nextPerfect = verdict === 'perfect' ? perfectRef.current + 1 : perfectRef.current;
     setPerfectStamps(nextPerfect);
     perfectRef.current = nextPerfect;
@@ -182,7 +199,7 @@ export const DocumentFraudModal: React.FC<DocumentFraudModalProps> = ({
     }
 
     setFeedback({
-      text: verdict === 'perfect' ? 'Selo perfeito! Próximo dossiê na mesa.' : 'Selo autenticado! Próximo documento.',
+      text: verdict === 'perfect' ? 'Selo perfeito! (+2 segundos) Próximo dossiê na mesa.' : 'Selo autenticado! (+2 segundos) Próximo documento.',
       tone: 'gold',
     });
     setDocIndex(nextDoc);
@@ -204,7 +221,8 @@ export const DocumentFraudModal: React.FC<DocumentFraudModalProps> = ({
 
   const timeLeftSec = (timeLeftMs / 1000).toFixed(1);
   const timerPct = Math.max(0, Math.min(100, (timeLeftMs / (DOCUMENT_FRAUD_DURATION_SEC * 1000)) * 100));
-  const dangerTime = timeLeftMs < 8000;
+  const dangerTime = timeLeftMs <= 2500;
+  const fleeLocked = timeLeftMs <= 2000;
 
   return (
     <div
@@ -226,16 +244,6 @@ export const DocumentFraudModal: React.FC<DocumentFraudModalProps> = ({
               {orgName ? <span className="text-xs font-normal text-[#A6A199]"> · {orgName}</span> : null}
             </h3>
           </div>
-          {!outcome && (
-            <button
-              type="button"
-              onClick={onCancel}
-              aria-label="Fechar falsificação"
-              className="p-1.5 rounded-lg text-[#A6A199] hover:text-[#F4F1EA] hover:bg-white/10 transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
         </div>
 
         <div className="p-4 space-y-3.5">
@@ -246,7 +254,7 @@ export const DocumentFraudModal: React.FC<DocumentFraudModalProps> = ({
                 <div className="flex items-center justify-between text-xs">
                   <span className="inline-flex items-center gap-1.5 text-[#D5D1C8]">
                     <Clock className={`w-3.5 h-3.5 ${dangerTime ? 'text-red-400' : 'text-[#D4AF37]'}`} />
-                    Prazo do Fiscal
+                    Prazo ({DOCUMENT_FRAUD_DURATION_SEC} segundos · +2 segundos por acerto)
                   </span>
                   <div className="flex items-center gap-3">
                     <span className="text-[11px] text-[#A6A199]">
@@ -256,7 +264,7 @@ export const DocumentFraudModal: React.FC<DocumentFraudModalProps> = ({
                       </strong>
                     </span>
                     <span className={`font-mono-num font-bold ${dangerTime ? 'text-red-400' : 'text-[#D4AF37]'}`}>
-                      {timeLeftSec}s
+                      {timeLeftSec} segundos
                     </span>
                   </div>
                 </div>
@@ -402,11 +410,12 @@ export const DocumentFraudModal: React.FC<DocumentFraudModalProps> = ({
               <button
                 type="button"
                 data-testid="fraud-cancel-btn"
+                disabled={fleeLocked}
                 onClick={onCancel}
-                className="w-full py-2 rounded-lg border border-white/12 bg-[#171720] hover:bg-[#1E1E28] text-xs font-medium text-[#A6A199] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="w-full py-2 rounded-lg border border-white/12 bg-[#171720] hover:bg-[#1E1E28] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-medium text-[#A6A199] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                Desistir da Falsificação
+                Fugir da Falsificação
               </button>
             </>
           ) : (
@@ -422,26 +431,55 @@ export const DocumentFraudModal: React.FC<DocumentFraudModalProps> = ({
                 <h4 className="font-display text-lg font-bold text-[#F4F1EA]">
                   {outcome.success ? 'Dossiê Autenticado!' : 'Falsificação Descoberta!'}
                 </h4>
-                <p className="text-xs text-[#C8C3B9] mt-1">{outcome.summaryText}</p>
+                {!outcome.success && (
+                  <p className="text-xs text-[#C8C3B9] mt-1">{outcome.summaryText}</p>
+                )}
               </div>
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                <div className="rounded-lg border border-white/10 bg-[#181820] p-2">
-                  <div className="text-[10px] text-[#9C978E]">Dossiês</div>
-                  <div className="font-mono-num font-bold text-[#F4F1EA]">
-                    {outcome.docsCompleted}/{outcome.totalDocs}
+              {outcome.success ? (
+                (() => {
+                  const payout = computeCrimePayout(baseReward, outcome.payoutMultiplier, tributeRate);
+                  return (
+                    <div
+                      data-testid="fraud-payout-breakdown"
+                      className="rounded-lg border border-white/10 bg-[#14141B] px-3 py-2 text-[11px] font-mono-num space-y-0.5 text-left"
+                    >
+                      <div className="flex justify-between gap-2 text-[#A6A199]">
+                        <span>Ganho</span>
+                        <span>{formatCurrency(payout.grossReward)}</span>
+                      </div>
+                      {payout.tribute > 0 && (
+                        <div className="flex justify-between gap-2 text-amber-300/90">
+                          <span>Tributo ({Math.round(payout.tributeRate * 100)}%)</span>
+                          <span>-{formatCurrency(payout.tribute)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between gap-2 text-emerald-400 font-bold pt-0.5 border-t border-white/10">
+                        <span>Líquido</span>
+                        <span>+{formatCurrency(payout.netProfit)}</span>
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : (
+                <div className="grid grid-cols-3 gap-2 text-xs">
+                  <div className="rounded-lg border border-white/10 bg-[#181820] p-2">
+                    <div className="text-[10px] text-[#9C978E]">Dossiês</div>
+                    <div className="font-mono-num font-bold text-[#F4F1EA]">
+                      {outcome.docsCompleted}/{outcome.totalDocs}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-[#181820] p-2">
+                    <div className="text-[10px] text-[#9C978E]">Precisão</div>
+                    <div className="font-mono-num font-bold text-[#D4AF37]">{outcome.accuracyPct}%</div>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-[#181820] p-2">
+                    <div className="text-[10px] text-[#9C978E]">Multiplicador</div>
+                    <div className="font-mono-num font-bold text-emerald-400">
+                      {outcome.payoutMultiplier.toFixed(2)}x
+                    </div>
                   </div>
                 </div>
-                <div className="rounded-lg border border-white/10 bg-[#181820] p-2">
-                  <div className="text-[10px] text-[#9C978E]">Precisão</div>
-                  <div className="font-mono-num font-bold text-[#D4AF37]">{outcome.accuracyPct}%</div>
-                </div>
-                <div className="rounded-lg border border-white/10 bg-[#181820] p-2">
-                  <div className="text-[10px] text-[#9C978E]">Multiplicador</div>
-                  <div className="font-mono-num font-bold text-emerald-400">
-                    {outcome.payoutMultiplier.toFixed(2)}x
-                  </div>
-                </div>
-              </div>
+              )}
               <button
                 type="button"
                 data-testid="fraud-complete-btn"

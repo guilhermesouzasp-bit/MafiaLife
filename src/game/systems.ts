@@ -49,7 +49,7 @@ export function createInitialPoliticalContacts(): PoliticalContact[] {
       bribeCost: 8500,
       favorCost: 14000,
       favorLabel: 'Abafar Inquérito (-28 Suspeita)',
-      passiveSummary: 'Reduz suspeita mensalmente a partir de 40% de influência.',
+      passiveSummary: 'Reduz suspeita por rodada a partir de 40% de influência.',
     },
     {
       id: 'juiz',
@@ -116,7 +116,7 @@ export function createInitialPoliticalContacts(): PoliticalContact[] {
       influence: 0,
       bribeCost: 12000,
       favorCost: 20000,
-      favorLabel: 'Blindar Negócios (3 meses)',
+      favorLabel: 'Blindar Negócios (3 rodadas)',
       passiveSummary: 'Reduz fiscalização da Receita e amplia sua credibilidade pública.',
     },
   ];

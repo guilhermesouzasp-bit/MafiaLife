@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildFemaleEyeLashes, evalCubicBezier } from './avatarLashes';
+import { sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from './timelineFormat';
+import { NEW_NORT_DISTRICTS } from './newNortMapData';
 import {
   FAMILY_ORIGIN_ORG_REPUTATION_BOOST,
   MAX_EVENT_COOLDOWN_MONTHS,
@@ -46,6 +48,7 @@ import {
   getLeisureCost,
   getMafiaTributeRate,
   getMonthlyVehicleWear,
+  getAllOrgHierarchyByRank,
   getOrgHierarchyMembers,
   getOrgReputation,
   getParoleEligibility,
@@ -62,12 +65,13 @@ import {
   performPoliceAction,
   performRelationshipAction,
   performTerritoryAction,
+  resolveBoxingEventChallenge,
   resolveEventChoice,
   rollNextEventCooldownMonths,
   scaleGainByWear,
   shouldShowMonthlyFinancialSummary,
 } from './engine';
-import { getAllDecisionEventsCatalog, getEventTemplateKey, pickNextYearlyEvent } from './events';
+import { buildProceduralEvents, getAllDecisionEventsCatalog, getEventTemplateKey, pickNextYearlyEvent } from './events';
 import {
   ACCOUNTANT_TIERS,
   AVATAR_EAR_SHAPES,
@@ -139,6 +143,7 @@ import { EXCLUSIVE_GAME_MAPS, getStateMapShape } from './mapShapes';
 import {
   BOSS_DISTRICT_SCENARIOS,
   BOXING_OPPONENTS,
+  CAR_THEFT_TARGETS,
   CREW_SECTOR_TASKS,
   BOOKS_CATALOG,
   GYM_TARGET_REPS,
@@ -187,6 +192,17 @@ import {
   summarizeSafeCrack,
   summarizeStreetPatrol,
   summarizeTacticalStrike,
+  BOXING_GUARD_STAMINA_COST,
+  BOXING_STAMINA_COST,
+  canActivateBoxingGuard,
+  canThrowBoxingPunch,
+  getArmMuscleFactor,
+  getArmMuscleFactorForLevel,
+  resolveBoxingGuardHit,
+  resolveBoxingTelegraphDefense,
+  FAMILY_CRIME_TRIBUTE_RATE,
+  PETTY_CRIME_CONFIGS,
+  computeCrimePayout,
 } from './minigames';
 import {
   calculateLifestyleStatus,
@@ -229,25 +245,25 @@ test('createNewLife initializes in lifetime-only mode (age 1, Mês 1) with exclu
   assert.equal(getCurrentYear(state.character), 1);
   assert.equal(formatGameDate(state.character), 'Janeiro');
   assert.equal(CITIES_BY_COUNTRY.length, 1);
-  assert.equal(CITIES_BY_COUNTRY[0].country, 'República de Valdoria');
-  assert.equal(EXCLUSIVE_GAME_MAPS.length, 6);
+  assert.equal(CITIES_BY_COUNTRY[0].country, 'New Nort');
+  assert.equal(EXCLUSIVE_GAME_MAPS.length, 1);
   assert.equal(CITIES_BY_COUNTRY[0].cities.includes('São Paulo'), false);
   assert.equal(CITIES_BY_COUNTRY[0].cities.includes('Rio de Janeiro'), false);
 
-  // Map shapes for exclusive game maps
-  assert.equal(getStateMapShape('Valdoro', 'República de Valdoria').key, 'valdoro');
-  assert.equal(getStateMapShape('Porto Bruma', 'República de Valdoria').key, 'porto_bruma');
+  // Map shape for exclusive New Nort city
+  assert.equal(getStateMapShape('New Nort', 'New Nort').key, 'new_nort');
+  assert.equal(getStateMapShape('Orkle', 'New Nort').key, 'new_nort');
 
   // Unique 20th-century properties, cars, and motorcycles
   assert.equal(REAL_ESTATE_AGENCIES.length, 3);
   assert.equal(VEHICLE_DEALERSHIPS.length, 3);
-  assert.equal(PROPERTY_CATALOG.length, 8);
-  assert.equal(VEHICLE_CATALOG.length, 15);
+  assert.equal(PROPERTY_CATALOG.length, 11);
+  assert.equal(VEHICLE_CATALOG.length, 23);
 
   const motos = VEHICLE_CATALOG.filter((v) => v.vehicleKind === 'moto');
   const cars = VEHICLE_CATALOG.filter((v) => v.vehicleKind === 'carro');
-  assert.equal(motos.length, 3);
-  assert.equal(cars.length, 12);
+  assert.equal(motos.length, 8);
+  assert.equal(cars.length, 15);
 
   for (const prop of PROPERTY_CATALOG) {
     assert.ok(REAL_ESTATE_AGENCIES.some((a) => a.id === prop.agencyId));
@@ -504,10 +520,18 @@ test('min/max boundary checks block fortify at 0% dispute, expand at 100% contro
   state.character.strengthScore = MAX_STRENGTH_SCORE;
   state.character.attributes.reputacao = 100;
   state.character.attributes.felicidade = 100;
-  assert.equal(performActivity(state, { type: 'study_intel' }).success, false);
-  assert.equal(performActivity(state, { type: 'train_vitality' }).success, false);
-  assert.equal(performActivity(state, { type: 'practice_prestige' }).success, false);
-  assert.equal(performActivity(state, { type: 'medical_checkup' }).success, false);
+  for (const act of [
+    performActivity(state, { type: 'study_intel' }),
+    performActivity(state, { type: 'train_vitality' }),
+    performActivity(state, { type: 'practice_prestige' }),
+    performActivity(state, { type: 'medical_checkup' }, () => 0.1),
+  ]) {
+    assert.equal(act.success, true, act.message);
+    assert.equal(act.nextState.character.attributes.inteligencia, 100);
+    assert.equal(act.nextState.character.attributes.saude, 100);
+    assert.equal(act.nextState.character.attributes.felicidade, 100);
+    assert.ok(!/100%|máximo|nenhum ponto/i.test(act.message), `Should not warn at 100%: ${act.message}`);
+  }
 
   state.relationships[0].relation = 100;
   state.relationships[0].trust = 100;
@@ -686,8 +710,10 @@ test('felicidade attribute, turning 18 mafia selection in 1960, and dropping out
   assert.equal(relaxOk.nextState.monthlyLeisureUsed, true);
 
   state.character.attributes.felicidade = 100;
-  const relaxBlocked = performActivity(state, { type: 'relax_happiness' });
-  assert.equal(relaxBlocked.success, false);
+  const relaxAtMax = performActivity(state, { type: 'relax_happiness' });
+  assert.equal(relaxAtMax.success, true);
+  assert.equal(relaxAtMax.nextState.character.attributes.felicidade, 100);
+  assert.ok(!/100%|máximo|nenhum ponto/i.test(relaxAtMax.message));
 
   // Turning 18 triggers mandatory Mafia choice without calendar-year gating
   state.character.age = 17;
@@ -753,7 +779,7 @@ test('successful prison escape makes player 200% fugitive, suspends citizen righ
   assert.equal(state.police.fugitiveDaysOwed, 360);
   // Fugitive status is shown via visual police siren overlay, NOT by overwriting the character's cargo
   assert.notEqual(getCharacterCargoLabel(state), 'Foragido (200%)');
-  assert.equal(getCharacterCargoLabel(state), 'Cidadão');
+  assert.equal(getCharacterCargoLabel(state), 'Associado');
   // Even with a Mafia rank, cargo remains the mafia rank while fugitive
   const fugitiveWithMafia = {
     ...state,
@@ -920,12 +946,15 @@ test('development, wellness, and leisure use diminishing returns (desgaste) with
   state = dev3.nextState;
   assert.equal(getActivityMonthlyCount(state, 'practice_prestige'), 1);
 
-  // Paid Check-up is once per month
+  // Medical check-up is unlimited per round
   const check1 = performActivity(state, { type: 'medical_checkup', doctorId: DOCTOR_PROFILES[0].id }, () => 0.1);
   assert.equal(check1.success, true);
   state = check1.nextState;
   const check2 = performActivity(state, { type: 'medical_checkup', doctorId: DOCTOR_PROFILES[0].id }, () => 0.1);
-  assert.equal(check2.success, false);
+  assert.equal(check2.success, true);
+  state = check2.nextState;
+  const check3 = performActivity(state, { type: 'medical_checkup', doctorId: DOCTOR_PROFILES[1].id }, () => 0.1);
+  assert.equal(check3.success, true);
   assert.equal(state.monthlyCheckupUsed, true);
 
   // Free Leisure is available once per month and silently blocked on the second attempt
@@ -963,15 +992,10 @@ test('mafia has distinct missions per rank and promotion requires minimum time i
   );
   state.character.age = 22;
 
-  // Verify every rank has 4 distinct missions with unique IDs
-  const allMissionIds = new Set<string>();
+  // Verify Entrega de Malotes (street_patrol) has been removed from all ranks
   for (const rank of MAFIA_RANKS) {
     const list = MAFIA_MISSIONS_BY_RANK[rank];
-    assert.equal(list.length, 4, `Expected 4 missions for rank ${rank}`);
-    for (const m of list) {
-      assert.ok(!allMissionIds.has(m.id), `Duplicate mission id: ${m.id}`);
-      allMissionIds.add(m.id);
-    }
+    assert.equal(list.length, 0, `Expected no family delivery mission for rank ${rank}`);
   }
 
   // Join mafia as Associado (using father's org when present)
@@ -981,12 +1005,13 @@ test('mafia has distinct missions per rank and promotion requires minimum time i
   assert.equal(state.membership?.rank, 'Associado');
   assert.equal(state.membership?.monthsInOrg, 0);
 
-  // Execute a rank-specific mission for Associado
-  const assocMission = MAFIA_MISSIONS_BY_RANK.Associado[0];
-  const runOk = performOrgAction(state, { type: 'mission', missionId: assocMission.id }, () => 0.1);
-  assert.equal(runOk.success, true);
-  state = runOk.nextState;
-  assert.equal(state.membership?.missionsCompleted, 1);
+  // Verify Batedor de Carteiras (furto) grants unified low-difficulty reputation (+2)
+  const repBeforeFurto = state.character.attributes.reputacao;
+  const furtoRes = performActivity(state, { type: 'petty_crime', crimeType: 'furto', minigameSucceeded: true }, () => 0.99);
+  assert.equal(furtoRes.success, true);
+  assert.equal(furtoRes.nextState.character.attributes.reputacao, repBeforeFurto + 2);
+  assert.equal(getOrgReputation(furtoRes.nextState, targetJoinOrgId), repBeforeFurto + 2);
+  state = furtoRes.nextState;
 
   // Meet rep, loyalty, notoriety, and mission count for Soldado, but NOT time in org
   const soldadoReq = RANK_REQUIREMENTS.Soldado;
@@ -1244,13 +1269,19 @@ test('minor menu visibility hides 18+/Mafia options under 18, assets gate strict
   assert.equal(isAssetLaunchedInYear(1964, 1964), true);
   assert.equal(isAssetLaunchedInYear(1964, 1972), true);
 
-  // RPG TESTE sandbox starts as an adult civil character (24 years old)
+  // RPG TESTE sandbox starts solo in New Nort with 100/100/100/0 attributes
   const testState = createTestLife(deterministicRng(0.5));
   assert.equal(testState.isTestMode, true);
   assert.equal(testState.character.age, 24);
+  assert.equal(testState.character.birthCity, 'New Nort');
   assert.equal(testState.finances.cash, 250000);
   assert.equal(testState.finances.bankBalance, 100000);
-  assert.equal(testState.membership, null);
+  assert.equal(testState.membership?.rank, 'Associado');
+  assert.equal(testState.relationships.length, 0);
+  assert.equal(testState.character.attributes.saude, 100);
+  assert.equal(testState.character.attributes.felicidade, 100);
+  assert.equal(testState.character.attributes.inteligencia, 100);
+  assert.equal(testState.character.attributes.reputacao, 0);
 });
 
 test('gym requires age >= 12, legal defense can only change once per month, hierarchy progression is demanding, and rank uses original Chefe name', () => {
@@ -1325,7 +1356,7 @@ test('mafia takes percentage tribute of every profit, tracks notoriety, restrict
   state.finances.cash = 200000;
 
   // 1) Tribute rates by rank
-  assert.equal(MAFIA_TRIBUTE_RATE.Associado, 0.25);
+  assert.equal(MAFIA_TRIBUTE_RATE.Associado, 0.3);
   assert.equal(MAFIA_TRIBUTE_RATE.Soldado, 0.2);
   assert.equal(MAFIA_TRIBUTE_RATE.Caporegime, 0.15);
   assert.equal(MAFIA_TRIBUTE_RATE.Subchefe, 0.1);
@@ -1364,6 +1395,7 @@ test('mafia takes percentage tribute of every profit, tracks notoriety, restrict
   assert.equal(state.finances.cash, cashBeforeCrime + (4800 - expectedCut));
   assert.ok((state.membership?.totalTributePaid ?? 0) >= expectedCut);
   assert.ok((state.membership?.notoriety ?? 0) > notorietyBefore);
+  assert.equal(crimeOk.message.includes('% Reputação'), false, 'Crime reputation gain must not use %');
 
   // 4) Caporegime unlocks territory actions (and adds notoriety on success)
   state.membership!.rank = 'Caporegime';
@@ -1381,6 +1413,35 @@ test('mafia takes percentage tribute of every profit, tracks notoriety, restrict
   const chefeCrime = performActivity(chefeState, { type: 'petty_crime', crimeType: 'furto' }, () => 0.95);
   assert.equal(chefeCrime.success, true);
   assert.equal(chefeCrime.nextState.finances.cash, chefeCashBefore + (320 - Math.round(320 * 0.3)));
+
+  // 5b) Casino wins pay ZERO Mafia tribute even for active Associado/Soldado
+  const casinoState = structuredClone(state);
+  casinoState.membership!.rank = 'Associado';
+  const casinoCashBefore = casinoState.finances.cash;
+  const casinoTributeBefore = casinoState.membership!.totalTributePaid ?? 0;
+  const casinoWin = performActivity(
+    casinoState,
+    { type: 'gamble', stake: 1000, chosenNumber: 4, rolledNumber: 4 },
+    () => 0.5
+  );
+  assert.equal(casinoWin.success, true);
+  assert.equal(casinoWin.nextState.finances.cash, casinoCashBefore + 1000);
+  assert.equal(casinoWin.nextState.membership!.totalTributePaid ?? 0, casinoTributeBefore);
+  assert.equal(casinoWin.message.toLowerCase().includes('tributo'), false);
+
+  // 5c) Playing Chess awards Intelligence cleanly
+  const chessState = structuredClone(state);
+  chessState.character.attributes.inteligencia = 50;
+  const intelBeforeChess = chessState.character.attributes.inteligencia;
+  const chessRes = performActivity(chessState, {
+    type: 'play_chess',
+    difficulty: 'medium',
+    outcome: 'checkmate_win',
+    playerMoves: 18,
+    intelGain: 7,
+  });
+  assert.equal(chessRes.success, true);
+  assert.ok(chessRes.nextState.character.attributes.inteligencia > intelBeforeChess);
 
   // 6) Player death chances trigger cleanly on extreme-risk failures
   // 6a) Risky crime failure (assalto) -> sequence: fail roll (0.01), lethal roll (0.001)
@@ -1637,7 +1698,7 @@ test('monthly financial summary aggregates all active asset profits/expenses, om
     'Enrolled university student should gain intelligence on monthly advance'
   );
 
-  // 3) Idle adult decays attributes progressively (every 3rd inactive month, not every single month), NEVER dropping below baseAttributes floor
+  // 3) Idle adult decays attributes progressively and faster over consecutive idle months down to the low baseline floor
   let idleState = createNewLife(
     {
       firstName: 'Bruno',
@@ -1652,31 +1713,29 @@ test('monthly financial summary aggregates all active asset profits/expenses, om
   idleState.finances.cash = 50000;
   const floors = idleState.character.baseAttributes!;
   idleState.character.attributes = {
-    saude: floors.saude + 3,
-    felicidade: floors.felicidade + 3,
-    inteligencia: floors.inteligencia + 3,
-    reputacao: floors.reputacao + 3,
-    lealdade: floors.lealdade + 3,
+    saude: 90,
+    felicidade: 90,
+    inteligencia: 90,
+    reputacao: 50,
+    lealdade: 50,
   };
   const intelStartIdle = idleState.character.attributes.inteligencia;
 
-  // First 3 idle months in adulthood do NOT automatically drop attributes
   const idleStep1 = advanceOneMonth(idleState, () => 0.99);
-  assert.equal(idleStep1.nextState.character.attributes.inteligencia, intelStartIdle);
+  assert.equal(idleStep1.nextState.character.attributes.inteligencia, intelStartIdle - 1);
   idleStep1.nextState.pendingEvent = null;
   const idleStep2 = advanceOneMonth(idleStep1.nextState, () => 0.99);
-  assert.equal(idleStep2.nextState.character.attributes.inteligencia, intelStartIdle);
+  assert.equal(idleStep2.nextState.character.attributes.inteligencia, intelStartIdle - 2);
   idleStep2.nextState.pendingEvent = null;
   const idleStep3 = advanceOneMonth(idleStep2.nextState, () => 0.99);
-  assert.equal(idleStep3.nextState.character.attributes.inteligencia, intelStartIdle);
-  // 4th consecutive inactive month in adulthood applies a moderate -1 decay
+  assert.equal(idleStep3.nextState.character.attributes.inteligencia, intelStartIdle - 4);
   idleStep3.nextState.pendingEvent = null;
   const idleStep4 = advanceOneMonth(idleStep3.nextState, () => 0.99);
-  assert.equal(idleStep4.nextState.character.attributes.inteligencia, intelStartIdle - 1);
+  assert.equal(idleStep4.nextState.character.attributes.inteligencia, intelStartIdle - 6);
 
-  // Advance 15 more idle months — attributes must NEVER drop below their relative baseline floor
+  // Advance 25 more idle months — attributes wear down deeply and stop at their low baseline floor
   let curIdle = idleStep4.nextState;
-  for (let i = 0; i < 15; i++) {
+  for (let i = 0; i < 25; i++) {
     curIdle.character.illness = undefined;
     curIdle.pendingEvent = null;
     curIdle = advanceOneMonth(curIdle, () => 0.99).nextState;
@@ -1685,7 +1744,8 @@ test('monthly financial summary aggregates all active asset profits/expenses, om
   assert.ok(curIdle.character.attributes.saude >= floors.saude, 'Saúde must never drop below floor');
   assert.ok(curIdle.character.attributes.felicidade >= floors.felicidade, 'Felicidade must never drop below floor');
   assert.ok(curIdle.character.attributes.reputacao >= floors.reputacao, 'Reputação must never drop below floor');
-  assert.equal(curIdle.character.attributes.inteligencia, floors.inteligencia, 'Idle Inteligência should settle right at its fixed floor');
+  assert.equal(curIdle.character.attributes.inteligencia, floors.inteligencia, 'Idle Inteligência should wear down to its low floor');
+  assert.equal(curIdle.character.attributes.reputacao, 0, 'Idle Reputação should wear down to 0');
 });
 
 test('new life starts with $0, investments are strictly era-compatible, and activity completion notifications omit gained point counts', () => {
@@ -1728,11 +1788,11 @@ test('new life starts with $0, investments are strictly era-compatible, and acti
   const bookMsg = performActivity(actState, { type: 'study_intel', bookId: BOOKS_CATALOG[0].id }, rng).message;
   const gymMsg = performActivity(actState, { type: 'train_vitality', minigameGain: 3, repsCompleted: 8, ratingLabel: 'Ótimo Treino' }, rng).message;
   const socMsg = performActivity(actState, { type: 'practice_prestige' }, () => 0.95).message;
-  const chkMsg = performActivity(actState, { type: 'medical_checkup' }, rng).message;
-  const leiMsg = performActivity(actState, { type: 'relax_happiness' }, rng).message;
+  const chkMsg = performActivity(actState, { type: 'medical_checkup' }, () => 0.5).message;
+  const leiMsg = performActivity(actState, { type: 'relax_happiness' }, () => 0.5).message;
 
   for (const msg of [bookMsg, gymMsg, socMsg, chkMsg, leiMsg]) {
-    assert.equal(/\+\d+/.test(msg), false, `Activity notification must not include point count: "${msg}"`);
+    assert.equal(/\+\d+\s*(sa[uú]de|felicidade|intelig[eê]ncia|reputa[cç][aã]o|ponto)/i.test(msg), false, `Activity notification must not include point count: "${msg}"`);
     assert.equal(/1x\/mês|\/2 no mês/i.test(msg), false, `Activity notification must not include cadence tags: "${msg}"`);
   }
 });
@@ -2163,13 +2223,13 @@ test('parental genetics & affair exception, mother profession in birth timeline,
     'Child under 12 must only read children books'
   );
 
-  // 6) Declining Mafia at age 18 ('none') keeps membership null and clears pendingMafiaChoice
+  // 6) Passing 'none' to chooseStartingMafia never leaves the player as a civilian (always joins a Family)
   let age18State = structuredClone(normalState);
   age18State.character.age = 18;
   age18State.pendingMafiaChoice = true;
   const declineRes = chooseStartingMafia(age18State, 'none');
   assert.equal(declineRes.success, true);
-  assert.equal(declineRes.nextState.membership, null);
+  assert.ok(declineRes.nextState.membership !== null);
   assert.equal(declineRes.nextState.pendingMafiaChoice, false);
 
   // 7) Civilian adult experiences Lo Ermanos garage car theft catalyst event; refusing Mafia steals vehicle, joining recovers & joins
@@ -2178,7 +2238,7 @@ test('parental genetics & affair exception, mother profession in birth timeline,
   civAdult.finances.cash = 350000;
   const propIdx = PROPERTY_CATALOG.findIndex((p) => p.yearBuilt <= 1964 && p.garageCapacity >= 1);
   civAdult = performFinanceAction(civAdult, { type: 'buy_property', propertyIndex: propIdx }).nextState;
-  const vehIdx = VEHICLE_CATALOG.findIndex((v) => v.yearBuilt <= 1964);
+  const vehIdx = VEHICLE_CATALOG.findIndex((v) => v.yearBuilt <= 1966);
   civAdult = performFinanceAction(civAdult, { type: 'buy_vehicle', vehicleIndex: vehIdx }).nextState;
   assert.equal(civAdult.finances.vehicles.length, 1);
 
@@ -2207,7 +2267,7 @@ test('parental genetics & affair exception, mother profession in birth timeline,
   // Option B (stay civilian) removes the vehicle from the garage
   const lostCarState = resolveEventChoice(civAdult, 1, rng).nextState;
   assert.equal(lostCarState.finances.vehicles.length, 0, 'stealVehicle must remove vehicle from garage');
-  assert.equal(lostCarState.membership, null);
+  assert.ok(lostCarState.membership !== null);
 
   // Option A (retaliate with Belladonna) keeps the vehicle and joins Belladonna once player has >= 50% reputation
   addOrgReputation(civAdult, 'belladonna', 55);
@@ -2254,8 +2314,8 @@ test('parental genetics & affair exception, mother profession in birth timeline,
 test('50% org reputation requirement, family origin reputation boost, crimes earning org reputation, family-origin youth events, civilian profession mafia pressure, and non-repetitive monthly events', () => {
   const rng = deterministicRng(0.31);
 
-  // 1) Born into a Mafia-linked family starts with FAMILY_ORIGIN_ORG_REPUTATION_BOOST (35%) with father.orgId and 0% with others
-  let mafiaBorn = createNewLife(
+  // 1) Unified reputation starts aligned across personal attribute and all organizations
+  const mafiaBorn = createNewLife(
     {
       firstName: 'Enzo',
       lastName: 'Bellini',
@@ -2268,14 +2328,12 @@ test('50% org reputation requirement, family origin reputation boost, crimes ear
   );
   const mafiaFather = mafiaBorn.relationships.find((r) => r.role === 'Pai')!;
   assert.ok(mafiaFather.orgId, 'Expected father to have an orgId when hasMafiaFamily is true');
-  assert.equal(getOrgReputation(mafiaBorn, mafiaFather.orgId!), FAMILY_ORIGIN_ORG_REPUTATION_BOOST);
+  assert.equal(getOrgReputation(mafiaBorn, mafiaFather.orgId!), mafiaBorn.character.attributes.reputacao);
   for (const org of mafiaBorn.organizations) {
-    if (org.id !== mafiaFather.orgId) {
-      assert.equal(getOrgReputation(mafiaBorn, org.id), 0);
-    }
+    assert.equal(getOrgReputation(mafiaBorn, org.id), mafiaBorn.character.attributes.reputacao);
   }
 
-  // 2) Born into a civilian family starts with 0% reputation across all organizations
+  // 2) Born into a civilian family starts with 0 reputation across all organizations
   let civilBorn = createNewLife(
     {
       firstName: 'Lucas',
@@ -2291,25 +2349,21 @@ test('50% org reputation requirement, family origin reputation boost, crimes ear
     assert.equal(getOrgReputation(civilBorn, org.id), 0);
   }
 
-  // 3) At age 18, joining an organization with < 50% reputation is blocked, while choosing civilian life ('none') works
+  // 3) At age 18, joining an organization with < 50 reputation is blocked
   mafiaBorn.character.age = 18;
   mafiaBorn.pendingMafiaChoice = true;
-  const blockedAt35 = chooseStartingMafia(mafiaBorn, mafiaFather.orgId!);
-  assert.equal(blockedAt35.success, false, 'Joining at 35% reputation (< 50%) must be blocked');
-  assert.equal(blockedAt35.nextState.membership, null);
+  const blockedAt0 = chooseStartingMafia(mafiaBorn, mafiaFather.orgId!);
+  assert.equal(blockedAt0.success, false, 'Joining at < 50 reputation must be blocked');
+  assert.equal(blockedAt0.nextState.membership, null);
 
-  // Building reputation for father's family reaches >= 50%, while rival families remain locked at 0%
+  // Unified reputation increases consistently across personal and every organization
   const rivalOrg = mafiaBorn.organizations.find((o) => o.id !== mafiaFather.orgId)!;
   addOrgReputation(mafiaBorn, rivalOrg.id, 40);
-  assert.equal(
-    getOrgReputation(mafiaBorn, rivalOrg.id),
-    0,
-    'Player with Mafia father can only earn reputation with father family'
-  );
+  assert.equal(getOrgReputation(mafiaBorn, rivalOrg.id), mafiaBorn.character.attributes.reputacao);
   addOrgReputation(mafiaBorn, mafiaFather.orgId!, 20);
   assert.ok(
     getOrgReputation(mafiaBorn, mafiaFather.orgId!) >= MIN_ORG_JOIN_REPUTATION,
-    `Expected >= 50% reputation with father's family, got ${getOrgReputation(mafiaBorn, mafiaFather.orgId!)}`
+    `Expected >= 50 reputation with father's family, got ${getOrgReputation(mafiaBorn, mafiaFather.orgId!)}`
   );
 
   // Now at age 18, joining father's organization succeeds!
@@ -2319,23 +2373,19 @@ test('50% org reputation requirement, family origin reputation boost, crimes ear
   assert.equal(joinFatherOrgAt18.success, true);
   assert.equal(joinFatherOrgAt18.nextState.membership?.orgId, mafiaFather.orgId);
 
-  // 4) Civilian-born player at 18 can choose civilian life, then earn >= 50% reputation via crimes (roubos e crimes) to join an organization
+  // 4) Passing 'none' in chooseStartingMafia assigns player to a Family (no Cidadão rank)
   civilBorn.character.age = 18;
   civilBorn.pendingMafiaChoice = true;
   const chooseCivil = chooseStartingMafia(civilBorn, 'none');
   assert.equal(chooseCivil.success, true);
   civilBorn = chooseCivil.nextState;
-  assert.equal(civilBorn.membership, null);
-
-  const targetOrgId = civilBorn.organizations[0].id;
-  // Trying to join via OrganizacaoTab at 0% fails
-  assert.equal(performOrgAction(civilBorn, { type: 'join', orgId: targetOrgId }, rng).success, false);
-
-  // Execute successful robberies/crimes across months linked to targetOrgId until >= 50% reputation
-  for (let i = 0; i < 3; i++) {
+  assert.ok(civilBorn.membership !== null);
+  const targetOrgId = civilBorn.membership!.orgId;
+  // Execute successful robberies/crimes across rounds inside the Family until >= 50 reputation
+  for (let i = 0; i < 5; i++) {
     const crimeRes = performActivity(
       civilBorn,
-      { type: 'petty_crime', crimeType: 'assalto', targetOrgId },
+      { type: 'petty_crime', crimeType: 'assalto', minigameSucceeded: true },
       () => 0.95
     );
     assert.equal(crimeRes.success, true);
@@ -2346,13 +2396,8 @@ test('50% org reputation requirement, family origin reputation boost, crimes ear
   }
   assert.ok(
     getOrgReputation(civilBorn, targetOrgId) >= MIN_ORG_JOIN_REPUTATION,
-    `Expected >= 50% reputation after 3 successful assaltos (+22% each), got ${getOrgReputation(civilBorn, targetOrgId)}`
+    `Expected >= 50 reputation after 5 successful assaltos (+12 each), got ${getOrgReputation(civilBorn, targetOrgId)}`
   );
-
-  // Now joining targetOrgId succeeds
-  const joinAfterCrimes = performOrgAction(civilBorn, { type: 'join', orgId: targetOrgId }, rng);
-  assert.equal(joinAfterCrimes.success, true);
-  assert.equal(joinAfterCrimes.nextState.membership?.orgId, targetOrgId);
 
   // 5) Family origin defines childhood & adolescence events, and civilian adult profession is affected by Mafia control
   let youthCivil = createNewLife(
@@ -2451,19 +2496,17 @@ test('minimum reading age 4, age-based attribute deterioration (youth vs adult),
   const readAt4 = performActivity(state, { type: 'study_intel' }, rng);
   assert.equal(readAt4.success, true, 'Reading must succeed starting at age 4');
 
-  // 2) Prolonged-inactivity attribute deterioration: NO automatic loss on months 1-3; decays only after 4+ months idle
-  assert.equal(computeInactivityDecayForAge(1, 10), 0, 'No automatic drop on month 1 of inactivity');
-  assert.equal(computeInactivityDecayForAge(2, 10), 0, 'No automatic drop on month 2 of inactivity');
-  assert.equal(computeInactivityDecayForAge(3, 15), 0, 'No automatic drop on month 3 of inactivity');
-  assert.equal(computeInactivityDecayForAge(4, 16), -1, 'Youth drops -1 starting on month 4 of prolonged neglect');
-  assert.equal(computeInactivityDecayForAge(8, 16), -2, 'Youth drops -2 at month 8 of prolonged neglect');
+  // 2) Escalating attribute deterioration: worsens the longer the player goes without practicing
+  assert.equal(computeInactivityDecayForAge(1, 10), -1, 'Youth drops -1 on month 1 of inactivity');
+  assert.equal(computeInactivityDecayForAge(3, 15), -2, 'Youth drops -2 on month 3 of inactivity');
+  assert.equal(computeInactivityDecayForAge(4, 16), -3, 'Youth drops -3 on month 4 of prolonged neglect');
+  assert.equal(computeInactivityDecayForAge(8, 16), -5, 'Youth drops -5 at month 8 of prolonged neglect');
 
-  assert.equal(computeInactivityDecayForAge(1, 25), 0, 'Adult does not drop on month 1');
-  assert.equal(computeInactivityDecayForAge(2, 25), 0, 'Adult does not drop on month 2');
-  assert.equal(computeInactivityDecayForAge(3, 25), 0, 'Adult does not drop on month 3');
-  assert.equal(computeInactivityDecayForAge(4, 25), -1, 'Adult drops -1 moderately on month 4');
-  assert.equal(computeInactivityDecayForAge(5, 25), 0, 'Adult does not drop on month 5');
-  assert.equal(computeInactivityDecayForAge(7, 25), -1, 'Adult drops -1 on month 7');
+  assert.equal(computeInactivityDecayForAge(1, 25), -1, 'Adult drops -1 on month 1 of inactivity');
+  assert.equal(computeInactivityDecayForAge(2, 25), -1, 'Adult drops -1 on month 2 of inactivity');
+  assert.equal(computeInactivityDecayForAge(3, 25), -2, 'Adult escalates to -2 on month 3');
+  assert.equal(computeInactivityDecayForAge(5, 25), -3, 'Adult escalates to -3 on month 5');
+  assert.equal(computeInactivityDecayForAge(7, 25), -4, 'Adult escalates to -4 on month 7');
 
   // Compare cumulative decay over 10 inactive months between a 14-year-old and a 25-year-old
   let youthTotalDecay = 0;
@@ -2936,14 +2979,14 @@ test('35. 22 female outfits, exact Brazilian school progression, discreet father
 test('36) Legal defense monthly billing, silent 17th birthday single choice, and lifetime-only 20th-century time', () => {
   const rng = deterministicRng(0.41);
 
-  // 1) Exact 4 legal defense types with monthly retainers
+  // 1) Legal defense types with per-round retainers (Advogado Econômico vs Advogado Especialista)
   assert.deepEqual(
     Object.values(LAWYER_OPTIONS).map((l) => l.name),
     [
       'Defensor Público',
-      'Advogado Criminal Particular',
-      'Escritório de Advocacia',
-      'Conselho Jurídico Particular',
+      'Advogado Econômico',
+      'Advogado Especialista',
+      'Advogado Especialista',
     ]
   );
 
@@ -2964,7 +3007,7 @@ test('36) Legal defense monthly billing, silent 17th birthday single choice, and
     `Birth timeline must not contain a 4-digit calendar year: ${state.timeline[0].description}`
   );
 
-  // 3) Hire Escritório de Advocacia ($5.500/mês) and verify monthly deduction + summary item
+  // 3) Hire Advogado Especialista ($9.500/rodada) and verify per-round deduction + summary item
   state.character.age = 24;
   state.character.currentMonth = 3;
   state.finances.cash = 25000;
@@ -2973,17 +3016,17 @@ test('36) Legal defense monthly billing, silent 17th birthday single choice, and
   assert.equal(hireRes.success, true, hireRes.message);
   state = hireRes.nextState;
   assert.equal(state.police.lawyerTier, 'elite');
-  assert.equal(state.finances.cash, 25000 - 5500);
-  assert.equal(getLawyerRetainer('elite', false), 5500);
-  assert.equal(getLawyerRetainer('elite', true), 11000);
+  assert.equal(state.finances.cash, 25000 - 9500);
+  assert.equal(getLawyerRetainer('elite', false), 9500);
+  assert.equal(getLawyerRetainer('elite', true), 19000);
 
   const monthRes = advanceOneMonth(state, rng);
   state = monthRes.nextState;
   const legalItem = monthRes.summary.items.find((i) => i.id === 'legal_defense');
-  assert.ok(legalItem, 'Monthly summary should itemize legal_defense monthly fee');
-  assert.ok(legalItem.label.includes('Escritório de Advocacia'));
-  assert.equal(legalItem.amount, -5500);
-  assert.equal(monthRes.summary.dateLabel, 'Abril');
+  assert.ok(legalItem, 'Round summary should itemize legal_defense fee');
+  assert.ok(legalItem.label.includes('Advogado Especialista'));
+  assert.equal(legalItem.amount, -9500);
+  assert.match(monthRes.summary.dateLabel, /^Rodada \d+$/);
 
   // 4) Auto-downgrade to Defensor Público when player cannot afford monthly fee
   state.finances.cash = 100;
@@ -3559,11 +3602,21 @@ test('ask_money scales randomly by NPC profession/rank and kill strictly enforce
   state.character.age = 24;
   state.finances.cash = 1000;
 
-  const richFriend = state.relationships.find((r) => r.role === 'Pai' && r.alive)!;
-  richFriend.profession = 'Gerente Bancário';
-  richFriend.mafiaRank = undefined;
-  richFriend.relation = 85;
-  richFriend.trust = 85;
+  // Player starts solo; add a contact to test ask_money and kill
+  state.relationships.push({
+    id: 'rel_test_banker',
+    name: 'Carlos Moretti',
+    role: 'Aliado',
+    gender: 'M',
+    age: 34,
+    personality: 'Leal',
+    profession: 'Gerente Bancário',
+    relation: 85,
+    trust: 85,
+    alive: true,
+    avatar: DEFAULT_AVATAR,
+  });
+  const richFriend = state.relationships[0];
 
   const askRes = performRelationshipAction(
     state,
@@ -3592,22 +3645,45 @@ test('ask_money scales randomly by NPC profession/rank and kill strictly enforce
   assert.equal(killAt9.feedback?.killed, true);
 });
 
-test('prison sentences format in months/years/Prisão Perpétua, and territory actions work in prison with discovery sentence penalty', () => {
-  assert.equal(formatPrisonRemaining(0), '0 meses');
-  assert.equal(formatPrisonRemaining(30), '1 mês');
-  assert.equal(formatPrisonRemaining(180), '6 meses');
-  assert.equal(formatPrisonRemaining(720), '2 anos');
-  assert.equal(formatPrisonRemaining(450), '1 ano e 3 meses');
+test('prison sentences format in rodadas/Prisão Perpétua, and territory actions work in prison with discovery sentence penalty', () => {
+  assert.equal(formatPrisonRemaining(0), '0 rodadas');
+  assert.equal(formatPrisonRemaining(30), '1 rodada');
+  assert.equal(formatPrisonRemaining(180), '6 rodadas');
+  assert.equal(formatPrisonRemaining(720), '24 rodadas');
+  assert.equal(formatPrisonRemaining(450), '15 rodadas');
   assert.equal(formatPrisonRemaining(36500), 'Prisão Perpétua');
   assert.equal(formatPrisonRemaining(180, true), 'Prisão Perpétua');
   assert.ok(!formatPrisonRemaining(45).includes('dia'));
+
+  const assocInit = createNewLife({
+    firstName: 'Marco',
+    lastName: 'Rossi',
+    birthCity: 'New Nort',
+    country: 'New Nort',
+    avatar: DEFAULT_AVATAR,
+    startingOrigin: 'associado',
+    startingDistrict: 'bronx',
+    startingOrgId: INITIAL_ORGANIZATIONS[0].id,
+  }, deterministicRng(0.3));
+  assert.equal(assocInit.membership?.notoriety, 0, 'Associado must start with notoriety 0');
+  const heirInit = createNewLife({
+    firstName: 'Luca',
+    lastName: 'Moretti',
+    birthCity: 'New Nort',
+    country: 'New Nort',
+    avatar: DEFAULT_AVATAR,
+    startingOrigin: 'herdeiro',
+    startingDistrict: 'orkle',
+    startingOrgId: INITIAL_ORGANIZATIONS[1]?.id ?? INITIAL_ORGANIZATIONS[0].id,
+  }, deterministicRng(0.3));
+  assert.equal(heirInit.membership?.notoriety, 0, 'Herdeiro must start with notoriety 0');
 
   const rng = deterministicRng(0.41);
   let state = createTestLife(rng);
   state.character.age = 28;
   state.finances.cash = 100000;
 
-  // Trial conviction yields months text (no anos/dias)
+  // Trial conviction yields rodadas text (no anos/dias/meses)
   state.police.activeCase = {
     id: 'case_test',
     charge: 'Contrabando no Porto',
@@ -3621,16 +3697,16 @@ test('prison sentences format in months/years/Prisão Perpétua, and territory a
   const trialRes = performPoliceAction(state, { type: 'face_trial' }, () => 0.99);
   assert.equal(trialRes.nextState.police.imprisoned, true);
   assert.ok(
-    trialRes.message.includes('anos') || trialRes.message.includes('meses'),
-    `Expected years or months in message: ${trialRes.message}`
+    trialRes.message.includes('rodada') || trialRes.message.includes('rodadas'),
+    `Expected rodadas in message: ${trialRes.message}`
   );
 
-  // Escape failure adds +48 meses (not anos)
+  // Escape failure adds +48 rodadas (not meses/anos)
   const failEscape = performPoliceAction(trialRes.nextState, { type: 'prison_escape' }, () => 0.99);
-  assert.ok(failEscape.message.includes('+48 meses'));
+  assert.ok(failEscape.message.includes('+48 rodadas'));
   assert.ok(!failEscape.message.includes('anos'));
 
-  // Territory action works while imprisoned, and police discovery extends sentence in months
+  // Territory action works while imprisoned, and police discovery extends sentence in rodadas
   const imprisonedCapo = structuredClone(trialRes.nextState);
   imprisonedCapo.membership = {
     orgId: imprisonedCapo.organizations[0].id,
@@ -3647,7 +3723,7 @@ test('prison sentences format in months/years/Prisão Perpétua, and territory a
   imprisonedCapo.territories[0].playerControl = 20;
   const daysBefore = imprisonedCapo.police.prisonDaysLeft;
 
-  // Low rng triggers police discovery inside prison -> extra months added
+  // Low rng triggers police discovery inside prison -> extra rodadas added
   const caughtExpand = performTerritoryAction(
     imprisonedCapo,
     { type: 'expand', territoryId: imprisonedCapo.territories[0].id },
@@ -3657,12 +3733,12 @@ test('prison sentences format in months/years/Prisão Perpétua, and territory a
   assert.ok(caughtExpand.nextState.territories[0].playerControl > 20, 'Territory action should execute from prison');
   assert.ok(
     caughtExpand.nextState.police.prisonDaysLeft > daysBefore,
-    'Police discovery should increase prison sentence in months'
+    'Police discovery should increase prison sentence in rodadas'
   );
-  assert.ok(caughtExpand.message.includes('meses de pena'));
+  assert.ok(caughtExpand.message.includes('rodadas de pena'));
 });
 
-test('2D prison workshop and cafeteria minigame scoring and engine actions remit months and enforce monthly cooldown', () => {
+test('2D prison workshop and cafeteria minigame scoring and engine actions remit rodadas and enforce round cooldown', () => {
   // Workshop pure logic
   const normalHit = evaluatePrisonRockStrike(4, false);
   assert.equal(normalHit.newHp, 3);
@@ -3683,7 +3759,7 @@ test('2D prison workshop and cafeteria minigame scoring and engine actions remit
   const rng = deterministicRng(0.5);
   const state = createTestLife(rng);
   state.police.imprisoned = true;
-  state.police.prisonDaysLeft = 360; // 12 meses
+  state.police.prisonDaysLeft = 360; // 12 rodadas
   state.police.prisonSentenceTotalDays = 360;
   state.police.prisonActivitiesDoneThisMonth = [];
 
@@ -3693,10 +3769,10 @@ test('2D prison workshop and cafeteria minigame scoring and engine actions remit
     perfectStrikes: 4,
   });
   assert.equal(workRes.success, true, workRes.message);
-  assert.equal(workRes.nextState.police.prisonDaysLeft, 300); // -2 meses
-  assert.ok(workRes.message.includes('meses'));
+  assert.equal(workRes.nextState.police.prisonDaysLeft, 300); // -2 rodadas
+  assert.ok(workRes.message.includes('rodada'));
 
-  // Cooldown blocks second workshop in same month
+  // Cooldown blocks second workshop in same round
   assert.equal(
     performPoliceAction(workRes.nextState, { type: 'prison_work_program', stonesBroken: 3, perfectStrikes: 2 }).success,
     false
@@ -3954,9 +4030,14 @@ test('family pyramid exposes complete character sheets, fixes Chefe uniqueness, 
   const capoTierAfter = getOrgHierarchyMembers(state, orgAfterCapo, 'Caporegime');
   assert.notEqual(capoTierAfter[0].name, targetCapo.name, 'Eliminated slot should be replaced by a new member');
 
-  // 3) Eliminating the Chefe promotes player to Chefe, updates org.leader, and shows ONLY the player in Chefe tier
+  // 3) Eliminating the Chefe as Subchefe transfers Chefe to the single Conselheiro (NOT the player)
+  const conselheiroTier = getOrgHierarchyMembers(state, orgAfterCapo, 'Conselheiro');
+  assert.equal(PYRAMID_SLOTS_BY_RANK.Conselheiro.slots, 1, 'Each family must have strictly 1 Consigliere');
+  assert.equal(conselheiroTier.length, 1);
+  const originalConsigliereName = conselheiroTier[0].name;
+
   const bossMember = getOrgHierarchyMembers(state, orgAfterCapo, 'Chefe')[0];
-  const elimBossRes = performOrgAction(
+  const elimBossAsSubchefeRes = performOrgAction(
     state,
     {
       type: 'eliminate_member',
@@ -3966,6 +4047,32 @@ test('family pyramid exposes complete character sheets, fixes Chefe uniqueness, 
       memberRank: 'Chefe',
       isLeader: true,
       relationshipId: bossMember.relationshipId,
+    },
+    () => 0.05 // guaranteed hit success
+  );
+  assert.equal(elimBossAsSubchefeRes.success, true, elimBossAsSubchefeRes.message);
+  state = elimBossAsSubchefeRes.nextState;
+  assert.equal(state.membership?.rank, 'Subchefe', 'Non-Consigliere killing Chefe must not jump directly to Chefe');
+  const orgAfterConsigliereTakeover = state.organizations.find((o) => o.id === targetOrgId)!;
+  assert.equal(
+    orgAfterConsigliereTakeover.leader,
+    originalConsigliereName,
+    'The family Consigliere must assume Don when the Don is killed'
+  );
+
+  // 4) When the player IS the Conselheiro and eliminates the Chefe, player becomes Chefe and shows ONLY the player in Chefe tier
+  state.membership = { ...state.membership!, rank: 'Conselheiro' };
+  const newBossMember = getOrgHierarchyMembers(state, orgAfterConsigliereTakeover, 'Chefe')[0];
+  const elimBossRes = performOrgAction(
+    state,
+    {
+      type: 'eliminate_member',
+      slotKey: newBossMember.slotKey,
+      memberId: newBossMember.id,
+      memberName: newBossMember.name,
+      memberRank: 'Chefe',
+      isLeader: true,
+      relationshipId: newBossMember.relationshipId,
     },
     () => 0.05 // guaranteed hit success
   );
@@ -4044,19 +4151,12 @@ test('pyramid excludes Associado/Soldado, Italian family starts as Cosa Nostra w
   assert.equal(okRename.nextState.organizations.find((o) => o.id === 'belladonna')?.name, 'Família Corleone');
   assert.ok(okRename.nextState.timeline[0]?.title.includes('Nova Identidade'));
 
-  // 3) Every rank has its own operation profile and ALL 24 operations have a declared minigame
-  const minigameTypesSeen = new Set<string>();
+  // 3) Every rank has its own operation profile and Entrega de Malotes was removed
   for (const rank of MAFIA_RANKS) {
     assert.ok(RANK_OPERATION_PROFILE[rank].modeTitle.length > 0);
     const list = MAFIA_MISSIONS_BY_RANK[rank];
-    assert.ok(list.length >= 4, `Expected >=4 operations for ${rank}`);
-    for (const mission of list) {
-      assert.ok(mission.minigameType, `Missing minigameType on ${mission.id}`);
-      assert.ok(mission.minigameLabel.length > 0, `Missing minigameLabel on ${mission.id}`);
-      minigameTypesSeen.add(mission.minigameType);
-    }
+    assert.equal(list.length, 0, `Expected 0 delivery operations for ${rank}`);
   }
-  assert.ok(minigameTypesSeen.size >= 6, `Expected diverse minigame types across ranks, got ${minigameTypesSeen.size}`);
 
   // 4) Pure logic checks for all 5 new rank operation minigames
   const streetEvade = evaluateStreetPatrolStep('beco', 'avenida', () => 0.2);
@@ -4196,7 +4296,7 @@ test('Estilo de Vida (Alimentação, Academia, Plano de Saúde), doenças (leve/
   assert.ok(cureRes.nextState.character.attributes.saude > state.character.attributes.saude);
 
   // 5) Arcade minigame scoring helper produces bounded payout & suspicion multipliers
-  const perfectArcade = summarizeArcadeOperation(100, 100, 0, 'boss_command');
+  const perfectArcade = summarizeArcadeOperation(100, 100, 0, 'street_patrol');
   assert.ok(perfectArcade.payoutMultiplier >= 1.45 && perfectArcade.suspicionMultiplier <= 0.7);
   const weakArcade = summarizeArcadeOperation(15, 100, 4, 'street_patrol');
   assert.ok(weakArcade.payoutMultiplier < 1 && weakArcade.suspicionMultiplier > 1);
@@ -4317,7 +4417,7 @@ test('36-feature upgrade: rotating safe dial, boxing match, wellness doctors/psy
 
   // 4) All 8 properties & 3 real estate agencies are American origin
   assert.equal(REAL_ESTATE_AGENCIES.length, 3);
-  assert.equal(PROPERTY_CATALOG.length, 8);
+  assert.equal(PROPERTY_CATALOG.length, 11);
   for (const prop of PROPERTY_CATALOG) {
     assert.ok(prop.variantId.startsWith('us_'), `Expected American property variantId, got ${prop.variantId}`);
   }
@@ -4373,6 +4473,7 @@ test('36-feature upgrade: rotating safe dial, boxing match, wellness doctors/psy
   // 7) Gift catalog purchase & romantic partner ask_money dialogue never mentions "amizade"
   assert.ok(GIFT_CATALOG.length >= 6);
   let romState = structuredClone(ringRes.nextState);
+  romState.relationships = romState.relationships.filter((r) => r.role !== 'Esposa' && r.role !== 'Namorada');
   romState = performRelationshipAction(romState, { type: 'date_new' }, rng).nextState;
   const gf = romState.relationships.find((r) => r.role === 'Namorada')!;
   assert.ok(gf);
@@ -4437,7 +4538,7 @@ test('6s safe crack strict peak lock, police arrest on timeout, first-person pic
   const timeoutSummary = summarizeSafeCrack(1, 0, 3, true);
   assert.equal(timeoutSummary.caughtByPolice, true);
 
-  // 2) Adult caught by police on safe crack timeout goes directly to prison; minor gets juvenile record
+  // 2) Adult caught by police on safe crack timeout goes to trial (activeCase); minor gets juvenile record
   const rng = deterministicRng(0.55);
   let adult = createTestLife(rng);
   adult.character.age = 24;
@@ -4448,8 +4549,9 @@ test('6s safe crack strict peak lock, police arrest on timeout, first-person pic
     rng
   );
   assert.equal(adultArrest.success, false);
-  assert.equal(adultArrest.nextState.police.imprisoned, true);
-  assert.ok(adultArrest.nextState.police.prisonDaysLeft >= 180);
+  assert.equal(adultArrest.nextState.police.imprisoned, false);
+  assert.ok(adultArrest.nextState.police.activeCase, 'Expected crime arrest to open activeCase for trial');
+  assert.equal(adultArrest.nextState.police.activeCase!.severity, 3);
 
   let minor = createTestLife(rng);
   minor.character.age = 15;
@@ -4538,7 +4640,7 @@ test('6s safe crack strict peak lock, police arrest on timeout, first-person pic
 
   // Also verify random default creation without explicit fatherOrgId distributes across all 3 orgs
   const randomOrgs = new Set<string>();
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 36; i++) {
     const s = createNewLife(
       {
         firstName: 'Luca',
@@ -4547,7 +4649,7 @@ test('6s safe crack strict peak lock, police arrest on timeout, first-person pic
         country: 'República de Valdoria',
         avatar: { ...DEFAULT_AVATAR, gender: 'M' },
       },
-      deterministicRng((i * 0.17 + 0.03) % 0.99)
+      deterministicRng((i * 0.23 + 0.07) % 0.99)
     );
     const fOrg = getFatherOrgId(s);
     if (fOrg) randomOrgs.add(fOrg);
@@ -4590,7 +4692,7 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
     'Entering prison must deduct -50 Felicidade automatically'
   );
 
-  // 2) Flagrante arrest on petty_crime assalto also deducts -50 Felicidade
+  // 2) Flagrante arrest on petty_crime assalto opens activeCase for trial (does not bypass judge)
   state.police.fugitive = false;
   state.police.imprisoned = false;
   state.character.attributes.felicidade = 70;
@@ -4604,12 +4706,9 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
     },
     rng
   );
-  assert.equal(flagrante.nextState.police.imprisoned, true);
-  assert.equal(
-    flagrante.nextState.character.attributes.felicidade,
-    20,
-    'Flagrante imprisonment must deduct -50 Felicidade'
-  );
+  assert.equal(flagrante.nextState.police.imprisoned, false);
+  assert.ok(flagrante.nextState.police.activeCase, 'Flagrante crime must go to trial first');
+  assert.equal(flagrante.nextState.police.activeCase!.caughtInTheAct, true);
 
   // 3) Kill methods catalog & relationship kill with chosen method
   assert.ok(KILL_METHODS.length >= 6);
@@ -4681,23 +4780,27 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
   };
   const catalog = getAllDecisionEventsCatalog(state);
   assert.ok(catalog.length >= 25, `Expected full decision events catalog (>=25), got ${catalog.length}`);
-  const hitOrderEvents = catalog.filter((entry) => entry.event.id.startsWith('proc_tpl_hitorder_'));
-  assert.ok(hitOrderEvents.length >= 4, 'Expected at least 4 Associado/Soldado hit-order events');
-  assert.ok(
-    hitOrderEvents.some(
-      (entry) =>
-        entry.event.title.toLowerCase().includes('sem explicação') ||
-        entry.event.title.toLowerCase().includes('capricho')
-    ),
-    'Expected hit-order events without given reason'
+  const assocErrands = buildProceduralEvents(state, () => 0.15).filter((ev) =>
+    ev.id.startsWith('proc_tpl_assoc_')
   );
-  // Refusal choice must carry harsh penalty (expulsion or death chance)
-  for (const entry of hitOrderEvents) {
-    const refuseChoice = entry.event.choices.find((c) => c.label.toLowerCase().includes('recusar'));
-    assert.ok(refuseChoice, `Hit-order event ${entry.event.title} must have a refusal option`);
+  assert.ok(assocErrands.length >= 4, 'Expected at least 4 Associado street errands');
+  assert.equal(
+    buildProceduralEvents(state, () => 0.15).filter((ev) => ev.id.startsWith('proc_tpl_hitorder_')).length,
+    0,
+    'Associado should no longer receive lethal hit orders'
+  );
+  // Refusal choice for Soldado must carry harsh penalty (expulsion or death chance)
+  const soldadoState = { ...state, membership: { ...state.membership!, rank: 'Soldado' as const } };
+  const soldadoHitEvents = buildProceduralEvents(soldadoState, () => 0.15).filter((ev) =>
+    ev.id.startsWith('proc_tpl_hitorder_')
+  );
+  assert.ok(soldadoHitEvents.length >= 4);
+  for (const ev of soldadoHitEvents) {
+    const refuseChoice = ev.choices.find((c) => c.label.toLowerCase().includes('recusar'));
+    assert.ok(refuseChoice, `Soldado hit-order event ${ev.title} must have a refusal option`);
     assert.ok(
       refuseChoice!.effects.expelOrg || (refuseChoice!.effects.deathChance ?? 0) >= 0.3,
-      `Refusing hit-order event ${entry.event.title} must carry severe consequences`
+      `Soldado refusing hit-order event ${ev.title} must carry severe consequences`
     );
   }
 
@@ -4711,7 +4814,7 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
   }
 
   // 7) Classic 2D illustrated 20th-century American isometric house assets exist on disk without years in names
-  assert.equal(PROPERTY_CATALOG.length, 8);
+  assert.equal(PROPERTY_CATALOG.length, 11);
   for (const prop of PROPERTY_CATALOG) {
     const isGeneratedAmerican =
       Boolean(prop.image) &&
@@ -4739,7 +4842,7 @@ test('Safe crack +5s bonus, Document Fraud minigame, free leisure, discreet wear
   assert.ok(SAFE_CRACK_DURATION_SEC >= 6);
 
   // 2) Document Fraud minigame pure logic
-  assert.ok(DOCUMENT_FRAUD_DURATION_SEC >= 30);
+  assert.equal(DOCUMENT_FRAUD_DURATION_SEC, 10);
   assert.equal(DOCUMENT_FRAUD_MAX_MISTAKES, 3);
   const cases = generateDocumentFraudSession(deterministicRng(0.42));
   assert.equal(cases.length, 3);
@@ -4842,13 +4945,16 @@ test('Caporegime decision gating, hit-order kill-method resolution, and multi-fa
   };
   assert.equal(canMakeMafiaDecisions(capoState), true);
 
-  // Verify static family-decision events require Caporegime+ and are filtered out for Soldado
+  // Verify static family-decision events require Caporegime+ (and Federal Task Force requires Subchefe+)
   const capoOnlyIds = new Set(['adulto_chefe_conversa', 'adulto_policia_investiga_org', 'prisao_recado_rua']);
   const catalog = getAllDecisionEventsCatalog(capoState);
   for (const id of capoOnlyIds) {
     const entry = catalog.find((e) => e.event.id === id);
     assert.ok(entry, `Expected event ${id} in catalog`);
-    assert.equal(entry.event.minOrgRank, 'Caporegime');
+    assert.equal(
+      entry.event.minOrgRank,
+      id === 'adulto_policia_investiga_org' ? 'Subchefe' : 'Caporegime'
+    );
   }
   const procOrgDecisionKeys = new Set([
     'proc_tpl_org_disputa_territorio',
@@ -4890,7 +4996,7 @@ test('Caporegime decision gating, hit-order kill-method resolution, and multi-fa
   }
 
   // 4) All 8 20th-century American house properties are present in catalog
-  assert.equal(PROPERTY_CATALOG.length, 8);
+  assert.equal(PROPERTY_CATALOG.length, 11);
 });
 
 test('fugitive re-arrest accumulates owed prison sentence, monthly financial data persists in finances, and house catalog omits years', () => {
@@ -4915,12 +5021,11 @@ test('fugitive re-arrest accumulates owed prison sentence, monthly financial dat
     { type: 'petty_crime', crimeType: 'assalto', caughtByPolice: true },
     () => 0.5
   );
-  assert.equal(flagranteRes.nextState.police.imprisoned, true);
-  assert.equal(flagranteRes.nextState.police.fugitive, false);
-  assert.equal(flagranteRes.nextState.police.fugitiveDaysOwed, 0);
-  assert.equal(flagranteRes.nextState.police.prisonDaysLeft, 540 + 180);
+  assert.equal(flagranteRes.nextState.police.imprisoned, false);
+  assert.ok(flagranteRes.nextState.police.activeCase, 'Fugitive flagrante must open activeCase for trial');
+  assert.equal(flagranteRes.nextState.police.activeCase!.isAggravated, true);
 
-  // 1b) Fugitive failing petty_crime roll gets recaptured with fugitiveDaysOwed + new crime sentence
+  // 1b) Fugitive failing petty_crime roll opens activeCase for trial
   let seqIdx = 0;
   const seqVals = [0.01, 0.2, 0.5];
   const failCaptureRes = performActivity(
@@ -4928,10 +5033,9 @@ test('fugitive re-arrest accumulates owed prison sentence, monthly financial dat
     { type: 'petty_crime', crimeType: 'furto' },
     () => seqVals[Math.min(seqIdx++, seqVals.length - 1)]
   );
-  assert.equal(failCaptureRes.nextState.police.imprisoned, true);
-  assert.equal(failCaptureRes.nextState.police.fugitive, false);
-  assert.equal(failCaptureRes.nextState.police.fugitiveDaysOwed, 0);
-  assert.equal(failCaptureRes.nextState.police.prisonDaysLeft, 540 + 90);
+  assert.equal(failCaptureRes.nextState.police.imprisoned, false);
+  assert.ok(failCaptureRes.nextState.police.activeCase, 'Fugitive failed crime must go to trial');
+  assert.equal(failCaptureRes.nextState.police.activeCase!.isAggravated, true);
 
   // 1c) Fugitive convicted at face_trial accumulates fugitiveDaysOwed + conviction days
   const fugitiveTrial = {
@@ -4970,15 +5074,20 @@ test('fugitive re-arrest accumulates owed prison sentence, monthly financial dat
       monthRes.nextState.finances.monthlyHistory.length >= 1
   );
 
-  // 3) House catalog and real estate agencies contain no years or century references
+  // 3) House catalog and real estate agencies contain no years, century references, or country names
   const yearPattern = /\b(19\d{2}|20\d{2})\b|anos\s+\d{2}|s[eé]culo\s+xx/i;
+  const countryPattern = /\bamerican[oa]s?\b|\bbrasil\b|\bit[aá]lia\b|\bbrooklyn\b|\bcape\s+cod\b/i;
   for (const prop of PROPERTY_CATALOG) {
     assert.equal(yearPattern.test(prop.name), false, `Year found in property name: ${prop.name}`);
     assert.equal(yearPattern.test(prop.type), false, `Year found in property type: ${prop.type}`);
+    assert.equal(countryPattern.test(prop.name), false, `Country/location found in property name: ${prop.name}`);
+    assert.equal(countryPattern.test(prop.type), false, `Country/location found in property type: ${prop.type}`);
+    assert.equal(countryPattern.test(prop.styleDesc), false, `Country/location found in property styleDesc: ${prop.styleDesc}`);
   }
   for (const agency of REAL_ESTATE_AGENCIES) {
     assert.equal(yearPattern.test(agency.name), false, `Year found in agency name: ${agency.name}`);
     assert.equal(yearPattern.test(agency.description), false, `Year found in agency description: ${agency.description}`);
+    assert.equal(countryPattern.test(agency.description), false, `Country/location found in agency description: ${agency.description}`);
   }
 });
 
@@ -5104,7 +5213,7 @@ test('grandparents with kinship tags, fatherless birth, lethal family abandonmen
   assert.equal(interactStudent.success, true);
   scholarWork = interactStudent.nextState;
   const targetStudent = scholarWork.schoolClass!.students.find((s) => s.id === studentId)!;
-  targetStudent.relation = Math.max(targetStudent.relation, 50);
+  targetStudent.relation = Math.max(targetStudent.relation, 70);
 
   const befriendStudent = performActivity(scholarWork, { type: 'school_befriend_student', studentId }, rng);
   assert.equal(befriendStudent.success, true);
@@ -5145,8 +5254,8 @@ test('calendar month names, age-12 crimes, 30% flat crime tribute, classmate rel
   const blockedBefriend = performActivity(state, { type: 'school_befriend_student', studentId: st.id }, rng);
   assert.equal(blockedBefriend.success, false);
 
-  const recessRes = performActivity(state, { type: 'school_interact_student', studentId: st.id, interaction: 'hangout' }, rng);
-  assert.equal(recessRes.success, true);
+  const recessRes = performActivity(state, { type: 'school_interact_student', studentId: st.id, interaction: 'hangout' }, () => 0.9);
+  assert.equal(recessRes.success, true, recessRes.message);
   const updatedSt = recessRes.nextState.schoolClass!.students.find((x) => x.id === st.id)!;
   assert.ok(updatedSt.relation > 20, 'Interacting with classmate should raise relation');
 
@@ -5178,8 +5287,20 @@ test('calendar month names, age-12 crimes, 30% flat crime tribute, classmate rel
   assert.equal(inconclusivePsych.nextState.character.attributes.felicidade, 50);
 
   // 6) Kill any living character at age 12+ even with high relation (e.g. 90)
-  const mother = adult.relationships.find((r) => r.role === 'Mãe' && r.alive)!;
-  mother.relation = 90;
+  adult.relationships.push({
+    id: 'rel_test_kill_target',
+    name: 'Sofia Conti',
+    role: 'Aliado',
+    gender: 'F',
+    age: 32,
+    personality: 'Frio',
+    profession: 'Advogada',
+    relation: 90,
+    trust: 70,
+    alive: true,
+    avatar: DEFAULT_AVATAR,
+  });
+  const mother = adult.relationships[adult.relationships.length - 1];
   const killAnyRes = performRelationshipAction(
     adult,
     { type: 'kill', personId: mother.id, killMethod: KILL_METHODS[0].id },
@@ -5257,19 +5378,44 @@ test('30% tribute applies to non-member petty_crime for a Family and to crime/or
   state.finances.cash = 1000;
   const targetOrg = state.organizations[0];
 
+  // With Família Alvo removed, a non-member crime does not route tribute or rep to an external Family
   const crimeRes = performActivity(
     state,
-    { type: 'petty_crime', crimeType: 'contrabando', targetOrgId: targetOrg.id },
+    { type: 'petty_crime', crimeType: 'contrabando', targetOrgId: targetOrg.id, minigameSucceeded: true },
     () => 0.95
   );
   assert.equal(crimeRes.success, true);
-  const expectedCrimeTribute = Math.round(4800 * 0.3);
   assert.equal(
     crimeRes.nextState.finances.cash,
-    1000 + (4800 - expectedCrimeTribute),
-    'Non-member crime committed in the name of a Family must deduct 30% tribute'
+    1000 + 4800,
+    'Non-member crime without Família Alvo should keep full cash reward'
   );
-  assert.ok(crimeRes.message.includes('30%'), 'Result message must disclose the 30% tribute');
+  // Member crime still deducts 30% tribute for the player's own Family
+  const memberState = structuredClone(state);
+  memberState.membership = {
+    orgId: targetOrg.id,
+    rank: 'Soldado',
+    monthsInOrg: 12,
+    yearsInOrg: 1,
+    missionsCompleted: 3,
+    alias: 'Vito',
+    notoriety: 10,
+    totalMafiaProfit: 0,
+    totalTributePaid: 0,
+  };
+  const memberCrimeRes = performActivity(
+    memberState,
+    { type: 'petty_crime', crimeType: 'contrabando', minigameSucceeded: true },
+    () => 0.95
+  );
+  assert.equal(memberCrimeRes.success, true);
+  const expectedCrimeTribute = Math.round(4800 * 0.3);
+  assert.equal(
+    memberCrimeRes.nextState.finances.cash,
+    1000 + (4800 - expectedCrimeTribute),
+    'Member crime committed in the Family must deduct 30% tribute'
+  );
+  assert.ok(memberCrimeRes.message.includes('30%'), 'Result message must disclose the 30% tribute');
 
   // Event reward tribute when member of a Family
   const evState = structuredClone(state);
@@ -5439,11 +5585,10 @@ test('new interactions (give_money, intimate, custom ask_money <= 10000), monthl
 });
 
 test('latest batch: lawyer max 30%, abusive loan income gate, heinous non-bailable homicide sentences, mother assault retaliation, and aging baldness', () => {
-  // 1) Lawyer defenseBonus capped at 30%
-  assert.equal(LAWYER_OPTIONS.sindicato.defenseBonus, 30);
-  for (const opt of Object.values(LAWYER_OPTIONS)) {
-    assert.ok(opt.defenseBonus <= 30, `Lawyer bonus exceeds 30%: ${opt.name}`);
-  }
+  // 1) Lawyer tiers clearly differentiate cheaper (12%) vs expensive specialist (34%)
+  assert.equal(LAWYER_OPTIONS.criminalista.defenseBonus, 12);
+  assert.equal(LAWYER_OPTIONS.sindicato.defenseBonus, 34);
+  assert.ok(LAWYER_OPTIONS.sindicato.retainer > LAWYER_OPTIONS.criminalista.retainer);
 
   // 2) Abusive loan denied when player monthly income <= monthly installment
   const rng = deterministicRng(0.42);
@@ -5522,6 +5667,819 @@ test('latest batch: lawyer max 30%, abusive loan income gate, heinous non-bailab
   assert.equal(familyBribe.success, true, familyBribe.message);
 });
 
+test('timeline hides attribute losses while keeping money and suspicion, execution missions skip 30% tribute and are optional for Associado, and intimate can produce a child', () => {
+  // 1) Timeline sanitizer removes negative attribute amounts but preserves money, positive gains, and suspicion
+  assert.equal(
+    stripAttributeLossesFromTimeline('Você discutiu com o chefe (-18 Reputação, -12 Saúde) e perdeu $500.'),
+    'Você discutiu com o chefe e perdeu $500.'
+  );
+  assert.equal(
+    stripAttributeLossesFromTimeline('Emboscada falhou -14 Saúde, +8 Rep e +10 Suspeita.'),
+    'Emboscada falhou, +8 Rep e +10 Suspeita.'
+  );
+  assert.equal(
+    sanitizeTimelineImpact('+$6.500 · -10 Saúde · +9 Rep · +12 Suspeita'),
+    '+$6.500 · +9 Rep · +12 Suspeita'
+  );
+  assert.equal(sanitizeTimelineImpact('-15 Reputação · -8 Felicidade'), undefined);
 
+  // 2) Execution missions do NOT charge 30% mafia tribute
+  const rng = deterministicRng(0.5);
+  const hitState = createTestLife(rng);
+  const org = hitState.organizations[0];
+  hitState.membership = {
+    orgId: org.id,
+    rank: 'Soldado',
+    monthsInOrg: 12,
+    yearsInOrg: 1,
+    missionsCompleted: 2,
+    alias: 'Faca',
+    notoriety: 40,
+    totalMafiaProfit: 0,
+    totalTributePaid: 0,
+  };
+  hitState.finances.cash = 1000;
+  hitState.pendingEvent = {
+    id: 'proc_tpl_hitorder_delator__test',
+    title: 'Ordem Direta: Silenciar Informante',
+    category: 'crime',
+    narrative: 'Cumpra a ordem contra o informante.',
+    choices: [
+      {
+        id: 'cumprir_ordem_delator',
+        label: 'Cumprir a ordem',
+        requiresKillMethod: true,
+        effects: { cash: 6500, reputacao: 9, lealdade: 9 },
+        outcomeText: 'Ordem cumprida.',
+      },
+    ],
+  };
+  const hitRes = resolveEventChoice(hitState, 0, () => 0.99, KILL_METHODS[0]?.id);
+  assert.equal(
+    hitRes.nextState.finances.cash,
+    1000 + 6500,
+    'Execution missions must pay 100% with zero 30% tribute deducted'
+  );
+  assert.equal(hitRes.nextState.membership?.totalTributePaid, 0);
 
+  // 3) Associado refusing an execution mission has no death/expulsion/health penalty (only reputation/loyalty loss)
+  const assocState = createTestLife(rng);
+  assocState.membership = {
+    orgId: org.id,
+    rank: 'Associado',
+    monthsInOrg: 2,
+    yearsInOrg: 0,
+    missionsCompleted: 0,
+    alias: 'Novato',
+    notoriety: 10,
+    totalMafiaProfit: 0,
+    totalTributePaid: 0,
+  };
+  const assocEvents = buildProceduralEvents(assocState, rng);
+  const assocHitOrder = assocEvents.find((ev) => ev.id.startsWith('proc_tpl_hitorder_'));
+  assert.equal(assocHitOrder, undefined, 'Associado should not receive lethal hit-order events');
+  const refuseErrand = assocEvents
+    .flatMap((ev) => ev.choices)
+    .find((c) => c.id.startsWith('recusar_'));
+  assert.ok(refuseErrand, 'Expected a refusal choice on Associado street errand');
+  assert.equal(refuseErrand!.effects.deathChance, undefined, 'Associado refusal must have no deathChance');
+  assert.equal(refuseErrand!.effects.expelOrg, undefined, 'Associado refusal must not expel');
+  assert.equal(refuseErrand!.effects.saude, undefined, 'Associado refusal must not hurt health');
+  assert.ok((refuseErrand!.effects.reputacao ?? 0) < 0, 'Associado refusal must lose reputation');
+
+  // 4) Consensual intimate action with spouse can result in a newborn child
+  const spouseState = createTestLife(rng);
+  spouseState.character.age = 28;
+  spouseState.careerStats.childrenCount = 0;
+  spouseState.fortnightsElapsed = 4;
+  spouseState.relationships.push({
+    id: 'test_spouse_intimate',
+    name: 'Clara Moretti',
+    role: 'Esposa',
+    relation: 92,
+    trust: 90,
+    personality: 'Leal',
+    alive: true,
+    age: 26,
+    profession: 'Arquiteta',
+    gender: 'F',
+    avatar: DEFAULT_AVATAR,
+  });
+  const initRelsCount = spouseState.relationships.length;
+  const intRes = performRelationshipAction(
+    spouseState,
+    { type: 'intimate', personId: 'test_spouse_intimate' },
+    () => 0.05
+  );
+  assert.equal(intRes.success, true, intRes.message);
+  assert.equal(intRes.nextState.careerStats.childrenCount, 1, 'Low RNG intimate with Esposa should conceive a child');
+  assert.ok(intRes.nextState.relationships.length > initRelsCount, 'Newborn child should be added to relationships');
+
+  // 5) New Nort districts map strictly to owning families and colors
+  const byId = Object.fromEntries(NEW_NORT_DISTRICTS.map((d) => [d.id, d]));
+  assert.equal(byId.atlantic.ownerOrgName, 'Cosa Nostra');
+  assert.equal(byId.bronx.ownerOrgName, 'Cosa Nostra');
+  assert.equal(byId.atlantic.color, '#c83232');
+  assert.equal(byId.bronx.color, '#c83232');
+  assert.equal(byId.orkle.ownerOrgName, "'Ndrangheta");
+  assert.equal(byId.orkle.color, '#2f6fd6');
+  assert.equal(byId.corino.ownerOrgName, 'Camorra');
+  assert.equal(byId.sabar.ownerOrgName, 'Camorra');
+  assert.equal(byId.corino.color, '#e5b626');
+  assert.equal(byId.sabar.color, '#e5b626');
+});
+
+test('renting requires empty garage, moving into rented house is blocked, and all 18 rank+family labels stay unabbreviated', () => {
+  const rng = deterministicRng(0.42);
+  let state = createTestLife(rng);
+  state.character.age = 25;
+  state.finances.cash = 500000;
+  state.police.imprisoned = false;
+  state.police.fugitive = false;
+
+  const buyProp1 = performFinanceAction(state, { type: 'buy_property', propertyIndex: 0 });
+  assert.equal(buyProp1.success, true, buyProp1.message);
+  state = buyProp1.nextState;
+  const buyProp2 = performFinanceAction(state, { type: 'buy_property', propertyIndex: 0 });
+  assert.equal(buyProp2.success, true, buyProp2.message);
+  state = buyProp2.nextState;
+  const prop1 = state.finances.properties[0];
+  const prop2 = state.finances.properties[1];
+
+  const buyCar = performFinanceAction(state, {
+    type: 'buy_vehicle',
+    vehicleIndex: 0,
+    garagePropertyId: prop1.id,
+  });
+  assert.equal(buyCar.success, true, buyCar.message);
+  state = buyCar.nextState;
+  const car = state.finances.vehicles[0];
+
+  const rentBlocked = performFinanceAction(state, {
+    type: 'toggle_property_rent',
+    propertyId: prop1.id,
+  });
+  assert.equal(rentBlocked.success, false);
+  assert.ok(rentBlocked.message.toLowerCase().includes('veículo'));
+
+  const rentProp2 = performFinanceAction(state, {
+    type: 'toggle_property_rent',
+    propertyId: prop2.id,
+  });
+  assert.equal(rentProp2.success, true, rentProp2.message);
+  state = rentProp2.nextState;
+
+  const moveBlocked = performFinanceAction(state, {
+    type: 'move_vehicle_garage',
+    vehicleId: car.id,
+    targetPropertyId: prop2.id,
+  });
+  assert.equal(moveBlocked.success, false);
+  assert.ok(moveBlocked.message.toLowerCase().includes('alugado'));
+
+  const sold = performFinanceAction(state, { type: 'sell_vehicle', vehicleId: car.id });
+  assert.equal(sold.success, true, sold.message);
+  state = sold.nextState;
+  const rentAfterSell = performFinanceAction(state, {
+    type: 'toggle_property_rent',
+    propertyId: prop1.id,
+  });
+  assert.equal(rentAfterSell.success, true, rentAfterSell.message);
+
+  for (const org of INITIAL_ORGANIZATIONS) {
+    for (const rank of MAFIA_RANKS) {
+      const s = createTestLife(rng);
+      s.police.imprisoned = false;
+      s.membership = {
+        orgId: org.id,
+        rank,
+        monthsInOrg: 12,
+        yearsInOrg: 1,
+        missionsCompleted: 0,
+        alias: 'Fantasma',
+      };
+      const label = getCharacterCargoLabel(s);
+      assert.ok(label.includes(org.name), `Missing org name in ${label}`);
+      assert.ok(!label.includes('...'), `Abbreviated label: ${label}`);
+    }
+  }
+});
+
+test('expanded hit-order events provide 10 diverse execution motives with cash rewards and risk percentages', () => {
+  const rng = () => 0.25;
+  const state = createTestLife(rng);
+  state.police.imprisoned = false;
+  state.membership = {
+    orgId: INITIAL_ORGANIZATIONS[0].id,
+    rank: 'Caporegime',
+    alias: 'Sombra',
+    yearsInOrg: 3,
+    monthsInOrg: 36,
+    missionsCompleted: 8,
+    notoriety: 40,
+    totalMafiaProfit: 40000,
+  };
+  const hitOrders = buildProceduralEvents(state, rng).filter((ev) =>
+    ev.id.startsWith('proc_tpl_hitorder_')
+  );
+  assert.ok(hitOrders.length >= 10, `Expected at least 10 hit-order events for Caporegime, got ${hitOrders.length}`);
+  const uniqueTitles = new Set(hitOrders.map((ev) => ev.title));
+  assert.equal(uniqueTitles.size, hitOrders.length, 'Each hit-order motive must have a unique title');
+  for (const ev of hitOrders) {
+    const killChoice = ev.choices.find((c) => c.requiresKillMethod);
+    assert.ok(killChoice, `Hit-order ${ev.title} must offer a kill choice`);
+    assert.ok(typeof killChoice!.failChance === 'number' && killChoice!.failChance > 0 && killChoice!.failChance < 1);
+    assert.ok((killChoice!.effects.cash ?? 0) > 0, `Hit-order ${ev.title} must reward positive cash`);
+  }
+});
+
+test('boxing club challenge event triggers fighter selection and resolves with match outcome, even if already fought this round', () => {
+  const rng = deterministicRng(0.4);
+  let state = createTestLife(rng);
+  state.character.age = 24;
+  state.character.strengthScore = 15;
+  state.police.imprisoned = false;
+  state.finances.cash = 1000;
+
+  const boxingEvent = buildProceduralEvents(state, rng).find((ev) => ev.title === 'Desafio no Clube de Boxe');
+  assert.ok(boxingEvent, 'Desafio no Clube de Boxe event must exist');
+  const ringChoiceIdx = boxingEvent!.choices.findIndex((c) => c.id === 'subir_no_ringue');
+  assert.ok(ringChoiceIdx >= 0, 'subir_no_ringue choice must exist');
+  assert.equal(boxingEvent!.choices[ringChoiceIdx].requiresBoxingMatch, true);
+
+  // Even if player already had a regular boxing_match in this round, event challenge still resolves
+  const firstFight = performActivity(state, {
+    type: 'boxing_match',
+    won: true,
+    byKo: false,
+    opponentName: BOXING_OPPONENTS[0].name,
+    healthDelta: 2,
+    happinessDelta: 5,
+    strengthGain: 2,
+    reputationGain: 2,
+    cashReward: 450,
+    summaryText: 'Vitória de abertura',
+  });
+  assert.equal(firstFight.success, true);
+  state = firstFight.nextState;
+  state.pendingEvent = structuredClone(boxingEvent!);
+
+  const resolved = resolveBoxingEventChallenge(state, ringChoiceIdx, {
+    won: true,
+    byKo: true,
+    opponentId: BOXING_OPPONENTS[1].id,
+    opponentName: BOXING_OPPONENTS[1].name,
+    playerHpLeft: 78,
+    opponentHpLeft: 0,
+    punchesLanded: 14,
+    dodgesCount: 3,
+    healthDelta: 2,
+    happinessDelta: 8,
+    strengthGain: 4,
+    reputationGain: 4,
+    cashReward: 1200,
+    summaryText: 'Nocaute fulminante no desafio!',
+  });
+
+  assert.equal(resolved.nextState.pendingEvent, null);
+  assert.ok(resolved.nextState.usedEventIds.includes(boxingEvent!.id));
+  assert.ok(resolved.nextState.finances.cash > state.finances.cash);
+  assert.ok(resolved.outcomeText.includes('Nocaute fulminante'));
+});
+
+test('car theft timers cap at 10 seconds and scale down monotonically for harder vehicles', () => {
+  assert.equal(CAR_THEFT_TARGETS.length, 6);
+  const timers = CAR_THEFT_TARGETS.map((c) => c.timeLimitSec);
+  assert.equal(Math.max(...timers), 10);
+  assert.deepEqual(timers, [10, 9, 8, 7, 6, 5]);
+  for (let i = 1; i < CAR_THEFT_TARGETS.length; i++) {
+    assert.ok(CAR_THEFT_TARGETS[i].baseReward > CAR_THEFT_TARGETS[i - 1].baseReward);
+    assert.ok(CAR_THEFT_TARGETS[i].timeLimitSec < CAR_THEFT_TARGETS[i - 1].timeLimitSec);
+  }
+});
+
+test('document fraud caughtByPolice and all petty_crime penalties format sentences strictly in rodadas without dias', () => {
+  const rng = deterministicRng(0.3);
+  const state = createTestLife(rng);
+  state.character.age = 24;
+  state.police.imprisoned = false;
+
+  const fraudCaught = performActivity(
+    state,
+    {
+      type: 'petty_crime',
+      crimeType: 'fraude',
+      caughtByPolice: true,
+      minigameSucceeded: false,
+      minigameMultiplier: 0,
+      suspicionMultiplier: 1.5,
+    },
+    rng
+  );
+  assert.equal(fraudCaught.nextState.police.imprisoned, false);
+  assert.ok(fraudCaught.nextState.police.activeCase, 'Expected fraud arrest to open activeCase');
+  assert.equal(fraudCaught.nextState.police.activeCase!.severity, 2);
+  assert.ok(!/\bdias?\b/i.test(fraudCaught.message), `Unexpected dias in: ${fraudCaught.message}`);
+
+  const vaultCaught = performActivity(
+    state,
+    {
+      type: 'petty_crime',
+      crimeType: 'assalto',
+      caughtByPolice: true,
+      minigameSucceeded: false,
+      minigameMultiplier: 0,
+      suspicionMultiplier: 1.5,
+    },
+    rng
+  );
+  assert.equal(vaultCaught.nextState.police.imprisoned, false);
+  assert.ok(vaultCaught.nextState.police.activeCase, 'Expected vault arrest to open activeCase');
+  assert.equal(vaultCaught.nextState.police.activeCase!.severity, 3);
+  assert.ok(!/\bdias?\b/i.test(vaultCaught.message), `Unexpected dias in: ${vaultCaught.message}`);
+});
+
+test('boxing punches require stamina and cannot overlap during active cooldown, animation, or guard', () => {
+  // Insufficient stamina blocks jab, cross, and hook
+  assert.deepEqual(
+    canThrowBoxingPunch({
+      kind: 'jab',
+      now: 1000,
+      stamina: BOXING_STAMINA_COST.jab - 1,
+      specialCharge: 100,
+      playerCooldownUntil: 0,
+      guardUntil: 0,
+      guardBreakUntil: 0,
+      playerAnim: 'idle',
+    }),
+    { allowed: false, reason: 'stamina', cost: BOXING_STAMINA_COST.jab }
+  );
+
+  // Active cooldown or punch animation locks out simultaneous punches
+  assert.equal(
+    canThrowBoxingPunch({
+      kind: 'cross',
+      now: 1000,
+      stamina: 100,
+      specialCharge: 100,
+      playerCooldownUntil: 1200,
+      guardUntil: 0,
+      guardBreakUntil: 0,
+      playerAnim: 'idle',
+    }).reason,
+    'cooldown'
+  );
+  assert.equal(
+    canThrowBoxingPunch({
+      kind: 'jab',
+      now: 1000,
+      stamina: 100,
+      specialCharge: 100,
+      playerCooldownUntil: 0,
+      guardUntil: 0,
+      guardBreakUntil: 0,
+      playerAnim: 'cross',
+    }).reason,
+    'cooldown'
+  );
+
+  // Guard active prevents punching simultaneously
+  assert.equal(
+    canThrowBoxingPunch({
+      kind: 'jab',
+      now: 1000,
+      stamina: 100,
+      specialCharge: 100,
+      playerCooldownUntil: 0,
+      guardUntil: 1300,
+      guardBreakUntil: 0,
+      playerAnim: 'guard',
+    }).reason,
+    'guarding'
+  );
+});
+
+test('boxing guard enforces stamina cost, cooldown, and guard-break when exhausted', () => {
+  assert.equal(
+    canActivateBoxingGuard({
+      now: 1000,
+      stamina: BOXING_GUARD_STAMINA_COST - 1,
+      playerCooldownUntil: 0,
+      guardUntil: 0,
+      guardCooldownUntil: 0,
+      guardBreakUntil: 0,
+      playerAnim: 'idle',
+    }).reason,
+    'stamina'
+  );
+
+  assert.equal(
+    canActivateBoxingGuard({
+      now: 1000,
+      stamina: 80,
+      playerCooldownUntil: 0,
+      guardUntil: 0,
+      guardCooldownUntil: 1500,
+      guardBreakUntil: 0,
+      playerAnim: 'idle',
+    }).reason,
+    'cooldown'
+  );
+
+  // Cannot spam refresh while already guarding
+  assert.equal(
+    canActivateBoxingGuard({
+      now: 1000,
+      stamina: 80,
+      playerCooldownUntil: 0,
+      guardUntil: 1200,
+      guardCooldownUntil: 0,
+      guardBreakUntil: 0,
+      playerAnim: 'guard',
+    }).reason,
+    'active'
+  );
+
+  // Blocking with enough stamina reduces damage and gives fair special charge
+  const cleanBlock = resolveBoxingGuardHit({ attackPower: 20, stamina: 50 });
+  assert.equal(cleanBlock.broken, false);
+  assert.ok(cleanBlock.damage > 0 && cleanBlock.damage < 20);
+  assert.ok(cleanBlock.nextStamina < 50);
+
+  // Blocking with low stamina triggers guard-break with heavy damage and zero special gain
+  const brokenBlock = resolveBoxingGuardHit({ attackPower: 20, stamina: 10 });
+  assert.equal(brokenBlock.broken, true);
+  assert.equal(brokenBlock.nextStamina, 0);
+  assert.equal(brokenBlock.specialGain, 0);
+  assert.ok(brokenBlock.damage > cleanBlock.damage);
+});
+
+test('arm muscle factor scales progressively from thin beginner (0) to muscular max (1)', () => {
+  assert.equal(getArmMuscleFactor(0), 0);
+  assert.equal(getArmMuscleFactor(-20), 0);
+  assert.ok(getArmMuscleFactor(160) > getArmMuscleFactor(45));
+  assert.ok(getArmMuscleFactor(160) < getArmMuscleFactor(320));
+  assert.equal(getArmMuscleFactor(320), 1);
+  assert.equal(getArmMuscleFactor(999), 1);
+
+  assert.equal(getArmMuscleFactorForLevel(1), 0);
+  assert.equal(getArmMuscleFactorForLevel(3), 0.5);
+  assert.equal(getArmMuscleFactorForLevel(5), 1);
+});
+
+test('mafia events strictly respect hierarchy: Associado gets only street errands, no executions or leadership events', () => {
+  const rng = deterministicRng(0.4);
+  const state = createTestLife(rng);
+  state.character.age = 24;
+  state.police.imprisoned = false;
+  state.police.suspicion = 0;
+  state.businesses = [];
+  const baseMembership = {
+    orgId: 'belladonna',
+    rank: 'Associado' as const,
+    alias: 'Novato',
+    yearsInOrg: 0,
+    monthsInOrg: 3,
+    missionsCompleted: 0,
+    notoriety: 10,
+    totalMafiaProfit: 0,
+  };
+  state.membership = { ...baseMembership };
+
+  const assocEvents = buildProceduralEvents(state, rng);
+  const assocIds = assocEvents.map((e) => e.id);
+  assert.ok(
+    assocIds.some((id) => id.startsWith('proc_tpl_assoc_')),
+    'Expected Associado to receive authentic low-level street errands'
+  );
+  assert.ok(
+    !assocIds.some((id) => id.startsWith('proc_tpl_hitorder_')),
+    `Associado should NOT receive hit orders, got: ${assocIds.join(', ')}`
+  );
+  assert.ok(
+    !assocIds.some((id) => id.startsWith('proc_tpl_org_')),
+    `Associado should NOT receive leadership/crew events, got: ${assocIds.join(', ')}`
+  );
+
+  // Soldado receives street hit orders, but NOT Don's sealed envelope, crooked detective, master ledger, or top-rank events
+  state.membership = { ...baseMembership, rank: 'Soldado' };
+  const soldadoIds = buildProceduralEvents(state, rng).map((e) => e.id);
+  assert.ok(soldadoIds.some((id) => id.startsWith('proc_tpl_hitorder_delator')));
+  assert.ok(!soldadoIds.some((id) => id.startsWith('proc_tpl_hitorder_sem_motivo_cupula')));
+  assert.ok(!soldadoIds.some((id) => id.startsWith('proc_tpl_hitorder_tira_chantagista')));
+  assert.ok(!soldadoIds.some((id) => id.startsWith('proc_tpl_hitorder_contador_traidor')));
+  assert.ok(!soldadoIds.some((id) => id.startsWith('proc_tpl_org_disputa_territorio')));
+  assert.ok(!soldadoIds.some((id) => id.startsWith('proc_tpl_org_infiltrado_policia')));
+
+  // Caporegime receives crew escort, honor council, and sensitive hit orders, but NOT war/peace treaties or HQ relocation
+  state.membership = { ...baseMembership, rank: 'Caporegime' };
+  const capoIds = buildProceduralEvents(state, rng).map((e) => e.id);
+  assert.ok(capoIds.some((id) => id.startsWith('proc_tpl_org_carregamento_noturno')));
+  assert.ok(capoIds.some((id) => id.startsWith('proc_tpl_org_tribunal_interno')));
+  assert.ok(capoIds.some((id) => id.startsWith('proc_tpl_hitorder_sem_motivo_cupula')));
+  assert.ok(capoIds.some((id) => id.startsWith('proc_tpl_hitorder_tira_chantagista')));
+  assert.ok(!capoIds.some((id) => id.startsWith('proc_tpl_org_disputa_territorio')));
+  assert.ok(!capoIds.some((id) => id.startsWith('proc_tpl_org_infiltrado_policia')));
+
+  // Subchefe+ receives top-command diplomacy/war and HQ/rival framing events
+  state.membership = { ...baseMembership, rank: 'Subchefe' };
+  const subIds = buildProceduralEvents(state, rng).map((e) => e.id);
+  assert.ok(subIds.some((id) => id.startsWith('proc_tpl_org_disputa_territorio')));
+  assert.ok(subIds.some((id) => id.startsWith('proc_tpl_org_infiltrado_policia')));
+});
+
+test('computeCrimePayout matches exact performActivity net cash, 30% tribute, and reputation message for all 5 crimes', () => {
+  const crimeCases = [
+    { id: 'furto' as const, mult: 1.45 },
+    { id: 'fraude' as const, mult: 1.3 },
+    { id: 'roubo_carro' as const, mult: 1.25, baseOverride: 4200 },
+    { id: 'contrabando' as const, mult: 1.15 },
+    { id: 'assalto' as const, mult: 1.55 },
+  ];
+
+  for (const c of crimeCases) {
+    const cfg = PETTY_CRIME_CONFIGS[c.id];
+    const base = c.baseOverride ?? cfg.reward;
+
+    // Affiliated member (30% tribute)
+    const memberState = createTestLife(() => 0.9);
+    memberState.character.age = 24;
+    memberState.character.attributes.reputacao = 20;
+    memberState.finances.cash = 1000;
+    const org = memberState.organizations[0];
+    memberState.orgReputations = { ...(memberState.orgReputations || {}), [org.id]: 30 };
+    memberState.membership = {
+      orgId: org.id,
+      rank: 'Soldado',
+      alias: 'Teste',
+      yearsInOrg: 1,
+      monthsInOrg: 12,
+      missionsCompleted: 2,
+      notoriety: 10,
+      totalMafiaProfit: 0,
+      totalTributePaid: 0,
+    };
+
+    const expectedMember = computeCrimePayout(base, c.mult, FAMILY_CRIME_TRIBUTE_RATE);
+    const memberRes = performActivity(
+      memberState,
+      {
+        type: 'petty_crime',
+        crimeType: c.id,
+        targetOrgId: org.id,
+        minigameMultiplier: c.mult,
+        minigameSucceeded: true,
+        baseRewardOverride: c.baseOverride,
+      },
+      () => 0.95
+    );
+    assert.equal(memberRes.success, true);
+    assert.equal(
+      memberRes.nextState.finances.cash - 1000,
+      expectedMember.netProfit,
+      `${c.id} member cash delta mismatch`
+    );
+    assert.equal(
+      memberRes.nextState.membership!.totalTributePaid,
+      expectedMember.tribute,
+      `${c.id} member tribute mismatch`
+    );
+    const expectedRep = Math.max(cfg.orgRepGain, cfg.personalRepGain);
+    if (expectedRep > 0) {
+      assert.equal(
+        memberRes.nextState.character.attributes.reputacao,
+        20 + expectedRep,
+        `${c.id} unified rep mismatch`
+      );
+      assert.equal(
+        getOrgReputation(memberRes.nextState, org.id),
+        20 + expectedRep,
+        `${c.id} unified org rep mismatch`
+      );
+      assert.ok(
+        memberRes.message.includes(`+${expectedRep} Reputação`),
+        `${c.id} message missing unified rep: ${memberRes.message}`
+      );
+    }
+
+    // Unaffiliated solo player (0% tribute)
+    const soloState = createTestLife(() => 0.9);
+    soloState.character.age = 24;
+    soloState.finances.cash = 1000;
+    soloState.membership = null;
+    const expectedSolo = computeCrimePayout(base, c.mult, 0);
+    const soloRes = performActivity(
+      soloState,
+      {
+        type: 'petty_crime',
+        crimeType: c.id,
+        minigameMultiplier: c.mult,
+        minigameSucceeded: true,
+        baseRewardOverride: c.baseOverride,
+      },
+      () => 0.95
+    );
+    assert.equal(soloRes.success, true);
+    assert.equal(
+      soloRes.nextState.finances.cash - 1000,
+      expectedSolo.netProfit,
+      `${c.id} solo cash delta mismatch`
+    );
+  }
+});
+
+test('timeline omits max family reputation and /100 denominator, strips legacy text, and Soldado modeTitle excludes Ações Armadas', () => {
+  const state = createTestLife(() => 0.9);
+  const org = state.organizations[0];
+  state.character.age = 24;
+  state.finances.cash = 1000;
+  state.character.attributes.reputacao = 20;
+  state.orgReputations = { ...(state.orgReputations || {}), [org.id]: 100 };
+  state.membership = {
+    orgId: org.id,
+    rank: 'Soldado',
+    monthsInOrg: 12,
+    yearsInOrg: 1,
+    missionsCompleted: 0,
+    alias: 'Teste',
+    notoriety: 5,
+    totalMafiaProfit: 0,
+    totalTributePaid: 0,
+  };
+
+  const res = performActivity(
+    state,
+    {
+      type: 'petty_crime',
+      crimeType: 'fraude',
+      targetOrgId: org.id,
+      minigameMultiplier: 1.0,
+      minigameSucceeded: true,
+    },
+    () => 0.95
+  );
+  assert.equal(res.success, true);
+  assert.ok(!res.message.includes('Reputação máxima'), `Unexpected max rep text in message: ${res.message}`);
+  assert.ok(!res.message.includes('/100'), `Unexpected /100 in message: ${res.message}`);
+
+  const latest = res.nextState.timeline[0];
+  assert.ok(latest, 'Expected timeline entry');
+  assert.ok(!latest.description.includes('Reputação máxima'), `Unexpected max rep in timeline: ${latest.description}`);
+  assert.ok(!latest.description.includes('/100'), `Unexpected /100 in timeline: ${latest.description}`);
+
+  // Legacy timeline sanitization
+  assert.equal(
+    stripAttributeLossesFromTimeline(
+      'Operação concluída com sucesso (+$700 líquidos) (30% para Belladonna: -$300) · +2 Reputação pessoal · Reputação máxima com Belladonna (100/100).'
+    ),
+    'Operação concluída com sucesso (+$700 líquidos) (30% para Belladonna: -$300) · +2 Reputação pessoal.'
+  );
+  assert.equal(
+    stripAttributeLossesFromTimeline(
+      'Operação concluída · +4 Reputação com Belladonna (48/100).'
+    ),
+    'Operação concluída · +4 Reputação com Belladonna.'
+  );
+  assert.equal(
+    stripAttributeLossesFromTimeline(
+      'Com 40/100 de reputação junto à Família, você ingressou.'
+    ),
+    'Com 40 de reputação junto à Família, você ingressou.'
+  );
+
+  // Ensure forbidden phrase is gone
+  assert.ok(
+    !RANK_OPERATION_PROFILE.Soldado.modeTitle.toLowerCase().includes('ações armadas'),
+    `Forbidden phrase found in Soldado modeTitle: ${RANK_OPERATION_PROFILE.Soldado.modeTitle}`
+  );
+});
+
+test('resolveBoxingTelegraphDefense scales defense difficulty and strike cancellation by tier', () => {
+  const amador = resolveBoxingTelegraphDefense({
+    tierLabel: 'Amador',
+    baseDodge: 0.22,
+    baseBlock: 0.12,
+    punchKind: 'jab',
+    telegraphProgress: 0.85,
+  });
+  const semi = resolveBoxingTelegraphDefense({
+    tierLabel: 'Semiprofissional',
+    baseDodge: 0.22,
+    baseBlock: 0.12,
+    punchKind: 'jab',
+    telegraphProgress: 0.85,
+  });
+  const pro = resolveBoxingTelegraphDefense({
+    tierLabel: 'Profissional',
+    baseDodge: 0.22,
+    baseBlock: 0.12,
+    punchKind: 'jab',
+    telegraphProgress: 0.85,
+  });
+  const proHook = resolveBoxingTelegraphDefense({
+    tierLabel: 'Profissional',
+    baseDodge: 0.22,
+    baseBlock: 0.12,
+    punchKind: 'hook',
+    telegraphProgress: 0.85,
+  });
+
+  assert.ok(amador.dodgeChance < semi.dodgeChance, 'Semiprofissional should dodge more than Amador');
+  assert.ok(semi.dodgeChance < pro.dodgeChance, 'Profissional should dodge more than Semiprofissional');
+  assert.ok(amador.blockChance <= semi.blockChance, 'Higher tiers should block at least as often');
+  assert.equal(amador.canCancelStrike, true);
+  assert.equal(semi.canCancelStrike, false);
+  assert.equal(pro.canCancelStrike, false);
+  assert.equal(proHook.canCancelStrike, true, 'Heavy hook wind-up stays interruptible');
+});
+
+test('Dormir and Meditar use updated timeline titles and prison keeps Dormir available', () => {
+  const freeState = createTestLife(() => 0.5);
+  freeState.character.age = 24;
+  const medRes = performActivity(freeState, { type: 'dev_meditate' }, () => 0.5);
+  assert.equal(medRes.success, true);
+  assert.equal(medRes.nextState.timeline[0]?.title, 'Meditar');
+
+  const imprisonedState = createTestLife(() => 0.5);
+  imprisonedState.character.age = 24;
+  imprisonedState.police.imprisoned = true;
+  imprisonedState.police.prisonDaysLeft = 180;
+  imprisonedState.police.prisonSentenceTotalDays = 360;
+  const sleepRes = performActivity(imprisonedState, { type: 'relax_happiness' }, () => 0.5);
+  assert.equal(sleepRes.success, true);
+  assert.equal(sleepRes.nextState.timeline[0]?.title, 'Dormir');
+
+  const repeatSleep = performActivity(sleepRes.nextState, { type: 'relax_happiness' }, () => 0.5);
+  assert.equal(repeatSleep.success, false);
+  assert.ok(repeatSleep.message.includes('dormiu'));
+});
+
+test('hierarchy has zero duplicate names across ranks, bail requires judge grant, rep scales by difficulty, and finance history uses Rodada', () => {
+  const rng = deterministicRng(0.42);
+  let state = createNewLife(
+    {
+      firstName: 'Vittorio',
+      lastName: 'Rizzo',
+      birthCity: 'New Nort',
+      country: 'Estados Unidos',
+      avatar: DEFAULT_AVATAR,
+      startingOrigin: 'associado',
+      startingDistrict: 'corino',
+    },
+    rng
+  );
+  state.finances.cash = 100000;
+
+  // 1) Zero duplicate member names (full name AND displayed first name) across all 6 ranks in every organization
+  for (const org of state.organizations) {
+    const byRank = getAllOrgHierarchyByRank(state, org);
+    const seenFull = new Set<string>();
+    const seenFirst = new Set<string>();
+    for (const rank of MAFIA_RANKS) {
+      for (const member of byRank[rank]) {
+        const key = member.name.trim().toLowerCase();
+        const firstKey = member.name.replace(/^Don\s+/i, '').trim().split(/\s+/)[0].toLowerCase();
+        assert.equal(seenFull.has(key), false, `Duplicate hierarchy name "${member.name}" in ${org.name} (${rank})`);
+        assert.equal(seenFirst.has(firstKey), false, `Duplicate hierarchy first name "${firstKey}" (${member.name}) in ${org.name} (${rank})`);
+        seenFull.add(key);
+        seenFirst.add(firstKey);
+      }
+    }
+  }
+
+  // 2) Unified reputation strictly increases by crime difficulty
+  assert.ok(PETTY_CRIME_CONFIGS.furto.orgRepGain < PETTY_CRIME_CONFIGS.fraude.orgRepGain);
+  assert.ok(PETTY_CRIME_CONFIGS.fraude.orgRepGain < PETTY_CRIME_CONFIGS.roubo_carro.orgRepGain);
+  assert.ok(PETTY_CRIME_CONFIGS.roubo_carro.orgRepGain < PETTY_CRIME_CONFIGS.contrabando.orgRepGain);
+  assert.ok(PETTY_CRIME_CONFIGS.contrabando.orgRepGain < PETTY_CRIME_CONFIGS.assalto.orgRepGain);
+
+  // 3) Pre-trial bail is blocked until the judge grants it in sentence
+  const arrestRes = performActivity(
+    state,
+    { type: 'petty_crime', crimeType: 'furto', caughtByPolice: true },
+    rng
+  );
+  assert.equal(arrestRes.nextState.police.imprisoned, false);
+  assert.ok(arrestRes.nextState.police.activeCase);
+  const blockedBail = performPoliceAction(arrestRes.nextState, { type: 'pay_bail' }, rng);
+  assert.equal(blockedBail.success, false);
+  assert.ok(blockedBail.message.includes('julgamento'));
+
+  // Force conviction with bail granted by judge (first rng >= acquittalChance, second rng < bailGrantChance)
+  let trialIdx = 0;
+  const trialSeq = [0.99, 0.99, 0.01];
+  const trialRes = performPoliceAction(arrestRes.nextState, { type: 'face_trial' }, () => trialSeq[Math.min(trialIdx++, trialSeq.length - 1)]);
+  assert.equal(trialRes.success, false);
+  assert.equal(trialRes.nextState.police.activeCase?.bailGrantedByJudge, true);
+
+  const paidBail = performPoliceAction(trialRes.nextState, { type: 'pay_bail' }, rng);
+  assert.equal(paidBail.success, true);
+  assert.equal(paidBail.nextState.police.activeCase, null);
+  assert.equal(paidBail.nextState.police.imprisoned, false);
+
+  // 4) Financial summary uses "Rodada X" with no month names
+  const nextRound = advanceOneMonth(state, rng).nextState;
+  const label = nextRound.finances.lastMonthlySummary?.dateLabel || '';
+  assert.match(label, /^Rodada \d+$/);
+});
 

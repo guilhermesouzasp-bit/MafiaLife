@@ -2,38 +2,52 @@ import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BookOpen,
+  Car,
   Crown,
   Database,
   Gamepad2,
+  MapPin,
+  Scale,
   ScrollText,
   Search,
+  Shield,
   ShieldAlert,
   Skull,
+  Swords,
   X,
 } from 'lucide-react';
 import {
   DOCTOR_PROFILES,
   GIFT_CATALOG,
   INITIAL_ORGANIZATIONS,
-  JOBS_CATALOG,
   KILL_METHODS,
   LAWYER_OPTIONS,
   MAFIA_RANKS,
+  MAFIA_TRIBUTE_RATE,
   PROPERTY_CATALOG,
   PSYCHOLOGIST_PROFILES,
+  RANK_OPERATION_PROFILE,
   RANK_REQUIREMENTS,
-  UNIVERSITY_COURSES,
+  TERRITORY_MIN_RANK,
   VEHICLE_CATALOG,
   getOrgRankLabel,
 } from '../game/constants';
-import {
-  IMPRISONMENT_HAPPINESS_PENALTY,
-  formatCurrency,
-} from '../game/engine';
+import { IMPRISONMENT_HAPPINESS_PENALTY, formatCurrency } from '../game/engine';
 import { getAllDecisionEventsCatalog } from '../game/events';
-import { EXCLUSIVE_GAME_MAPS } from '../game/mapShapes';
+import {
+  BOXING_OPPONENTS,
+  DOCUMENT_FRAUD_DURATION_SEC,
+  FAMILY_CRIME_TRIBUTE_RATE,
+  PETTY_CRIME_CONFIGS,
+  SAFE_CRACK_DURATION_SEC,
+  SAFE_CRACK_PIN_BONUS_SEC,
+  computeCrimePayout,
+} from '../game/minigames';
+import { NEW_NORT_DISTRICTS } from '../game/newNortMapData';
+import { PRISON_FACTIONS, SECURITY_TIERS } from '../game/sandbox';
 import { playUiClick } from '../game/sound';
 import { EventEffects, GameState } from '../game/types';
+import { CAR_THEFT_TARGETS } from './minigames/CarTheftModal';
 
 interface DevManualModalProps {
   state: GameState;
@@ -42,27 +56,118 @@ interface DevManualModalProps {
 
 type ManualTab = 'regras' | 'mafia' | 'catalogos' | 'eventos';
 
+const ACTIVE_CRIMES_ORDERED = [
+  {
+    name: PETTY_CRIME_CONFIGS.furto.label,
+    reward: `${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.furto.reward, PETTY_CRIME_CONFIGS.furto.minMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}–${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.furto.reward, PETTY_CRIME_CONFIGS.furto.maxMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}`,
+    risk: PETTY_CRIME_CONFIGS.furto.riskLabel,
+    repGain: `+${PETTY_CRIME_CONFIGS.furto.orgRepGain} Reputação`,
+    summary: 'Primeira pessoa no bolso traseiro; desvie das bordas e recue quando o alvo olhar.',
+  },
+  {
+    name: PETTY_CRIME_CONFIGS.fraude.label,
+    reward: `${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.fraude.reward, PETTY_CRIME_CONFIGS.fraude.minMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}–${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.fraude.reward, PETTY_CRIME_CONFIGS.fraude.maxMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}`,
+    risk: PETTY_CRIME_CONFIGS.fraude.riskLabel,
+    repGain: `+${PETTY_CRIME_CONFIGS.fraude.orgRepGain} Reputação`,
+    summary: `Prazo inicial de ${DOCUMENT_FRAUD_DURATION_SEC} segundos (+2 segundos por acerto) para conferir protocolos e carimbar.`,
+  },
+  {
+    name: PETTY_CRIME_CONFIGS.roubo_carro.label,
+    reward: `${formatCurrency(computeCrimePayout(Math.min(...CAR_THEFT_TARGETS.map((c) => c.baseReward)), PETTY_CRIME_CONFIGS.roubo_carro.minMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}–${formatCurrency(computeCrimePayout(Math.max(...CAR_THEFT_TARGETS.map((c) => c.baseReward)), PETTY_CRIME_CONFIGS.roubo_carro.maxMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}`,
+    risk: PETTY_CRIME_CONFIGS.roubo_carro.riskLabel,
+    repGain: `+${PETTY_CRIME_CONFIGS.roubo_carro.orgRepGain} Reputação`,
+    summary: 'Escolha do veículo por imagem real e painel de fios coloridos embaralhados.',
+  },
+  {
+    name: PETTY_CRIME_CONFIGS.contrabando.label,
+    reward: `${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.contrabando.reward, PETTY_CRIME_CONFIGS.contrabando.minMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}–${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.contrabando.reward, PETTY_CRIME_CONFIGS.contrabando.maxMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}`,
+    risk: PETTY_CRIME_CONFIGS.contrabando.riskLabel,
+    repGain: `+${PETTY_CRIME_CONFIGS.contrabando.orgRepGain} Reputação`,
+    summary: 'Negociação tensa de carga clandestina com balança e limite de risco.',
+  },
+  {
+    name: PETTY_CRIME_CONFIGS.assalto.label,
+    reward: `${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.assalto.reward, PETTY_CRIME_CONFIGS.assalto.minMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}–${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.assalto.reward, PETTY_CRIME_CONFIGS.assalto.maxMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}`,
+    risk: PETTY_CRIME_CONFIGS.assalto.riskLabel,
+    repGain: `+${PETTY_CRIME_CONFIGS.assalto.orgRepGain} Reputação`,
+    summary: `Dial com estetoscópio, ${SAFE_CRACK_DURATION_SEC} segundos iniciais (+${SAFE_CRACK_PIN_BONUS_SEC} segundos por trava) e prisão se zerar.`,
+  },
+];
+
+const OBSOLETE_STAGE_PATTERN =
+  /bebê|infância|adolescência|pai mafioso|família civil|estudante|com emprego/i;
+const OBSOLETE_EVENT_ID_PATTERN =
+  /^(bebe_|inf_|ado_|escola_|universidade_|carreira_|emprego_|faculdade_|aniversario_17|proc_tpl_(bebe_|crianca_|preadol_|adol_|civil_carreira|civil_job_))/i;
+
 function formatEffectsSummary(effects?: EventEffects): string {
   if (!effects) return 'Sem alterações numéricas diretas';
   const parts: string[] = [];
-  if (effects.cash) parts.push(`Caixa ${effects.cash > 0 ? '+' : ''}${formatCurrency(effects.cash)}`);
-  if (effects.bankBalance) parts.push(`Banco ${effects.bankBalance > 0 ? '+' : ''}${formatCurrency(effects.bankBalance)}`);
+  if (effects.cash) {
+    parts.push(`Caixa ${effects.cash > 0 ? '+' : ''}${formatCurrency(effects.cash)}`);
+  }
+  if (effects.bankBalance) {
+    parts.push(`Banco ${effects.bankBalance > 0 ? '+' : ''}${formatCurrency(effects.bankBalance)}`);
+  }
   if (effects.saude) parts.push(`Saúde ${effects.saude > 0 ? '+' : ''}${effects.saude}`);
-  if (effects.felicidade) parts.push(`Felicidade ${effects.felicidade > 0 ? '+' : ''}${effects.felicidade}`);
-  if (effects.inteligencia) parts.push(`Inteligência ${effects.inteligencia > 0 ? '+' : ''}${effects.inteligencia}`);
-  if (effects.reputacao) parts.push(`Reputação ${effects.reputacao > 0 ? '+' : ''}${effects.reputacao}`);
-  if (effects.lealdade) parts.push(`Lealdade ${effects.lealdade > 0 ? '+' : ''}${effects.lealdade}`);
-  if (effects.suspicion) parts.push(`Suspeita ${effects.suspicion > 0 ? '+' : ''}${effects.suspicion}`);
-  if (effects.prisonDays) parts.push(`Prisão ${effects.prisonDays} dias (-${IMPRISONMENT_HAPPINESS_PENALTY} Felicidade)`);
-  if (effects.expelOrg) parts.push('EXPULSÃO DA FAMÍLIA');
+  if (effects.felicidade) {
+    parts.push(`Felicidade ${effects.felicidade > 0 ? '+' : ''}${effects.felicidade}`);
+  }
+  if (effects.inteligencia) {
+    parts.push(`Inteligência ${effects.inteligencia > 0 ? '+' : ''}${effects.inteligencia}`);
+  }
+  if (effects.reputacao) {
+    parts.push(`Reputação ${effects.reputacao > 0 ? '+' : ''}${effects.reputacao}`);
+  }
+  if (effects.lealdade) {
+    parts.push(`Lealdade ${effects.lealdade > 0 ? '+' : ''}${effects.lealdade}`);
+  }
+  if (effects.suspicion) {
+    parts.push(`Suspeita ${effects.suspicion > 0 ? '+' : ''}${effects.suspicion}`);
+  }
+  if (effects.prisonDays) {
+    const rounds = Math.max(1, Math.round(effects.prisonDays / 30));
+    parts.push(
+      `Prisão ${rounds} ${rounds === 1 ? 'rodada' : 'rodadas'} (-${IMPRISONMENT_HAPPINESS_PENALTY} Felicidade)`
+    );
+  }
+  if (effects.expelOrg) parts.push('Retaliação Interna (-15 Reputação)');
   if (effects.deathChance) parts.push(`Risco de Morte ${Math.round(effects.deathChance * 100)}%`);
-  if (effects.relationshipDelta) parts.push(`Relação ${effects.relationshipDelta > 0 ? '+' : ''}${effects.relationshipDelta}`);
-  if (effects.trustDelta) parts.push(`Confiança ${effects.trustDelta > 0 ? '+' : ''}${effects.trustDelta}`);
+  if (effects.relationshipDelta) {
+    parts.push(`Relação ${effects.relationshipDelta > 0 ? '+' : ''}${effects.relationshipDelta}`);
+  }
+  if (effects.trustDelta) {
+    parts.push(`Confiança ${effects.trustDelta > 0 ? '+' : ''}${effects.trustDelta}`);
+  }
   if (effects.orgRepDelta) parts.push(`Reputação na Família +${effects.orgRepDelta.amount}`);
-  if (effects.fatherOrgRepDelta) parts.push(`Reputação na Família do Pai +${effects.fatherOrgRepDelta}`);
   if (effects.addCharge) parts.push(`Processo: ${effects.addCharge}`);
   if (effects.stealVehicle) parts.push('Perde 1 Veículo');
-  return parts.length > 0 ? parts.join(' · ') : 'Efeito narrativo / contextual';
+  return parts.length > 0 ? parts.join(' · ') : 'Efeito narrativo ou contextual';
+}
+
+function cleanDonName(leader: string): string {
+  return leader.replace(/^Don\s+/i, '').trim();
+}
+
+function formatStageLabelAsRounds(stageLabel: string, minAge?: number, maxAge?: number): string {
+  // Replace explicit age references (e.g., "18–25 anos", "30+ anos") with rodada numbers
+  if (typeof minAge === 'number' && typeof maxAge === 'number') {
+    const startRound = Math.max(1, minAge - 17);
+    const endRound = Math.max(startRound, maxAge - 17);
+    const base = stageLabel.replace(/\s*\([^)]*anos?[^)]*\)/gi, '').trim();
+    return `${base} · Rodadas ${startRound}–${endRound}`;
+  }
+  if (typeof minAge === 'number' && minAge >= 18) {
+    const startRound = Math.max(1, minAge - 17);
+    const base = stageLabel.replace(/\s*\([^)]*anos?[^)]*\)/gi, '').trim();
+    return `${base} · A partir da rodada ${startRound}`;
+  }
+  return stageLabel
+    .replace(/(\d+)\s*[–-]\s*(\d+)\s*anos?/gi, (_, a, b) => {
+      const r1 = Math.max(1, Number(a) - 17);
+      const r2 = Math.max(r1, Number(b) - 17);
+      return `Rodadas ${r1}–${r2}`;
+    })
+    .replace(/(\d+)\+?\s*anos?/gi, (_, a) => `A partir da rodada ${Math.max(1, Number(a) - 17)}`);
 }
 
 export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }) => {
@@ -70,24 +175,42 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
   const [eventQuery, setEventQuery] = useState('');
   const [stageFilter, setStageFilter] = useState<string>('ALL');
 
-  const allDecisionEvents = useMemo(() => getAllDecisionEventsCatalog(state), [state]);
+  // Filter out removed baby/childhood/adolescence/school/university/career events
+  const activeDecisionEvents = useMemo(() => {
+    const all = getAllDecisionEventsCatalog(state);
+    return all
+      .filter((entry) => {
+        if (OBSOLETE_STAGE_PATTERN.test(entry.stageLabel)) return false;
+        if (OBSOLETE_EVENT_ID_PATTERN.test(entry.templateKey)) return false;
+        if (entry.event.maxAge !== undefined && entry.event.maxAge < 18) return false;
+        return true;
+      })
+      .map((entry) => ({
+        ...entry,
+        roundStageLabel: formatStageLabelAsRounds(
+          entry.stageLabel,
+          entry.event.minAge,
+          entry.event.maxAge
+        ),
+      }));
+  }, [state]);
 
   const stageOptions = useMemo(() => {
-    const unique = Array.from(new Set(allDecisionEvents.map((item) => item.stageLabel)));
+    const unique = Array.from(new Set(activeDecisionEvents.map((item) => item.roundStageLabel)));
     return unique.sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  }, [allDecisionEvents]);
+  }, [activeDecisionEvents]);
 
   const filteredEvents = useMemo(() => {
     const q = eventQuery.trim().toLowerCase();
-    return allDecisionEvents.filter((entry) => {
-      if (stageFilter !== 'ALL' && entry.stageLabel !== stageFilter) return false;
+    return activeDecisionEvents.filter((entry) => {
+      if (stageFilter !== 'ALL' && entry.roundStageLabel !== stageFilter) return false;
       if (!q) return true;
       const ev = entry.event;
       return (
         ev.title.toLowerCase().includes(q) ||
         ev.narrative.toLowerCase().includes(q) ||
         entry.templateKey.toLowerCase().includes(q) ||
-        entry.stageLabel.toLowerCase().includes(q) ||
+        entry.roundStageLabel.toLowerCase().includes(q) ||
         ev.choices.some(
           (c) =>
             c.label.toLowerCase().includes(q) ||
@@ -95,7 +218,9 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
         )
       );
     });
-  }, [allDecisionEvents, eventQuery, stageFilter]);
+  }, [activeDecisionEvents, eventQuery, stageFilter]);
+
+  const lawyerEntries = Object.entries(LAWYER_OPTIONS);
 
   const modal = (
     <div
@@ -122,7 +247,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                 Manual Completo do Jogo
               </h2>
               <p className="text-[11px] text-[#C5B996] break-words">
-                Mecânicas, fórmulas, catálogos e todos os {allDecisionEvents.length} eventos de decisão
+                Versão atual de New Nort · regras, distritos, mini-games, catálogos e {activeDecisionEvents.length} eventos ativos
               </p>
             </div>
           </div>
@@ -140,10 +265,14 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
         {/* Navigation Tabs */}
         <div className="shrink-0 px-3 sm:px-5 py-2 border-b border-white/10 bg-[#14141B] flex items-center gap-1.5 overflow-x-auto">
           {[
-            { id: 'regras' as ManualTab, label: 'Regras & Sistemas', icon: ShieldAlert },
-            { id: 'mafia' as ManualTab, label: 'Máfia & Execuções', icon: Crown },
-            { id: 'catalogos' as ManualTab, label: 'Catálogos & Mini-Games', icon: Database },
-            { id: 'eventos' as ManualTab, label: `Eventos de Decisão (${allDecisionEvents.length})`, icon: ScrollText },
+            { id: 'regras' as ManualTab, label: 'Regras e Sistemas', icon: ShieldAlert },
+            { id: 'mafia' as ManualTab, label: 'Máfia e Execuções', icon: Crown },
+            { id: 'catalogos' as ManualTab, label: 'Catálogos e Mini-Games', icon: Database },
+            {
+              id: 'eventos' as ManualTab,
+              label: `Eventos Ativos (${activeDecisionEvents.length})`,
+              icon: ScrollText,
+            },
           ].map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -171,111 +300,334 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
 
         {/* Content */}
         <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5 text-xs text-[#D6D2CA]">
-          {/* TAB 1: REGRAS & SISTEMAS */}
+          {/* TAB 1: REGRAS E SISTEMAS */}
           {tab === 'regras' && (
             <div className="space-y-4">
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37]">
-                  1. Origens Adultas, Rodadas &amp; Modo Sandbox
+                  1. Início Solo, Rodadas e Estrutura Atual
                 </h3>
                 <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
-                  <li><strong>Tick mensal (Rodada):</strong> Cada avanço no botão principal progride <strong>1 mês / 1 rodada</strong> (12 rodadas = 1 ano de vida).</li>
-                  <li><strong>3 Origens Adultas (20 a 32 anos):</strong> <strong>Civil (Do Zero)</strong>, <strong>Associado de Rua</strong> ou <strong>Herdeiro de Família Mafiosa</strong> — todas com acesso imediato a Finanças, Negócios, Patrimônio, Loja, Família e Jurídico.</li>
-                  <li><strong>Agiota &amp; Segurança Pessoal:</strong> Dívidas de rua sem exigência de renda com juros mensais pesados e cobrança violenta; 5 níveis de segurança pessoal (de 0% a 84% de proteção) para reduzir danos.</li>
-                  <li><strong>Investigação Interna &amp; X-9:</strong> Dentro de uma Família, surgem suspeitas de infiltrado. Investigue pistas, interrogue, expulse ou elimine antes que o risco de vazamento chegue a 100%.</li>
-                  <li><strong>Diplomacia, Guerras &amp; Gangue Própria:</strong> Independentes podem fundar e evoluir uma gangue de rua; membros de Família negociam tréguas, alianças e guerras contra rivais.</li>
-                  <li><strong>Prisão Expandida &amp; Vícios:</strong> Facções de pátio, contrabando, visitas, ordens da cela, além de hábitos (álcool, jogatina e festas) com dependência e reabilitação.</li>
-                  <li><strong>Testamento &amp; Sucessão:</strong> Ao morrer, escolha um filho vivo para herdar patrimônio, respeito dinástico e dívidas de rua pendentes.</li>
+                  <li>
+                    <strong>Avanço por rodada:</strong> Cada toque no botão principal avança{' '}
+                    <strong>1 rodada</strong> em <strong>New Nort</strong>. Quando um evento de decisão ou
+                    tela de morte surge na rodada, qualquer notificação ainda aberta é encerrada na hora.
+                  </li>
+                  <li>
+                    <strong>Começo sem vínculos:</strong> Toda nova vida começa completamente sozinha
+                    (sem esposa, filhos ou pais), com <strong>Saúde, Felicidade e Inteligência em 100</strong>,{' '}
+                    <strong>Reputação em 0</strong> e <strong>Notoriedade em 0</strong>.
+                  </li>
+                  <li>
+                    <strong>Cargo inicial único:</strong> Todo personagem começa diretamente como{' '}
+                    <strong>Associado</strong> (Caixa $500), sem seleção de origem
+                    de nascimento e sem patente de Cidadão.
+                  </li>
+                  <li>
+                    <strong>Família definida pelo Distrito:</strong> Você não escolhe a família em uma
+                    lista separada — o distrito inicial escolhido no mapa define automaticamente a família
+                    à qual você pertence.
+                  </li>
+                  <li>
+                    <strong>Tutorial reiniciado:</strong> Toda vez que você cria uma nova vida, o tutorial
+                    interativo reinicia do passo 1.
+                  </li>
+                  <li>
+                    <strong>Sistemas removidos:</strong> Educação, faculdades, carreiras profissionais
+                    e o antigo menu de Agiota e Dívidas de Rua não fazem parte da versão atual.
+                  </li>
+                  <li>
+                    <strong>Sucessão:</strong> Caso forme família e tenha filhos vivos durante a partida,
+                    poderá escolher um herdeiro ao morrer para dar continuidade ao patrimônio.
+                  </li>
                 </ul>
               </section>
 
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
-                <h3 className="font-display text-sm font-bold text-[#D4AF37]">
-                  2. Atributos, Desgaste de Atividades e Saúde
+                <h3 className="font-display text-sm font-bold text-[#D4AF37] inline-flex items-center gap-1.5">
+                  <MapPin className="w-4 h-4" />
+                  <span>2. Mapa de New Nort e os 5 Distritos</span>
                 </h3>
-                <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
-                  <li><strong>4 Atributos Principais:</strong> Saúde, Felicidade, Inteligência e Reputação (unificada com Lealdade). Expressões faciais mudam dinamicamente conforme Saúde e Felicidade.</li>
-                  <li><strong>Decaimento por Inatividade:</strong> Felicidade cai com mais facilidade sem lazer; demais atributos caem após meses consecutivos sem atividades correspondentes.</li>
-                  <li><strong>Desgaste Mensal (sem limite rígido):</strong> Atividades podem ser repetidas livremente na rodada, mas sofrem rendimento decrescente (100% → 70% → 45% → 25% → 10% → 0%) até virar o mês.</li>
-                  <li><strong>Amizades:</strong> Ficar meses seguidos sem interagir com amigos reduz a relação progressivamente até o rompimento da amizade.</li>
-                  <li><strong>Saúde &amp; Especialistas:</strong> Escolha médicos e psicólogos no menu <strong>Bem-estar</strong>, cada um com atributo de <strong>Eficácia (%)</strong>.</li>
-                </ul>
+                <p className="text-xs text-[#C5C0B8] leading-relaxed">
+                  O mapa ocupa a área inteira do painel com balões interativos para ações como{' '}
+                  <strong>Fazer Viagem</strong> (exibe animação de relógio indicando o deslocamento
+                  entre distritos), <strong>Investir</strong>, <strong>Fortificar</strong> e{' '}
+                  <strong>Declarar Guerra</strong>. Distritos ainda restritos para Associados ficam
+                  visíveis com cadeado até liberar o cargo <strong>{TERRITORY_MIN_RANK}</strong>.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {NEW_NORT_DISTRICTS.map((dist) => (
+                    <div
+                      key={dist.id}
+                      className="rounded-lg border border-white/10 bg-[#121218] p-3 space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-[#F4F1EA]">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: dist.color }}
+                          />
+                          <span>{dist.name}</span>
+                        </span>
+                        <span className="text-[11px] font-semibold text-[#D4AF37]">
+                          {dist.ownerOrgName}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#A8A39B] leading-snug">
+                        {dist.specialty}
+                      </div>
+                      <div className="text-[10px] text-[#8E8A82]">
+                        Economia: {dist.economy} · Segurança: {dist.security}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </section>
 
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37]">
-                  3. Sistema Jurídico, Prisão &amp; Influência Política
+                  3. Atributos, Atividades e Relacionamentos
                 </h3>
                 <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
-                  <li><strong>Choque de Prisão:</strong> Sempre que o personagem é preso (flagrante, condenação, mandado, rendição ou atentado fracassado), perde automaticamente <strong>-{IMPRISONMENT_HAPPINESS_PENALTY} pontos de Felicidade</strong>. Crimes hediondos são inafiançáveis e podem chegar a prisão perpétua.</li>
-                  <li><strong>Advogados:</strong> Cobrança mensal real de honorários, com defesa máxima de até 30% em julgamentos e condicional.</li>
-                  <li><strong>Contatos Políticos:</strong> Delegado Seccional (reduz suspeita passiva a partir de 40% e abafa inquérito), Juiz Criminal (bônus em julgamentos e condicional) e Deputado Estadual (blindagem fiscal). Todos possuem ficha de personagem completa.</li>
-                  <li><strong>Mapas Exclusivos ({EXCLUSIVE_GAME_MAPS.length}):</strong> {EXCLUSIVE_GAME_MAPS.map((m) => `${m.cityName} (${m.code})`).join(', ')}.</li>
+                  <li>
+                    <strong>4 Atributos Principais:</strong> Saúde, Felicidade, Inteligência e Reputação
+                    (unificada com Lealdade). O retrato reage dinamicamente à Saúde e à Felicidade.
+                  </li>
+                  <li>
+                    <strong>Falhas em crimes e Reputação:</strong> Falhar em um crime ou ser preso
+                    reduz diretamente a sua <strong>Reputação</strong> (escala de 0 a 100 pontos,
+                    sem porcentagem).
+                  </li>
+                  <li>
+                    <strong>Ações sociais vivas:</strong> As atividades descrevem cenas concretas do
+                    cotidiano (bar com amigos, café, encontros), evitando mensagens genéricas.
+                  </li>
+                  <li>
+                    <strong>Desgaste por rodada:</strong> Repetir atividades na mesma rodada reduz o
+                    rendimento progressivamente (100% → 70% → 45% → 25% → 10% → 0%) até avançar a rodada.
+                  </li>
+                  <li>
+                    <strong>Relacionamentos:</strong> Cada personagem exibe os atributos um abaixo do
+                    outro, incluindo o atributo <strong>Riqueza</strong>. Deixar contatos sem interação por
+                    várias rodadas reduz o vínculo progressivamente. Conflitos e Riscos ficam lado a
+                    lado, com <em>Romper Vínculo</em> separado abaixo. O botão{' '}
+                    <strong>Pedir em Casamento</strong> permanece visível na tela, porém temporariamente
+                    inativo e sem valor exibido.
+                  </li>
+                  <li>
+                    <strong>Saúde e Bem-estar:</strong> Consulte médicos e psicólogos no menu{' '}
+                    <strong>Bem-estar</strong>; cada especialista possui um índice de <strong>Eficácia (%)</strong>.
+                  </li>
                 </ul>
+              </section>
+
+              <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
+                <h3 className="font-display text-sm font-bold text-[#D4AF37] inline-flex items-center gap-1.5">
+                  <Shield className="w-4 h-4" />
+                  <span>4. Segurança Pessoal ({SECURITY_TIERS.length} Níveis)</span>
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {SECURITY_TIERS.map((tier) => (
+                    <div
+                      key={tier.id}
+                      className="rounded-lg border border-white/10 bg-[#121218] p-2.5 space-y-0.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 font-bold text-[#F4F1EA]">
+                        <span>{tier.name}</span>
+                        <span className="font-mono-num text-[11px] text-[#D4AF37]">
+                          {tier.protectionPct}% ·{' '}
+                          {tier.monthlyCost > 0 ? `${formatCurrency(tier.monthlyCost)} por rodada` : 'Grátis'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#9C978E] leading-snug">{tier.summary}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
+                <h3 className="font-display text-sm font-bold text-[#D4AF37] inline-flex items-center gap-1.5">
+                  <Scale className="w-4 h-4" />
+                  <span>5. Sistema Jurídico e Prisão por Rodadas</span>
+                </h3>
+                <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
+                  <li>
+                    <strong>Pena em rodadas:</strong> Toda sentença e aviso de prisão usa{' '}
+                    <strong>rodadas</strong> (sem referência a meses). As atividades de visita e comando
+                    de dentro da cela foram removidas.
+                  </li>
+                  <li>
+                    <strong>Choque de prisão e sirene:</strong> Ser preso aplica{' '}
+                    <strong>-{IMPRISONMENT_HAPPINESS_PENALTY} de Felicidade</strong> e toca o áudio da
+                    sirene policial <strong>exclusivamente no momento da prisão</strong>.
+                  </li>
+                  <li>
+                    <strong>Liberdade condicional:</strong> Quando ainda não está disponível, o botão
+                    permanece inativo e tocar nele exibe o aviso explicando o motivo.
+                  </li>
+                  <li>
+                    <strong>Advogados e fiança:</strong> Escolha entre o advogado econômico ou o
+                    especialista (honorários por rodada) para ampliar a defesa no tribunal. A fiança
+                    só fica disponível após o julgamento, caso o juiz conceda esse direito na
+                    sentença. Todo crime que resultar em prisão é levado a julgamento.
+                  </li>
+                </ul>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                  {PRISON_FACTIONS.map((fac) => (
+                    <div
+                      key={fac.id}
+                      className="rounded-lg border border-white/10 bg-[#121218] p-2.5 space-y-0.5"
+                    >
+                      <div className="font-bold text-[#F4F1EA]">{fac.name}</div>
+                      <p className="text-[11px] text-[#9C978E] leading-snug">{fac.summary}</p>
+                    </div>
+                  ))}
+                </div>
               </section>
             </div>
           )}
 
-          {/* TAB 2: MÁFIA & EXECUÇÕES */}
+          {/* TAB 2: MÁFIA E EXECUÇÕES */}
           {tab === 'mafia' && (
             <div className="space-y-4">
-              <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
+              <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-3">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37]">
-                  Famílias Italianas &amp; Hierarquia Padronizada
+                  Famílias de New Nort e Cargos
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {INITIAL_ORGANIZATIONS.map((org) => (
-                    <div key={org.id} className="rounded-lg border border-white/10 bg-[#121218] p-3 space-y-1">
-                      <div className="font-bold text-[#F4F1EA]">{org.name}</div>
-                      <div className="text-[11px] text-[#D4AF37]">Don: {org.leader}</div>
+                    <div
+                      key={org.id}
+                      className="rounded-lg border border-white/10 bg-[#121218] p-3 space-y-1"
+                    >
+                      <div className="flex items-center gap-2 font-bold text-[#F4F1EA]">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: org.color }}
+                        />
+                        <span>{org.name}</span>
+                      </div>
+                      <div className="text-[11px] text-[#D4AF37]">
+                        Don: {cleanDonName(org.leader)}
+                      </div>
+                      <div className="text-[11px] text-[#C5C0B8]">
+                        Territórios: {org.territory} · Membros: {org.membersCount}
+                      </div>
                       <div className="text-[11px] text-[#9C978E]">{org.specialty}</div>
                     </div>
                   ))}
                 </div>
 
-                <div className="pt-2 overflow-x-auto">
+                <div className="pt-1 overflow-x-auto">
                   <table className="w-full text-left border-collapse text-[11px]">
                     <thead>
                       <tr className="border-b border-white/10 text-[#D4AF37]">
                         <th className="py-1.5 pr-3">Cargo</th>
-                        <th className="py-1.5 pr-3">Meses Mínimos</th>
+                        <th className="py-1.5 pr-3">Rodadas</th>
                         <th className="py-1.5 pr-3">Reputação</th>
+                        <th className="py-1.5 pr-3">Lealdade</th>
                         <th className="py-1.5 pr-3">Notoriedade</th>
-                        <th className="py-1.5">Missões</th>
+                        <th className="py-1.5 pr-3">Missões</th>
+                        <th className="py-1.5 pr-3">Tributo</th>
+                        <th className="py-1.5">Ajuda Anual</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/6">
                       {MAFIA_RANKS.map((rank) => {
                         const req = RANK_REQUIREMENTS[rank];
+                        const tribute = Math.round((MAFIA_TRIBUTE_RATE[rank] ?? 0) * 100);
                         return (
                           <tr key={rank}>
-                            <td className="py-1.5 pr-3 font-semibold text-[#F4F1EA]">{getOrgRankLabel(rank, 'belladonna')}</td>
-                            <td className="py-1.5 pr-3 font-mono-num">{req.minMonthsInOrg} meses</td>
+                            <td className="py-1.5 pr-3 font-semibold text-[#F4F1EA] whitespace-nowrap">
+                              {getOrgRankLabel(rank, 'belladonna')}
+                            </td>
+                            <td className="py-1.5 pr-3 font-mono-num whitespace-nowrap">
+                              {req.minMonthsInOrg} rodadas
+                            </td>
                             <td className="py-1.5 pr-3 font-mono-num">{req.minReputacao}</td>
+                            <td className="py-1.5 pr-3 font-mono-num">{req.minLoyalty}</td>
                             <td className="py-1.5 pr-3 font-mono-num">{req.minNotoriety}</td>
-                            <td className="py-1.5 font-mono-num">{req.minMissions}</td>
+                            <td className="py-1.5 pr-3 font-mono-num">{req.minMissions}</td>
+                            <td className="py-1.5 pr-3 font-mono-num">{tribute}%</td>
+                            <td className="py-1.5 font-mono-num text-[#D4AF37]">
+                              {formatCurrency(req.stipend)}
+                            </td>
                           </tr>
                         );
                       })}
                     </tbody>
                   </table>
                 </div>
-                <p className="text-[11px] text-[#9C978E]">
-                  * Quando o pai pertence a uma família, o jogador só pode conquistar reputação junto à família do pai antes de ingressar.
-                </p>
+
+                <ul className="space-y-1 list-disc pl-4 text-[11px] text-[#B8B3AA] leading-relaxed">
+                  <li>
+                    Use o botão <strong>Pedir Promoção</strong> no menu da Família. Os requisitos
+                    exibidos são Tempo na Família, Reputação e Missões (o contador de Missões também
+                    contabiliza <strong>crimes concluídos</strong>; Notoriedade aparece em pontos
+                    0–100 junto aos <strong>Lucros da Família:</strong>).
+                  </li>
+                  <li>
+                    <strong>Tributo da Família:</strong> Todo crime e missão da organização recolhe{' '}
+                    <strong>30% fixo</strong> para a Família. Demais lucros aplicam a taxa da patente
+                    na tabela acima. <strong>Apostas e vitórias no Cassino são isentas de tributo</strong>.
+                  </li>
+                  <li>
+                    A opção <strong>Disputar Liderança</strong> fica visível somente a partir do cargo
+                    de <strong>Subchefe</strong>.
+                  </li>
+                  <li>
+                    O botão <strong>Abandonar Família</strong> fica no menu da Família e abre uma
+                    confirmação antes da saída: <em>&ldquo;Tem certeza disso? Deixar a Família pode provocar uma retaliação fatal...&rdquo;</em>
+                  </li>
+                  <li>
+                    Dentro da Família também existem sistemas de <strong>Investigação Interna (X-9)</strong>{' '}
+                    e <strong>Diplomacia e Guerras</strong> (tréguas, alianças e conflitos).
+                  </li>
+                </ul>
+              </section>
+
+              <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
+                <h3 className="font-display text-sm font-bold text-[#D4AF37]">
+                  Operações por Cargo
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {MAFIA_RANKS.map((rank) => {
+                    const prof = RANK_OPERATION_PROFILE[rank];
+                    return (
+                      <div
+                        key={rank}
+                        className="rounded-lg border border-white/10 bg-[#121218] p-2.5 space-y-0.5"
+                      >
+                        <div className="font-bold text-[#F4F1EA]">
+                          {getOrgRankLabel(rank, 'belladonna')} · {prof.modeTitle}
+                        </div>
+                        <p className="text-[11px] text-[#9C978E] leading-snug">
+                          {prof.modeSummary}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
               </section>
 
               <section className="rounded-xl border border-red-900/50 bg-[#1B1114] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-red-300 inline-flex items-center gap-1.5">
                   <Skull className="w-4 h-4 text-red-400" />
-                  Risco Extremo de Eliminação Interna &amp; Métodos de Execução
+                  <span>Eliminação Interna e Métodos de Execução</span>
                 </h3>
                 <p className="text-xs text-red-100/90 leading-relaxed">
-                  Apagar um membro da própria família na Pirâmide possui chance base drasticamente reduzida (14% contra o Don, 20% Consigliere, 24% Subchefe, 30% Caporegime, 36% demais). Mesmo em caso de sucesso, há risco de suspeita interna (25%–45%). Em caso de falha: ferimentos graves (-28 a -45 Saúde), perda severa de Reputação, risco letal imediato de 18%–68%, expulsão como traidor ou prisão em flagrante (-50 Felicidade).
+                  Eliminar membros da própria Família tem risco elevado (chance base de 14% contra o
+                  Don, 20% Conselheiro, 24% Subchefe, 30% Caporegime e 36% demais cargos). Ao concluir
+                  uma execução em missão ou operação da Família, o retrato do alvo recebe uma animação
+                  de <strong>X vermelho</strong>. Se a tentativa falhar, o personagem é{' '}
+                  <strong>imediatamente emboscado e morto por traição</strong>.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                   {KILL_METHODS.map((m) => (
-                    <div key={m.id} className="rounded-lg border border-white/10 bg-[#131015] p-2.5 space-y-0.5">
+                    <div
+                      key={m.id}
+                      className="rounded-lg border border-white/10 bg-[#131015] p-2.5 space-y-0.5"
+                    >
                       <div className="flex items-center justify-between gap-2 font-bold text-[#F4F1EA]">
                         <span>{m.label}</span>
                         <span className="font-mono-num text-[10px] text-[#D4AF37]">
@@ -284,7 +636,11 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                       </div>
                       <p className="text-[11px] text-[#A8A39B]">{m.shortDesc}</p>
                       <div className="text-[10px] font-mono-num text-[#8E8A82]">
-                        Chance {m.successModifier >= 0 ? '+' : ''}{Math.round(m.successModifier * 100)}% · Suspeita {m.suspicionModifier >= 0 ? '+' : ''}{m.suspicionModifier} · Retaliação {m.retaliationModifier >= 0 ? '+' : ''}{Math.round(m.retaliationModifier * 100)}% · Escala: {m.scaleStat}
+                        Chance {m.successModifier >= 0 ? '+' : ''}
+                        {Math.round(m.successModifier * 100)}% · Suspeita{' '}
+                        {m.suspicionModifier >= 0 ? '+' : ''}
+                        {m.suspicionModifier} · Retaliação {m.retaliationModifier >= 0 ? '+' : ''}
+                        {Math.round(m.retaliationModifier * 100)}% · Escala: {m.scaleStat}
                       </div>
                     </div>
                   ))}
@@ -293,43 +649,137 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
             </div>
           )}
 
-          {/* TAB 3: CATÁLOGOS & MINI-GAMES */}
+          {/* TAB 3: CATÁLOGOS E MINI-GAMES */}
           {tab === 'catalogos' && (
             <div className="space-y-4">
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37] inline-flex items-center gap-1.5">
                   <Gamepad2 className="w-4 h-4" />
-                  Mini-Games Interativos (Sem Modo Automático)
+                  <span>Crimes (em Ordem de Lucro)</span>
                 </h3>
-                <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
-                  <li><strong>Invasão a Cofre Privado:</strong> Dial giratório com áudio de estetoscópio (barra sem texto de dica), encaixe apenas no pico dourado exato (distância 0), cronômetro estrito de <strong>6 segundos</strong> com prisão em flagrante se zerar e botão para fugir/sair antes.</li>
-                  <li><strong>Batedor de Carteiras:</strong> Visão em 1ª pessoa focada no bolso traseiro da calça do NPC; conduza a mão sem encostar nas bordas nem ser visto quando o alvo olhar para trás.</li>
-                  <li><strong>Luta de Boxe (1ª Pessoa):</strong> Visão em 1ª pessoa frente a frente com o oponente modelado; luvas em primeiro plano para Jab, Direto, Gancho e Guarda com leitura de golpes telegrafados.</li>
-                  <li><strong>Fuga Noturna 2D (Missão de Carro):</strong> Perseguição noturna de alta qualidade em 3 faixas com viaturas, bloqueios, tráfego civil, nitro/turbo, maletas e bônus de quase-colisão.</li>
-                  <li><strong>Demais Mini-Games:</strong> Academia (Supino), Leitura de Livros, Dados Clandestinos, Desvio de Carga, Oficina/Refeitório/Fuga da Prisão e operações de cada cargo da Máfia.</li>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {ACTIVE_CRIMES_ORDERED.map((cr) => (
+                    <div
+                      key={cr.name}
+                      className="rounded-lg border border-white/10 bg-[#121218] p-2.5 space-y-0.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 font-bold text-[#F4F1EA]">
+                        <span>{cr.name}</span>
+                        <span className="font-mono-num text-[11px] text-emerald-400">
+                          {cr.reward}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-[#D4AF37]">
+                        {cr.risk} · {cr.repGain}
+                      </div>
+                      <p className="text-[11px] text-[#9C978E] leading-snug">{cr.summary}</p>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[11px] text-[#B8B3AA] leading-relaxed">
+                  <strong>Regras gerais de fuga e sirene:</strong> Em mini-games com tempo, o botão{' '}
+                  <strong>Fugir</strong> fica inativo quando restam <strong>2 segundos ou menos</strong>.
+                  Se fugir, o desafio só pode ser tentado novamente na próxima rodada. Não há sirene
+                  durante a contagem regressiva — a sirene policial toca somente quando o jogador é preso.
+                </p>
+              </section>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <section className="rounded-xl border border-white/10 bg-[#16161E] p-3.5 space-y-2">
+                  <h4 className="font-bold text-[#D4AF37] inline-flex items-center gap-1.5">
+                    <Car className="w-4 h-4" />
+                    <span>Roubo de Carros · Alvos ({CAR_THEFT_TARGETS.length})</span>
+                  </h4>
+                  <div className="space-y-1 text-[11px]">
+                    {CAR_THEFT_TARGETS.map((car) => (
+                      <div key={car.id} className="flex justify-between gap-2">
+                        <span className="break-words">
+                          {car.name} ({car.year}) · {car.district} · {car.wireCount} fios ·{' '}
+                          {car.timeLimitSec} segundos
+                        </span>
+                        <span className="font-mono-num text-emerald-400 shrink-0">
+                          {formatCurrency(car.baseReward)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="rounded-xl border border-white/10 bg-[#16161E] p-3.5 space-y-2">
+                  <h4 className="font-bold text-[#D4AF37] inline-flex items-center gap-1.5">
+                    <Swords className="w-4 h-4" />
+                    <span>Luta de Boxe · Adversários ({BOXING_OPPONENTS.length})</span>
+                  </h4>
+                  <div className="space-y-1.5 text-[11px]">
+                    {BOXING_OPPONENTS.map((op) => (
+                      <div
+                        key={op.id}
+                        className="rounded-lg border border-white/8 bg-[#121218] px-2.5 py-2 space-y-0.5"
+                      >
+                        <div className="flex justify-between gap-2 font-semibold text-[#F4F1EA]">
+                          <span>
+                            {op.tierLabel} · {op.name}
+                          </span>
+                          <span className="font-mono-num text-[#D4AF37] shrink-0">
+                            {formatCurrency(op.cashPrize)}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-[#9C978E]">
+                          Esquiva: {Math.round(op.dodgeChance * 100)}%
+                          {op.tierLabel === 'Profissional' ? ' (contra-ataca em toda esquiva)' : ''} ·
+                          Ataque: {op.attackPower} · Vida: {op.maxHp}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
+
+              <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-1.5">
+                <h4 className="font-bold text-[#D4AF37]">Outros Mini-Games Ativos</h4>
+                <ul className="space-y-1 list-disc pl-4 text-[11px] leading-relaxed">
+                  <li>
+                    <strong>Academia (Supino):</strong> Treino de força com barra olímpica e execução
+                    no ritmo ideal. O físico evolui de forma proporcional (pescoço, trapézio, ombros,
+                    peitoral, cintura, quadril, braços e pernas acompanham a sua força).
+                  </li>
+                  <li>
+                    <strong>Luta de Boxe:</strong> Combate equilibrado por energia (estamina), guarda
+                    com tempo de recarga, hematomas progressivos realistas, lutadores com anatomia
+                    orgânica e opções para sair ou encerrar a luta sem botão X.
+                  </li>
+                  <li>
+                    <strong>Leitura de Livros (3D):</strong> Livro modelado em 3D com capa dura,
+                    pilha de folhas dinâmica e animação realista de virar cada folha (1 clique = 1
+                    página) para evoluir Inteligência.
+                  </li>
+                  <li>
+                    <strong>Clube de Xadrez:</strong> Partidas completas em tabuleiro 8×8 contra 3
+                    níveis de IA (Amador do Bar, Enxadrista do Clube e Mestre de New Nort) para
+                    evoluir <strong>Inteligência</strong>.
+                  </li>
+                  <li>
+                    <strong>Cassino (Dados Clandestinos) e Prisão:</strong> Apostas de dados 100%
+                    isentas de tributo da Máfia, além da oficina e refeitório dentro da prisão.
+                    Nenhum mini-game utiliza botão X no canto superior direito.
+                  </li>
                 </ul>
               </section>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <section className="rounded-xl border border-white/10 bg-[#16161E] p-3.5 space-y-2">
-                  <h4 className="font-bold text-[#D4AF37]">Imóveis ({PROPERTY_CATALOG.length})</h4>
+                  <h4 className="font-bold text-[#D4AF37]">
+                    Imóveis ({PROPERTY_CATALOG.length})
+                  </h4>
                   <div className="space-y-1 text-[11px]">
                     {PROPERTY_CATALOG.map((p) => (
                       <div key={p.variantId} className="flex justify-between gap-2">
-                        <span className="break-words">{p.name} ({p.garageCapacity} {p.garageCapacity === 1 ? 'vaga' : 'vagas'})</span>
-                        <span className="font-mono-num text-[#D4AF37] shrink-0">{formatCurrency(p.value)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-
-                <section className="rounded-xl border border-white/10 bg-[#16161E] p-3.5 space-y-2">
-                  <h4 className="font-bold text-[#D4AF37]">Veículos ({VEHICLE_CATALOG.length})</h4>
-                  <div className="space-y-1 text-[11px] max-h-48 overflow-y-auto pr-1">
-                    {VEHICLE_CATALOG.map((v) => (
-                      <div key={v.variantId} className="flex justify-between gap-2">
-                        <span className="break-words">{v.name} ({v.yearBuilt})</span>
-                        <span className="font-mono-num text-[#D4AF37] shrink-0">{formatCurrency(v.value)}</span>
+                        <span className="break-words">
+                          {p.name} ({p.garageCapacity} {p.garageCapacity === 1 ? 'vaga' : 'vagas'})
+                        </span>
+                        <span className="font-mono-num text-[#D4AF37] shrink-0">
+                          {formatCurrency(p.value)}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -337,19 +787,44 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
 
                 <section className="rounded-xl border border-white/10 bg-[#16161E] p-3.5 space-y-2">
                   <h4 className="font-bold text-[#D4AF37]">
-                    Saúde &amp; Bem-estar ({DOCTOR_PROFILES.length} Médicos · {PSYCHOLOGIST_PROFILES.length} Psicólogos)
+                    Veículos ({VEHICLE_CATALOG.length})
+                  </h4>
+                  <div className="space-y-1 text-[11px] max-h-48 overflow-y-auto pr-1">
+                    {VEHICLE_CATALOG.map((v) => (
+                      <div key={v.variantId} className="flex justify-between gap-2">
+                        <span className="break-words">
+                          {v.name} ({v.yearBuilt})
+                        </span>
+                        <span className="font-mono-num text-[#D4AF37] shrink-0">
+                          {formatCurrency(v.value)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="rounded-xl border border-white/10 bg-[#16161E] p-3.5 space-y-2">
+                  <h4 className="font-bold text-[#D4AF37]">
+                    Saúde e Bem-estar ({DOCTOR_PROFILES.length} Médicos ·{' '}
+                    {PSYCHOLOGIST_PROFILES.length} Psicólogos)
                   </h4>
                   <div className="space-y-1 text-[11px] max-h-48 overflow-y-auto pr-1">
                     {DOCTOR_PROFILES.map((d) => (
                       <div key={d.id} className="flex justify-between gap-2">
-                        <span className="break-words">{d.name} ({d.specialtyLabel})</span>
-                        <span className="font-mono-num text-emerald-400 shrink-0">{d.efficacy}% eficácia</span>
+                        <span className="break-words">
+                          {d.name} ({d.specialtyLabel})
+                        </span>
+                        <span className="font-mono-num text-emerald-400 shrink-0">
+                          {d.efficacy}% eficácia
+                        </span>
                       </div>
                     ))}
                     {PSYCHOLOGIST_PROFILES.map((ps) => (
                       <div key={ps.id} className="flex justify-between gap-2">
                         <span className="break-words">{ps.name} (Psicólogo)</span>
-                        <span className="font-mono-num text-sky-400 shrink-0">{ps.efficacy}% eficácia</span>
+                        <span className="font-mono-num text-sky-400 shrink-0">
+                          {ps.efficacy}% eficácia
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -357,13 +832,42 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
 
                 <section className="rounded-xl border border-white/10 bg-[#16161E] p-3.5 space-y-2">
                   <h4 className="font-bold text-[#D4AF37]">
-                    Presentes ({GIFT_CATALOG.length}) · Cursos ({UNIVERSITY_COURSES.length}) · Carreiras ({JOBS_CATALOG.length}) · Advogados ({Object.keys(LAWYER_OPTIONS).length})
+                    Presentes ({GIFT_CATALOG.length})
                   </h4>
                   <div className="space-y-1 text-[11px] max-h-48 overflow-y-auto pr-1">
                     {GIFT_CATALOG.map((g) => (
                       <div key={g.id} className="flex justify-between gap-2">
                         <span className="break-words">{g.name}</span>
-                        <span className="font-mono-num text-[#D4AF37] shrink-0">{formatCurrency(g.price)}</span>
+                        <span className="font-mono-num text-[#D4AF37] shrink-0">
+                          {formatCurrency(g.price)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="rounded-xl border border-white/10 bg-[#16161E] p-3.5 space-y-2 md:col-span-2">
+                  <h4 className="font-bold text-[#D4AF37]">
+                    Advogados ({lawyerEntries.length})
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                    {lawyerEntries.map(([key, lw]) => (
+                      <div
+                        key={key}
+                        className="rounded-lg border border-white/8 bg-[#121218] p-2.5 space-y-0.5"
+                      >
+                        <div className="flex justify-between gap-2 font-semibold text-[#F4F1EA]">
+                          <span>{lw.name}</span>
+                          <span className="font-mono-num text-[#D4AF37] shrink-0">
+                            {lw.retainer > 0
+                              ? `${formatCurrency(lw.retainer)} por rodada`
+                              : 'Gratuito'}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-emerald-400">
+                          Bônus de defesa: +{lw.defenseBonus}%
+                        </div>
+                        <p className="text-[11px] text-[#9C978E] leading-snug">{lw.description}</p>
                       </div>
                     ))}
                   </div>
@@ -372,7 +876,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
             </div>
           )}
 
-          {/* TAB 4: TODOS OS EVENTOS DE DECISÃO */}
+          {/* TAB 4: EVENTOS ATIVOS DE DECISÃO */}
           {tab === 'eventos' && (
             <div className="space-y-3.5">
               <div className="flex flex-col sm:flex-row gap-2">
@@ -383,7 +887,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     data-testid="manual-events-search"
                     value={eventQuery}
                     onChange={(e) => setEventQuery(e.target.value)}
-                    placeholder="Buscar evento por título, texto, escolha ou ID..."
+                    placeholder="Buscar evento por título, texto, escolha ou código..."
                     className="w-full pl-8 pr-3 py-2 rounded-lg bg-[#16161E] border border-white/12 text-xs text-[#F4F1EA] placeholder:text-[#7F7A72]"
                   />
                 </div>
@@ -393,7 +897,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   onChange={(e) => setStageFilter(e.target.value)}
                   className="px-3 py-2 rounded-lg bg-[#16161E] border border-white/12 text-xs text-[#F4F1EA]"
                 >
-                  <option value="ALL">Todas as fases ({allDecisionEvents.length})</option>
+                  <option value="ALL">Todas as fases ({activeDecisionEvents.length})</option>
                   {stageOptions.map((st) => (
                     <option key={st} value={st}>
                       {st}
@@ -403,7 +907,9 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
               </div>
 
               <div className="text-[11px] text-[#9C978E] font-mono-num">
-                Exibindo <strong className="text-[#D4AF37]">{filteredEvents.length}</strong> de {allDecisionEvents.length} eventos de decisão registrados no motor do jogo.
+                Exibindo <strong className="text-[#D4AF37]">{filteredEvents.length}</strong> de{' '}
+                {activeDecisionEvents.length} eventos ativos da versão atual (eventos antigos de
+                infância, escola, faculdade e carreira foram omitidos).
               </div>
 
               <div data-testid="manual-events-list" className="space-y-3">
@@ -426,7 +932,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono-num">
                           <span className="px-2 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30">
-                            {entry.stageLabel}
+                            {entry.roundStageLabel}
                           </span>
                           <span className="px-2 py-0.5 rounded bg-white/8 text-[#C5C0B8] uppercase">
                             {ev.category}
@@ -441,15 +947,30 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                         {ev.choices.map((ch) => (
                           <div
                             key={ch.id}
-                            className="rounded-lg bg-[#101016] border border-white/6 px-3 py-2 space-y-1"
+                            className="rounded-lg bg-[#101016] border border-white/6 px-3 py-2 space-y-1.5"
                           >
                             <div className="font-semibold text-[#F4F1EA]">{ch.label}</div>
+                            <div className="rounded bg-white/[0.03] border border-white/6 px-2.5 py-1.5 text-[11px] text-[#E4E0D8] leading-snug">
+                              <span className="text-[#D4AF37] font-semibold">Notificação na linha do tempo: </span>
+                              {ch.outcomeText}
+                            </div>
                             <div className="text-[11px] text-emerald-300/90 font-mono-num">
                               Efeito: {formatEffectsSummary(ch.effects)}
                             </div>
                             {ch.failChance && ch.failChance > 0 && (
-                              <div className="text-[11px] text-red-300/90 font-mono-num">
-                                Falha ({Math.round(ch.failChance * 100)}%): {formatEffectsSummary(ch.failEffects)}
+                              <div className="space-y-1 pt-1 border-t border-red-500/15">
+                                {ch.failOutcomeText && (
+                                  <div className="rounded bg-red-950/25 border border-red-500/20 px-2.5 py-1.5 text-[11px] text-red-100 leading-snug">
+                                    <span className="text-red-400 font-semibold">
+                                      Notificação de falha ({Math.round(ch.failChance * 100)}%):{' '}
+                                    </span>
+                                    {ch.failOutcomeText}
+                                  </div>
+                                )}
+                                <div className="text-[11px] text-red-300/90 font-mono-num">
+                                  Efeito da falha ({Math.round(ch.failChance * 100)}%):{' '}
+                                  {formatEffectsSummary(ch.failEffects)}
+                                </div>
                               </div>
                             )}
                           </div>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronDown,
   ChevronUp,
@@ -18,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { GIFT_CATALOG, MAX_RELATIONSHIP_MONEY } from '../game/constants';
-import { formatCurrency } from '../game/engine';
+import { formatCurrency, getRelationshipWealth } from '../game/engine';
 import {
   AssaultMethodId,
   BodyPartId,
@@ -137,21 +138,21 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
       ? selectedAmount <= 0 || selectedAmount > totalAvailableFunds || selectedAmount > MAX_RELATIONSHIP_MONEY
       : selectedAmount <= 0 || selectedAmount > MAX_RELATIONSHIP_MONEY;
 
-  return (
+  const modalContent = (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="npc-interaction-title"
       data-testid="npc-interaction-modal"
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4 overflow-hidden"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-xl border border-[#D4AF37]/40 bg-[#121216] p-4 sm:p-5 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden"
+        className="w-full max-w-lg rounded-xl border border-[#D4AF37]/40 bg-[#121216] p-3.5 sm:p-5 shadow-2xl max-h-[calc(100dvh-20px)] sm:max-h-[90dvh] flex flex-col overflow-hidden min-w-0"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header: imagem, nome e vínculo */}
-        <div className="shrink-0 pb-3.5 border-b border-white/10 flex items-center justify-between gap-3">
+        <div className="shrink-0 pb-3 border-b border-white/10 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-3.5 min-w-0">
             <AvatarPortrait
               avatar={person.avatar}
@@ -185,9 +186,9 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 pt-3.5 space-y-4">
+        <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden pr-0.5 pt-3 space-y-3.5 overscroll-contain">
           {/* Atributos de Vínculo */}
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
+          <div className="space-y-2 text-xs">
             <div className="rounded-lg border border-white/8 bg-[#17171D] p-3 space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-[#9C978E] inline-flex items-center gap-1">
@@ -215,6 +216,21 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                 <div
                   className="h-full bg-[#D4AF37] rounded-full transition-all"
                   style={{ width: `${person.trust}%` }}
+                />
+              </div>
+            </div>
+            <div className="rounded-lg border border-white/8 bg-[#17171D] p-3 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[#9C978E] inline-flex items-center gap-1">
+                  <Coins className="w-3.5 h-3.5 text-emerald-400" />
+                  Riqueza
+                </span>
+                <span className="font-mono-num font-bold text-emerald-400">{getRelationshipWealth(person)}/100</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-white/8 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 rounded-full transition-all"
+                  style={{ width: `${getRelationshipWealth(person)}%` }}
                 />
               </div>
             </div>
@@ -563,7 +579,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-red-400/90">
                     Conflito e Risco
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2">
                     {canIntimidate && (
                       <button
                         type="button"
@@ -573,7 +589,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                           closeSubPanels();
                           onInteract('intimidate');
                         }}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-amber-700/45 bg-[#1E1610] hover:border-amber-500 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold text-amber-100 cursor-pointer"
+                        className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-lg border border-amber-700/45 bg-[#1E1610] hover:border-amber-500 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold text-amber-100 cursor-pointer text-center"
                       >
                         <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                         <span>Intimidar</span>
@@ -591,7 +607,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                           setConfirmKill(false);
                           setConfirmAssault(true);
                         }}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-red-800/55 bg-[#221215] hover:border-red-500 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold text-red-100 cursor-pointer"
+                        className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-lg border border-red-800/55 bg-[#221215] hover:border-red-500 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold text-red-100 cursor-pointer text-center"
                       >
                         <Swords className="w-3.5 h-3.5 text-red-400 shrink-0" />
                         <span>{assaultLabel}</span>
@@ -609,7 +625,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                           setMoneyMode(null);
                           setConfirmKill(true);
                         }}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg bg-[#7F1D1D] hover:bg-[#991B1B] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold text-[#F4F1EA] cursor-pointer text-center sm:col-span-2"
+                        className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-lg bg-[#7F1D1D] hover:bg-[#991B1B] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold text-[#F4F1EA] cursor-pointer text-center"
                       >
                         <Skull className="w-3.5 h-3.5 shrink-0" />
                         <span>{killLabel}</span>
@@ -620,7 +636,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                   {confirmAssault && canFight && !police.imprisoned && !fightUsed && (
                     <AssaultMethodModal
                       targetName={formatRelativeName(person)}
-                      targetSubtitle={`${roleLabel} · ${person.age} ${person.age === 1 ? 'ano' : 'anos'}`}
+                      targetSubtitle={roleLabel}
                       targetGender={person.gender}
                       isCloseFamily={isCloseFamily}
                       onClose={() => setConfirmAssault(false)}
@@ -634,7 +650,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                   {confirmKill && canKill && !police.imprisoned && !killUsed && (
                     <KillMethodModal
                       targetName={formatRelativeName(person)}
-                      targetSubtitle={`${roleLabel} · ${person.age} ${person.age === 1 ? 'ano' : 'anos'}`}
+                      targetSubtitle={roleLabel}
                       isFamilyMember={person.role === 'Membro da Organização' || Boolean(person.orgId)}
                       availableFunds={totalAvailableFunds}
                       onClose={() => setConfirmKill(false)}
@@ -647,38 +663,40 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                 </div>
               )}
 
-              {/* Ações de Relacionamento */}
-              {(canPropose || canBreakUp) && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-white/8">
-                  {canPropose && onProposeMarriage && (
+              {/* Pedir em Casamento (sempre visível para Namorada e não-familiares solteiros, temporariamente inativo) */}
+              {person.alive &&
+                person.role !== 'Esposa' &&
+                (person.role === 'Namorada' || !isCloseFamily) && (
+                  <div className="pt-1">
                     <button
                       type="button"
                       data-testid="npc-action-propose"
-                      disabled={proposeUsed}
-                      onClick={() => {
-                        closeSubPanels();
-                        onProposeMarriage();
-                      }}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold text-[#F4F1EA] cursor-pointer"
+                      disabled={true}
+                      title="Indisponível temporariamente"
+                      className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-white/10 bg-[#1B1718] text-xs font-semibold text-[#9C978E] opacity-55 cursor-not-allowed"
                     >
                       <Heart className="w-3.5 h-3.5 shrink-0" />
-                      <span>Pedir em Casamento ($5.000)</span>
+                      <span>Pedir em Casamento</span>
                     </button>
-                  )}
-                  {canBreakUp && onBreakUp && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeSubPanels();
-                        onBreakUp();
-                        onClose();
-                      }}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-red-900/50 bg-red-950/25 hover:bg-red-900/40 text-xs font-semibold text-red-200 cursor-pointer"
-                    >
-                      <UserMinus className="w-3.5 h-3.5 shrink-0" />
-                      <span>Romper Vínculo</span>
-                    </button>
-                  )}
+                  </div>
+                )}
+
+              {/* Romper Vínculo (mantém largura total, afastado das outras categorias) */}
+              {canBreakUp && onBreakUp && (
+                <div className="mt-4 pt-4 border-t border-white/10">
+                  <button
+                    type="button"
+                    data-testid="npc-action-breakup"
+                    onClick={() => {
+                      closeSubPanels();
+                      onBreakUp();
+                      onClose();
+                    }}
+                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-red-900/50 bg-red-950/25 hover:bg-red-900/40 text-xs font-semibold text-red-200 cursor-pointer"
+                  >
+                    <UserMinus className="w-3.5 h-3.5 shrink-0" />
+                    <span>Romper Vínculo</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -687,4 +705,6 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

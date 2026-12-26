@@ -151,20 +151,20 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
             </div>
           </div>
           <div>
-            <div className="text-xs text-[#9C978E]">Receita Bruta Anual Estimada</div>
+            <div className="text-xs text-[#9C978E]">Receita Bruta por Rodada</div>
             <div className="font-mono-num text-2xl font-bold text-emerald-400 mt-1">
-              {formatCurrency(totals.rev)}
+              {formatCurrency(Math.round(totals.rev / 12))}
             </div>
           </div>
           <div>
-            <div className="text-xs text-[#9C978E]">Lucro Líquido Anual Estimado</div>
+            <div className="text-xs text-[#9C978E]">Lucro Líquido por Rodada</div>
             <div
               className={`font-mono-num text-2xl font-bold mt-1 ${
                 totals.rev - totals.exp >= 0 ? 'text-emerald-400' : 'text-red-400'
               }`}
             >
               {totals.rev - totals.exp > 0 ? '+' : ''}
-              {formatCurrency(totals.rev - totals.exp)}
+              {formatCurrency(Math.round((totals.rev - totals.exp) / 12))}
             </div>
           </div>
         </div>
@@ -268,12 +268,12 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                       </div>
                       <div className="text-right font-mono-num shrink-0">
                         <div className={`text-sm font-bold ${net >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                          Lucro: {net >= 0 ? '+' : ''}{formatCurrency(net)}/ano
+                          Lucro: {net >= 0 ? '+' : ''}{formatCurrency(Math.round(net / 12))} por rodada
                         </div>
                         <div className="text-[11px] text-[#C5C0B8]">
-                          <span className="text-emerald-400">Receita +{formatCurrency(metrics.revenue)}</span>
+                          <span className="text-emerald-400">Receita +{formatCurrency(Math.round(metrics.revenue / 12))}</span>
                           {' / '}
-                          <span className="text-red-400">Despesas -{formatCurrency(metrics.expense)}</span>
+                          <span className="text-red-400">Despesas -{formatCurrency(Math.round(metrics.expense / 12))}</span>
                         </div>
                       </div>
                     </div>
@@ -373,7 +373,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                             }`}
                           >
                             <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-                            Risco Receita: {receitaRiskPct}%/mês
+                            Risco Receita: {receitaRiskPct}%/rodada
                           </span>
                         )}
                       </div>
@@ -404,7 +404,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                                     Taxa {formatCurrency(def.hiringFee)}
                                   </div>
                                   <div className="font-mono-num text-[10px] text-[#A6A199]">
-                                    {formatCurrency(def.monthlySalary)}/mês · Competência {def.competence}%
+                                    {formatCurrency(def.monthlySalary)}/rodada · Competência {def.competence}%
                                   </div>
                                 </button>
                               );
@@ -429,7 +429,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                                   </span>
                                 </div>
                                 <div className="font-mono-num text-[11px] text-[#A6A199]">
-                                  Custo total: {formatCurrency(getAccountantMonthlyTotalCost(acc))}/mês · Competência {acc.competence}%
+                                  Custo total: {formatCurrency(getAccountantMonthlyTotalCost(acc))}/rodada · Competência {acc.competence}%
                                 </div>
                               </div>
                             </div>
@@ -495,7 +495,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                                       <span>{ben.label}</span>
                                     </div>
                                     <div className="font-mono-num text-[#9C978E] mt-0.5">
-                                      +{formatCurrency(ben.extraMonthlyCost)}/mês
+                                      +{formatCurrency(ben.extraMonthlyCost)}/rodada
                                     </div>
                                   </button>
                                 );
@@ -654,10 +654,10 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                           </div>
                           <div className="text-xs font-mono-num space-y-0.5">
                             <div className="text-emerald-400">
-                              Receita: +{formatCurrency(tpl.baseRevenue)}/ano
+                              Receita: +{formatCurrency(Math.round(tpl.baseRevenue / 12))} por rodada
                             </div>
                             <div className="text-red-400">
-                              Despesas: -{formatCurrency(tpl.baseExpense)}/ano
+                              Despesas: -{formatCurrency(Math.round(tpl.baseExpense / 12))} por rodada
                             </div>
                           </div>
                         </div>

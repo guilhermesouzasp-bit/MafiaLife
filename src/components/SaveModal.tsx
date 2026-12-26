@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  BookOpen,
   Download,
   FlaskConical,
   Home,
@@ -19,6 +20,7 @@ interface SaveModalProps {
   onToggleMute: () => void;
   isTestMode?: boolean;
   onOpenTestEditor?: () => void;
+  onOpenTutorial?: () => void;
   onManualSave: () => void;
   onExportJson: () => void;
   onImportJson: (text: string) => boolean;
@@ -32,6 +34,7 @@ export const SaveModal: React.FC<SaveModalProps> = ({
   onToggleMute,
   isTestMode = false,
   onOpenTestEditor,
+  onOpenTutorial,
   onManualSave,
   onExportJson,
   onImportJson,
@@ -143,6 +146,20 @@ export const SaveModal: React.FC<SaveModalProps> = ({
               Aplicativo
             </div>
             <PWAInstallButton variant="settings" />
+            {onOpenTutorial && (
+              <button
+                type="button"
+                data-testid="settings-open-tutorial-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenTutorial();
+                }}
+                className="btn-tactile w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-[#1C1810] hover:bg-[#272115] border border-[#D4AF37]/40 text-sm text-[#F5D77A] font-medium cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                <span>Ver Tutorial Interativo</span>
+              </button>
+            )}
           </div>
 
           {/* Progresso */}
@@ -151,7 +168,7 @@ export const SaveModal: React.FC<SaveModalProps> = ({
               Progresso
             </div>
             <p className="text-xs text-[#9C978E]">
-              O jogo salva automaticamente no navegador após cada ação e avanço de mês.
+              O jogo salva automaticamente no navegador após cada ação e avanço de rodada.
             </p>
 
             <button

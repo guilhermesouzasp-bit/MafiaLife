@@ -50,6 +50,7 @@ export function setSoundMuted(muted: boolean): void {
   }
   if (muted) {
     stopAmbienceNodes();
+    stopPoliceSiren();
   } else if (isAmbienceEnabled()) {
     startAmbienceNodes();
   }
@@ -366,10 +367,125 @@ export function playCrimeAction(): void {
   playTone(220, 0.24, { type: 'triangle', volume: 0.045, delay: 0.075, endFreq: 196, filterFreq: 1200 });
 }
 
-/** Discreet, slower two-tone police siren cue */
+const POLICE_SIREN_AUDIO_SRC =
+  '/assets/aistudio/freesound_community-police-siren-one-loop-loop-able-104019_08ea79ee.mp3';
+
+let policeSirenAudio: HTMLAudioElement | null = null;
+let policeSirenStopTimer: number | null = null;
+
+/** Stops the arrest police siren MP3 if it is currently playing */
+export function stopPoliceSiren(): void {
+  if (policeSirenStopTimer !== null) {
+    window.clearTimeout(policeSirenStopTimer);
+    policeSirenStopTimer = null;
+  }
+  if (!policeSirenAudio) return;
+  try {
+    policeSirenAudio.pause();
+    policeSirenAudio.currentTime = 0;
+  } catch {
+    // Ignore audio teardown errors
+  }
+}
+
+let sirenFallbackTimer: number | null = null;
+
+function stopFallbackSiren(): void {
+  if (sirenFallbackTimer !== null && typeof window !== 'undefined') {
+    window.clearInterval(sirenFallbackTimer);
+    sirenFallbackTimer = null;
+  }
+}
+
+function playFallbackSiren(): void {
+  if (isSoundMuted()) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    stopFallbackSiren();
+    let cycles = 0;
+    const triggerWail = () => {
+      if (isSoundMuted() || cycles >= 4) {
+        stopFallbackSiren();
+        return;
+      }
+      cycles += 1;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1800;
+      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.exponentialRampToValueAtTime(1180, now + 0.55);
+      osc.frequency.exponentialRampToValueAtTime(620, now + 1.1);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.028, now + 0.08);
+      gain.gain.setValueAtTime(0.028, now + 0.98);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.12);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 1.15);
+    };
+    triggerWail();
+    sirenFallbackTimer = window.setInterval(triggerWail, 1180);
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+/** Plays the attached police siren MP3 strictly when the player is arrested (at a comfortable volume) */
 export function playPoliceSiren(): void {
-  playTone(510, 0.34, { type: 'sine', volume: 0.017, endFreq: 660, filterFreq: 1050 });
-  playTone(660, 0.38, { type: 'sine', volume: 0.016, delay: 0.34, endFreq: 490, filterFreq: 980 });
+  if (isSoundMuted() || typeof window === 'undefined') return;
+  stopPoliceSiren();
+  stopFallbackSiren();
+
+  if (typeof Audio === 'undefined') {
+    playFallbackSiren();
+    return;
+  }
+
+  try {
+    if (!policeSirenAudio) {
+      policeSirenAudio = new Audio(POLICE_SIREN_AUDIO_SRC);
+      policeSirenAudio.preload = 'auto';
+      policeSirenAudio.loop = false;
+    }
+    const audio = policeSirenAudio;
+    let fallbackStarted = false;
+    const startFallbackOnce = () => {
+      if (fallbackStarted) return;
+      fallbackStarted = true;
+      playFallbackSiren();
+    };
+    audio.onerror = startFallbackOnce;
+    try {
+      if (audio.readyState > 0) {
+        audio.currentTime = 0;
+      } else {
+        audio.load();
+      }
+    } catch {
+      // Ignore seek error before metadata loads
+    }
+    audio.volume = 0.16;
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        startFallbackOnce();
+      });
+    }
+    // Safety cap so a looping sample never plays endlessly after the arrest alert
+    policeSirenStopTimer = window.setTimeout(() => {
+      stopPoliceSiren();
+      stopFallbackSiren();
+    }, 6500);
+  } catch {
+    playFallbackSiren();
+  }
 }
 
 /** Dramatic event popup chord (D minor noir sting) */
@@ -1057,6 +1173,10 @@ export function playActivitySound(activityType: string): void {
   }
 }
 
-
-
-
+/** Wooden courtroom gavel strike sound for trials and sentences */
+export function playGavelStrike(): void {
+  if (isSoundMuted()) return;
+  playTone(170, 0.14, { type: 'triangle', volume: 0.22, endFreq: 52, attack: 0.004 });
+  playTone(620, 0.045, { type: 'square', volume: 0.06, endFreq: 190, attack: 0.002, filterFreq: 1200 });
+  playTone(165, 0.12, { type: 'triangle', volume: 0.16, endFreq: 48, delay: 0.19, attack: 0.004 });
+}

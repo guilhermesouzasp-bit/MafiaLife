@@ -70,15 +70,9 @@ export const EstatisticasTab: React.FC<EstatisticasTabProps> = ({
             className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm"
           >
             <div className="bg-[#17171D] border border-white/8 rounded-lg p-3.5">
-              <div className="text-[11px] text-[#9C978E]">Fase de Vida</div>
+              <div className="text-[11px] text-[#9C978E]">Trajetória</div>
               <div className="font-mono-num text-sm font-bold mt-1 text-[#D4AF37]">
-                {state.character.age <= 3
-                  ? 'Bebê (1–3 anos)'
-                  : state.character.age <= 8
-                  ? 'Criança (4–8 anos)'
-                  : state.character.age <= 13
-                  ? 'Pré-Adolescente (9–13 anos)'
-                  : 'Adolescente (14–17 anos)'}
+                {trajectory}
               </div>
             </div>
             <div className="bg-[#17171D] border border-white/8 rounded-lg p-3.5">
@@ -173,7 +167,7 @@ export const EstatisticasTab: React.FC<EstatisticasTabProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
                   <span className="font-bold text-[#F4F1EA] break-words">{anc.fullName}</span>
                   <span className="font-mono-num text-[11px] text-[#9C978E]">
-                    {anc.generation}ª Geração · {anc.ageAtDeath} anos
+                    {anc.generation}ª Geração · Falecido
                   </span>
                 </div>
                 <div className="text-[11px] text-[#D4AF37] mt-0.5">
@@ -200,13 +194,13 @@ export const EstatisticasTab: React.FC<EstatisticasTabProps> = ({
                   {state.character.firstName} {state.character.lastName}
                 </span>
                 <span className="font-mono-num text-[11px] text-[#D4AF37] font-semibold">
-                  {careerStats.generation}ª Geração · Atual ({state.character.age} anos)
+                  {careerStats.generation}ª Geração · Atual
                 </span>
               </div>
               <div className="text-[11px] text-[#C9C4BC] mt-0.5">
                 {state.membership
                   ? `${getOrgRankLabel(state.membership.rank, state.membership.orgId)}${currentOrgName ? ` · ${currentOrgName}` : ''}`
-                  : state.character.job?.title || 'Cidadão Independente'}{' '}
+                  : state.character.job?.title || 'Associado'}{' '}
                 · Patrimônio {formatCurrency(netWorth)}
               </div>
             </div>
@@ -244,7 +238,7 @@ export const EstatisticasTab: React.FC<EstatisticasTabProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] text-[#9C978E]">{ach.category}</span>
                   <span className="font-mono-num text-[11px] text-[#D4AF37]">
-                    {unlocked ? `Aos ${unlockAge} anos` : 'Bloqueada'}
+                    {unlocked ? 'Desbloqueada' : 'Bloqueada'}
                   </span>
                 </div>
                 <div className="text-sm font-semibold text-[#F4F1EA] mt-1">{ach.title}</div>

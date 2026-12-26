@@ -41,7 +41,7 @@ export const MafiaChoiceModal: React.FC<MafiaChoiceModalProps> = ({
           </h2>
           <p className="text-[11px] sm:text-xs text-[#B5B0A8] leading-snug">
             Para ingressar em uma família é necessário{' '}
-            <span className="text-[#D4AF37] font-semibold">{MIN_ORG_JOIN_REPUTATION}% de reputação</span>{' '}
+            <span className="text-[#D4AF37] font-semibold">{MIN_ORG_JOIN_REPUTATION} de reputação</span>{' '}
             com ela.
           </p>
         </div>
@@ -81,7 +81,7 @@ export const MafiaChoiceModal: React.FC<MafiaChoiceModalProps> = ({
                           </h3>
                         </div>
                         <div className="text-[11px] text-[#A6A199] leading-tight mt-0.5 break-words">
-                          Líder: <span className="text-[#E4E0D8] font-medium">{org.leader}</span>
+                          Don: <span className="text-[#E4E0D8] font-medium">{org.leader}</span>
                         </div>
                         {hasFamilyTie && (
                           <span className="inline-block mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border border-[#D4AF37]/40 bg-[#D4AF37]/15 text-[#D4AF37]">
@@ -103,7 +103,7 @@ export const MafiaChoiceModal: React.FC<MafiaChoiceModalProps> = ({
                             canJoin ? 'text-emerald-400' : 'text-[#D4AF37]'
                           }`}
                         >
-                          {playerOrgRep}% / {MIN_ORG_JOIN_REPUTATION}%
+                          {playerOrgRep} / {MIN_ORG_JOIN_REPUTATION}
                         </span>
                       </div>
                       <div className="h-1.5 rounded-full bg-black/60 overflow-hidden">
@@ -156,12 +156,12 @@ export const MafiaChoiceModal: React.FC<MafiaChoiceModalProps> = ({
                     ) : canJoin ? (
                       <>
                         <Crown className="w-3.5 h-3.5 shrink-0" />
-                        <span className="break-words text-center">Entrar ({playerOrgRep}%)</span>
+                        <span className="break-words text-center">Entrar ({playerOrgRep})</span>
                       </>
                     ) : (
                       <>
                         <Lock className="w-3.5 h-3.5 shrink-0" />
-                        <span className="break-words text-center">Faltam {MIN_ORG_JOIN_REPUTATION - playerOrgRep}% de Reputação</span>
+                        <span className="break-words text-center">Faltam {MIN_ORG_JOIN_REPUTATION - playerOrgRep} de Reputação</span>
                       </>
                     )}
                   </button>

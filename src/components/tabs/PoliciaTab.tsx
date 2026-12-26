@@ -12,7 +12,7 @@ import {
   Scale,
   ShieldAlert,
 } from 'lucide-react';
-import { DEFAULT_AVATAR, LAWYER_OPTIONS } from '../../game/constants';
+import { DEFAULT_AVATAR, LAWYER_OPTIONS, SELECTABLE_LAWYER_TIERS } from '../../game/constants';
 import {
   calculateParoleChance,
   formatCurrency,
@@ -35,6 +35,7 @@ interface PoliciaTabProps {
     action:
       | { type: 'hire_lawyer'; tier: LawyerTier }
       | { type: 'pay_bail' }
+      | { type: 'accept_prison_sentence' }
       | { type: 'face_trial' }
       | { type: 'bribe_reduce_suspicion' }
       | { type: 'surrender_to_police' }
@@ -136,27 +137,27 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
           </div>
         </div>
 
-        {/* Compact 4-stat single strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-          <div className="rounded-lg border border-white/8 bg-[#17171E] px-2.5 py-1.5 flex items-center justify-between gap-1">
+        {/* 4-stat individual stacked rows */}
+        <div data-testid="juridico-attributes-list" className="flex flex-col gap-1.5 text-[11px]">
+          <div className="rounded-lg border border-white/8 bg-[#17171E] px-3 py-2 flex items-center justify-between gap-2">
             <span className="text-[#8E8A82]">Defesa</span>
-            <span className="font-semibold text-[#F4F1EA] text-right break-words">
+            <span className="font-semibold text-[#F4F1EA] text-right">
               {LAWYER_OPTIONS[police.lawyerTier].name}
             </span>
           </div>
-          <div className="rounded-lg border border-white/8 bg-[#17171E] px-2.5 py-1.5 flex items-center justify-between gap-1">
+          <div className="rounded-lg border border-white/8 bg-[#17171E] px-3 py-2 flex items-center justify-between gap-2">
             <span className="text-[#8E8A82]">Honorários</span>
             <span className="font-mono-num font-bold text-[#D4AF37] whitespace-nowrap">
-              {currentRetainer === 0 ? '$0/mês' : `${formatCurrency(currentRetainer)}/mês`}
+              {currentRetainer === 0 ? '$0/rodada' : `${formatCurrency(currentRetainer)}/rodada`}
             </span>
           </div>
-          <div className="rounded-lg border border-white/8 bg-[#17171E] px-2.5 py-1.5 flex items-center justify-between gap-1">
+          <div className="rounded-lg border border-white/8 bg-[#17171E] px-3 py-2 flex items-center justify-between gap-2">
             <span className="text-[#8E8A82]">Inquéritos</span>
             <span className="font-mono-num font-bold text-[#F4F1EA]">
               {police.interrogationsCount || 0}
             </span>
           </div>
-          <div className="rounded-lg border border-white/8 bg-[#17171E] px-2.5 py-1.5 flex items-center justify-between gap-1">
+          <div className="rounded-lg border border-white/8 bg-[#17171E] px-3 py-2 flex items-center justify-between gap-2">
             <span className="text-[#8E8A82]">Registros</span>
             <span className="font-mono-num font-bold text-[#F4F1EA]">
               {police.criminalRecord.length}
@@ -168,7 +169,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
           <div className="flex items-center gap-2 rounded-lg border border-emerald-700/40 bg-[#101C16] px-3 py-2 text-[11px] text-emerald-200">
             <Scale className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <span className="break-words">
-              Fachada ativa ({state.character.job.title}): -{state.character.job.coverPower} suspeita/mês
+              Fachada ativa ({state.character.job.title}): -{state.character.job.coverPower} suspeita/rodada
             </span>
           </div>
         )}
@@ -201,57 +202,64 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
       )}
 
       {police.activeCase && (
-        <section className="rounded-xl border border-[#991B1B]/60 bg-[#1A1113] p-3.5 space-y-2.5">
+        <section
+          data-testid="active-case-card"
+          className="rounded-xl border border-[#991B1B]/60 bg-[#1A1113] p-3.5 space-y-2.5"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-bold text-red-300 inline-flex items-center gap-1.5 break-words">
               <Gavel className="w-3.5 h-3.5 shrink-0" />
               {police.activeCase.charge}
             </span>
             <span className="font-mono-num text-[#C5C0B8]">
-              Provas {police.activeCase.evidenceStrength}%
-              {police.activeCase.nonBailable ? (
-                <strong className="text-red-400"> · Inafiançável</strong>
-              ) : (
-                <>
-                  {' '}· Fiança{' '}
-                  <strong className="text-[#D4AF37]">{formatCurrency(police.activeCase.bailAmount)}</strong>
-                </>
-              )}
+              {police.activeCase.bailGrantedByJudge
+                ? `Sentença: ${formatPrisonRemaining(police.activeCase.sentencedDays || 0, Boolean(police.activeCase.sentencedLife))}`
+                : `Provas ${police.activeCase.evidenceStrength}%`}
             </span>
           </div>
-          {police.activeCase.isHeinous && (
+          {police.activeCase.isHeinous && !police.activeCase.bailGrantedByJudge && (
             <div className="rounded-lg border border-red-700/50 bg-red-950/35 px-2.5 py-1.5 text-[11px] font-semibold text-red-200">
               Crime Hediondo · Sem direito à fiança
             </div>
           )}
-          <div className="grid grid-cols-2 gap-2">
+          {!police.activeCase.bailGrantedByJudge ? (
             <button
               type="button"
+              data-testid="go-to-trial-btn"
               onClick={() => onPoliceAction({ type: 'face_trial' })}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-xs font-semibold text-[#F4F1EA] cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-xs font-semibold text-[#F4F1EA] cursor-pointer"
             >
               <Gavel className="w-3.5 h-3.5 shrink-0" />
-              <span>Julgamento</span>
+              <span>Ir a Julgamento</span>
             </button>
-            <button
-              type="button"
-              disabled={Boolean(police.activeCase.nonBailable)}
-              onClick={() => onPoliceAction({ type: 'pay_bail' })}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] disabled:bg-[#2A2622] disabled:text-[#8E8A82] disabled:border disabled:border-white/10 disabled:cursor-not-allowed text-[#09090B] text-xs font-semibold cursor-pointer"
-            >
-              {police.activeCase.nonBailable ? (
-                <>
-                  <Lock className="w-3.5 h-3.5 shrink-0" />
-                  <span>Inafiançável</span>
-                </>
-              ) : (
-                <>
+          ) : (
+            <div className="space-y-2">
+              <div className="rounded-lg border border-[#D4AF37]/40 bg-[#1B170F] px-2.5 py-1.5 text-[11px] text-[#F5D77A]">
+                O juiz concedeu liberdade mediante fiança de{' '}
+                <strong className="font-mono-num">{formatCurrency(police.activeCase.bailAmount)}</strong>.
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  data-testid="pay-granted-bail-btn"
+                  onClick={() => onPoliceAction({ type: 'pay_bail' })}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-[#09090B] text-xs font-semibold cursor-pointer"
+                >
                   <Banknote className="w-3.5 h-3.5 shrink-0" />
-                  <span>Fiança ({formatCurrency(police.activeCase.bailAmount)})</span>
-                </>
-              )}
-            </button>
-          </div>
+                  <span>Pagar Fiança ({formatCurrency(police.activeCase.bailAmount)})</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="accept-prison-sentence-btn"
+                  onClick={() => onPoliceAction({ type: 'accept_prison_sentence' })}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-xs font-semibold text-[#F4F1EA] cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>Cumprir Pena</span>
+                </button>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -356,11 +364,17 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
+                  data-testid="parole-request-btn"
+                  aria-disabled={!paroleElig.eligible}
                   onClick={() => onPoliceAction({ type: 'prison_parole' })}
-                  className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border border-[#D4AF37]/50 bg-[#211C10] hover:bg-[#2B2414] text-xs font-semibold text-[#F4F1EA] cursor-pointer"
+                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                    paroleElig.eligible
+                      ? 'border-[#D4AF37]/50 bg-[#211C10] hover:bg-[#2B2414] text-[#F4F1EA]'
+                      : 'border-white/10 bg-[#17171D] text-[#7D7972] opacity-60'
+                  }`}
                 >
-                  <Scale className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>Condicional ({paroleElig.eligible ? `${parolePct}%` : 'Bloqueada'})</span>
+                  <Scale className={`w-3.5 h-3.5 ${paroleElig.eligible ? 'text-[#D4AF37]' : 'text-[#7D7972]'}`} />
+                  <span>{paroleElig.eligible ? `Condicional (${parolePct}%)` : 'Condicional'}</span>
                 </button>
                 <button
                   type="button"
@@ -377,20 +391,27 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             </section>
           )}
 
-          {/* Compact Lawyers Grid */}
+          {/* Compact Lawyers Grid (Econômico vs Especialista) */}
           <section className="rounded-xl border border-white/10 bg-[#121216] p-3.5 sm:p-4 space-y-2.5">
-            <div className="flex items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-display font-bold text-[#F4F1EA] inline-flex items-center gap-1.5">
                 <Scale className="w-4 h-4 text-[#D4AF37]" />
                 Advogados &amp; Honorários
               </span>
+              {police.lawyerTier === 'publico' && (
+                <span className="text-[11px] text-[#9C978E]">
+                  Defesa atual: Defensor Público ($0/rodada)
+                </span>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {(Object.keys(LAWYER_OPTIONS) as LawyerTier[]).map((tier) => {
+              {SELECTABLE_LAWYER_TIERS.map((tier) => {
                 const opt = LAWYER_OPTIONS[tier];
                 const effectiveCost = getLawyerRetainer(tier, police.imprisoned);
-                const active = police.lawyerTier === tier;
+                const active =
+                  police.lawyerTier === tier ||
+                  (tier === 'sindicato' && police.lawyerTier === 'elite');
                 const disabled = active || lawyerLockedThisMonth;
                 return (
                   <button
@@ -408,22 +429,22 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#F4F1EA] break-words">
+                      <span className="text-xs font-semibold text-[#F4F1EA] whitespace-nowrap">
                         {opt.name}
                       </span>
-                      <span className="font-mono-num text-[11px] font-bold shrink-0">
+                      <span className="font-mono-num text-[11px] font-bold shrink-0 whitespace-nowrap">
                         {active ? (
                           <span className="text-[#D4AF37]">Atual</span>
-                        ) : effectiveCost === 0 ? (
-                          <span className="text-emerald-400">$0/mês</span>
                         ) : (
-                          <span className="text-red-400">-{formatCurrency(effectiveCost)}/mês</span>
+                          <span className="text-red-400">-{formatCurrency(effectiveCost)}/rodada</span>
                         )}
                       </span>
                     </div>
-                    <div className="flex items-start justify-between gap-2 mt-1 text-[11px] text-[#9C978E]">
-                      <span className="break-words leading-snug">{opt.description}</span>
-                      <span className="font-mono-num text-[#D4AF37] shrink-0">+{opt.defenseBonus}%</span>
+                    <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px] text-[#9C978E]">
+                      <span className="truncate">{opt.description}</span>
+                      <span className="font-mono-num font-bold text-emerald-400 shrink-0 whitespace-nowrap">
+                        +{opt.defenseBonus}%
+                      </span>
                     </div>
                   </button>
                 );
@@ -446,7 +467,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             </span>
             <div className="text-[11px] font-mono-num text-[#B5B0A8]">
               {monthlyPoliticalRelief > 0 && (
-                <span className="text-emerald-400">-{monthlyPoliticalRelief} Suspeita/mês</span>
+                <span className="text-emerald-400">-{monthlyPoliticalRelief} Suspeita/rodada</span>
               )}
               {judgeTrialBonus > 0 && (
                 <span className="text-[#D4AF37]">
@@ -456,7 +477,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
               {shieldMonths > 0 && (
                 <span className="text-emerald-300">
                   {monthlyPoliticalRelief > 0 || judgeTrialBonus > 0 ? ' · ' : ''}Blindagem ({shieldMonths}{' '}
-                  {shieldMonths === 1 ? 'mês' : 'meses'})
+                  {shieldMonths === 1 ? 'rodada' : 'rodadas'})
                 </span>
               )}
             </div>
@@ -502,7 +523,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                         </div>
                         <div className="text-xs font-bold text-[#F4F1EA] break-words leading-snug">{contact.name}</div>
                         <div className="text-[10px] text-[#9C978E] break-words">
-                          {contact.age || 50} anos · Ver perfil →
+                          Ver perfil →
                         </div>
                       </div>
                     </button>
@@ -563,7 +584,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
           ) : (
             <ul className="space-y-1 text-xs text-[#C5C0B8]">
               {police.criminalRecord.map((rec, i) => (
-                <li key={i}>• {rec}</li>
+                <li key={i}>• {rec.replace(/\((\d+)\s*anos?\)/gi, '(Rodada $1)')}</li>
               ))}
             </ul>
           )}

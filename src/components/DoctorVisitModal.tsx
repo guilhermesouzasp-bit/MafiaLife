@@ -79,7 +79,7 @@ export const DoctorVisitModal: React.FC<DoctorVisitModalProps> = ({
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#D4AF37]">
               <Stethoscope className="w-3.5 h-3.5 shrink-0" />
-              <span>Atendimento Médico · {usedCount}/{MAX_ACTIVITY_USES_PER_MONTH} no mês</span>
+              <span>Atendimento Médico · {usedCount}/{MAX_ACTIVITY_USES_PER_MONTH} na rodada</span>
             </div>
             <h3
               id="doctor-modal-title"

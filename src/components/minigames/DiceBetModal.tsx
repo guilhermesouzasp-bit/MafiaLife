@@ -137,15 +137,6 @@ export const DiceBetModal: React.FC<DiceBetModalProps> = ({
                 {formatCurrency(cash)}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={rolling}
-              aria-label="Fechar jogo de dados"
-              className="btn-tactile p-1.5 rounded-lg text-[#9C978E] hover:text-[#F4F1EA] hover:bg-white/5 disabled:opacity-40 cursor-pointer shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
           </div>
         </div>
 
