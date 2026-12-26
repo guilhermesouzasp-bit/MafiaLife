@@ -2,7 +2,7 @@ import React from 'react';
 import { Briefcase, MapPin, X } from 'lucide-react';
 import { ensureHealthState, getCharacterCargoLabel } from '../game/engine';
 import { GameState } from '../game/types';
-import { getOrgRankLabel } from '../game/constants';
+import { GAME_VERSION_LABEL, getOrgRankLabel } from '../game/constants';
 import { formatOrgPreposition, getSchoolPeriodInfo } from '../game/grammar';
 import { AvatarPortrait } from './AvatarPortrait';
 
@@ -122,6 +122,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ state, onClose }) =>
                 </span>
               </div>
             )}
+
+            <div className="px-3.5 py-2.5 flex items-start justify-between gap-3">
+              <span className="text-[#9C978E] shrink-0">Versão do jogo</span>
+              <span
+                data-testid="game-version"
+                className="font-semibold text-[#A68B3C] break-words text-right"
+              >
+                Mafia Life {GAME_VERSION_LABEL}
+              </span>
+            </div>
           </div>
         </div>
       </div>

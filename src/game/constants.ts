@@ -29,6 +29,10 @@ import {
   VehicleKind,
 } from './types';
 
+/** Versão atual do jogo (fonte única para exibição na interface) */
+export const GAME_VERSION = '0.1';
+export const GAME_VERSION_LABEL = `v${GAME_VERSION}`;
+
 export const SAVE_STORAGE_KEY = 'mafia_life_imperio_save_v1';
 export const SAVES_LIST_STORAGE_KEY = 'mafia_life_imperio_saves_v2';
 export const ACTIVE_SAVE_ID_KEY = 'mafia_life_imperio_active_id_v2';
