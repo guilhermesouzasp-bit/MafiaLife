@@ -282,7 +282,7 @@ test('createNewLife initializes in lifetime-only mode (age 1, Mês 1) with exclu
   assert.equal(propVariantIds.size, PROPERTY_CATALOG.length);
   assert.equal(vehImages.size, VEHICLE_CATALOG.length);
   for (const imgPath of [...vehImages]) {
-    assert.ok(/\.(png|jpg|jpeg|webp)$/i.test(imgPath), `Invalid image format: ${imgPath}`);
+    assert.ok(/\.(png|jpg|jpeg|webp|svg)$/i.test(imgPath), `Invalid image format: ${imgPath}`);
     const diskPath = imgPath.startsWith('/src/') ? path.join(process.cwd(), imgPath.replace(/^\//, '')) : path.join(process.cwd(), 'public', imgPath.replace(/^\//, ''));
     assert.ok(fs.existsSync(diskPath), `Missing image asset: ${diskPath}`);
   }
@@ -1485,7 +1485,7 @@ test('property rent toggle is limited to 1x/month, loans debit from bank account
   assert.ok(motoUrbana);
   assert.equal(motoUrbana.image, '/assets/isometric/veh_moto_urbana_1966.png');
   for (const veh of VEHICLE_CATALOG) {
-    assert.ok(/\.(png|jpg)$/.test(veh.image), `Expected image asset for ${veh.name}, got ${veh.image}`);
+    assert.ok(/\.(png|jpg|svg)$/.test(veh.image), `Expected image asset for ${veh.name}, got ${veh.image}`);
   }
 
   const rng = deterministicRng(0.42);
@@ -4419,7 +4419,7 @@ test('36-feature upgrade: rotating safe dial, boxing match, wellness doctors/psy
   assert.equal(REAL_ESTATE_AGENCIES.length, 3);
   assert.equal(PROPERTY_CATALOG.length, 15);
   for (const prop of PROPERTY_CATALOG) {
-    assert.ok(prop.variantId.startsWith('us_'), `Expected American property variantId, got ${prop.variantId}`);
+    assert.ok(prop.variantId.length > 0 && prop.image.length > 0, `Property ${prop.name} needs variant and image`);
   }
 
   // 5) School period & Nota (schoolGrade) improved by education activities
@@ -4823,7 +4823,7 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
     const isClassicIsometric =
       Boolean(prop.image) &&
       prop.image!.startsWith('/assets/isometric/prop_') &&
-      prop.image!.endsWith('.png');
+      (prop.image!.endsWith('.png') || prop.image!.endsWith('.svg'));
     assert.ok(
       isGeneratedAmerican || isClassicIsometric,
       `Expected classic 20th-century American isometric asset for ${prop.name}, got ${prop.image}`
@@ -6514,10 +6514,23 @@ test('reputação de crime tem teto 5 distribuído pela dificuldade e tributo é
 });
 
 test('novas casas e veículos estão no catálogo comprável', () => {
+  for (const id of ['casa_geminada_esquina_1968', 'sobrado_colonial_sacada_1954', 'residencia_pedra_torreao_1978', 'palacete_neoclassico_1992']) {
+    const prop = PROPERTY_CATALOG.find((p) => p.variantId === id);
+    assert.ok(prop, id);
+    assert.ok(prop!.image.endsWith('.svg'), prop!.image);
+    assert.ok(fs.existsSync(path.join(process.cwd(), 'public', prop!.image.replace(/^\//, ''))), prop!.image);
+  }
+  for (const id of ['perua_rural_1969', 'furgao_entrega_1982', 'cupe_gran_turismo_1991', 'conversivel_riviera_1962', 'sedan_blindado_1998']) {
+    const veh = VEHICLE_CATALOG.find((v) => v.variantId === id);
+    assert.ok(veh, id);
+    assert.ok(veh!.image.endsWith('.svg'), veh!.image);
+    assert.ok(fs.existsSync(path.join(process.cwd(), 'public', veh!.image.replace(/^\//, ''))), veh!.image);
+  }
+  // Itens removidos não voltam ao catálogo
   for (const id of ['us_apto_pastilha_porto', 'us_sobrado_tijolo', 'us_cobertura_vista_porto', 'us_villa_mediterranea']) {
-    assert.ok(PROPERTY_CATALOG.some((p) => p.variantId === id), id);
+    assert.equal(PROPERTY_CATALOG.some((p) => p.variantId === id), false, id);
   }
   for (const id of ['fusca_1968', 'kombi_furgao_1972', 'picape_1961', 'corolla_2006', 'belair_1955']) {
-    assert.ok(VEHICLE_CATALOG.some((v) => v.variantId === id), id);
+    assert.equal(VEHICLE_CATALOG.some((v) => v.variantId === id), false, id);
   }
 });

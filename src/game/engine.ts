@@ -9239,11 +9239,22 @@ function migrateSaveState(parsed: GameState): GameState {
 
   if (parsed.finances) {
     if (Array.isArray(parsed.finances.properties)) {
+      // Itens removidos do catálogo convertem para o equivalente novo mais
+      // próximo, preservando valor, condição e vagas do save.
+      const LEGACY_PROPERTY_VARIANT: Record<string, string> = {
+        us_apto_pastilha_porto: 'casa_geminada_esquina_1968',
+        us_sobrado_tijolo: 'sobrado_colonial_sacada_1954',
+        us_cobertura_vista_porto: 'residencia_pedra_torreao_1978',
+        us_villa_mediterranea: 'palacete_neoclassico_1992',
+      };
       parsed.finances.properties = parsed.finances.properties.map((p, idx) => {
         const fallback = PROPERTY_CATALOG[idx % PROPERTY_CATALOG.length];
-        const matched = PROPERTY_CATALOG.find((c) => c.variantId === p.variantId) || fallback;
+        const legacyId = LEGACY_PROPERTY_VARIANT[p.variantId];
+        const matched =
+          PROPERTY_CATALOG.find((c) => c.variantId === (legacyId || p.variantId)) || fallback;
         return {
           ...p,
+          ...(legacyId ? { name: matched.name, type: matched.type } : {}),
           variantId: matched.variantId,
           agencyId: matched.agencyId,
           yearBuilt: matched.yearBuilt,
@@ -9258,11 +9269,21 @@ function migrateSaveState(parsed: GameState): GameState {
     }
     if (Array.isArray(parsed.finances.vehicles)) {
       const firstPropId = parsed.finances.properties[0]?.id || '';
+      const LEGACY_VEHICLE_VARIANT: Record<string, string> = {
+        fusca_1968: 'perua_rural_1969',
+        kombi_furgao_1972: 'furgao_entrega_1982',
+        picape_1961: 'cupe_gran_turismo_1991',
+        corolla_2006: 'cupe_gran_turismo_1991',
+        belair_1955: 'conversivel_riviera_1962',
+      };
       parsed.finances.vehicles = parsed.finances.vehicles.map((v, idx) => {
         const fallback = VEHICLE_CATALOG[idx % VEHICLE_CATALOG.length];
-        const matched = VEHICLE_CATALOG.find((c) => c.variantId === v.variantId) || fallback;
+        const legacyId = LEGACY_VEHICLE_VARIANT[v.variantId];
+        const matched =
+          VEHICLE_CATALOG.find((c) => c.variantId === (legacyId || v.variantId)) || fallback;
         return {
           ...v,
+          ...(legacyId ? { name: matched.name, category: matched.category } : {}),
           variantId: matched.variantId,
           dealerId: matched.dealerId,
           vehicleKind: v.vehicleKind ?? matched.vehicleKind,
