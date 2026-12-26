@@ -53,6 +53,7 @@ import {
 import { playUiClick } from '../../game/sound';
 import { GameState, MonthlyFinancialLineItem } from '../../game/types';
 import { GameInput, useVirtualKeyboard } from '../VirtualKeyboard';
+import { StreetLoanPanel } from '../sandbox/StreetLoanPanel';
 import { NegociosTab } from './NegociosTab';
 import { PatrimonioTab } from './PatrimonioTab';
 
@@ -881,6 +882,13 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
             </div>
           </section>
 
+          {onStreetLoanBorrow && onStreetLoanRepay && (
+            <StreetLoanPanel
+              state={state}
+              onBorrow={onStreetLoanBorrow}
+              onRepay={onStreetLoanRepay}
+            />
+          )}
         </div>
       )}
 

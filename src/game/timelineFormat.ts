@@ -13,6 +13,8 @@ const MAX_FAMILY_REP_RE =
 const FAMILY_REP_DENOM_RE =
   /(\+\d+\s+Reputação com [^·.()]+?)\s*\(\d+\/100\)/gi;
 
+const TRIBUTE_LEGACY_RE = /30%\s+para\s+[^:()·]+(?=:)/gi;
+
 const REP_FRACTION_RE =
   /(\d+)\/100(?=\s+de\s+reputação)/gi;
 
@@ -32,6 +34,7 @@ export function stripAttributeLossesFromTimeline(text: string): string {
     return parts.length > 0 ? ` (${parts.join(', ')})` : '';
   });
   out = out.replace(ATTR_LOSS_INLINE_RE, '');
+  out = out.replace(TRIBUTE_LEGACY_RE, '30% Tributo');
   out = out.replace(MAX_FAMILY_REP_RE, '');
   out = out.replace(FAMILY_REP_DENOM_RE, '$1');
   out = out.replace(REP_FRACTION_RE, '$1');

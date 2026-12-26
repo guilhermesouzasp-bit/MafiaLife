@@ -42,7 +42,7 @@ export const StreetLoanPanel: React.FC<StreetLoanPanelProps> = ({
             <span>Agiota &amp; Dívidas de Rua</span>
           </h3>
           <p className="text-xs text-[#B5A9AA] leading-relaxed">
-            Sem exigência de renda, mas com juros pesados por rodada. Atrasos geram cobrança violenta nas ruas.
+            Peça dinheiro aqui, em Finanças → Banco. Sem exigência de renda, mas os juros correm a cada rodada sobre o saldo. Se passar uma rodada sem pagar, a dívida vence: nasce a repercussão “Cobrança sem paciência” (aba Vida) e atrasos maiores geram cobrança violenta. Pague ou quite nesta mesma tela.
           </p>
         </div>
         <div className="text-right font-mono-num shrink-0">

@@ -2012,6 +2012,10 @@ export function computeCrimePayout(
   };
 }
 
+/** Teto de reputação ganha por mini-game de crime, distribuído pela dificuldade:
+ * furto 1 · fraude 2 · roubo de carros 3 · contrabando 4 · assalto a cofre 5. */
+export const CRIME_REPUTATION_MAX = 5;
+
 export const PETTY_CRIME_CONFIGS: Record<
   PettyCrimeId,
   {
@@ -2033,8 +2037,8 @@ export const PETTY_CRIME_CONFIGS: Record<
     heat: 9,
     risk: 0.28,
     riskLabel: 'Risco Baixo',
-    orgRepGain: 2,
-    personalRepGain: 2,
+    orgRepGain: 1,
+    personalRepGain: 1,
     failRepLoss: 2,
     minMult: 1.15,
     maxMult: 1.45,
@@ -2045,8 +2049,8 @@ export const PETTY_CRIME_CONFIGS: Record<
     heat: 15,
     risk: 0.34,
     riskLabel: 'Risco Moderado',
-    orgRepGain: 4,
-    personalRepGain: 4,
+    orgRepGain: 2,
+    personalRepGain: 2,
     failRepLoss: 4,
     minMult: 1.1,
     maxMult: 1.5,
@@ -2057,8 +2061,8 @@ export const PETTY_CRIME_CONFIGS: Record<
     heat: 17,
     risk: 0.36,
     riskLabel: 'Risco Moderado-Alto',
-    orgRepGain: 6,
-    personalRepGain: 6,
+    orgRepGain: 3,
+    personalRepGain: 3,
     failRepLoss: 5,
     minMult: 0.85,
     maxMult: 1.25,
@@ -2069,8 +2073,8 @@ export const PETTY_CRIME_CONFIGS: Record<
     heat: 19,
     risk: 0.39,
     riskLabel: 'Risco Alto',
-    orgRepGain: 8,
-    personalRepGain: 8,
+    orgRepGain: 4,
+    personalRepGain: 4,
     failRepLoss: 6,
     minMult: 0.65,
     maxMult: 1.65,
@@ -2081,8 +2085,8 @@ export const PETTY_CRIME_CONFIGS: Record<
     heat: 28,
     risk: 0.48,
     riskLabel: 'Risco Extremo',
-    orgRepGain: 12,
-    personalRepGain: 12,
+    orgRepGain: 5,
+    personalRepGain: 5,
     failRepLoss: 8,
     minMult: 0.75,
     maxMult: 1.55,

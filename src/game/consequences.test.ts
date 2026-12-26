@@ -187,3 +187,21 @@ test('save antigo sem repercussões migra sem perder progresso', () => {
   assert.equal(loaded.consequencesResolved, 0);
   assert.equal(loaded.version, 11);
 });
+
+test('agiota: empréstimo gera dívida e cobrança só nasce após vencimento', async () => {
+  const { performStreetLoanAction } = await import('./sandbox');
+  const state = makeBase();
+  const cashBefore = state.finances.cash;
+  const borrowed = performStreetLoanAction(state, { type: 'borrow_street', lenderId: 'toni_dedos', amount: 5000 }, fixedRng);
+  assert.equal(borrowed.success, true);
+  assert.equal(borrowed.nextState.finances.cash, cashBefore + 5000);
+  assert.equal(borrowed.nextState.sandbox?.streetLoans.length, 1);
+  seedMonthlyConsequences(borrowed.nextState);
+  assert.ok(!(borrowed.nextState.consequences ?? []).some((c) => c.kind === 'cobranca'),
+    'sem atraso, sem cobrança');
+  borrowed.nextState.sandbox!.streetLoans[0].monthsOverdue = 1;
+  seedMonthlyConsequences(borrowed.nextState);
+  const cobranca = (borrowed.nextState.consequences ?? []).find((c) => c.kind === 'cobranca');
+  assert.ok(cobranca, 'dívida vencida gera cobrança');
+  assert.ok(cobranca.description.includes('Finanças'), cobranca.description);
+});

@@ -2408,7 +2408,7 @@ export function resolveEventChoice(
         state.membership.totalMafiaProfit = (state.membership.totalMafiaProfit ?? 0) + Math.round(eff.cash);
       }
       if (tribute > 0) {
-        eventTributeNote = ` (30% para ${familyOrg ? familyOrg.name : 'a Família'}: -${formatCurrency(tribute)})`;
+        eventTributeNote = ` (30% Tributo: -${formatCurrency(tribute)})`;
       }
     }
   }
@@ -5336,7 +5336,7 @@ export function performActivity(
       }
       state.finances.cash += crimeCut.netProfit;
       state.police.suspicion = clampSuspicion(state.police.suspicion + scaledHeat, state.police.fugitive);
-      const repGain = Math.max(cfg.personalRepGain, cfg.orgRepGain);
+      const repGain = Math.min(5, Math.max(cfg.personalRepGain, cfg.orgRepGain)); // teto do mini-game de crimes
       let orgRepInfo = '';
       if (repGain > 0) {
         const prevRep = attr.reputacao;
@@ -5347,7 +5347,7 @@ export function performActivity(
           orgRepInfo = ` · +${actualDelta} Reputação`;
         }
       }
-      const tributeLabel = targetOrg ? `30% para ${targetOrg.name}` : '30% para a Família';
+      const tributeLabel = '30% Tributo';
       const tributeInfo =
         crimeCut.tribute > 0 ? ` (${tributeLabel}: -${formatCurrency(crimeCut.tribute)})` : '';
       addTimeline(
@@ -6167,7 +6167,7 @@ export function performOrgAction(
       markMonthlyActivity(state, 'boostedReputation');
       org.power = clamp(org.power + 1);
       state.police.suspicion = clampSuspicion(state.police.suspicion + scaledHeat, state.police.fugitive);
-      const tributeLabel = cut.tribute > 0 ? ` (30% para a Família: -${formatCurrency(cut.tribute)})` : '';
+      const tributeLabel = cut.tribute > 0 ? ` (30% Tributo: -${formatCurrency(cut.tribute)})` : '';
       const currentRankLabel = getOrgRankLabel(state.membership.rank, org.id);
       addTimeline(
         state,

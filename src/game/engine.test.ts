@@ -257,13 +257,13 @@ test('createNewLife initializes in lifetime-only mode (age 1, Mês 1) with exclu
   // Unique 20th-century properties, cars, and motorcycles
   assert.equal(REAL_ESTATE_AGENCIES.length, 3);
   assert.equal(VEHICLE_DEALERSHIPS.length, 3);
-  assert.equal(PROPERTY_CATALOG.length, 11);
-  assert.equal(VEHICLE_CATALOG.length, 23);
+  assert.equal(PROPERTY_CATALOG.length, 15);
+  assert.equal(VEHICLE_CATALOG.length, 28);
 
   const motos = VEHICLE_CATALOG.filter((v) => v.vehicleKind === 'moto');
   const cars = VEHICLE_CATALOG.filter((v) => v.vehicleKind === 'carro');
   assert.equal(motos.length, 8);
-  assert.equal(cars.length, 15);
+  assert.equal(cars.length, 20);
 
   for (const prop of PROPERTY_CATALOG) {
     assert.ok(REAL_ESTATE_AGENCIES.some((a) => a.id === prop.agencyId));
@@ -283,7 +283,7 @@ test('createNewLife initializes in lifetime-only mode (age 1, Mês 1) with exclu
   assert.equal(vehImages.size, VEHICLE_CATALOG.length);
   for (const imgPath of [...vehImages]) {
     assert.ok(/\.(png|jpg|jpeg|webp)$/i.test(imgPath), `Invalid image format: ${imgPath}`);
-    const diskPath = path.join(process.cwd(), 'public', imgPath.replace(/^\//, ''));
+    const diskPath = imgPath.startsWith('/src/') ? path.join(process.cwd(), imgPath.replace(/^\//, '')) : path.join(process.cwd(), 'public', imgPath.replace(/^\//, ''));
     assert.ok(fs.existsSync(diskPath), `Missing image asset: ${diskPath}`);
   }
 
@@ -1009,8 +1009,8 @@ test('mafia has distinct missions per rank and promotion requires minimum time i
   const repBeforeFurto = state.character.attributes.reputacao;
   const furtoRes = performActivity(state, { type: 'petty_crime', crimeType: 'furto', minigameSucceeded: true }, () => 0.99);
   assert.equal(furtoRes.success, true);
-  assert.equal(furtoRes.nextState.character.attributes.reputacao, repBeforeFurto + 2);
-  assert.equal(getOrgReputation(furtoRes.nextState, targetJoinOrgId), repBeforeFurto + 2);
+  assert.equal(furtoRes.nextState.character.attributes.reputacao, repBeforeFurto + 1);
+  assert.equal(getOrgReputation(furtoRes.nextState, targetJoinOrgId), repBeforeFurto + 1);
   state = furtoRes.nextState;
 
   // Meet rep, loyalty, notoriety, and mission count for Soldado, but NOT time in org
@@ -1485,7 +1485,7 @@ test('property rent toggle is limited to 1x/month, loans debit from bank account
   assert.ok(motoUrbana);
   assert.equal(motoUrbana.image, '/assets/isometric/veh_moto_urbana_1966.png');
   for (const veh of VEHICLE_CATALOG) {
-    assert.ok(veh.image.endsWith('.png'), `Expected PNG image for ${veh.name}, got ${veh.image}`);
+    assert.ok(/\.(png|jpg)$/.test(veh.image), `Expected image asset for ${veh.name}, got ${veh.image}`);
   }
 
   const rng = deterministicRng(0.42);
@@ -4417,7 +4417,7 @@ test('36-feature upgrade: rotating safe dial, boxing match, wellness doctors/psy
 
   // 4) All 8 properties & 3 real estate agencies are American origin
   assert.equal(REAL_ESTATE_AGENCIES.length, 3);
-  assert.equal(PROPERTY_CATALOG.length, 11);
+  assert.equal(PROPERTY_CATALOG.length, 15);
   for (const prop of PROPERTY_CATALOG) {
     assert.ok(prop.variantId.startsWith('us_'), `Expected American property variantId, got ${prop.variantId}`);
   }
@@ -4814,11 +4814,11 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
   }
 
   // 7) Classic 2D illustrated 20th-century American isometric house assets exist on disk without years in names
-  assert.equal(PROPERTY_CATALOG.length, 11);
+  assert.equal(PROPERTY_CATALOG.length, 15);
   for (const prop of PROPERTY_CATALOG) {
     const isGeneratedAmerican =
       Boolean(prop.image) &&
-      prop.image!.startsWith('/src/assets/images/us_20c_') &&
+      (prop.image!.startsWith('/src/assets/images/us_20c_') || prop.image!.startsWith('/src/assets/images/house_')) &&
       prop.image!.endsWith('.jpg');
     const isClassicIsometric =
       Boolean(prop.image) &&
@@ -4996,7 +4996,7 @@ test('Caporegime decision gating, hit-order kill-method resolution, and multi-fa
   }
 
   // 4) All 8 20th-century American house properties are present in catalog
-  assert.equal(PROPERTY_CATALOG.length, 11);
+  assert.equal(PROPERTY_CATALOG.length, 15);
 });
 
 test('fugitive re-arrest accumulates owed prison sentence, monthly financial data persists in finances, and house catalog omits years', () => {
@@ -6332,7 +6332,7 @@ test('timeline omits max family reputation and /100 denominator, strips legacy t
     stripAttributeLossesFromTimeline(
       'Operação concluída com sucesso (+$700 líquidos) (30% para Belladonna: -$300) · +2 Reputação pessoal · Reputação máxima com Belladonna (100/100).'
     ),
-    'Operação concluída com sucesso (+$700 líquidos) (30% para Belladonna: -$300) · +2 Reputação pessoal.'
+    'Operação concluída com sucesso (+$700 líquidos) (30% Tributo: -$300) · +2 Reputação pessoal.'
   );
   assert.equal(
     stripAttributeLossesFromTimeline(
@@ -6483,3 +6483,41 @@ test('hierarchy has zero duplicate names across ranks, bail requires judge grant
   assert.match(label, /^Rodada \d+$/);
 });
 
+
+test('reputação de crime tem teto 5 distribuído pela dificuldade e tributo é "30% Tributo"', () => {
+  const scale = (['furto', 'fraude', 'roubo_carro', 'contrabando', 'assalto'] as const).map(
+    (id) => PETTY_CRIME_CONFIGS[id].personalRepGain
+  );
+  assert.deepEqual(scale, [1, 2, 3, 4, 5]);
+  for (const cfg of Object.values(PETTY_CRIME_CONFIGS)) {
+    assert.ok(cfg.orgRepGain <= 5 && cfg.personalRepGain <= 5);
+  }
+  const state = createTestLife(() => 0.9);
+  state.character.age = 24;
+  state.character.attributes.reputacao = 20;
+  state.finances.cash = 1000;
+  const org = state.organizations[0];
+  state.orgReputations = { [org.id]: 30 };
+  state.membership = {
+    orgId: org.id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12,
+    missionsCompleted: 0, notoriety: 5, totalMafiaProfit: 0, totalTributePaid: 0,
+  };
+  const res = performActivity(state, {
+    type: 'petty_crime', crimeType: 'assalto', targetOrgId: org.id,
+    minigameMultiplier: 1, minigameSucceeded: true,
+  }, () => 0.95);
+  assert.equal(res.success, true);
+  assert.equal(res.nextState.character.attributes.reputacao, 25, 'assalto rende no máximo +5');
+  assert.ok(res.message.includes('30% Tributo'), res.message);
+  assert.ok(!res.message.includes('30% para'), res.message);
+  assert.ok(res.nextState.timeline[0].description.includes('30% Tributo'));
+});
+
+test('novas casas e veículos estão no catálogo comprável', () => {
+  for (const id of ['us_apto_pastilha_porto', 'us_sobrado_tijolo', 'us_cobertura_vista_porto', 'us_villa_mediterranea']) {
+    assert.ok(PROPERTY_CATALOG.some((p) => p.variantId === id), id);
+  }
+  for (const id of ['fusca_1968', 'kombi_furgao_1972', 'picape_1961', 'corolla_2006', 'belair_1955']) {
+    assert.ok(VEHICLE_CATALOG.some((v) => v.variantId === id), id);
+  }
+});

@@ -424,8 +424,8 @@ export function seedMonthlyConsequences(state: GameState): string[] {
   if (age >= 18 && overdueLoan) {
     const created = scheduleConsequence(state, {
       kind: 'cobranca',
-      description: `${overdueLoan.creditorName} está há ${overdueLoan.monthsOverdue} ${overdueLoan.monthsOverdue === 1 ? 'mês' : 'meses'} esperando. Agiota não perdoa, ele cobra.`,
-      sourceLabel: 'Dívida de rua vencida',
+      description: `Você pegou dinheiro com ${overdueLoan.creditorName} (Finanças → Banco → Agiota) e está há ${overdueLoan.monthsOverdue} ${overdueLoan.monthsOverdue === 1 ? 'rodada' : 'rodadas'} sem pagar. Saldo: ${fmtMoney(overdueLoan.principal)}. Pague lá ou resolva aqui antes do prazo.`,
+      sourceLabel: 'Dívida com agiota vencida',
       severity: Math.min(3, Math.max(1, overdueLoan.monthsOverdue)) as 1 | 2 | 3,
       monthsLeft: 2,
       mitigationCost: Math.max(2000, Math.round(overdueLoan.principal * 0.35)),
