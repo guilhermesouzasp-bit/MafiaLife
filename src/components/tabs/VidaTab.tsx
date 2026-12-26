@@ -35,13 +35,14 @@ import {
 } from '../../game/sandbox';
 import { playUiClick } from '../../game/sound';
 import { AttributeDeltaMap, computeLifeStageMeta } from '../../game/uiDeltas';
-import { GameState, NavTab, TimelineCategory, TimelineEntry } from '../../game/types';
+import { ConsequenceActionId, GameState, NavTab, TimelineCategory, TimelineEntry } from '../../game/types';
 
 interface VidaTabProps {
   state: GameState;
   recentAttrDeltas?: AttributeDeltaMap;
   onNavigateTab?: (tab: NavTab) => void;
   onOpenWellness?: () => void;
+  onConsequenceAction?: (consequenceId: string, action: ConsequenceActionId) => void;
 }
 
 const ATTR_CONFIG: Array<{
@@ -180,7 +181,7 @@ function getTimelineCategoryMeta(entry: TimelineEntry): {
   }
 }
 
-export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNavigateTab, onOpenWellness }) => {
+export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNavigateTab, onOpenWellness, onConsequenceAction }) => {
   const [filterIndex, setFilterIndex] = useState(0);
   const timelineScrollRef = useRef<HTMLDivElement | null>(null);
   const { character } = state;
@@ -344,6 +345,86 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
           </section>
         );
       })()}
+
+
+      {/* Repercussões ativas: o mundo lembra e cobra com prazo visível */}
+      {(state.consequences?.length ?? 0) > 0 && (
+        <section
+          data-testid="vida-consequences-panel"
+          className="noir-surface rounded-2xl border border-red-500/35 overflow-hidden"
+        >
+          <div className="h-px w-full bg-gradient-to-r from-transparent via-red-500/70 to-transparent" />
+          <div className="px-3.5 py-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-xs sm:text-sm font-bold text-red-200 uppercase tracking-wider inline-flex items-center gap-1.5">
+                <ShieldAlert className="w-4 h-4 text-red-400" />
+                Repercussões
+              </h2>
+              <span className="text-[10px] text-[#A6A199]">
+                {state.consequences!.length} ativa{state.consequences!.length > 1 ? 's' : ''} · reaja antes do prazo
+              </span>
+            </div>
+            {state.consequences!.map((c) => (
+              <article
+                key={c.id}
+                data-testid="consequence-card"
+                className="rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 space-y-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#F4F1EA]">{c.title}</p>
+                    <p className="text-[11px] leading-snug text-[#C8C3BA]">{c.description}</p>
+                    <p className="text-[10px] text-[#8E8A82] mt-0.5">Origem: {c.sourceLabel}</p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className={`text-[11px] font-bold ${c.monthsLeft <= 1 ? 'text-red-300' : 'text-amber-300'}`}>
+                      {c.monthsLeft <= 1 ? 'Cobra na próxima rodada' : `${c.monthsLeft} rodadas`}
+                    </p>
+                    <p className="text-[10px] text-red-400" aria-label={`Gravidade ${c.severity} de 3`}>
+                      {'●'.repeat(c.severity)}
+                      <span className="text-white/20">{'●'.repeat(3 - c.severity)}</span>
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => { playUiClick(); onConsequenceAction?.(c.id, 'pagar'); }}
+                    className="btn-tactile rounded-lg border border-[#D4AF37]/50 bg-[#231C0D] px-1 py-1.5 text-[10px] font-bold text-[#F5DF98] cursor-pointer"
+                  >
+                    Pagar
+                    <span className="block font-mono-num font-medium">${c.mitigationCost.toLocaleString('pt-BR')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { playUiClick(); onConsequenceAction?.(c.id, 'intimidar'); }}
+                    className="btn-tactile rounded-lg border border-red-500/45 bg-red-950/30 px-1 py-1.5 text-[10px] font-bold text-red-100 cursor-pointer"
+                  >
+                    Intimidar
+                    <span className="block font-medium opacity-75">arriscado</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { playUiClick(); onConsequenceAction?.(c.id, 'sumir'); }}
+                    className="btn-tactile rounded-lg border border-white/15 bg-white/5 px-1 py-1.5 text-[10px] font-bold text-[#E4E0D8] cursor-pointer"
+                  >
+                    Sumir
+                    <span className="block font-mono-num font-medium opacity-75">${Math.round(c.mitigationCost / 2).toLocaleString('pt-BR')} · +2</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { playUiClick(); onConsequenceAction?.(c.id, 'encarar'); }}
+                    className="btn-tactile rounded-lg border border-white/15 bg-white/5 px-1 py-1.5 text-[10px] font-bold text-[#E4E0D8] cursor-pointer"
+                  >
+                    Encarar
+                    <span className="block font-medium opacity-75">golpe menor</span>
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Upgraded Core Attributes Card */}
       <section

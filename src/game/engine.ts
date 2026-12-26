@@ -86,6 +86,12 @@ import {
 } from './minigames';
 import { tickStoryArcs } from './storyArcs';
 import {
+  deriveConsequencesFromEvent,
+  ensureConsequences,
+  seedMonthlyConsequences,
+  tickConsequences,
+} from './consequences';
+import {
   calculateLifestyleStatus,
   createInitialDynasty,
   createInitialPoliticalContacts,
@@ -1768,7 +1774,9 @@ export function createNewLife(
 
   const state: GameState = {
     lifeId: uid('life', rng),
-    version: 9,
+    version: 11,
+    consequences: [],
+    consequencesResolved: 0,
     fortnightsElapsed: 0,
     roundNumber: 1,
     startingOrigin,
@@ -2407,6 +2415,7 @@ export function resolveEventChoice(
   const text = (chosenMethod ? `${targetTag}. ${rawText}` : rawText) + eventTributeNote;
 
   applyEffects(state, effAdjusted, rng);
+  deriveConsequencesFromEvent(state, ev, choice, effAdjusted, failed);
 
   // Advance or complete multi-month story arc if this event belongs to an arc
   if (ev.arcId) {
@@ -3859,6 +3868,15 @@ export function advanceOneMonth(
   const sandboxTick = processSandboxMonth(state, rng);
   if (sandboxTick.logs.length > 0) {
     logs.push(...sandboxTick.logs);
+  }
+
+  // 6b. Repercussões: o mundo cobra o que ficou pendente e novas pressões
+  // (calor policial, dívida vencida, rival, Família, casa) viram ameaças com prazo.
+  if (state.character.alive) {
+    logs.push(...tickConsequences(state));
+    if (state.character.alive) {
+      logs.push(...seedMonthlyConsequences(state));
+    }
   }
 
   if (!state.character.alive) {
@@ -9339,8 +9357,9 @@ function migrateSaveState(parsed: GameState): GameState {
   }
   ensureOrgReputations(parsed);
   ensureSandboxState(parsed);
+  ensureConsequences(parsed);
   clampAllGameStateBounds(parsed);
-  parsed.version = 10;
+  parsed.version = 11;
   return parsed;
 }
 

@@ -49,6 +49,8 @@ import {
   selectSavedGame,
 } from './game/engine';
 import { BoxingMatchOutcome, getGymStrengthInfo, isNavTabVisibleForAge } from './game/minigames';
+import { performConsequenceAction } from './game/consequences';
+import type { ConsequenceActionId } from './game/types';
 import {
   performDiplomacyAction,
   performMoleAction,
@@ -526,6 +528,19 @@ export default function App() {
     }
   }, [gameState, triggerDeltaEffects]);
 
+  const handleConsequenceAction = useCallback(
+    (consequenceId: string, action: ConsequenceActionId) => {
+      if (!gameState) return;
+      const res = performConsequenceAction(gameState, consequenceId, action);
+      setGameState(res.nextState);
+      triggerDeltaEffects(gameState, res.nextState);
+      if (res.success) playUiClick();
+      else playError();
+      notifyForResult(res.nextState, res.message, res.success);
+    },
+    [gameState, notifyForResult, triggerDeltaEffects]
+  );
+
   const handleChooseMafia = useCallback(
     (orgId: string) => {
       if (!gameState) return;
@@ -822,6 +837,7 @@ export default function App() {
                 state={gameState}
                 recentAttrDeltas={recentAttrDeltas}
                 onNavigateTab={handleSelectTab}
+                onConsequenceAction={handleConsequenceAction}
                 onOpenWellness={() => {
                   setAtividadesCategory('bem_estar');
                   handleSelectTab('atividades');
