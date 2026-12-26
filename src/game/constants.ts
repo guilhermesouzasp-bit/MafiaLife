@@ -1286,7 +1286,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 192000,
     annualUpkeep: 6400,
     annualRentIncome: 15800,
-    image: assetPath('/assets/isometric/prop_alvenaria_varanda_1972_sem_carro.svg'),
+    image: assetPath('/assets/isometric/prop_alvenaria_varanda_1972_sem_carro_v2.svg'),
   },
   {
     variantId: 'us_porch_country_estate',
@@ -1300,7 +1300,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 445000,
     annualUpkeep: 14100,
     annualRentIncome: 36800,
-    image: assetPath('/assets/isometric/prop_chacara_alpendre_1984_sem_carro.svg'),
+    image: assetPath('/assets/isometric/prop_chacara_alpendre_1984_sem_carro_v2.svg'),
   },
   {
     variantId: 'us_high_wall_fortress_villa',
@@ -1314,7 +1314,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 980000,
     annualUpkeep: 30500,
     annualRentIncome: 76000,
-    image: assetPath('/assets/isometric/prop_casa_muro_alto_1995_sem_carro.svg'),
+    image: assetPath('/assets/isometric/prop_casa_muro_alto_1995_sem_carro_v2.svg'),
   },
   {
     variantId: 'casa_geminada_esquina_1968',
@@ -1328,7 +1328,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 112000,
     annualUpkeep: 4300,
     annualRentIncome: 9400,
-    image: assetPath('/assets/isometric/prop_casa_geminada_esquina_1968_sem_carro.svg'),
+    image: assetPath('/assets/isometric/prop_casa_geminada_esquina_1968_sem_carro_v2.svg'),
   },
   {
     variantId: 'sobrado_colonial_sacada_1954',
@@ -1342,7 +1342,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 238000,
     annualUpkeep: 7600,
     annualRentIncome: 19600,
-    image: assetPath('/assets/isometric/prop_sobrado_colonial_sacada_1954_sem_carro.svg'),
+    image: assetPath('/assets/isometric/prop_sobrado_colonial_sacada_1954_sem_carro_v2.svg'),
   },
   {
     variantId: 'residencia_pedra_torreao_1978',
@@ -1356,7 +1356,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 485000,
     annualUpkeep: 15200,
     annualRentIncome: 40200,
-    image: assetPath('/assets/isometric/prop_residencia_pedra_torreao_1978_sem_carro.svg'),
+    image: assetPath('/assets/isometric/prop_residencia_pedra_torreao_1978_sem_carro_v2.svg'),
   },
   {
     variantId: 'palacete_neoclassico_1992',
@@ -1370,7 +1370,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 1250000,
     annualUpkeep: 39200,
     annualRentIncome: 98500,
-    image: assetPath('/assets/isometric/prop_palacete_neoclassico_1992_sem_carro.svg'),
+    image: assetPath('/assets/isometric/prop_palacete_neoclassico_1992_sem_carro_v2.svg'),
   },
 ];
 
@@ -1532,11 +1532,11 @@ const BASE_VEHICLE_CATALOG: VehicleTemplate[] = [
   { variantId: 'fastback_1969', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Fastback V8 Mach 302', category: 'Esportivo Clássico', yearBuilt: 1969, eraMinYear: 1969, value: 62000, annualUpkeep: 4200, image: assetPath('/assets/isometric/veh_fastback_1969.png') },
   { variantId: 'cadillac_eldorado_1965', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Cadillac Eldorado Conversível', category: 'Conversível de Gala', yearBuilt: 1965, eraMinYear: 1965, value: 76000, annualUpkeep: 5100, image: assetPath('/assets/isometric/veh_cadillac_eldorado_1965.png') },
   { variantId: 'lincoln_limo_1977', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Limusine Presidencial', category: 'Luxo Blindado', yearBuilt: 1977, eraMinYear: 1977, value: 92000, annualUpkeep: 5800, image: assetPath('/assets/isometric/veh_lincoln_limo_1977.png') },
-  { variantId: 'perua_rural_1969', dealerId: 'popular', vehicleKind: 'carro', name: 'Perua Rural Clássica', category: 'Perua de Família', yearBuilt: 1969, eraMinYear: 1969, value: 10900, annualUpkeep: 900, image: assetPath('/assets/isometric/veh_perua_rural_1969.svg') },
-  { variantId: 'furgao_entrega_1982', dealerId: 'popular', vehicleKind: 'carro', name: 'Furgão de Entrega Urbano', category: 'Furgão de Trabalho', yearBuilt: 1982, eraMinYear: 1982, value: 16800, annualUpkeep: 1380, image: assetPath('/assets/isometric/veh_furgao_entrega_1982.svg') },
-  { variantId: 'cupe_gran_turismo_1991', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Cupê Gran Turismo V6', category: 'Cupê Esportivo', yearBuilt: 1991, eraMinYear: 1991, value: 36500, annualUpkeep: 2650, image: assetPath('/assets/isometric/veh_cupe_gran_turismo_1991.svg') },
-  { variantId: 'conversivel_riviera_1962', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Conversível Riviera', category: 'Conversível Clássico', yearBuilt: 1962, eraMinYear: 1962, value: 88000, annualUpkeep: 5600, image: assetPath('/assets/isometric/veh_conversivel_riviera_1962.svg') },
-  { variantId: 'sedan_blindado_1998', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Sedã Blindado Executivo', category: 'Luxo Blindado', yearBuilt: 1998, eraMinYear: 1998, value: 98000, annualUpkeep: 6100, image: assetPath('/assets/isometric/veh_sedan_blindado_1998.svg') },
+  { variantId: 'perua_rural_1969', dealerId: 'popular', vehicleKind: 'carro', name: 'Perua Rural Clássica', category: 'Perua de Família', yearBuilt: 1969, eraMinYear: 1969, value: 10900, annualUpkeep: 900, image: assetPath('/assets/isometric/veh_perua_rural_1969_v2.svg') },
+  { variantId: 'del_rey_guia_1985', dealerId: 'popular', vehicleKind: 'carro', name: 'Del Rey Guia Sedã 1985', category: 'Sedã de Uso Diário', yearBuilt: 1985, eraMinYear: 1985, value: 16800, annualUpkeep: 1320, image: assetPath('/assets/isometric/veh_del_rey_guia_1985.svg') },
+  { variantId: 'cupe_gran_turismo_1991', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Cupê Gran Turismo V6', category: 'Cupê Esportivo', yearBuilt: 1991, eraMinYear: 1991, value: 36500, annualUpkeep: 2650, image: assetPath('/assets/isometric/veh_cupe_gran_turismo_1991_v2.svg') },
+  { variantId: 'conversivel_riviera_1962', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Conversível Riviera', category: 'Conversível Clássico', yearBuilt: 1962, eraMinYear: 1962, value: 88000, annualUpkeep: 5600, image: assetPath('/assets/isometric/veh_conversivel_riviera_1962_v2.svg') },
+  { variantId: 'sedan_blindado_1998', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Sedã Blindado Executivo', category: 'Luxo Blindado', yearBuilt: 1998, eraMinYear: 1998, value: 98000, annualUpkeep: 6100, image: assetPath('/assets/isometric/veh_sedan_blindado_1998_v2.svg') },
 ];
 
 /** Catálogo de Veículos do Século XX (cada modelo com sua imagem individual) */

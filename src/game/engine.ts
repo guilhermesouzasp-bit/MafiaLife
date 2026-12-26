@@ -9274,7 +9274,8 @@ function migrateSaveState(parsed: GameState): GameState {
       const firstPropId = parsed.finances.properties[0]?.id || '';
       const LEGACY_VEHICLE_VARIANT: Record<string, string> = {
         fusca_1968: 'perua_rural_1969',
-        kombi_furgao_1972: 'furgao_entrega_1982',
+        kombi_furgao_1972: 'del_rey_guia_1985',
+        furgao_entrega_1982: 'del_rey_guia_1985',
         picape_1961: 'cupe_gran_turismo_1991',
         corolla_2006: 'cupe_gran_turismo_1991',
         belair_1955: 'conversivel_riviera_1962',

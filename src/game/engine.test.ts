@@ -6519,7 +6519,7 @@ test('novas casas e veículos estão no catálogo comprável', () => {
   for (const id of ['us_veranda_masonry_home', 'us_porch_country_estate', 'us_high_wall_fortress_villa', 'casa_geminada_esquina_1968', 'sobrado_colonial_sacada_1954', 'residencia_pedra_torreao_1978', 'palacete_neoclassico_1992']) {
     const prop = PROPERTY_CATALOG.find((p) => p.variantId === id);
     assert.ok(prop, id);
-    assert.ok(prop!.image.endsWith('_sem_carro.svg'), prop!.image);
+    assert.ok(prop!.image.endsWith('_sem_carro_v2.svg'), prop!.image);
     assert.ok(fs.existsSync(path.join(process.cwd(), 'public', prop!.image.replace(/^\//, ''))), prop!.image);
   }
   for (const id of ['casa_geminada_esquina_1968', 'sobrado_colonial_sacada_1954', 'residencia_pedra_torreao_1978', 'palacete_neoclassico_1992']) {
@@ -6528,7 +6528,7 @@ test('novas casas e veículos estão no catálogo comprável', () => {
     assert.ok(prop!.image.endsWith('.svg'), prop!.image);
     assert.ok(fs.existsSync(path.join(process.cwd(), 'public', prop!.image.replace(/^\//, ''))), prop!.image);
   }
-  for (const id of ['perua_rural_1969', 'furgao_entrega_1982', 'cupe_gran_turismo_1991', 'conversivel_riviera_1962', 'sedan_blindado_1998']) {
+  for (const id of ['perua_rural_1969', 'del_rey_guia_1985', 'cupe_gran_turismo_1991', 'conversivel_riviera_1962', 'sedan_blindado_1998']) {
     const veh = VEHICLE_CATALOG.find((v) => v.variantId === id);
     assert.ok(veh, id);
     assert.ok(veh!.image.endsWith('.svg'), veh!.image);
@@ -6538,7 +6538,7 @@ test('novas casas e veículos estão no catálogo comprável', () => {
   for (const id of ['us_apto_pastilha_porto', 'us_sobrado_tijolo', 'us_cobertura_vista_porto', 'us_villa_mediterranea']) {
     assert.equal(PROPERTY_CATALOG.some((p) => p.variantId === id), false, id);
   }
-  for (const id of ['fusca_1968', 'kombi_furgao_1972', 'picape_1961', 'corolla_2006', 'belair_1955']) {
+  for (const id of ['fusca_1968', 'kombi_furgao_1972', 'furgao_entrega_1982', 'picape_1961', 'corolla_2006', 'belair_1955']) {
     assert.equal(VEHICLE_CATALOG.some((v) => v.variantId === id), false, id);
   }
 });

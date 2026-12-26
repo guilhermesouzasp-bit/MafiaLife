@@ -10,17 +10,17 @@ import houseModernistHillsideImg from '../assets/images/us_20c_modernist_hillsid
 const CLASSIC_MIDCENTURY_BUNGALOW = assetPath('/assets/isometric/prop_bungalo_modernista_1964.png');
 const CLASSIC_SUBURBAN_ESTATE = assetPath('/assets/isometric/prop_sobrado_condominio_2003.png');
 
-// Casas editadas para remover os carros da garagem. O sufixo _sem_carro no
+// Casas editadas para remover os carros da garagem. O sufixo _sem_carro_v2 no
 // nome do arquivo é proposital: URL nova não é servida pelo precache antigo
 // do PWA, que ainda guardava as imagens com carro.
 const HOUSE_SEM_CARRO: Record<string, string> = {
-  us_veranda_masonry_home: assetPath('/assets/isometric/prop_alvenaria_varanda_1972_sem_carro.svg'),
-  us_porch_country_estate: assetPath('/assets/isometric/prop_chacara_alpendre_1984_sem_carro.svg'),
-  us_high_wall_fortress_villa: assetPath('/assets/isometric/prop_casa_muro_alto_1995_sem_carro.svg'),
-  casa_geminada_esquina_1968: assetPath('/assets/isometric/prop_casa_geminada_esquina_1968_sem_carro.svg'),
-  sobrado_colonial_sacada_1954: assetPath('/assets/isometric/prop_sobrado_colonial_sacada_1954_sem_carro.svg'),
-  residencia_pedra_torreao_1978: assetPath('/assets/isometric/prop_residencia_pedra_torreao_1978_sem_carro.svg'),
-  palacete_neoclassico_1992: assetPath('/assets/isometric/prop_palacete_neoclassico_1992_sem_carro.svg'),
+  us_veranda_masonry_home: assetPath('/assets/isometric/prop_alvenaria_varanda_1972_sem_carro_v2.svg'),
+  us_porch_country_estate: assetPath('/assets/isometric/prop_chacara_alpendre_1984_sem_carro_v2.svg'),
+  us_high_wall_fortress_villa: assetPath('/assets/isometric/prop_casa_muro_alto_1995_sem_carro_v2.svg'),
+  casa_geminada_esquina_1968: assetPath('/assets/isometric/prop_casa_geminada_esquina_1968_sem_carro_v2.svg'),
+  sobrado_colonial_sacada_1954: assetPath('/assets/isometric/prop_sobrado_colonial_sacada_1954_sem_carro_v2.svg'),
+  residencia_pedra_torreao_1978: assetPath('/assets/isometric/prop_residencia_pedra_torreao_1978_sem_carro_v2.svg'),
+  palacete_neoclassico_1992: assetPath('/assets/isometric/prop_palacete_neoclassico_1992_sem_carro_v2.svg'),
 };
 
 // Nomes antigos (com carro) que saves/telas antigas ainda podem referenciar.
