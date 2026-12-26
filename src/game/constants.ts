@@ -1286,7 +1286,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 192000,
     annualUpkeep: 6400,
     annualRentIncome: 15800,
-    image: assetPath('/assets/isometric/prop_alvenaria_varanda_1972.png'),
+    image: assetPath('/assets/isometric/prop_alvenaria_varanda_1972.svg'),
   },
   {
     variantId: 'us_porch_country_estate',
@@ -1300,7 +1300,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 445000,
     annualUpkeep: 14100,
     annualRentIncome: 36800,
-    image: assetPath('/assets/isometric/prop_chacara_alpendre_1984.png'),
+    image: assetPath('/assets/isometric/prop_chacara_alpendre_1984.svg'),
   },
   {
     variantId: 'us_high_wall_fortress_villa',
@@ -1314,7 +1314,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 980000,
     annualUpkeep: 30500,
     annualRentIncome: 76000,
-    image: assetPath('/assets/isometric/prop_casa_muro_alto_1995.png'),
+    image: assetPath('/assets/isometric/prop_casa_muro_alto_1995.svg'),
   },
   {
     variantId: 'casa_geminada_esquina_1968',

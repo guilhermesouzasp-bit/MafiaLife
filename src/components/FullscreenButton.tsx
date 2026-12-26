@@ -2,10 +2,15 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Maximize, Minimize } from 'lucide-react';
 
 /**
- * Botão flutuante de tela cheia.
+ * Botão flutuante de tela cheia (FAB).
+ *
+ * Fica fixo sobre o jogo, no canto inferior direito da coluna do
+ * jogo (máx. 520px), acima da barra de navegação inferior e
+ * respeitando a safe-area do Android — visível em todas as telas,
+ * sem sumir ao rolar e sem cobrir o rodapé/versão.
  *
  * Em navegador de verdade (Chrome Android, desktop) usa a Fullscreen
- * API no elemento raiz e alterna para "Sair" enquanto estiver ativo.
+ * API no elemento raiz e alterna o ícone enquanto estiver ativo.
  * Se a API estiver indisponível ou o pedido for bloqueado (ex.:
  * webview de app), mostra um aviso curto dentro do jogo em vez de
  * travar ou deixar a tela preta.
@@ -55,6 +60,12 @@ export function FullscreenButton() {
     }
   }, [showNotice]);
 
+  // Alinha o FAB ao canto direito da coluna do jogo (max-w 520px),
+  // mesmo em telas largas; no celular fica a 12px da borda.
+  const fabRight = 'max(12px, calc(50% - 260px + 12px))';
+  // Acima da barra de navegação inferior (64px) + respiro, com safe-area.
+  const fabBottom = 'calc(env(safe-area-inset-bottom, 0px) + 76px)';
+
   return (
     <>
       <button
@@ -63,21 +74,23 @@ export function FullscreenButton() {
         onClick={toggleFullscreen}
         aria-label={isFullscreen ? 'Sair da tela cheia' : 'Entrar em tela cheia'}
         title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-        className="btn-tactile fixed right-3 z-[80] inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/50 bg-[#09090B]/85 px-3 py-1.5 text-[11px] font-semibold text-[#D4AF37] shadow-[0_4px_18px_rgba(0,0,0,0.55)] backdrop-blur-md transition-colors hover:border-[#D4AF37] hover:text-[#F7DC7F] cursor-pointer"
-        style={{ top: 'calc(env(safe-area-inset-top, 0px) + 64px)' }}
+        className="btn-tactile fixed z-[80] inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#D4AF37]/60 bg-[#09090B]/90 text-[#D4AF37] shadow-[0_8px_24px_rgba(0,0,0,0.65)] backdrop-blur-md transition-all hover:border-[#D4AF37] hover:text-[#F7DC7F] active:scale-95 cursor-pointer"
+        style={{ right: fabRight, bottom: fabBottom }}
       >
         {isFullscreen ? (
-          <Minimize className="h-3.5 w-3.5 shrink-0" />
+          <Minimize className="h-5 w-5 shrink-0" />
         ) : (
-          <Maximize className="h-3.5 w-3.5 shrink-0" />
+          <Maximize className="h-5 w-5 shrink-0" />
         )}
-        {isFullscreen ? 'Sair' : 'Tela cheia'}
       </button>
       {notice && (
         <div
           role="status"
-          className="fixed left-1/2 z-[81] w-max max-w-[92vw] -translate-x-1/2 rounded-xl border border-[#D4AF37]/40 bg-[#09090B]/92 px-3.5 py-2 text-center text-xs text-[#F4F1EA] shadow-[0_8px_28px_rgba(0,0,0,0.6)] backdrop-blur-md"
-          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 104px)' }}
+          className="fixed z-[81] w-max max-w-[92vw] rounded-xl border border-[#D4AF37]/40 bg-[#09090B]/92 px-3.5 py-2 text-center text-xs text-[#F4F1EA] shadow-[0_8px_28px_rgba(0,0,0,0.6)] backdrop-blur-md"
+          style={{
+            right: fabRight,
+            bottom: 'calc(env(safe-area-inset-bottom, 0px) + 136px)',
+          }}
         >
           {notice}
         </div>
