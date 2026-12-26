@@ -205,3 +205,35 @@ test('agiota: empréstimo gera dívida e cobrança só nasce após vencimento', 
   assert.ok(cobranca, 'dívida vencida gera cobrança');
   assert.ok(cobranca.description.includes('Finanças'), cobranca.description);
 });
+
+test('itens removidos do catálogo convertem para equivalentes novos sem perder valor', () => {
+  const state = makeBase();
+  const raw = JSON.parse(exportGameJson(state)) as Record<string, any>;
+  raw.finances.properties = [{
+    id: 'prop_legado', variantId: 'us_villa_mediterranea', agencyId: 'prime',
+    name: 'Villa Mediterrânea', type: 'Villa · Alto Padrão', yearBuilt: 1999, eraMinYear: 1999,
+    condition: 88, forRent: false, garageCapacity: 5, styleDesc: 'legado',
+    value: 1150000, annualUpkeep: 36500, annualRentIncome: 92000,
+    image: '/src/assets/images/house_eu_mediterranean_villa_1797295258855.jpg',
+  }];
+  raw.finances.vehicles = [{
+    id: 'veh_legado', variantId: 'fusca_1968', dealerId: 'popular', vehicleKind: 'carro',
+    garagePropertyId: 'prop_legado', name: 'Fusca 1300 Clássico', category: 'Carro Popular',
+    yearBuilt: 1968, eraMinYear: 1968, monthsOwned: 3, condition: 77, irreparable: false,
+    value: 9800, annualUpkeep: 820,
+    image: '/src/assets/images/veh_fusca_1968_1795392295995.jpg',
+  }];
+  const loaded = importGameJson(JSON.stringify(raw));
+  assert.ok(loaded);
+  const prop = loaded.finances.properties[0];
+  assert.equal(prop.variantId, 'palacete_neoclassico_1992');
+  assert.equal(prop.name, 'Palacete Neoclássico com Colunata');
+  assert.equal(prop.value, 1150000, 'valor do save preservado');
+  assert.equal(prop.condition, 88);
+  assert.ok(prop.image.endsWith('.svg'));
+  const veh = loaded.finances.vehicles[0];
+  assert.equal(veh.variantId, 'perua_rural_1969');
+  assert.equal(veh.value, 9800, 'valor do save preservado');
+  assert.equal(veh.condition, 77);
+  assert.ok(veh.image.endsWith('.svg'));
+});
