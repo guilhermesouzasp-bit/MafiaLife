@@ -75,3 +75,34 @@ test('preso: Social invisível e Trabalho no Presídio no topo das Atividades', 
   assert.ok(workIndex >= 0 && workIndex < socialIndex);
   assert.ok(workIndex < lazerIndex);
 });
+
+test('quarta rodada: extorsão, roubo de carros, caça-níquel 2D e Decidir em barra', () => {
+  const extortion = read('src/components/minigames/ExtortionMinigameModal.tsx');
+  assert.ok(!extortion.includes('Cada comércio tem um dono'));
+  assert.ok(!extortion.includes('Comércio rico sustenta'));
+  assert.ok(!extortion.includes('Dono medroso aceita'));
+  assert.ok(extortion.includes('Escolha o comércio que vai pagar proteção'));
+  // Foto do dono à esquerda, informações à direita centralizadas.
+  assert.ok(extortion.includes('flex items-center gap-3 text-left'));
+  assert.ok(extortion.includes('flex-1 min-w-0 space-y-1 text-center'));
+  assert.ok(!extortion.includes('mx-auto ring-1 ring-[#D4AF37]/35'));
+
+  const carTheft = read('src/components/minigames/CarTheftModal.tsx');
+  assert.ok(carTheft.includes('data-testid="car-theft-close-btn"'));
+  assert.ok(carTheft.includes('onCloseWithoutStarting'));
+  const atividades = read('src/components/tabs/AtividadesTab.tsx');
+  const carBlock = atividades.slice(atividades.indexOf('<CarTheftModal'));
+  const closeBlock = carBlock.slice(0, carBlock.indexOf('onCancel'));
+  assert.ok(closeBlock.includes('onCloseWithoutStarting'));
+  assert.ok(!closeBlock.includes('flee_crime'));
+
+  const slot = read('src/components/minigames/SlotMachineBetModal.tsx');
+  assert.ok(!slot.includes("from 'three'"));
+  assert.ok(!slot.includes('THREE.'));
+  assert.ok(slot.includes('Palco bidimensional'));
+  assert.ok(slot.includes('data-testid={`slot-reel-${reelIndex}`}'));
+
+  const eventModal = read('src/components/EventModal.tsx');
+  assert.ok(eventModal.includes('data-testid="event-decide-bar"'));
+  assert.ok(eventModal.includes('flex w-full items-center justify-center'));
+});

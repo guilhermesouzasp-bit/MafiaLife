@@ -287,13 +287,13 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
             <HandCoins className="w-4 h-4 text-[#D4AF37] shrink-0" />
             Extorsão
           </h2>
-          <p className="text-[11px] text-[#A6A199] leading-tight mt-0.5 break-words">
-            {stage === 'choose'
-              ? `Escolha o comércio que vai pagar proteção${orgName ? ` para ${orgName}` : ''}`
-              : stage === 'negotiate'
-              ? 'Negociação com o dono do comércio'
-              : 'Resultado da extorsão'}
-          </p>
+          {stage !== 'choose' && (
+            <p className="text-[11px] text-[#A6A199] leading-tight mt-0.5 break-words">
+              {stage === 'negotiate'
+                ? 'Negociação com o dono do comércio'
+                : 'Resultado da extorsão'}
+            </p>
+          )}
           {canCloseWithoutStarting && (
             <button
               type="button"
@@ -312,11 +312,9 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
           {/* Etapa de escolha do comércio */}
           {stage === 'choose' && (
             <div className="p-3.5 space-y-3 text-center">
-              <div className="space-y-1 text-xs text-[#C5C0B8] leading-snug">
-                <p>Cada comércio tem um dono com medo, riqueza e personalidade próprios.</p>
-                <p>Comércio rico sustenta valor maior por rodada.</p>
-                <p>Dono medroso aceita com menos pressão.</p>
-              </div>
+              <p className="text-xs text-[#C5C0B8] leading-snug break-words">
+                Escolha o comércio que vai pagar proteção{orgName ? ` para ${orgName}` : ''}
+              </p>
               <div className="space-y-2.5">
                 {targets.map((target) => {
                   const personality = EXTORTION_PERSONALITIES[target.personality];
@@ -328,26 +326,28 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                       onClick={() => handleChooseTarget(target)}
                       className="btn-tactile w-full text-center rounded-xl border border-white/10 bg-[#17171E] hover:border-[#D4AF37]/65 p-3.5 cursor-pointer transition-colors space-y-2.5"
                     >
-                      <AvatarPortrait
-                        avatar={avatars[target.id]}
-                        age={target.ownerAge}
-                        gender={target.ownerGender}
-                        size={56}
-                        className="mx-auto ring-1 ring-[#D4AF37]/35"
-                      />
-                      <div className="space-y-1">
-                        <p className="text-base font-bold text-[#F4F1EA] leading-tight break-words">
-                          {target.businessName}
-                        </p>
-                        <p className="text-[11px] text-[#9C978E] leading-tight break-words">
-                          {target.businessType}
-                        </p>
-                        <p className="text-[11px] text-[#9C978E] leading-tight break-words">
-                          Dono: {target.ownerName}, {target.ownerAge} anos
-                        </p>
-                        <p className="text-[11px] text-amber-300/90 leading-tight break-words">
-                          Personalidade: {personality.label}
-                        </p>
+                      <p className="text-base font-bold text-[#F4F1EA] leading-tight break-words">
+                        {target.businessName}
+                      </p>
+                      <p className="text-[11px] text-[#9C978E] leading-tight break-words">
+                        {target.businessType}
+                      </p>
+                      <div className="flex items-center gap-3 text-left">
+                        <AvatarPortrait
+                          avatar={avatars[target.id]}
+                          age={target.ownerAge}
+                          gender={target.ownerGender}
+                          size={56}
+                          className="shrink-0 ring-1 ring-[#D4AF37]/35"
+                        />
+                        <div className="flex-1 min-w-0 space-y-1 text-center">
+                          <p className="text-[11px] text-[#9C978E] leading-tight break-words">
+                            Dono: {target.ownerName}, {target.ownerAge} anos
+                          </p>
+                          <p className="text-[11px] text-amber-300/90 leading-tight break-words">
+                            Personalidade: {personality.label}
+                          </p>
+                        </div>
                       </div>
                       <div className="space-y-2.5 border-t border-white/8 pt-2.5 text-left">
                         <AttributeBar label="Medo" value={target.fear} barClassName="bg-red-500" />
@@ -373,29 +373,31 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
           {stage === 'negotiate' && selected && (
             <div className="p-3.5 space-y-3 text-center">
               <div className="rounded-xl border border-white/10 bg-gradient-to-b from-[#1B1B24] to-[#0E0E13] p-3.5 space-y-2.5">
-                <AvatarPortrait
-                  avatar={avatars[selected.id]}
-                  age={selected.ownerAge}
-                  gender={selected.ownerGender}
-                  size={64}
-                  className="mx-auto ring-1 ring-[#D4AF37]/35"
-                />
-                <div className="space-y-1">
-                  <p className="text-lg font-bold text-[#F4F1EA] leading-tight break-words">
-                    {selected.businessName}
-                  </p>
-                  <p className="text-[11px] text-[#9C978E] leading-tight break-words">
-                    {selected.businessType}
-                  </p>
-                  <p className="text-[11px] text-[#9C978E] leading-tight break-words">
-                    Dono: {selected.ownerName}, {selected.ownerAge} anos
-                  </p>
-                  <p className="text-[11px] font-semibold text-amber-300/90 leading-tight break-words">
-                    {EXTORTION_PERSONALITIES[selected.personality].label}
-                  </p>
-                  <p className="text-[11px] text-[#A6A199] leading-snug break-words">
-                    {EXTORTION_PERSONALITIES[selected.personality].description}
-                  </p>
+                <p className="text-lg font-bold text-[#F4F1EA] leading-tight break-words">
+                  {selected.businessName}
+                </p>
+                <p className="text-[11px] text-[#9C978E] leading-tight break-words">
+                  {selected.businessType}
+                </p>
+                <div className="flex items-center gap-3 text-left">
+                  <AvatarPortrait
+                    avatar={avatars[selected.id]}
+                    age={selected.ownerAge}
+                    gender={selected.ownerGender}
+                    size={64}
+                    className="shrink-0 ring-1 ring-[#D4AF37]/35"
+                  />
+                  <div className="flex-1 min-w-0 space-y-1 text-center">
+                    <p className="text-[11px] text-[#9C978E] leading-tight break-words">
+                      Dono: {selected.ownerName}, {selected.ownerAge} anos
+                    </p>
+                    <p className="text-[11px] font-semibold text-amber-300/90 leading-tight break-words">
+                      {EXTORTION_PERSONALITIES[selected.personality].label}
+                    </p>
+                    <p className="text-[11px] text-[#A6A199] leading-snug break-words">
+                      {EXTORTION_PERSONALITIES[selected.personality].description}
+                    </p>
+                  </div>
                 </div>
                 <div className="space-y-2.5 border-t border-white/8 pt-2.5 text-left">
                   <AttributeBar label="Medo" value={fear} barClassName="bg-red-500" />

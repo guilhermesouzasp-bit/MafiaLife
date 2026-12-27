@@ -250,3 +250,56 @@ test('itens removidos do catálogo convertem para equivalentes novos sem perder 
   assert.equal(veh.condition, 77);
   assert.ok(veh.image.endsWith('.svg'));
 });
+
+test('matar membro da Família abre suspeita de morte em Diplomacia', async () => {
+  const { scheduleFamilyMurderSuspicion } = await import('./consequences');
+  const state = makeBase();
+  const orgId = state.membership?.orgId;
+  assert.ok(orgId);
+  const created = scheduleFamilyMurderSuspicion(state, {
+    id: 'vitima_1',
+    name: 'Ciro Savatano',
+    orgId,
+    rankLabel: 'Subchefe',
+    severity: 3,
+  });
+  assert.ok(created);
+  assert.equal(created.kind, 'suspeita_morte');
+  assert.equal(created.title, 'Suspeito da morte de Ciro Savatano');
+  assert.equal(created.monthsLeft, 3);
+  // Não duplica para a mesma vítima.
+  assert.equal(
+    scheduleFamilyMurderSuspicion(state, {
+      id: 'vitima_1',
+      name: 'Ciro Savatano',
+      orgId,
+      severity: 3,
+    }),
+    null
+  );
+  // Ignorar cobra no prazo: confiança e saúde caem, e gera cadeia.
+  state.orgReputations = { [orgId]: 70 };
+  const healthBefore = state.character.attributes.saude;
+  created.monthsLeft = 1;
+  const logs = tickConsequences(state);
+  assert.ok(logs.some((log) => log.includes('apuração interna')));
+  assert.ok((state.orgReputations[orgId] ?? 0) < 70);
+  assert.ok(state.character.attributes.saude < healthBefore);
+  assert.ok(state.consequences?.some((c) => c.kind === 'confianca_org'));
+});
+
+test('suspeita de morte pode ser resolvida pagando a indenização', async () => {
+  const { scheduleFamilyMurderSuspicion } = await import('./consequences');
+  const state = makeBase();
+  const created = scheduleFamilyMurderSuspicion(state, {
+    id: 'vitima_2',
+    name: 'Marco Vitale',
+    orgId: state.membership?.orgId,
+    severity: 2,
+  });
+  assert.ok(created);
+  const result = performConsequenceAction(state, created.id, 'pagar');
+  assert.equal(result.success, true);
+  assert.ok(result.message.includes('indenização'));
+  assert.ok(!result.nextState.consequences?.some((c) => c.id === created.id));
+});

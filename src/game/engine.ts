@@ -97,6 +97,7 @@ import { tickStoryArcs } from './storyArcs';
 import {
   deriveConsequencesFromEvent,
   ensureConsequences,
+  scheduleFamilyMurderSuspicion,
   seedMonthlyConsequences,
   tickConsequences,
 } from './consequences';
@@ -7743,6 +7744,18 @@ export function performRelationshipAction(
         state.careerStats.crimesCommitted += 1;
         if (state.membership) {
           addMafiaNotoriety(state, 4);
+        }
+        // Matar membro da Família abre repercussão de suspeita em Diplomacia.
+        if (p.mafiaRank || originalRole === 'Membro da Organização') {
+          const rankOrder = ['Associado', 'Soldado', 'Caporegime', 'Subchefe', 'Conselheiro', 'Chefe'];
+          const rankIndex = p.mafiaRank ? rankOrder.indexOf(p.mafiaRank) : 1;
+          scheduleFamilyMurderSuspicion(state, {
+            id: p.id,
+            name: p.name,
+            orgId: p.orgId,
+            rankLabel: p.mafiaRank ? getOrgRankLabel(p.mafiaRank, p.orgId) : undefined,
+            severity: rankIndex >= 2 ? 3 : rankIndex === 1 ? 2 : 1,
+          });
         }
       }
 

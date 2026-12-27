@@ -142,3 +142,55 @@ test('modal de interações sem aviso prévio e casamento só para a namorada', 
   // morte do jogador fecha o diálogo: tela de morte direto
   assert.ok(modal.includes('if (!character.alive) return null;'));
 });
+
+test('namorada nunca fala como homem da Família nem promete retaliação pesada', () => {
+  const namorada = makePerson({
+    name: 'Giulia Romano',
+    role: 'Namorada',
+    gender: 'F',
+    age: 26,
+    profession: 'Professora',
+    orgId: undefined,
+    // Mesmo se o save trouxer cargo antigo, a relação manda na reação.
+    mafiaRank: 'Soldado',
+  });
+  for (const action of ['intimidate', 'fight'] as const) {
+    const result = interact(namorada, action, 'Associado');
+    assert.ok(!/homem da Família/i.test(result.dialogue), result.dialogue);
+    assert.ok(!/retaliação/i.test(result.dialogue), result.dialogue);
+    assert.ok(!/retaliação veio pesada/i.test(result.outcomeText), result.outcomeText);
+    // Sem sentença da Família: no máximo o risco genérico de confronto.
+    assert.ok(result.retaliationDeathChance < 0.05);
+  }
+});
+
+test('mulher da Família se refere a si mesma no feminino', () => {
+  const soldada = makePerson({
+    name: 'Valentina Greco',
+    gender: 'F',
+    mafiaRank: 'Soldado',
+  });
+  for (const action of ['intimidate', 'fight'] as const) {
+    const result = interact(soldada, action, 'Associado');
+    assert.ok(!/um homem da Família/i.test(result.dialogue), result.dialogue);
+    assert.ok(/uma mulher da Família/i.test(result.dialogue), result.dialogue);
+    assert.ok(result.retaliationDeathChance > 0, 'código da Família continua valendo');
+  }
+});
+
+test('civil mulher reage como civil, sem fala de homem da Família', () => {
+  const civil = makePerson({
+    name: 'Maria Clara Souza',
+    role: 'Amigo(a)',
+    gender: 'F',
+    age: 31,
+    profession: 'Enfermeira',
+    orgId: undefined,
+  });
+  for (const action of ['intimidate', 'fight'] as const) {
+    const result = interact(civil, action, 'Associado');
+    assert.ok(!/homem da Família/i.test(result.dialogue), result.dialogue);
+    assert.ok(!/retaliação/i.test(result.dialogue), result.dialogue);
+    assert.ok(result.retaliationDeathChance < 0.05);
+  }
+});

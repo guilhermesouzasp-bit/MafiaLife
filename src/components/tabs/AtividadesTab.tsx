@@ -1684,6 +1684,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
         <CarTheftModal
           orgName={currentOrg?.name}
           tributeRate={currentOrg ? FAMILY_CRIME_TRIBUTE_RATE : 0}
+          onCloseWithoutStarting={() => setShowCarTheftModal(false)}
           onCancel={() => {
             setShowCarTheftModal(false);
             onAction({ type: 'flee_crime', crimeType: 'roubo_carro' });

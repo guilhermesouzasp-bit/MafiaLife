@@ -1067,6 +1067,7 @@ export type ConsequenceKind =
   | 'testemunha'
   | 'retaliacao'
   | 'confianca_org'
+  | 'suspeita_morte'
   | 'familia';
 
 export type ConsequenceActionId = 'pagar' | 'intimidar' | 'sumir' | 'encarar';

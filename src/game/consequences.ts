@@ -75,11 +75,14 @@ const KIND_META: Record<
   testemunha: { title: 'Testemunha falando demais', category: 'policia', baseCost: 7000 },
   retaliacao: { title: 'Retaliação a caminho', category: 'territorio', baseCost: 8000 },
   confianca_org: { title: 'Confiança da Família em risco', category: 'organizacao', baseCost: 7500 },
+  suspeita_morte: { title: 'Suspeito da morte de um membro da Família', category: 'organizacao', baseCost: 15000 },
   familia: { title: 'Família cobrando presença', category: 'relacionamentos', baseCost: 2500 },
 };
 
 export interface ScheduleConsequenceInput {
   kind: ConsequenceKind;
+  /** Título específico (ex.: nome da vítima); sem ele usa o título do tipo. */
+  title?: string;
   description: string;
   sourceLabel: string;
   severity?: 1 | 2 | 3;
@@ -112,7 +115,7 @@ export function scheduleConsequence(
   const consequence: PendingConsequence = {
     id: `cons_${input.kind}_${currentRound(state)}_${Math.floor(Math.random() * 1e6).toString(36)}`,
     kind: input.kind,
-    title: meta.title,
+    title: input.title ?? meta.title,
     description: input.description,
     sourceLabel: input.sourceLabel,
     severity,
@@ -304,6 +307,29 @@ function triggerConsequence(
           sourceLabel: 'Cadeia da confiança',
           severity: 1,
           monthsLeft: 2,
+        });
+      }
+      break;
+    }
+    case 'suspeita_morte': {
+      // A Família concluiu a apuração interna: julgamento, perda de
+      // confiança e cobrança física proporcional à gravidade.
+      addOrgRep(state, orgId, -Math.round(12 * sev * scale));
+      attr.reputacao = clamp(attr.reputacao - Math.round(6 * sev * scale));
+      attr.lealdade = attr.reputacao;
+      attr.saude = clamp(attr.saude - Math.round(9 * sev * scale), 1, 100);
+      if (state.membership && orgId === state.membership.orgId) {
+        state.membership.notoriety = clamp((state.membership.notoriety || 0) + Math.round(6 * scale));
+      }
+      message = `A apuração interna terminou: ${orgName(state, orgId)} te julga responsável pela morte e cobrou caro — confiança destruída e uma lição que deixou marcas.`;
+      if (scale >= 1) {
+        scheduleConsequence(state, {
+          kind: 'confianca_org',
+          description: 'Depois do julgamento interno, ninguém na Família olha para você do mesmo jeito.',
+          sourceLabel: 'Cadeia da suspeita de morte',
+          severity: Math.min(3, sev) as 1 | 2 | 3,
+          monthsLeft: 3,
+          orgId,
         });
       }
       break;
@@ -558,9 +584,12 @@ export function performConsequenceAction(
       state.police.suspicion = clamp(state.police.suspicion - 12, 0, state.police.fugitive ? 200 : 100);
       if (state.police.suspicion < 40) state.police.underInvestigation = false;
       extra = ' Advogado e contatos esfriaram o caso.';
-    } else if (c.kind === 'confianca_org' || c.kind === 'retaliacao') {
+    } else if (c.kind === 'confianca_org' || c.kind === 'retaliacao' || c.kind === 'suspeita_morte') {
       addOrgRep(state, orgId, 6);
-      extra = ` ${orgName(state, orgId)} registrou o gesto.`;
+      extra =
+        c.kind === 'suspeita_morte'
+          ? ' A indenização e os contatos certos enterraram a apuração interna.'
+          : ` ${orgName(state, orgId)} registrou o gesto.`;
     } else if (c.kind === 'familia') {
       const fam = familyTarget(state, c.relationshipId);
       if (fam) {
@@ -638,4 +667,25 @@ export function performConsequenceAction(
     message: `Você encarou de frente, nos seus termos. ${message}`,
     success: true,
   };
+}
+
+/**
+ * Matar um membro da Família abre apuração interna: repercussão de suspeita
+ * em Diplomacia, com prazo e mitigações (pagar indenização, intimidar quem
+ * apura, sumir ou encarar o julgamento reduzido). Uma por vítima.
+ */
+export function scheduleFamilyMurderSuspicion(
+  state: GameState,
+  victim: { id: string; name: string; orgId?: string; rankLabel?: string; severity: 1 | 2 | 3 }
+): PendingConsequence | null {
+  return scheduleConsequence(state, {
+    kind: 'suspeita_morte',
+    title: `Suspeito da morte de ${victim.name}`,
+    description: `${victim.name}${victim.rankLabel ? `, ${victim.rankLabel} da Família,` : ''} apareceu morto e os olhares se voltaram para você. A apuração interna já começou: sem reagir, o julgamento da Família vem no prazo.`,
+    sourceLabel: `Morte de ${victim.name}`,
+    severity: victim.severity,
+    monthsLeft: 3,
+    orgId: victim.orgId ?? state.membership?.orgId,
+    relationshipId: victim.id,
+  });
 }
