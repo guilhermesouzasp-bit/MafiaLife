@@ -1027,7 +1027,7 @@ export interface BusinessTemplate {
   baseExpense: number;
   maxStaff: number;
   illicitOperationName: string;
-  image: string;
+  description: string;
 }
 
 export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
@@ -1039,7 +1039,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 8200,
     maxStaff: 12,
     illicitOperationName: 'Sala dos fundos para reuniões confidenciais e caixa paralelo',
-    image: ENVIRONMENT_IMAGES.restaurantBar,
+    description: 'Casa de refeições com salão movimentado, clientela fiel e mesa sempre reservada para quem importa.',
   },
   {
     category: 'Bar',
@@ -1049,7 +1049,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 5800,
     maxStaff: 8,
     illicitOperationName: 'Distribuição paralela de bebidas e apostas esportivas informais',
-    image: ENVIRONMENT_IMAGES.barLounge,
+    description: 'Balcão cheio até tarde, conversa baixa nos cantos e gente da cidade inteira passando por ali.',
   },
   {
     category: 'Oficina',
@@ -1059,7 +1059,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 9200,
     maxStaff: 10,
     illicitOperationName: 'Adulteração de chassis e preparação de frotas blindadas',
-    image: ENVIRONMENT_IMAGES.garageLogistics,
+    description: 'Galpão de motores e ferramentas, com mecânicos que conhecem cada carro das ruas de New Nort.',
   },
   {
     category: 'Casa Noturna',
@@ -1069,7 +1069,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 19500,
     maxStaff: 20,
     illicitOperationName: 'Camarote Exclusivo de lavagem de receita e intermediação de favores',
-    image: ENVIRONMENT_IMAGES.nightclubCasino,
+    description: 'Pista cheia, camarotes disputados e a noite da cidade girando em volta da sua porta.',
   },
   {
     category: 'Empresa de Transporte',
@@ -1079,7 +1079,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 28000,
     maxStaff: 24,
     illicitOperationName: 'Transporte discreto de mercadorias sem manifesto alfandegário',
-    image: ENVIRONMENT_IMAGES.transportFleet,
+    description: 'Frota de caminhões cruzando a cidade com entregas para todo tipo de cliente.',
   },
   {
     category: 'Empresa de Segurança',
@@ -1089,7 +1089,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 34000,
     maxStaff: 28,
     illicitOperationName: 'Contratos de proteção territorial sob pressão estratégica',
-    image: ENVIRONMENT_IMAGES.officeSecurity,
+    description: 'Equipes uniformizadas guardando lojas, galpões e eventos de quem paga pela tranquilidade.',
   },
   {
     category: 'Imobiliária',
@@ -1099,7 +1099,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 48000,
     maxStaff: 16,
     illicitOperationName: 'Especulação imobiliária para blindagem de patrimônio',
-    image: ENVIRONMENT_IMAGES.realEstateAgency,
+    description: 'Compra, venda e administração de imóveis nos bairros que mais valorizam em New Nort.',
   },
   {
     category: 'Cassino',
@@ -1109,7 +1109,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 86000,
     maxStaff: 40,
     illicitOperationName: 'Mesas privadas de altas apostas e compensação de dívidas das ruas',
-    image: ENVIRONMENT_IMAGES.casinoRoyale,
+    description: 'Mesas de jogo, fichas circulando e apostadores chegando de toda a cidade.',
   },
 ];
 

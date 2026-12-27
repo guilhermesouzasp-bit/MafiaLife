@@ -728,6 +728,22 @@ export interface LegalCase {
   bailRoundsLeft?: number;
   /** Detido aguardando julgamento após prisão em flagrante. */
   detainedAwaitingTrial?: boolean;
+  /** Rodadas restantes para iniciar o julgamento de processo aberto sem prisão. */
+  trialRoundsLeft?: number;
+}
+
+/** Cena do julgamento automático aguardando exibição ao jogador. */
+export interface PendingTrialCutscene {
+  charge: string;
+  charges: string[];
+  lawyerName: string;
+  acquitted: boolean;
+  sentencedLife: boolean;
+  assetsConfiscated: boolean;
+  verdictMessage: string;
+  penaltyLabel: string;
+  bailGranted?: boolean;
+  bailAmount?: number;
 }
 
 export type PoliticalContactRole = 'delegado' | 'juiz' | 'politico';
@@ -1206,6 +1222,8 @@ export interface GameState {
   /** Quantidade de meses sem eventos antes do próximo evento narrativo (varia de 2 a 6 meses) */
   monthsUntilNextEvent?: number;
   pendingMafiaChoice?: boolean;
+  /** Julgamento automático já resolvido, aguardando a cena do juiz na tela. */
+  pendingTrialCutscene?: PendingTrialCutscene | null;
   isTestMode?: boolean;
   /** Planos mensais de Estilo de Vida (Alimentação, Academia e Plano de Saúde) */
   lifestylePlans?: LifestylePlans;

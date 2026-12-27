@@ -45,7 +45,6 @@ import {
   GameState,
 } from '../../game/types';
 import { AvatarPortrait } from '../AvatarPortrait';
-import { MediaThumb } from '../MediaThumb';
 import { GameInput } from '../VirtualKeyboard';
 
 interface NegociosTabProps {
@@ -142,31 +141,27 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
       )}
 
       {/* Portfolio Summary */}
-      <section className="rounded-xl border border-white/10 bg-[#121216] p-3.5">
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="min-w-0">
-            <div className="text-[11px] text-[#9C978E] leading-tight">Estabelecimentos Ativos</div>
-            <div className="font-mono-num text-lg sm:text-xl font-bold text-[#F4F1EA] mt-0.5 leading-tight">
-              {state.businesses.length}
-            </div>
-          </div>
-          <div className="min-w-0">
-            <div className="text-[11px] text-[#9C978E] leading-tight">Receita Bruta por Rodada</div>
-            <div className="font-mono-num text-base sm:text-xl font-bold text-emerald-400 mt-0.5 leading-tight whitespace-nowrap">
-              {formatCurrency(Math.round(totals.rev / 12))}
-            </div>
-          </div>
-          <div className="min-w-0">
-            <div className="text-[11px] text-[#9C978E] leading-tight">Lucro Líquido por Rodada</div>
-            <div
-              className={`font-mono-num text-base sm:text-xl font-bold mt-0.5 leading-tight whitespace-nowrap ${
-                totals.rev - totals.exp >= 0 ? 'text-emerald-400' : 'text-red-400'
-              }`}
-            >
-              {totals.rev - totals.exp > 0 ? '+' : ''}
-              {formatCurrency(Math.round((totals.rev - totals.exp) / 12))}
-            </div>
-          </div>
+      <section className="rounded-xl border border-white/10 bg-[#121216] p-3.5 space-y-2" data-testid="negocios-summary">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs text-[#9C978E]">Estabelecimentos Ativos</span>
+          <strong className="font-mono-num text-base font-bold text-[#F4F1EA]">{state.businesses.length}</strong>
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-white/8 pt-2">
+          <span className="text-xs text-[#9C978E]">Receita Bruta por Rodada</span>
+          <strong className="font-mono-num text-base font-bold text-emerald-400 whitespace-nowrap">
+            {formatCurrency(Math.round(totals.rev / 12))}
+          </strong>
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-white/8 pt-2">
+          <span className="text-xs text-[#9C978E]">Lucro Líquido por Rodada</span>
+          <strong
+            className={`font-mono-num text-base font-bold whitespace-nowrap ${
+              totals.rev - totals.exp >= 0 ? 'text-emerald-400' : 'text-red-400'
+            }`}
+          >
+            {totals.rev - totals.exp > 0 ? '+' : ''}
+            {formatCurrency(Math.round((totals.rev - totals.exp) / 12))}
+          </strong>
         </div>
       </section>
 
@@ -239,8 +234,8 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
               const metrics = calculateBusinessAnnual(biz);
               const net = metrics.revenue - metrics.expense;
               const upgradeCost = Math.round((biz.purchasePrice || biz.value) * 0.4 * biz.level);
-              const imgSrc =
-                biz.image || BUSINESS_TEMPLATES.find((t) => t.category === biz.category)?.image;
+              const bizDescription =
+                BUSINESS_TEMPLATES.find((t) => t.category === biz.category)?.description || '';
               const receitaRiskPct = Math.round(calculateReceitaRisk(biz) * 100);
               const acc = biz.accountant;
 
@@ -249,30 +244,22 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                   key={biz.id}
                   className="rounded-xl border border-white/10 bg-[#121216] overflow-hidden flex flex-col"
                 >
-                  <div className="relative h-24 w-full overflow-hidden border-b border-white/8">
-                    <MediaThumb
-                      src={imgSrc}
-                      alt={biz.name}
-                      kind="business"
-                      className="w-full h-full"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#121216] via-[#121216]/50 to-transparent" />
-                    <div className="absolute inset-x-0 bottom-0 p-3 space-y-1">
-                      <div className="min-w-0">
-                        <div className="text-[11px] text-[#D4AF37] font-medium leading-tight">
-                          {biz.category} · Nível {biz.level} de 5
-                        </div>
-                        <h4 className="font-display text-base font-bold text-[#F4F1EA] leading-tight break-words">
-                          {biz.name}
-                        </h4>
-                      </div>
-                      <div className="font-mono-num flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                        <span className={`text-[13px] font-bold whitespace-nowrap ${net >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                          Lucro: {net >= 0 ? '+' : ''}{formatCurrency(Math.round(net / 12))} por rodada
-                        </span>
-                        <span className="text-[11px] text-emerald-400 whitespace-nowrap">Receita +{formatCurrency(Math.round(metrics.revenue / 12))}</span>
-                        <span className="text-[11px] text-red-400 whitespace-nowrap">Despesas -{formatCurrency(Math.round(metrics.expense / 12))}</span>
-                      </div>
+                  <div className="p-3.5 pb-0 space-y-1.5">
+                    <div className="text-[11px] text-[#D4AF37] font-medium leading-tight">
+                      {biz.category} · Nível {biz.level} de 5
+                    </div>
+                    <h4 className="font-display text-lg font-bold text-[#F4F1EA] leading-tight break-words">
+                      {biz.name}
+                    </h4>
+                    {bizDescription && (
+                      <p className="text-xs text-[#A6A199] leading-relaxed">{bizDescription}</p>
+                    )}
+                    <div className="space-y-0.5 pt-1 font-mono-num text-xs">
+                      <p className={`font-bold ${net >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                        Lucro: {net >= 0 ? '+' : ''}{formatCurrency(Math.round(net / 12))} por rodada
+                      </p>
+                      <p className="text-emerald-400">Receita: +{formatCurrency(Math.round(metrics.revenue / 12))} por rodada</p>
+                      <p className="text-red-400">Despesas: -{formatCurrency(Math.round(metrics.expense / 12))} por rodada</p>
                     </div>
                   </div>
 
@@ -636,17 +623,9 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                       }`}
                     >
                       <div>
-                        <div className="relative h-24 w-full overflow-hidden border-b border-white/8">
-                          <MediaThumb
-                            src={tpl.image}
-                            alt={tpl.category}
-                            kind="business"
-                            className="w-full h-full"
-                          />
-                          <div className="absolute inset-0 bg-gradient-to-t from-[#121216]/90 via-transparent to-transparent" />
-                        </div>
-                        <div className="p-3 space-y-1">
-                          <div className="text-sm font-bold text-[#F4F1EA]">{tpl.category}</div>
+                        <div className="p-3 space-y-1.5">
+                          <div className="font-display text-base font-bold text-[#F4F1EA]">{tpl.category}</div>
+                          <p className="text-xs text-[#A6A199] leading-relaxed">{tpl.description}</p>
                           <div className="font-mono-num text-sm text-[#D4AF37] font-semibold">
                             {formatCurrency(displayPrice)}
                             {fugitive && <span className="text-[10px] text-amber-300 ml-1">(com Laranja)</span>}

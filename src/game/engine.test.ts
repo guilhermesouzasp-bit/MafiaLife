@@ -349,6 +349,8 @@ test('university degree-only career and fachada cover reduce police suspicion an
   state.character.age = 20;
   state.character.educationLevel = 'Ensino Médio';
   state.character.attributes.inteligencia = 70;
+  state.character.attributes.saude = 100;
+  state.character.attributes.felicidade = 90;
   state.finances.cash = 100000;
 
   // Applying for a university job without degree fails
@@ -1008,12 +1010,12 @@ test('mafia has distinct missions per rank and promotion requires minimum time i
   assert.equal(state.membership?.rank, 'Associado');
   assert.equal(state.membership?.monthsInOrg, 0);
 
-  // Verify Extorsão (chave interna furto) grants unified low-difficulty reputation (+1)
+  // Verify Extorsão (chave interna furto) grants reputation +4 (sexta rodada)
   const repBeforeFurto = state.character.attributes.reputacao;
   const furtoRes = performActivity(state, { type: 'petty_crime', crimeType: 'furto', minigameSucceeded: true }, () => 0.99);
   assert.equal(furtoRes.success, true);
-  assert.equal(furtoRes.nextState.character.attributes.reputacao, repBeforeFurto + 1);
-  assert.equal(getOrgReputation(furtoRes.nextState, targetJoinOrgId), repBeforeFurto + 1);
+  assert.equal(furtoRes.nextState.character.attributes.reputacao, repBeforeFurto + 4);
+  assert.equal(getOrgReputation(furtoRes.nextState, targetJoinOrgId), repBeforeFurto + 4);
   state = furtoRes.nextState;
 
   // Meet rep, loyalty, notoriety, and mission count for Soldado, but NOT time in org
@@ -1272,7 +1274,7 @@ test('minor menu visibility hides 18+/Mafia options under 18, assets gate strict
   assert.equal(isAssetLaunchedInYear(1964, 1964), true);
   assert.equal(isAssetLaunchedInYear(1964, 1972), true);
 
-  // RPG TESTE sandbox starts solo in New Nort with 100/100/100/0 attributes
+  // RPG TESTE sandbox starts solo in New Nort; saúde/felicidade/inteligência aleatórias, reputação 0
   const testState = createTestLife(deterministicRng(0.5));
   assert.equal(testState.isTestMode, true);
   assert.equal(testState.character.age, 24);
@@ -1281,9 +1283,13 @@ test('minor menu visibility hides 18+/Mafia options under 18, assets gate strict
   assert.equal(testState.finances.bankBalance, 100000);
   assert.equal(testState.membership?.rank, 'Associado');
   assert.equal(testState.relationships.length, 0);
-  assert.equal(testState.character.attributes.saude, 100);
-  assert.equal(testState.character.attributes.felicidade, 100);
-  assert.equal(testState.character.attributes.inteligencia, 100);
+  for (const value of [
+    testState.character.attributes.saude,
+    testState.character.attributes.felicidade,
+    testState.character.attributes.inteligencia,
+  ]) {
+    assert.ok(Number.isInteger(value) && value >= 0 && value <= 100);
+  }
   assert.equal(testState.character.attributes.reputacao, 0);
 });
 
@@ -1399,8 +1405,8 @@ test('mafia takes percentage tribute of every profit, tracks notoriety, restrict
   const crimeOk = performActivity(state, { type: 'petty_crime', crimeType: 'contrabando' }, () => 0.95);
   assert.equal(crimeOk.success, true);
   state = crimeOk.nextState;
-  const expectedCut = Math.round(4800 * 0.3);
-  assert.equal(state.finances.cash, cashBeforeCrime + (4800 - expectedCut));
+  const expectedCut = Math.round(PETTY_CRIME_CONFIGS.contrabando.reward * 0.3);
+  assert.equal(state.finances.cash, cashBeforeCrime + (PETTY_CRIME_CONFIGS.contrabando.reward - expectedCut));
   assert.ok((state.membership?.totalTributePaid ?? 0) >= expectedCut);
   assert.ok((state.membership?.notoriety ?? 0) > notorietyBefore);
   assert.equal(crimeOk.message.includes('% Reputação'), false, 'Crime reputation gain must not use %');
@@ -1420,7 +1426,7 @@ test('mafia takes percentage tribute of every profit, tracks notoriety, restrict
   const chefeCashBefore = chefeState.finances.cash;
   const chefeCrime = performActivity(chefeState, { type: 'petty_crime', crimeType: 'furto' }, () => 0.95);
   assert.equal(chefeCrime.success, true);
-  assert.equal(chefeCrime.nextState.finances.cash, chefeCashBefore + (3500 - Math.round(3500 * 0.3)));
+  assert.equal(chefeCrime.nextState.finances.cash, chefeCashBefore + (PETTY_CRIME_CONFIGS.furto.reward - Math.round(PETTY_CRIME_CONFIGS.furto.reward * 0.3)));
 
   // 5b) Casino wins pay ZERO Mafia tribute even for active Associado/Soldado
   const casinoState = structuredClone(state);
@@ -4554,7 +4560,7 @@ test('6s safe crack strict peak lock, police arrest on timeout, first-person pic
   const adultArrest = performActivity(
     adult,
     { type: 'petty_crime', crimeType: 'assalto', caughtByPolice: true },
-    rng
+    () => 0.01 // sorteio de 10%: preso em flagrante
   );
   assert.equal(adultArrest.success, false);
   assert.equal(adultArrest.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
@@ -4712,7 +4718,7 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
       caughtByPolice: true,
       minigameSucceeded: false,
     },
-    rng
+    () => 0.01 // sorteio de 10%: preso em flagrante
   );
   assert.equal(flagrante.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(flagrante.nextState.police.activeCase, 'Flagrante crime must go to trial first');
@@ -5027,7 +5033,7 @@ test('fugitive re-arrest accumulates owed prison sentence, monthly financial dat
   const flagranteRes = performActivity(
     fugitiveFlagrante,
     { type: 'petty_crime', crimeType: 'assalto', caughtByPolice: true },
-    () => 0.5
+    () => 0.01 // sorteio de 10%: preso em flagrante
   );
   assert.equal(flagranteRes.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(flagranteRes.nextState.police.activeCase, 'Fugitive flagrante must open activeCase for trial');
@@ -5035,7 +5041,7 @@ test('fugitive re-arrest accumulates owed prison sentence, monthly financial dat
 
   // 1b) Fugitive failing petty_crime roll opens activeCase for trial
   let seqIdx = 0;
-  const seqVals = [0.01, 0.2, 0.5];
+  const seqVals = [0.01, 0.2, 0.01]; // falha, consequência policial e flagrante (10%)
   const failCaptureRes = performActivity(
     fugitiveFlagrante,
     { type: 'petty_crime', crimeType: 'furto' },
@@ -5324,8 +5330,8 @@ test('calendar month names, age-12 crimes, 30% flat crime tribute, classmate rel
   const cashBefore = adult.finances.cash;
   const crimeDon = performActivity(adult, { type: 'petty_crime', crimeType: 'contrabando' }, () => 0.95);
   assert.equal(crimeDon.success, true);
-  const expectedTribute = Math.round(4800 * 0.3);
-  assert.equal(crimeDon.nextState.finances.cash, cashBefore + (4800 - expectedTribute));
+  const expectedTribute = Math.round(PETTY_CRIME_CONFIGS.contrabando.reward * 0.3);
+  assert.equal(crimeDon.nextState.finances.cash, cashBefore + (PETTY_CRIME_CONFIGS.contrabando.reward - expectedTribute));
   assert.equal(crimeDon.nextState.membership?.totalTributePaid, expectedTribute);
 });
 
@@ -5388,7 +5394,7 @@ test('30% tribute applies to non-member petty_crime for a Family and to crime/or
   assert.equal(crimeRes.success, true);
   assert.equal(
     crimeRes.nextState.finances.cash,
-    1000 + 4800,
+    1000 + PETTY_CRIME_CONFIGS.contrabando.reward,
     'Non-member crime without Família Alvo should keep full cash reward'
   );
   // Member crime still deducts 30% tribute for the player's own Family
@@ -5410,10 +5416,10 @@ test('30% tribute applies to non-member petty_crime for a Family and to crime/or
     () => 0.95
   );
   assert.equal(memberCrimeRes.success, true);
-  const expectedCrimeTribute = Math.round(4800 * 0.3);
+  const expectedCrimeTribute = Math.round(PETTY_CRIME_CONFIGS.contrabando.reward * 0.3);
   assert.equal(
     memberCrimeRes.nextState.finances.cash,
-    1000 + (4800 - expectedCrimeTribute),
+    1000 + (PETTY_CRIME_CONFIGS.contrabando.reward - expectedCrimeTribute),
     'Member crime committed in the Family must deduct 30% tribute'
   );
   assert.ok(memberCrimeRes.message.includes('30%'), 'Result message must disclose the 30% tribute');
@@ -5965,7 +5971,7 @@ test('document fraud caughtByPolice and all petty_crime penalties format sentenc
       minigameMultiplier: 0,
       suspicionMultiplier: 1.5,
     },
-    rng
+    () => 0.01 // sorteio de 10%: preso em flagrante
   );
   assert.equal(fraudCaught.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(fraudCaught.nextState.police.activeCase, 'Expected fraud arrest to open activeCase');
@@ -5982,7 +5988,7 @@ test('document fraud caughtByPolice and all petty_crime penalties format sentenc
       minigameMultiplier: 0,
       suspicionMultiplier: 1.5,
     },
-    rng
+    () => 0.01 // sorteio de 10%: preso em flagrante
   );
   assert.equal(vaultCaught.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(vaultCaught.nextState.police.activeCase, 'Expected vault arrest to open activeCase');
@@ -6438,17 +6444,18 @@ test('hierarchy has zero duplicate names across ranks, bail requires judge grant
     }
   }
 
-  // 2) Unified reputation strictly increases by crime difficulty
-  assert.ok(PETTY_CRIME_CONFIGS.furto.orgRepGain < PETTY_CRIME_CONFIGS.fraude.orgRepGain);
+  // 2) Reputação por mini-game (sexta rodada): Fraude +1, Roubo de Carros +2,
+  // Desvio de Carga +3, Extorsão +4, Invasão a Cofre Privado +5
   assert.ok(PETTY_CRIME_CONFIGS.fraude.orgRepGain < PETTY_CRIME_CONFIGS.roubo_carro.orgRepGain);
   assert.ok(PETTY_CRIME_CONFIGS.roubo_carro.orgRepGain < PETTY_CRIME_CONFIGS.contrabando.orgRepGain);
-  assert.ok(PETTY_CRIME_CONFIGS.contrabando.orgRepGain < PETTY_CRIME_CONFIGS.assalto.orgRepGain);
+  assert.ok(PETTY_CRIME_CONFIGS.contrabando.orgRepGain < PETTY_CRIME_CONFIGS.furto.orgRepGain);
+  assert.ok(PETTY_CRIME_CONFIGS.furto.orgRepGain < PETTY_CRIME_CONFIGS.assalto.orgRepGain);
 
   // 3) Pre-trial bail is blocked until the judge grants it in sentence
   const arrestRes = performActivity(
     state,
     { type: 'petty_crime', crimeType: 'furto', caughtByPolice: true },
-    rng
+    () => 0.01 // sorteio de 10%: preso em flagrante
   );
   assert.equal(arrestRes.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(arrestRes.nextState.police.activeCase);
@@ -6476,7 +6483,7 @@ test('hierarchy has zero duplicate names across ranks, bail requires judge grant
 
 
 test('reputação de crime tem teto 5 distribuído pela dificuldade e tributo é "30% Tributo"', () => {
-  const scale = (['furto', 'fraude', 'roubo_carro', 'contrabando', 'assalto'] as const).map(
+  const scale = (['fraude', 'roubo_carro', 'contrabando', 'furto', 'assalto'] as const).map(
     (id) => PETTY_CRIME_CONFIGS[id].personalRepGain
   );
   assert.deepEqual(scale, [1, 2, 3, 4, 5]);
@@ -6747,7 +6754,7 @@ test('flagrante detém com duas rodadas de preparo e julgamento automático ao z
   const arrest = performActivity(
     state,
     { type: 'petty_crime', crimeType: 'furto', caughtByPolice: true },
-    () => 0.5
+    () => 0.01 // sorteio de 10%: preso em flagrante
   );
   assert.equal(arrest.nextState.police.imprisoned, true, 'detido em flagrante');
   assert.equal(arrest.nextState.police.activeCase?.detainedAwaitingTrial, true);

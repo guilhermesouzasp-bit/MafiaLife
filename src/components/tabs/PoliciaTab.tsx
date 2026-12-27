@@ -64,6 +64,7 @@ type LegalSubTab = 'defesa' | 'politica' | 'historico';
 interface ActiveCaseExtras {
   charges?: Array<string | { charge: string }>;
   trialPrepRoundsLeft?: number;
+  trialRoundsLeft?: number;
   bailRoundsLeft?: number;
   detainedAwaitingTrial?: boolean;
 }
@@ -275,6 +276,20 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                   } — escolha seu advogado e prepare a defesa.`}
             </p>
           )}
+          {!activeCaseExtras.detainedAwaitingTrial &&
+            !police.activeCase.bailGrantedByJudge &&
+            typeof activeCaseExtras.trialRoundsLeft === 'number' && (
+              <p
+                data-testid="open-case-trial-rounds"
+                className="rounded-lg border border-[#D4AF37]/40 bg-[#1B170F] px-2.5 py-1.5 text-[11px] text-[#F5D77A] leading-snug"
+              >
+                {activeCaseExtras.trialRoundsLeft <= 0
+                  ? 'Última rodada para ir a julgamento. Na próxima rodada, o julgamento acontece automaticamente.'
+                  : `Você tem ${activeCaseExtras.trialRoundsLeft} ${
+                      activeCaseExtras.trialRoundsLeft === 1 ? 'rodada' : 'rodadas'
+                    } para ir a julgamento.`}
+              </p>
+            )}
           {typeof activeCaseExtras.bailRoundsLeft === 'number' && (
             <p
               data-testid="bail-rounds-left"
@@ -533,17 +548,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                 <Scale className="w-4 h-4 text-[#D4AF37]" />
                 Advogados
               </span>
-              <span className="text-[11px] text-[#9C978E] break-words">
-                {currentLawyer
-                  ? 'Somente o advogado contratado aparece. Encerre o contrato para ver os demais.'
-                  : 'Defesa atual: Defensor Público, sem custo por rodada.'}
-              </span>
             </div>
-            <p className="text-[11px] leading-relaxed text-[#A6A199]">
-              Os honorários são cobrados por rodada enquanto o contrato estiver ativo
-              {police.imprisoned ? ', com taxa prisional de 100% durante a prisão' : ''}.
-              O conhecimento aumenta a defesa no tribunal, na fiança e na liberdade condicional.
-            </p>
 
             {currentLawyer ? (
               <article
@@ -596,22 +601,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
               </article>
             ) : visibleLawyer ? (
               <div className="space-y-2" data-testid="lawyer-carousel">
-                <div className="flex items-stretch gap-2">
-                  <button
-                    type="button"
-                    data-testid="lawyer-previous-btn"
-                    aria-label="Advogado anterior"
-                    onClick={() => {
-                      playUiClick();
-                      setLawyerIndex(
-                        (index) =>
-                          (index - 1 + LAWYER_PROFILES.length) % LAWYER_PROFILES.length
-                      );
-                    }}
-                    className="btn-tactile w-10 shrink-0 self-center min-h-11 inline-flex items-center justify-center rounded-lg border border-white/12 bg-[#17171D] text-[#D4AF37] hover:border-[#D4AF37]/60 cursor-pointer"
-                  >
-                    <ChevronLeft className="w-5 h-5" />
-                  </button>
+                <div>
 
                   {(() => {
                     const lawyer = visibleLawyer;
@@ -622,7 +612,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                       <article
                         key={lawyer.id}
                         data-testid={`lawyer-profile-${lawyer.id}`}
-                        className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#17171D] p-3 space-y-2.5"
+                        className="w-full rounded-xl border border-white/10 bg-[#17171D] p-3 space-y-2.5"
                       >
                         <div className="flex items-start gap-3">
                           <AvatarPortrait
@@ -678,25 +668,42 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                     );
                   })()}
 
-                  <button
-                    type="button"
-                    data-testid="lawyer-next-btn"
-                    aria-label="Próximo advogado"
-                    onClick={() => {
-                      playUiClick();
-                      setLawyerIndex((index) => (index + 1) % LAWYER_PROFILES.length);
-                    }}
-                    className="btn-tactile w-10 shrink-0 self-center min-h-11 inline-flex items-center justify-center rounded-lg border border-white/12 bg-[#17171D] text-[#D4AF37] hover:border-[#D4AF37]/60 cursor-pointer"
-                  >
-                    <ChevronRight className="w-5 h-5" />
-                  </button>
                 </div>
-                <p
-                  data-testid="lawyer-carousel-position"
-                  className="text-center text-[11px] font-semibold text-[#9C978E]"
+                <div className="flex items-center justify-center gap-4 pt-1">
+                <button
+                  type="button"
+                  data-testid="lawyer-previous-btn"
+                  aria-label="Advogado anterior"
+                  onClick={() => {
+                    playUiClick();
+                    setLawyerIndex(
+                      (index) =>
+                        (index - 1 + LAWYER_PROFILES.length) % LAWYER_PROFILES.length
+                    );
+                  }}
+                  className="btn-tactile w-11 min-h-11 inline-flex items-center justify-center rounded-full border border-white/12 bg-[#17171D] text-[#D4AF37] hover:border-[#D4AF37]/60 cursor-pointer"
                 >
-                  {visibleLawyerIndex + 1} de {LAWYER_PROFILES.length}
-                </p>
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                  <p
+                    data-testid="lawyer-carousel-position"
+                    className="text-center text-[11px] font-semibold text-[#9C978E] min-w-12"
+                  >
+                    {visibleLawyerIndex + 1} de {LAWYER_PROFILES.length}
+                  </p>
+                <button
+                  type="button"
+                  data-testid="lawyer-next-btn"
+                  aria-label="Próximo advogado"
+                  onClick={() => {
+                    playUiClick();
+                    setLawyerIndex((index) => (index + 1) % LAWYER_PROFILES.length);
+                  }}
+                  className="btn-tactile w-11 min-h-11 inline-flex items-center justify-center rounded-full border border-white/12 bg-[#17171D] text-[#D4AF37] hover:border-[#D4AF37]/60 cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+                </div>
               </div>
             ) : null}
           </section>

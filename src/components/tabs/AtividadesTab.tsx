@@ -35,12 +35,18 @@ import {
 } from 'lucide-react';
 import {
   DOCTOR_PROFILES,
+  FEMALE_NAMES,
+  LAST_NAMES,
+  MALE_NAMES,
+  PERSONALITIES,
   PSYCHOLOGIST_PROFILES,
   RANK_OPERATION_PROFILE,
   getHealthPlan,
   getMedicalSpecialist,
+  generateNpcAvatar,
   getOrgRankLabel,
 } from '../../game/constants';
+import { assignNpcProfession } from '../../game/interactions';
 import {
   ensureHealthState,
   ensureLifestylePlans,
@@ -76,6 +82,7 @@ import {
   SecurityTierId,
 } from '../../game/types';
 import { AvatarPortrait } from '../AvatarPortrait';
+import { ConversationModal, ConversationPersonView } from '../ConversationModal';
 import { SelectedCharacterTarget } from '../CharacterSheetModal';
 import { BookReadingModal } from '../minigames/BookReadingModal';
 import { BoxingMinigameModal } from '../minigames/BoxingMinigameModal';
@@ -274,6 +281,18 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   const [showDocumentFraudModal, setShowDocumentFraudModal] = useState(false);
   const [showCarTheftModal, setShowCarTheftModal] = useState(false);
   const [showCargoModal, setShowCargoModal] = useState(false);
+  const [pendingConversation, setPendingConversation] = useState<{
+    kind: 'date_new' | 'make_friend';
+    person: ConversationPersonView;
+    candidate: {
+      name: string;
+      gender: 'M' | 'F';
+      age: number;
+      personality: string;
+      profession: string;
+      avatar: ConversationPersonView['avatar'];
+    };
+  } | null>(null);
 
   const { character, police, membership, organizations, finances } = state;
   const isAdult = character.age >= 18;
@@ -285,6 +304,40 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
     (r) => r.alive && (r.role === 'Namorada' || r.role === 'Esposa')
   );
   const isDoneThisMonth = (key: string) => getActivityMonthlyCount(state, key) >= 1;
+  const pickName = (names: string[]) => names[Math.floor(Math.random() * names.length)];
+  const startRomanceConversation = () => {
+    const age = Math.max(18, character.age + Math.floor(Math.random() * 5 - 3));
+    const candidate = {
+      name: `${pickName(FEMALE_NAMES)} ${pickName(LAST_NAMES)}`,
+      gender: 'F' as const,
+      age,
+      personality: pickName(PERSONALITIES),
+      profession: assignNpcProfession('Namorada', age, 'F'),
+      avatar: generateNpcAvatar('F'),
+    };
+    setPendingConversation({
+      kind: 'date_new',
+      candidate,
+      person: { ...candidate, role: 'Namorada', subtitle: candidate.profession },
+    });
+  };
+  const startFriendshipConversation = () => {
+    const gender: 'M' | 'F' = Math.random() > 0.5 ? 'F' : 'M';
+    const age = Math.max(5, character.age + Math.floor(Math.random() * 6 - 3));
+    const candidate = {
+      name: `${pickName(gender === 'F' ? FEMALE_NAMES : MALE_NAMES)} ${pickName(LAST_NAMES)}`,
+      gender,
+      age,
+      personality: pickName(PERSONALITIES),
+      profession: assignNpcProfession('Amigo(a)', age, gender),
+      avatar: generateNpcAvatar(gender),
+    };
+    setPendingConversation({
+      kind: 'make_friend',
+      candidate,
+      person: { ...candidate, role: 'Amigo(a)', subtitle: candidate.profession },
+    });
+  };
   const currentOrg = membership ? organizations.find((o) => o.id === membership.orgId) || null : null;
   const currentRankLabel = membership ? getOrgRankLabel(membership.rank, membership.orgId) : '';
   const strengthInfo = getGymStrengthInfo(character.strengthScore || 0);
@@ -525,7 +578,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                         type="button"
                         data-testid="dev-date-new-btn"
                         disabled={hasActivePartner || isDoneThisMonth('date_new')}
-                        onClick={() => onRelAction({ type: 'date_new' })}
+                        onClick={startRomanceConversation}
                         className="text-left p-3.5 rounded-lg border border-rose-500/30 bg-[#1C1418] hover:border-rose-400/60 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                       >
                         <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
@@ -538,7 +591,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                         type="button"
                         data-testid="dev-make-friend-btn"
                         disabled={isDoneThisMonth('make_friend')}
-                        onClick={() => onRelAction({ type: 'make_friend' })}
+                        onClick={startFriendshipConversation}
                         className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                       >
                         <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
@@ -731,7 +784,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                   type="button"
                   data-testid="dev-make-friend-btn"
                   disabled={police.imprisoned || isDoneThisMonth('make_friend')}
-                  onClick={() => onRelAction({ type: 'make_friend' })}
+                  onClick={startFriendshipConversation}
                   className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                 >
                   <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
@@ -745,7 +798,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                     type="button"
                     data-testid="dev-date-new-btn"
                     disabled={police.imprisoned || hasActivePartner || isDoneThisMonth('date_new')}
-                    onClick={() => onRelAction({ type: 'date_new' })}
+                    onClick={startRomanceConversation}
                     className="text-left p-3.5 rounded-lg border border-rose-500/30 bg-[#1C1418] hover:border-rose-400/60 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                   >
                     <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
@@ -1634,6 +1687,38 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               suspicionMultiplier,
               minigameSucceeded: true,
             });
+          }}
+        />
+      )}
+
+      {pendingConversation && (
+        <ConversationModal
+          person={pendingConversation.person}
+          context={pendingConversation.kind === 'date_new' ? 'romance' : 'friendship'}
+          title={pendingConversation.kind === 'date_new' ? 'Procurar Romance' : 'Fazer Amizade'}
+          onClose={() => setPendingConversation(null)}
+          onFinish={(outcome) => {
+            const pending = pendingConversation;
+            setPendingConversation(null);
+            if (pending.kind === 'date_new') {
+              onRelAction({
+                type: 'date_new',
+                candidate: {
+                  name: pending.candidate.name,
+                  age: pending.candidate.age,
+                  personality: pending.candidate.personality,
+                  profession: pending.candidate.profession,
+                  avatar: pending.candidate.avatar,
+                },
+                conversation: outcome,
+              });
+            } else {
+              onRelAction({
+                type: 'make_friend',
+                candidate: pending.candidate,
+                conversation: outcome,
+              });
+            }
           }}
         />
       )}

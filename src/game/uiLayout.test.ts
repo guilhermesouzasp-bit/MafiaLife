@@ -92,11 +92,10 @@ test('quarta rodada: extorsão, roubo de carros, caça-níquel 2D e Decidir em b
   assert.ok(!extortion.includes('Comércio rico sustenta'));
   assert.ok(!extortion.includes('Dono medroso aceita'));
   assert.ok(extortion.includes('Escolha o comércio que vai pagar proteção'));
-  // Foto do dono à esquerda, informações à direita centralizadas.
-  assert.ok(extortion.includes('flex items-center justify-center gap-3 text-left'));
-  assert.ok(extortion.includes('flex-1 min-w-0 space-y-1.5 text-center'));
-  assert.ok(extortion.includes('Nome do dono:'));
-  assert.ok(extortion.includes('Personalidade:'));
+  // Sexta rodada: bloco do dono alinhado à esquerda, sem rótulos repetidos.
+  assert.ok(!extortion.includes('Nome do dono:'));
+  assert.ok(!extortion.includes('Idade do dono:'));
+  assert.ok(extortion.includes('data-testid="extortion-owner-summary"'));
   assert.ok(!extortion.includes('mx-auto ring-1 ring-[#D4AF37]/35'));
 
   const carTheft = read('src/components/minigames/CarTheftModal.tsx');

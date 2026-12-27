@@ -1262,6 +1262,18 @@ export function addTimeline(
 export const TRIAL_PREP_ROUNDS = 2;
 /** Rodadas para pagar a fiança concedida antes de cumprir a pena automaticamente. */
 export const BAIL_PAYMENT_ROUNDS = 2;
+/** Rodadas para iniciar o julgamento de processo aberto sem prisão imediata. */
+export const OPEN_CASE_TRIAL_ROUNDS = 4;
+/** Chance de prisão em flagrante ao ser pego em um mini-game de crime. */
+export const MINIGAME_FLAGRANTE_CHANCE = 0.1;
+
+/**
+ * Ao ser pego em um mini-game de crime: 10% de prisão em flagrante (detido
+ * aguardando julgamento) e 90% de processo aberto sem prisão imediata.
+ */
+export function rollMinigameCaughtInTheAct(rng: () => number): boolean {
+  return rng() < MINIGAME_FLAGRANTE_CHANCE;
+}
 
 /** Une os nomes das acusações de forma legível: "A; B e C". */
 export function formatLegalChargeList(names: string[]): string {
@@ -1323,6 +1335,9 @@ export function normalizeLegalCase(c: LegalCase): LegalCase {
   if (c.detainedAwaitingTrial && c.trialPrepRoundsLeft === undefined) {
     c.trialPrepRoundsLeft = TRIAL_PREP_ROUNDS;
   }
+  if (!c.detainedAwaitingTrial && !c.bailGrantedByJudge && c.trialRoundsLeft === undefined) {
+    c.trialRoundsLeft = OPEN_CASE_TRIAL_ROUNDS;
+  }
   return c;
 }
 
@@ -1376,7 +1391,12 @@ export function addOrAccumulateCase(state: GameState, novoCaso: LegalCase): Lega
   const existing = state.police.activeCase;
   if (!existing) {
     state.police.activeCase = novoCaso;
-    if (novoCaso.caughtInTheAct) startDetentionAwaitingTrial(state, novoCaso);
+    if (novoCaso.caughtInTheAct) {
+      novoCaso.trialRoundsLeft = undefined;
+      startDetentionAwaitingTrial(state, novoCaso);
+    } else if (novoCaso.trialRoundsLeft === undefined) {
+      novoCaso.trialRoundsLeft = OPEN_CASE_TRIAL_ROUNDS;
+    }
     return novoCaso;
   }
   normalizeLegalCase(existing);
@@ -1395,9 +1415,13 @@ export function addOrAccumulateCase(state: GameState, novoCaso: LegalCase): Lega
     existing.sentencedDays = undefined;
     existing.sentencedLife = undefined;
     existing.bailRoundsLeft = undefined;
+    existing.trialRoundsLeft = OPEN_CASE_TRIAL_ROUNDS;
   }
   normalizeLegalCase(existing);
-  if (novoCaso.caughtInTheAct) startDetentionAwaitingTrial(state, existing);
+  if (novoCaso.caughtInTheAct) {
+    existing.trialRoundsLeft = undefined;
+    startDetentionAwaitingTrial(state, existing);
+  }
   return existing;
 }
 
@@ -1434,10 +1458,21 @@ function rollChargeSentenceDays(
  * de cada acusação (prisão perpétua domina o total), a chance de absolvição
  * piora com mais acusações e a fiança é o total acumulado.
  */
-function resolveTrial(
-  state: GameState,
-  rng: () => number
-): { message: string; success: boolean } {
+interface TrialResolution {
+  message: string;
+  success: boolean;
+  acquitted: boolean;
+  sentencedLife: boolean;
+  assetsConfiscated: boolean;
+  penaltyLabel: string;
+  bailGranted: boolean;
+  bailAmount?: number;
+  charge: string;
+  charges: string[];
+  lawyerName: string;
+}
+
+function resolveTrial(state: GameState, rng: () => number): TrialResolution {
   const c = normalizeLegalCase(state.police.activeCase as LegalCase);
   const charges = c.charges ?? [];
   const chargeCount = Math.max(1, charges.length);
@@ -1468,7 +1503,18 @@ function resolveTrial(
         : `Sua defesa (${lawyer.name}) derrotou a acusação de ${c.charge}.`
     );
     checkAndUnlockAchievements(state);
-    return { message: 'Você foi ABSOLVIDO pelo tribunal!', success: true };
+    return {
+      message: 'Você foi ABSOLVIDO pelo tribunal!',
+      success: true,
+      acquitted: true,
+      sentencedLife: false,
+      assetsConfiscated: false,
+      penaltyLabel: 'Absolvido',
+      bailGranted: false,
+      charge: c.charge,
+      charges: charges.map((ch) => ch.charge),
+      lawyerName: lawyer.name,
+    };
   }
 
   let sentencedLife = false;
@@ -1517,11 +1563,20 @@ function resolveTrial(
       state,
       'policia',
       'Sentença com Direito à Fiança',
-      `O juiz condenou você a ${sentenceLabel} por "${c.charge}", mas concedeu direito à fiança de ${formatCurrency(c.bailAmount)}. Você tem duas rodadas para pagar; depois disso, a pena será cumprida automaticamente.`
+      `O juiz condenou você a ${sentenceLabel} por "${c.charge}", mas concedeu o direito de responder em liberdade mediante fiança de ${formatCurrency(c.bailAmount)}.`
     );
     return {
       message: `Condenado a ${sentenceLabel} com direito à fiança de ${formatCurrency(c.bailAmount)}! Você tem duas rodadas para pagar ou cumprir a pena.`,
       success: false,
+      acquitted: false,
+      sentencedLife: false,
+      assetsConfiscated: false,
+      penaltyLabel: sentenceLabel,
+      bailGranted: true,
+      bailAmount: c.bailAmount,
+      charge: c.charge,
+      charges: charges.map((ch) => ch.charge),
+      lawyerName: lawyer.name,
     };
   }
 
@@ -1566,24 +1621,35 @@ function resolveTrial(
       : `Condenado a ${sentenceLabel} por "${c.charge}".`
   );
 
+  const trialDetails = {
+    success: false,
+    acquitted: false,
+    sentencedLife,
+    assetsConfiscated: Boolean(c.isOrganizedCrime),
+    penaltyLabel: sentencedLife ? 'Prisão Perpétua' : totalLabel,
+    bailGranted: false,
+    charge: c.charge,
+    charges: charges.map((ch) => ch.charge),
+    lawyerName: lawyer.name,
+  };
   if (c.isOrganizedCrime) {
     confiscateOrganizedCrimeAssets(state, c.charge);
     return {
+      ...trialDetails,
       message: sentencedLife
         ? `Condenado à Prisão Perpétua por crime ligado à máfia! Seus bens e conta bancária foram confiscados.`
         : priorFugitiveDays > 0
         ? `Condenado a ${totalLabel} (incluindo pena pendente da fuga) por crime ligado à máfia! Seus bens e conta bancária foram confiscados.`
         : `Condenado a ${sentenceLabel} por crime ligado à máfia! Seus bens e conta bancária foram confiscados pela justiça.`,
-      success: false,
     };
   }
   return {
+    ...trialDetails,
     message: sentencedLife
       ? `Condenado à Prisão Perpétua por "${c.charge}".`
       : priorFugitiveDays > 0
       ? `Condenado a ${totalLabel} de prisão por "${c.charge}" (somada à pena anterior da fuga).`
       : `Condenado a ${sentenceLabel} de prisão por "${c.charge}".`,
-    success: false,
   };
 }
 
@@ -1622,7 +1688,7 @@ function applyPrisonSentenceFromBail(
     'policia',
     automatic ? 'Fiança Não Paga no Prazo' : 'Condenação Judicial',
     automatic
-      ? `O prazo de duas rodadas para pagar a fiança de ${formatCurrency(c.bailAmount)} terminou sem pagamento. Você começou a cumprir a pena de ${totalLabel} por "${c.charge}".`
+      ? `O prazo para recolher a fiança de ${formatCurrency(c.bailAmount)} terminou sem pagamento. Você começou a cumprir a pena de ${totalLabel} por "${c.charge}".`
       : `Você optou por cumprir pena de ${totalLabel} por "${c.charge}".`
   );
   if (c.isOrganizedCrime) {
@@ -1646,7 +1712,8 @@ function processLegalCaseDeadlines(state: GameState, rng: () => number, logs: st
   if (!c || !state.character.alive) return;
   const deadlineWasUndefined =
     (Boolean(c.bailGrantedByJudge) && c.bailRoundsLeft === undefined) ||
-    (Boolean(c.detainedAwaitingTrial) && c.trialPrepRoundsLeft === undefined);
+    (Boolean(c.detainedAwaitingTrial) && c.trialPrepRoundsLeft === undefined) ||
+    (!c.bailGrantedByJudge && !c.detainedAwaitingTrial && c.trialRoundsLeft === undefined);
   normalizeLegalCase(c);
   if (deadlineWasUndefined) return;
   if (c.bailGrantedByJudge) {
@@ -1670,6 +1737,37 @@ function processLegalCaseDeadlines(state: GameState, rng: () => number, logs: st
         'Você está detido aguardando julgamento. Resta uma rodada de preparo antes do julgamento automático.'
       );
     }
+    return;
+  }
+  // Processo aberto sem prisão: quatro rodadas para iniciar o julgamento.
+  // Passado o prazo sem o jogador iniciar, na rodada seguinte o julgamento
+  // acontece automaticamente, com a cena do juiz falando a sentença.
+  const roundsLeft = c.trialRoundsLeft ?? OPEN_CASE_TRIAL_ROUNDS;
+  if (roundsLeft <= 0) {
+    const res = resolveTrial(state, rng);
+    state.pendingTrialCutscene = {
+      charge: res.charge,
+      charges: res.charges,
+      lawyerName: res.lawyerName,
+      acquitted: res.acquitted,
+      sentencedLife: res.sentencedLife,
+      assetsConfiscated: res.assetsConfiscated,
+      verdictMessage: res.message,
+      penaltyLabel: res.penaltyLabel,
+      bailGranted: res.bailGranted,
+      bailAmount: res.bailAmount,
+    };
+    logs.push('O prazo do processo terminou e o julgamento foi realizado.');
+    logs.push(res.message);
+    return;
+  }
+  c.trialRoundsLeft = roundsLeft - 1;
+  if (c.trialRoundsLeft === 0) {
+    logs.push(
+      `Última rodada para ir a julgamento pelo processo de ${c.charge}. Na próxima rodada, o julgamento acontece automaticamente.`
+    );
+  } else if (c.trialRoundsLeft === 1) {
+    logs.push(`Resta uma rodada para ir a julgamento pelo processo de ${c.charge}.`);
   }
 }
 
@@ -1706,8 +1804,7 @@ export function calculateNetWorth(state: GameState): number {
 
 export function getCharacterCargoLabel(state: GameState): string {
   if (state.police.activeCase?.detainedAwaitingTrial && state.police.imprisoned) {
-    const roundsLeft = state.police.activeCase.trialPrepRoundsLeft ?? TRIAL_PREP_ROUNDS;
-    return `Detido aguardando julgamento (${roundsLeft} ${roundsLeft === 1 ? 'rodada' : 'rodadas'} de preparo)`;
+    return 'Detido';
   }
   if (state.police.imprisoned) {
     return `Preso (${formatPrisonRemaining(state.police.prisonDaysLeft)})`;
@@ -1991,10 +2088,12 @@ export function createNewLife(
   const country = 'New Nort';
   const birthCity = 'New Nort';
 
-  const inteligencia = 100;
+  // Atributos iniciais aleatórios: saúde, felicidade e inteligência podem
+  // nascer com qualquer valor; a reputação sempre começa em zero.
+  const inteligencia = Math.floor(rng() * 101);
   const reputacao = 0;
-  const saude = 100;
-  const felicidade = 100;
+  const saude = Math.floor(rng() * 101);
+  const felicidade = Math.floor(rng() * 101);
 
   const playerAvatar: AvatarConfig = { ...DEFAULT_AVATAR, ...(input.avatar || {}), gender: 'M' };
 
@@ -2356,9 +2455,6 @@ export function createNewLife(
     state.character.age = sandboxStartAge;
     state.character.educationLevel = 'Ensino Médio';
     state.character.birthYear = (input.birthYear ?? matchedEra?.birthYear ?? 1972) - sandboxStartAge;
-    state.character.attributes.saude = 100;
-    state.character.attributes.felicidade = 100;
-    state.character.attributes.inteligencia = 100;
     state.character.attributes.reputacao = 0;
     state.character.attributes.lealdade = 0;
     state.finances.cash = originDef.startingCash + inheritanceCash;
@@ -2400,9 +2496,9 @@ export function createNewLife(
       };
 
       const startDistDef = getNewNortDistrictById(input.startingDistrict || 'corino');
-      const familyNote = ' Chegou à cidade completamente sozinho, sem esposa, filhos ou família.';
+      const familyNote = '';
       const fixedReason =
-        ' Decidiu entrar na máfia para construir o próprio império em New Nort.';
+        ' Entrou para a Família pelo dinheiro e pelo poder, decidido a construir o próprio império em New Nort.';
       state.currentSituationSummary = `Rodada 1 · Associado da ${chosenOrg.name} em ${startDistDef.name}, New Nort.`;
       addTimeline(
         state,
@@ -2446,7 +2542,7 @@ export function createNewLife(
         state,
         'organizacao',
         `Sua História até Aqui · ${heirDistDef.name}`,
-        `Nascido e criado em ${heirDistDef.name}, na cidade de New Nort. Começa sozinho, sem esposa, filhos ou parentes próximos, pronto para erguer o próprio nome na ${chosenOrg.name}.`,
+        `Nascido e criado em ${heirDistDef.name}, na cidade de New Nort. Cresceu ouvindo o nome da ${chosenOrg.name} dentro de casa e entrou para a Família pelo dinheiro e pelo poder, pronto para erguer o próprio nome.`,
         `+${formatCurrency(originDef.startingCash + originDef.startingBank)}`
       );
     } else {
@@ -2456,7 +2552,7 @@ export function createNewLife(
         state,
         'vida',
         `Sua História até Aqui · ${startDistDef.name}`,
-        `Nascido e criado em ${startDistDef.name}, na cidade de New Nort. Começa sua jornada completamente sozinho, sem ninguém ao lado.`,
+        `Nascido e criado em ${startDistDef.name}, na cidade de New Nort. Cansado de ver os outros mandarem na cidade, decidiu buscar dinheiro e poder por conta própria.`,
         `+${formatCurrency(originDef.startingCash)}`
       );
     }
@@ -2851,7 +2947,7 @@ export function resolveEventChoice(
         state.membership.totalMafiaProfit = (state.membership.totalMafiaProfit ?? 0) + Math.round(eff.cash);
       }
       if (tribute > 0) {
-        eventTributeNote = ` (30% Tributo: -${formatCurrency(tribute)})`;
+        eventTributeNote = ` 30% Tributo: -${formatCurrency(tribute)}.`;
       }
     }
   }
@@ -4288,8 +4384,8 @@ export function advanceOneMonth(
           'policia',
           'Operação Federal e Processo',
           hadActiveCase
-            ? `A polícia reuniu novas provas contra você por "${charge}". A acusação foi acrescentada ao processo ativo e será julgada junto com as demais na aba Jurídico.`
-            : `A polícia reuniu provas contra você por "${charge}". Enfrente o julgamento na aba Jurídico.`
+            ? `A polícia reuniu novas provas contra você por "${charge}". A acusação foi acrescentada ao processo ativo e será julgada junto com as demais.`
+            : `A polícia reuniu provas contra você por "${charge}". Você responderá ao processo perante a Justiça.`
         );
         logs.push(
           hadActiveCase
@@ -5498,7 +5594,7 @@ export function performActivity(
         return { nextState: state, message: 'Não é possível matricular-se na faculdade estando preso.', success: false };
       }
       if (state.police.fugitive) {
-        return { nextState: state, message: 'Direitos de cidadão suspensos: foragidos não podem cursar faculdade. Entregue-se na aba Jurídico para renovar seus direitos.', success: false };
+        return { nextState: state, message: 'Direitos de cidadão suspensos: foragidos não podem cursar faculdade. Entregue-se à polícia para renovar seus direitos.', success: false };
       }
       if (state.character.age < 18) {
         return { nextState: state, message: 'A faculdade está disponível a partir dos 18 anos.', success: false };
@@ -5726,6 +5822,8 @@ export function performActivity(
 
         if (state.character.age >= 18) {
           const wasFugitive = Boolean(state.police.fugitive);
+          // 90% abre processo sem prisão imediata; 10% é preso em flagrante.
+          const caughtInTheAct = rollMinigameCaughtInTheAct(rng);
           addOrAccumulateCase(state, {
             id: uid('case', rng),
             charge: cfg.label,
@@ -5735,20 +5833,34 @@ export function performActivity(
             bailAmount: bailByCrime[activity.crimeType],
             nonBailable: false,
             isAggravated: wasFugitive,
-            caughtInTheAct: true,
+            caughtInTheAct,
             interrogated: true,
             fortnightsPending: 0,
           });
+          if (caughtInTheAct) {
+            addTimeline(
+              state,
+              'policia',
+              wasFugitive ? `Foragido Detido em Flagrante · ${cfg.label}` : `Preso em Flagrante · ${cfg.label}`,
+              `A polícia deteve você em flagrante durante ${cfg.label.toLowerCase()}. Você ficou detido aguardando julgamento e precisa preparar a defesa e escolher um advogado.`
+            );
+            checkAndUnlockAchievements(state);
+            return {
+              nextState: state,
+              message: `Detido em flagrante em ${cfg.label}! Você tem duas rodadas para preparar a defesa antes do julgamento.`,
+              success: false,
+            };
+          }
           addTimeline(
             state,
             'policia',
-            wasFugitive ? `Foragido Detido em Flagrante · ${cfg.label}` : `Preso em Flagrante · ${cfg.label}`,
-            `A polícia deteve você em flagrante durante ${cfg.label.toLowerCase()}. Você ficou detido aguardando julgamento, com duas rodadas para preparar a defesa e escolher um advogado.`
+            `Processo Aberto · ${cfg.label}`,
+            `A polícia reuniu provas de ${cfg.label.toLowerCase()} e abriu um processo contra você. Você continua em liberdade, mas responderá perante a Justiça.`
           );
           checkAndUnlockAchievements(state);
           return {
             nextState: state,
-            message: `Detido em flagrante em ${cfg.label}! Você tem duas rodadas de preparo na aba Jurídico antes do julgamento automático.`,
+            message: `Processo aberto por ${cfg.label}. Você não foi preso, mas tem quatro rodadas para ir a julgamento.`,
             success: false,
           };
         }
@@ -5808,6 +5920,8 @@ export function performActivity(
             assalto: 35000,
           };
           const wasFugitive = Boolean(state.police.fugitive);
+          // 90% abre processo sem prisão imediata; 10% é preso em flagrante.
+          const caughtInTheAct = rollMinigameCaughtInTheAct(rng);
           addOrAccumulateCase(state, {
             id: uid('case', rng),
             charge: cfg.label,
@@ -5817,19 +5931,32 @@ export function performActivity(
             bailAmount: bailByCrime[activity.crimeType],
             nonBailable: false,
             isAggravated: wasFugitive,
-            caughtInTheAct: true,
+            caughtInTheAct,
             interrogated: true,
             fortnightsPending: 0,
           });
+          if (!caughtInTheAct) {
+            addTimeline(
+              state,
+              'policia',
+              `Processo Aberto · ${cfg.label}`,
+              `A operação de ${cfg.label.toLowerCase()} deu errado e a polícia abriu um processo contra você. Você continua em liberdade, mas responderá perante a Justiça.`
+            );
+            return {
+              nextState: state,
+              message: `A operação de ${cfg.label} falhou e um processo foi aberto contra você. Você tem quatro rodadas para ir a julgamento.`,
+              success: false,
+            };
+          }
           addTimeline(
             state,
             'policia',
             wasFugitive ? `Foragido Detido em ${cfg.label}` : `Flagrante em ${cfg.label}`,
-            'A polícia deteve você em flagrante. Você ficou detido aguardando julgamento, com duas rodadas para preparar a defesa e escolher um advogado.'
+            'A polícia deteve você em flagrante. Você ficou detido aguardando julgamento e precisa preparar a defesa e escolher um advogado.'
           );
           return {
             nextState: state,
-            message: `A operação "${cfg.label}" falhou e você foi detido em flagrante! Você tem duas rodadas de preparo na aba Jurídico antes do julgamento automático.`,
+            message: `A operação "${cfg.label}" falhou e você foi detido em flagrante! Você tem duas rodadas para preparar a defesa antes do julgamento.`,
             success: false,
           };
         }
@@ -5874,12 +6001,12 @@ export function performActivity(
       }
       const tributeLabel = '30% Tributo';
       const tributeInfo =
-        crimeCut.tribute > 0 ? ` (${tributeLabel}: -${formatCurrency(crimeCut.tribute)})` : '';
+        crimeCut.tribute > 0 ? ` · ${tributeLabel}: -${formatCurrency(crimeCut.tribute)}` : '';
       addTimeline(
         state,
         'crime',
         cfg.label,
-        `Operação concluída com sucesso (+${formatCurrency(crimeCut.netProfit)} líquidos)${tributeInfo}${orgRepInfo}.`
+        `Operação concluída com sucesso. +${formatCurrency(crimeCut.netProfit)}${tributeInfo}${orgRepInfo}.`
       );
       // Extorsão firmada: registra a proteção recorrente que paga a cada rodada.
       let protectionInfo = '';
@@ -6574,7 +6701,7 @@ export function performOrgAction(
   if (!state.character.alive) return { nextState: state, message: 'Personagem falecido.', success: false };
   if (state.character.age < 18) return { nextState: state, message: 'Disponível a partir dos 18 anos.', success: false };
   if (state.police.imprisoned) {
-    return { nextState: state, message: 'Ação bloqueada enquanto estiver preso. Utilize a aba Jurídico.', success: false };
+    return { nextState: state, message: 'Ação indisponível enquanto estiver preso.', success: false };
   }
 
   const attr = state.character.attributes;
@@ -6676,7 +6803,7 @@ export function performOrgAction(
             fortnightsPending: 0,
           });
           addTimeline(state, 'policia', `Flagrante: ${spec.title}`, 'Você caiu em escuta policial e agora responde a processo!');
-          return { nextState: state, message: `Operação interceptada pela polícia! Processo aberto na aba Jurídico.`, success: false };
+          return { nextState: state, message: `Operação interceptada pela polícia! Foi aberto um processo contra você.`, success: false };
         }
         addTimeline(state, 'organizacao', `Falha: ${spec.title}`, `Operação pela ${org.name} sofreu contratempo.`);
         return { nextState: state, message: `A missão "${spec.title}" falhou e gerou atenção policial.`, success: false };
@@ -6706,13 +6833,13 @@ export function performOrgAction(
       markMonthlyActivity(state, 'boostedReputation');
       org.power = clamp(org.power + 1);
       state.police.suspicion = clampSuspicion(state.police.suspicion + scaledHeat, state.police.fugitive);
-      const tributeLabel = cut.tribute > 0 ? ` (30% Tributo: -${formatCurrency(cut.tribute)})` : '';
+      const tributeLabel = cut.tribute > 0 ? ` · 30% Tributo: -${formatCurrency(cut.tribute)}` : '';
       const currentRankLabel = getOrgRankLabel(state.membership.rank, org.id);
       addTimeline(
         state,
         'organizacao',
         `${spec.title} (${org.name})`,
-        `Missão de ${currentRankLabel} cumprida com êxito. Lucro líquido de ${formatCurrency(cut.netProfit)}${tributeLabel}.`
+        `Missão de ${currentRankLabel} cumprida com êxito. +${formatCurrency(cut.netProfit)}${tributeLabel}.`
       );
       checkAndUnlockAchievements(state);
       return {
@@ -7136,7 +7263,6 @@ export function performBusinessAction(
         yearsOwned: 0,
         accountant: null,
         nomineeName,
-        image: tpl.image,
       };
       state.businesses.push(biz);
       state.careerStats.businessesBought += 1;
@@ -7368,7 +7494,7 @@ export function performFinanceAction(
       if (state.police.fugitive) {
         return {
           nextState: state,
-          message: 'Direitos suspensos: foragidos não podem depositar dinheiro no banco. Entregue-se na aba Jurídico para regularizar.',
+          message: 'Direitos suspensos: foragidos não podem depositar dinheiro no banco. Entregue-se à polícia para regularizar sua situação.',
           success: false,
         };
       }
@@ -7970,9 +8096,32 @@ export function performRelationshipAction(
         amount?: number;
         /** Personagem gerado da hierarquia, materializado na primeira interação. */
         personSnapshot?: RelationshipPerson;
+        /** Resultado da conversa com escolhas (ação Conversar). */
+        conversation?: { relationDelta: number; trustDelta: number; closingLine: string };
       }
-    | { type: 'date_new' }
-    | { type: 'make_friend' }
+    | {
+        type: 'date_new';
+        candidate?: {
+          name: string;
+          age: number;
+          personality: string;
+          profession: string;
+          avatar: AvatarConfig;
+        };
+        conversation?: { relationDelta: number; trustDelta: number; closingLine: string };
+      }
+    | {
+        type: 'make_friend';
+        candidate?: {
+          name: string;
+          gender: 'M' | 'F';
+          age: number;
+          personality: string;
+          profession: string;
+          avatar: AvatarConfig;
+        };
+        conversation?: { relationDelta: number; trustDelta: number; closingLine: string };
+      }
     | { type: 'propose_marriage'; personId: string }
     | { type: 'have_child' }
     | { type: 'break_up'; personId: string },
@@ -8140,6 +8289,19 @@ export function performRelationshipAction(
         amount: action.amount,
         rng,
       });
+
+      // Conversa com escolhas: os deltas e a fala final vêm das escolhas do
+      // jogador na cena de conversa, limitados a uma faixa segura.
+      if (action.type === 'talk' && action.conversation) {
+        const clampDelta = (value: number) =>
+          Math.max(-8, Math.min(10, Math.round(value || 0)));
+        resolved.relationDelta = clampDelta(action.conversation.relationDelta);
+        resolved.trustDelta = clampDelta(action.conversation.trustDelta);
+        resolved.dialogue = action.conversation.closingLine;
+        resolved.outcomeText = `Você conversou com ${p.name}.`;
+        resolved.tone =
+          resolved.relationDelta > 0 ? 'positive' : resolved.relationDelta < 0 ? 'negative' : 'neutral';
+      }
 
       if (action.type === 'ask_money') {
         p.lastAskMoneyStep = state.fortnightsElapsed;
@@ -8401,10 +8563,14 @@ export function performRelationshipAction(
         return { nextState: state, message: 'Você já procurou novas amizades nesta rodada.', success: false };
       }
       state.monthlyActivityCounts['make_friend'] = 1;
-      const g: 'M' | 'F' = rng() > 0.5 ? 'F' : 'M';
-      const name = `${g === 'F' ? FEMALE_NAMES[Math.floor(rng() * FEMALE_NAMES.length)] : MALE_NAMES[Math.floor(rng() * MALE_NAMES.length)]} ${LAST_NAMES[Math.floor(rng() * LAST_NAMES.length)]}`;
-      const friendAge = Math.max(5, state.character.age + Math.floor(rng() * 6 - 3));
-      const friendProfession = assignNpcProfession('Amigo(a)', friendAge, g, undefined, undefined, rng);
+      const candidate = action.candidate;
+      const g: 'M' | 'F' = candidate?.gender ?? (rng() > 0.5 ? 'F' : 'M');
+      const name =
+        candidate?.name ||
+        `${g === 'F' ? FEMALE_NAMES[Math.floor(rng() * FEMALE_NAMES.length)] : MALE_NAMES[Math.floor(rng() * MALE_NAMES.length)]} ${LAST_NAMES[Math.floor(rng() * LAST_NAMES.length)]}`;
+      const friendAge = candidate?.age ?? Math.max(5, state.character.age + Math.floor(rng() * 6 - 3));
+      const friendProfession =
+        candidate?.profession || assignNpcProfession('Amigo(a)', friendAge, g, undefined, undefined, rng);
       const friendId = uid('rel', rng);
       const friendMeetPool = state.character.age >= 18 ? FRIEND_MEET_ADULT : FRIEND_MEET_YOUTH;
       const friendScene = friendMeetPool[Math.floor(rng() * friendMeetPool.length)];
@@ -8414,10 +8580,10 @@ export function performRelationshipAction(
         role: 'Amigo(a)',
         gender: g,
         age: friendAge,
-        personality: PERSONALITIES[Math.floor(rng() * PERSONALITIES.length)],
+        personality: candidate?.personality || PERSONALITIES[Math.floor(rng() * PERSONALITIES.length)],
         profession: friendProfession,
-        relation: 62,
-        trust: 55,
+        relation: clamp(62 + (action.conversation?.relationDelta ?? 0), 35, 95),
+        trust: clamp(55 + (action.conversation?.trustDelta ?? 0), 30, 95),
         wealth: getRelationshipWealth({
           id: friendId,
           role: 'Amigo(a)',
@@ -8425,7 +8591,7 @@ export function performRelationshipAction(
           age: friendAge,
         }),
         alive: true,
-        avatar: generateNpcAvatar(g, rng),
+        avatar: candidate?.avatar || generateNpcAvatar(g, rng),
       });
       state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + 5);
       markMonthlyActivity(state, 'hadLeisureOrSocial');
@@ -8445,9 +8611,13 @@ export function performRelationshipAction(
         return { nextState: state, message: `Você já tem um relacionamento com ${formatRelativeName(existingPartner)}.`, success: false };
       }
       state.monthlyActivityCounts['date_new'] = 1;
-      const name = `${FEMALE_NAMES[Math.floor(rng() * FEMALE_NAMES.length)]} ${LAST_NAMES[Math.floor(rng() * LAST_NAMES.length)]}`;
-      const partnerAge = Math.max(18, state.character.age + Math.floor(rng() * 5 - 3));
-      const partnerProfession = assignNpcProfession('Namorada', partnerAge, 'F', undefined, undefined, rng);
+      const candidate = action.candidate;
+      const name =
+        candidate?.name ||
+        `${FEMALE_NAMES[Math.floor(rng() * FEMALE_NAMES.length)]} ${LAST_NAMES[Math.floor(rng() * LAST_NAMES.length)]}`;
+      const partnerAge = candidate?.age ?? Math.max(18, state.character.age + Math.floor(rng() * 5 - 3));
+      const partnerProfession =
+        candidate?.profession || assignNpcProfession('Namorada', partnerAge, 'F', undefined, undefined, rng);
       const partnerId = uid('rel', rng);
       const romanceScene = ROMANCE_MEET_SCENES[Math.floor(rng() * ROMANCE_MEET_SCENES.length)];
       state.relationships.push({
@@ -8456,10 +8626,10 @@ export function performRelationshipAction(
         role: 'Namorada',
         gender: 'F',
         age: partnerAge,
-        personality: PERSONALITIES[Math.floor(rng() * PERSONALITIES.length)],
+        personality: candidate?.personality || PERSONALITIES[Math.floor(rng() * PERSONALITIES.length)],
         profession: partnerProfession,
-        relation: 72,
-        trust: 65,
+        relation: clamp(72 + (action.conversation?.relationDelta ?? 0), 40, 95),
+        trust: clamp(65 + (action.conversation?.trustDelta ?? 0), 35, 95),
         wealth: getRelationshipWealth({
           id: partnerId,
           role: 'Namorada',
@@ -8467,7 +8637,7 @@ export function performRelationshipAction(
           age: partnerAge,
         }),
         alive: true,
-        avatar: generateNpcAvatar('F', rng),
+        avatar: candidate?.avatar || generateNpcAvatar('F', rng),
       });
       state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + 10);
       markMonthlyActivity(state, 'hadLeisureOrSocial');
@@ -9657,7 +9827,6 @@ function migrateSaveState(parsed: GameState): GameState {
     parsed.businesses = parsed.businesses.map((b) => ({
       ...b,
       accountant: b.accountant ?? null,
-      image: BUSINESS_TEMPLATES.find((t) => t.category === b.category)?.image || b.image,
     }));
   }
 

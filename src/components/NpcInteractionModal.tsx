@@ -30,7 +30,9 @@ import {
   RelationshipPerson,
 } from '../game/types';
 import { formatLifeStatus, formatRelativeName, formatRoleForGender } from '../game/grammar';
+import { conversationContextForPerson, ConversationOutcome } from '../game/conversation';
 import { AssaultMethodModal } from './AssaultMethodModal';
+import { ConversationModal } from './ConversationModal';
 import { AvatarPortrait } from './AvatarPortrait';
 import { KillMethodModal } from './KillMethodModal';
 
@@ -46,6 +48,7 @@ interface NpcInteractionModalProps {
       assaultMethod?: AssaultMethodId;
       bodyPart?: BodyPartId;
       amount?: number;
+      conversation?: ConversationOutcome;
     }
   ) => void;
   onProposeMarriage?: () => void;
@@ -69,6 +72,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
   const [showGiftCatalog, setShowGiftCatalog] = useState(false);
   const [moneyMode, setMoneyMode] = useState<'ask_money' | 'give_money' | null>(null);
   const [selectedAmount, setSelectedAmount] = useState<number>(500);
+  const [showConversation, setShowConversation] = useState(false);
 
   const { character, police, finances } = state;
 
@@ -321,7 +325,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                     disabled={talkUsed}
                     onClick={() => {
                       closeSubPanels();
-                      onInteract('talk');
+                      setShowConversation(true);
                     }}
                     className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-lg border border-white/12 bg-[#18181F] hover:border-[#D4AF37]/50 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold text-[#F4F1EA] cursor-pointer text-center"
                   >
@@ -708,5 +712,30 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
     </div>
   );
 
-  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
+  return (
+    <>
+      {typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent}
+      {showConversation && (
+        <ConversationModal
+          person={{
+            name: person.name,
+            age: person.age,
+            gender: person.gender,
+            role: person.role,
+            mafiaRank: person.mafiaRank,
+            orgId: person.orgId,
+            avatar: person.avatar,
+            subtitle: roleLabel,
+          }}
+          context={conversationContextForPerson(person)}
+          title="Conversar"
+          onClose={() => setShowConversation(false)}
+          onFinish={(outcome) => {
+            setShowConversation(false);
+            onInteract('talk', { conversation: outcome });
+          }}
+        />
+      )}
+    </>
+  );
 };

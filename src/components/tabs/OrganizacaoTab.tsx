@@ -104,6 +104,7 @@ interface OrganizacaoTabProps {
     assaultMethod?: AssaultMethodId;
     bodyPart?: BodyPartId;
     amount?: number;
+    conversation?: { relationDelta: number; trustDelta: number; closingLine: string };
   }) => { success: boolean; message: string; feedback?: NpcInteractionFeedback };
 }
 
@@ -1304,6 +1305,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
               assaultMethod: options?.assaultMethod,
               bodyPart: options?.bodyPart,
               amount: options?.amount,
+              conversation: options?.conversation,
             });
             if (result.feedback) setInteractionFeedback(result.feedback);
           }}

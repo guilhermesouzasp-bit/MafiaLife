@@ -62,3 +62,44 @@ export function sanitizeTimelineImpact(impact?: string): string | undefined {
     .filter((p) => p && !ATTR_LOSS_TOKEN_RE.test(p));
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }
+
+export interface TimelineValuePart {
+  kind: 'money' | 'tribute' | 'reputation';
+  text: string;
+}
+
+const TIMELINE_VALUE_RE =
+  /\(\s*30%\s+Tributo\s*:\s*(-\$[\d.]+)\s*\)|30%\s+Tributo\s*:\s*(-\$[\d.]+)|\(\s*([+-]\$[\d.]+)(?:\s+líquidos?)?\s*\)|([+-]\$[\d.]+)|([+-]\d+)\s+Reputação\b/g;
+
+/**
+ * Separa os valores de uma entrada da linha do tempo do texto narrativo:
+ * valor em dinheiro, "30% Tributo" e "+N Reputação" (qualquer valor) saem
+ * dos parênteses e vão para a linha de valores, um ao lado do outro.
+ * Normaliza também registros antigos gravados com parênteses.
+ */
+export function parseTimelineValues(description: string): {
+  text: string;
+  values: TimelineValuePart[];
+} {
+  if (!description) return { text: description, values: [] };
+  const values: TimelineValuePart[] = [];
+  const text = description
+    .replace(TIMELINE_VALUE_RE, (match, tributeParen, tributePlain, moneyParen, moneyPlain, reputation) => {
+      if (tributeParen || tributePlain) {
+        values.push({ kind: 'tribute', text: `30% Tributo: ${tributeParen || tributePlain}` });
+      } else if (moneyParen || moneyPlain) {
+        values.push({ kind: 'money', text: moneyParen || moneyPlain });
+      } else if (reputation) {
+        values.push({ kind: 'reputation', text: `${reputation} Reputação` });
+      }
+      return ' ';
+    })
+    .replace(/\s*·\s*(?=[.,;!?]|$)/g, '')
+    .replace(/^\s*·\s*/g, '')
+    .replace(/·\s*·+/g, '·')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([.,;!?])/g, '$1')
+    .replace(/\.{2,}/g, '.')
+    .trim();
+  return { text, values };
+}

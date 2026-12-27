@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { getMedicalSpecialist } from '../../game/constants';
 import { ensureHealthState } from '../../game/engine';
-import { sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from '../../game/timelineFormat';
+import { parseTimelineValues, sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from '../../game/timelineFormat';
 import { playUiClick } from '../../game/sound';
 import { AttributeDeltaMap, computeLifeStageMeta } from '../../game/uiDeltas';
 import { GameState, NavTab, TimelineCategory, TimelineEntry } from '../../game/types';
@@ -471,7 +471,11 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
               const CatIcon = catMeta.icon;
 
               const cleanImpact = sanitizeTimelineImpact(entry.impact);
-              const cleanDescription = stripAttributeLossesFromTimeline(entry.description);
+              const parsedDescription = parseTimelineValues(
+                stripAttributeLossesFromTimeline(entry.description)
+              );
+              const cleanDescription = parsedDescription.text;
+              const timelineValues = parsedDescription.values;
 
               return (
                 <div
@@ -522,9 +526,34 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-[#B8B3AB] leading-snug sm:leading-relaxed">
-                      {cleanDescription}
-                    </p>
+                    {cleanDescription && (
+                      <p className="text-xs text-[#B8B3AB] leading-snug sm:leading-relaxed">
+                        {cleanDescription}
+                      </p>
+                    )}
+                    {timelineValues.length > 0 && (
+                      <div
+                        data-testid="timeline-values"
+                        className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pt-0.5 font-mono-num text-[11px] sm:text-xs font-semibold"
+                      >
+                        {timelineValues.map((value, valueIdx) => (
+                          <span
+                            key={valueIdx}
+                            className={
+                              value.kind === 'tribute'
+                                ? 'text-red-400'
+                                : value.kind === 'reputation'
+                                ? 'text-[#D4AF37]'
+                                : value.text.startsWith('-')
+                                ? 'text-red-400'
+                                : 'text-emerald-400'
+                            }
+                          >
+                            {value.text}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               );

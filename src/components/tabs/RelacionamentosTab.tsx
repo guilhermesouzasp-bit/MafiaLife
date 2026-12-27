@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {
   AssaultMethodId,
+  AvatarConfig,
   BodyPartId,
   GameState,
   KillMethodId,
@@ -33,9 +34,31 @@ export type RelActionPayload =
       assaultMethod?: AssaultMethodId;
       bodyPart?: BodyPartId;
       amount?: number;
+      conversation?: { relationDelta: number; trustDelta: number; closingLine: string };
     }
-  | { type: 'date_new' }
-  | { type: 'make_friend' }
+  | {
+      type: 'date_new';
+      candidate?: {
+        name: string;
+        age: number;
+        personality: string;
+        profession: string;
+        avatar: AvatarConfig;
+      };
+      conversation?: { relationDelta: number; trustDelta: number; closingLine: string };
+    }
+  | {
+      type: 'make_friend';
+      candidate?: {
+        name: string;
+        gender: 'M' | 'F';
+        age: number;
+        personality: string;
+        profession: string;
+        avatar: AvatarConfig;
+      };
+      conversation?: { relationDelta: number; trustDelta: number; closingLine: string };
+    }
   | { type: 'propose_marriage'; personId: string }
   | { type: 'have_child' }
   | { type: 'break_up'; personId: string };
@@ -331,6 +354,7 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
               assaultMethod: opts?.assaultMethod,
               bodyPart: opts?.bodyPart,
               amount: opts?.amount,
+              conversation: opts?.conversation,
             });
             if (res.feedback) {
               setLastFeedback(res.feedback);

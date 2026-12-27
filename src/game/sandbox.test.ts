@@ -77,9 +77,13 @@ test('2 starting origins initialize distinct cash, rank, suspicion, New Nort cit
   assert.equal(assocSingle.sandbox?.currentDistrict, 'orkle');
   assert.equal(assocSingle.membership?.rank, 'Associado');
   assert.equal(assocSingle.relationships.length, 0);
-  assert.equal(assocSingle.character.attributes.saude, 100);
-  assert.equal(assocSingle.character.attributes.felicidade, 100);
-  assert.equal(assocSingle.character.attributes.inteligencia, 100);
+  for (const value of [
+    assocSingle.character.attributes.saude,
+    assocSingle.character.attributes.felicidade,
+    assocSingle.character.attributes.inteligencia,
+  ]) {
+    assert.ok(Number.isInteger(value) && value >= 0 && value <= 100);
+  }
   assert.equal(assocSingle.character.attributes.reputacao, 0);
   assert.ok(assocSingle.police.suspicion > 0);
   assert.equal(assocSingle.clothingUnlocked, true);
@@ -103,15 +107,18 @@ test('2 starting origins initialize distinct cash, rank, suspicion, New Nort cit
   assert.equal(movedHeir.success, true);
   assert.equal(movedHeir.nextState.sandbox?.currentDistrict, 'atlantic');
 
-  // Verify initial timeline backstory includes district, solo status, and new empire motivation line
+  // História inicial: nasceu na cidade e entrou para a Família por dinheiro e poder
   const singleStory = assocSingle.timeline[0]?.description || '';
   assert.ok(singleStory.includes('Orkle'));
-  assert.ok(singleStory.includes('completamente sozinho'));
+  assert.ok(!singleStory.includes('completamente sozinho'));
+  assert.ok(!singleStory.includes('chegou'));
+  assert.ok(singleStory.includes('dinheiro e pelo poder'));
   assert.ok(singleStory.includes('construir o próprio império em New Nort.'));
 
   const famStory = assocFamily.timeline[0]?.description || '';
   assert.ok(famStory.includes('Bronx'));
-  assert.ok(famStory.includes('completamente sozinho'));
+  assert.ok(!famStory.includes('completamente sozinho'));
+  assert.ok(famStory.includes('dinheiro e pelo poder'));
   assert.ok(famStory.includes('construir o próprio império em New Nort.'));
 
   // Verify document fraud starting timer is 5s
@@ -339,11 +346,15 @@ test('elderly parents, district-to-family auto-mapping, Nort Dange rename, flee 
   );
   assert.equal(atlanticLife.membership?.orgId, 'belladonna');
 
-  // 4) Sandbox adult starts completely solo (no parents/spouse/children) with 100/100/100/0 attributes
+  // 4) Sandbox adult starts completely solo; saúde/felicidade/inteligência aleatórias, reputação 0
   assert.equal(orkleLife.relationships.length, 0);
-  assert.equal(orkleLife.character.attributes.saude, 100);
-  assert.equal(orkleLife.character.attributes.felicidade, 100);
-  assert.equal(orkleLife.character.attributes.inteligencia, 100);
+  for (const value of [
+    orkleLife.character.attributes.saude,
+    orkleLife.character.attributes.felicidade,
+    orkleLife.character.attributes.inteligencia,
+  ]) {
+    assert.ok(Number.isInteger(value) && value >= 0 && value <= 100);
+  }
   assert.equal(orkleLife.character.attributes.reputacao, 0);
 
   // 5) Denied promotion message does not specify missing requirements

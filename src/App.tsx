@@ -505,6 +505,29 @@ export default function App() {
     });
     playCalendarFlip();
     setGameState(nextState);
+    // Julgamento automático de processo vencido: cena do juiz falando a sentença.
+    if (nextState.pendingTrialCutscene) {
+      const cutscene = nextState.pendingTrialCutscene;
+      const judgeContact = nextState.police.politicalContacts?.find((contact) => contact.id === 'juiz');
+      setPendingTrial({
+        data: {
+          judgeName: judgeContact?.name || 'Arthur Nóbrega',
+          charge: cutscene.charge,
+          charges: cutscene.charges,
+          lawyerName: cutscene.lawyerName,
+          acquitted: cutscene.acquitted,
+          sentencedLife: cutscene.sentencedLife,
+          assetsConfiscated: cutscene.assetsConfiscated,
+          verdictMessage: cutscene.verdictMessage,
+          penaltyLabel: cutscene.penaltyLabel,
+          bailGranted: cutscene.bailGranted,
+          bailAmount: cutscene.bailAmount,
+        },
+        nextState: { ...nextState, pendingTrialCutscene: null },
+        message: cutscene.verdictMessage,
+        success: cutscene.acquitted,
+      });
+    }
     setActiveTab('vida');
     setMobileMenuOpen(false);
     const diff = triggerDeltaEffects(gameState, nextState);

@@ -1923,6 +1923,9 @@ export function summarizeDocumentFraud(params: {
   };
 }
 
+/** Teto de ganho do Roubo de Carros, distribuído pela dificuldade dos alvos. */
+export const CAR_THEFT_MAX_REWARD = 10000;
+
 export interface CarTheftTarget {
   id: string;
   name: string;
@@ -1942,7 +1945,7 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     year: 1994,
     district: 'Corino',
     image: assetPath('/assets/isometric/veh_uno_1994.png'),
-    baseReward: 1450,
+    baseReward: 2600,
     riskLabel: 'Alarme Simples',
     timeLimitSec: 10,
     wireCount: 4,
@@ -1953,7 +1956,7 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     year: 1977,
     district: 'Nort Dange',
     image: assetPath('/assets/isometric/veh_chevette_1977.png'),
-    baseReward: 2150,
+    baseReward: 4000,
     riskLabel: 'Trava Mecânica',
     timeLimitSec: 9,
     wireCount: 4,
@@ -1964,7 +1967,7 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     year: 1986,
     district: 'Bronx',
     image: assetPath('/assets/isometric/veh_gol_gt_1986.png'),
-    baseReward: 3200,
+    baseReward: 5500,
     riskLabel: 'Alarme de Rua',
     timeLimitSec: 8,
     wireCount: 4,
@@ -1975,7 +1978,7 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     year: 1979,
     district: 'Atlantic',
     image: assetPath('/assets/isometric/veh_opala_1979.png'),
-    baseReward: 4200,
+    baseReward: 7000,
     riskLabel: 'Segurança Média',
     timeLimitSec: 7,
     wireCount: 5,
@@ -1986,7 +1989,7 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     year: 2001,
     district: 'Orkle',
     image: assetPath('/assets/isometric/veh_civic_2001.png'),
-    baseReward: 5300,
+    baseReward: 8500,
     riskLabel: 'Imobilizador',
     timeLimitSec: 6,
     wireCount: 5,
@@ -1997,7 +2000,7 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     year: 1996,
     district: 'Atlantic',
     image: assetPath('/assets/isometric/veh_omega_1996.png'),
-    baseReward: 6800,
+    baseReward: 10000,
     riskLabel: 'Alarme Premium',
     timeLimitSec: 5,
     wireCount: 5,
@@ -2036,8 +2039,10 @@ export function computeCrimePayout(
   };
 }
 
-/** Teto de reputação ganha por mini-game de crime, distribuído pela dificuldade:
- * extorsão 1 · fraude 2 · roubo de carros 3 · contrabando 4 · assalto a cofre 5. */
+/** Reputação ganha por mini-game de crime, na ordem definida por Guilherme:
+ * Fraude Documental +1 · Roubo de Carros +2 · Desvio de Carga +3 ·
+ * Extorsão +4 · Invasão a Cofre Privado +5. Os ganhos em dinheiro seguem
+ * a mesma ordem crescente. */
 export const CRIME_REPUTATION_MAX = 5;
 
 export const PETTY_CRIME_CONFIGS: Record<
@@ -2062,12 +2067,12 @@ export const PETTY_CRIME_CONFIGS: Record<
   // referência quando a ação é resolvida sem o mini-game.
   furto: {
     label: 'Extorsão',
-    reward: 3500,
+    reward: 11000,
     heat: 14,
     risk: 0.35,
     riskLabel: 'Risco Moderado',
-    orgRepGain: 1,
-    personalRepGain: 1,
+    orgRepGain: 4,
+    personalRepGain: 4,
     failRepLoss: 4,
     minMult: 0.65,
     maxMult: 1.75,
@@ -2078,39 +2083,39 @@ export const PETTY_CRIME_CONFIGS: Record<
     heat: 15,
     risk: 0.34,
     riskLabel: 'Risco Moderado',
-    orgRepGain: 2,
-    personalRepGain: 2,
+    orgRepGain: 1,
+    personalRepGain: 1,
     failRepLoss: 4,
     minMult: 1.1,
     maxMult: 1.5,
   },
   roubo_carro: {
     label: 'Roubo de Carros',
-    reward: 3400,
+    reward: 5500,
     heat: 17,
     risk: 0.36,
     riskLabel: 'Risco Moderado-Alto',
-    orgRepGain: 3,
-    personalRepGain: 3,
+    orgRepGain: 2,
+    personalRepGain: 2,
     failRepLoss: 5,
     minMult: 0.85,
     maxMult: 1.25,
   },
   contrabando: {
     label: 'Desvio de Carga',
-    reward: 4800,
+    reward: 9000,
     heat: 19,
     risk: 0.39,
     riskLabel: 'Risco Alto',
-    orgRepGain: 4,
-    personalRepGain: 4,
+    orgRepGain: 3,
+    personalRepGain: 3,
     failRepLoss: 6,
     minMult: 0.65,
     maxMult: 1.65,
   },
   assalto: {
     label: 'Invasão a Cofre Privado',
-    reward: 11500,
+    reward: 16000,
     heat: 28,
     risk: 0.48,
     riskLabel: 'Risco Extremo',
