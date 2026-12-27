@@ -227,51 +227,52 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-          <div className="rounded-lg border border-white/8 bg-[#17171D] px-3 py-2.5">
-            <div className="text-[11px] text-[#9C978E] leading-tight">Imóveis</div>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-2 mt-0.5">
-              <span className="font-mono-num text-lg font-bold text-[#F4F1EA] leading-tight">
+        {/* Cada informação em uma linha só, uma embaixo da outra */}
+        <div className="rounded-lg border border-white/8 bg-[#17171D] divide-y divide-white/8">
+          <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+            <span className="text-xs text-[#9C978E]">Imóveis</span>
+            <span className="flex items-baseline gap-2">
+              <span className="font-mono-num text-base font-bold text-[#F4F1EA] leading-tight">
                 {finances.properties.length}
               </span>
               <span className="font-mono-num text-[11px] text-[#A6A199] whitespace-nowrap">
                 {formatCurrency(propertiesTotal)}
               </span>
-            </div>
+            </span>
           </div>
 
-          <div className="rounded-lg border border-white/8 bg-[#17171D] px-3 py-2.5">
-            <div className="text-[11px] text-[#9C978E] leading-tight">Veículos</div>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-2 mt-0.5">
-              <span className="font-mono-num text-lg font-bold text-[#D4AF37] leading-tight">
+          <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+            <span className="text-xs text-[#9C978E]">Veículos</span>
+            <span className="flex items-baseline gap-2">
+              <span className="font-mono-num text-base font-bold text-[#D4AF37] leading-tight">
                 {finances.vehicles.length}
               </span>
               <span className="font-mono-num text-[11px] text-[#A6A199] whitespace-nowrap">
                 {formatCurrency(vehiclesTotal)}
               </span>
-            </div>
+            </span>
           </div>
 
-          <div className="rounded-lg border border-white/8 bg-[#17171D] px-3 py-2.5">
-            <div className="text-[11px] text-[#9C978E] leading-tight">Vagas de Garagem</div>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-2 mt-0.5">
-              <span className="font-mono-num text-lg font-bold text-emerald-400 leading-tight whitespace-nowrap">
+          <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+            <span className="text-xs text-[#9C978E]">Vagas de Garagem</span>
+            <span className="flex items-baseline gap-2">
+              <span className="font-mono-num text-base font-bold text-emerald-400 leading-tight whitespace-nowrap">
                 {garageStats.usedSlots}/{garageStats.totalSlots}
               </span>
               <span className="text-[11px] text-[#A6A199] whitespace-nowrap">
                 {garageStats.freeSlots} {garageStats.freeSlots === 1 ? 'vaga livre' : 'vagas livres'}
               </span>
-            </div>
+            </span>
           </div>
 
-          <div className="rounded-lg border border-[#D4AF37]/30 bg-[#17171D] px-3 py-2.5 col-span-2 lg:col-span-1">
-            <div className="text-[11px] text-[#9C978E] leading-tight">Valor Patrimonial</div>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-2 mt-0.5">
-              <span className="font-mono-num text-lg font-bold text-[#D4AF37] leading-tight whitespace-nowrap">
+          <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+            <span className="text-xs text-[#9C978E]">Valor Patrimonial</span>
+            <span className="flex items-baseline gap-2">
+              <span className="font-mono-num text-base font-bold text-[#D4AF37] leading-tight whitespace-nowrap">
                 {formatCurrency(totalPatrimonio)}
               </span>
               <span className="text-[11px] text-[#A6A199]">Imóveis e veículos</span>
-            </div>
+            </span>
           </div>
         </div>
       </section>

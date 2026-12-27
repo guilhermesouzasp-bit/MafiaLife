@@ -50,6 +50,138 @@ export const ROULETTE_RED_NUMBERS: readonly number[] = [
 
 const ROULETTE_RED_SET: ReadonlySet<number> = new Set(ROULETTE_RED_NUMBERS);
 
+/* ----------------------------------------------------------------------------
+ * Geometria angular da roda: fonte única da verdade entre o sorteio e a cena
+ * tridimensional.
+ *
+ * Convenção de ângulos (a mesma usada pela cena em Three.js): o ângulo de um
+ * ponto da roda é medido em radianos ao redor do eixo vertical, de modo que
+ * sua posição no plano horizontal é (raio * seno do ângulo, raio * cosseno do
+ * ângulo). Girar o rotor por um ângulo soma esse ângulo ao ângulo de todas as
+ * casas. A casa de índice i na ordem europeia tem centro no ângulo local
+ * i * (2π / 37); portanto, com o rotor girado de R, o centro dela está no
+ * ângulo mundial R + i * (2π / 37), e a bolinha parada no ângulo mundial B
+ * está na casa cujo centro é o mais próximo de B - R. Número e cor exibidos
+ * derivam sempre dessa relação, nunca de um cálculo paralelo.
+ * -------------------------------------------------------------------------- */
+
+export const ROULETTE_POCKET_COUNT = ROULETTE_WHEEL_ORDER.length;
+
+export const ROULETTE_POCKET_ANGLE_RADIANS = (Math.PI * 2) / ROULETTE_POCKET_COUNT;
+
+const FULL_TURN_RADIANS = Math.PI * 2;
+
+/** Normaliza um ângulo em radianos para o intervalo de zero até uma volta completa. */
+export function normalizeAngleRadians(angleRadians: number): number {
+  const normalized = angleRadians % FULL_TURN_RADIANS;
+  return normalized < 0 ? normalized + FULL_TURN_RADIANS : normalized;
+}
+
+/** Posição do número na ordem europeia da roda (zero verde no índice zero). */
+export function getRoulettePocketIndex(drawnNumber: number): number {
+  if (!isValidRouletteNumber(drawnNumber)) {
+    throw new RangeError('O número da roleta deve ser um inteiro entre zero e trinta e seis.');
+  }
+  return ROULETTE_WHEEL_ORDER.indexOf(drawnNumber);
+}
+
+/**
+ * Ângulo mundial do centro da casa do número informado, dado o ângulo atual
+ * do rotor. É exatamente onde a bolinha deve parar para cair nessa casa.
+ */
+export function getRoulettePocketCenterAngleRadians(
+  drawnNumber: number,
+  rotorAngleRadians: number
+): number {
+  return rotorAngleRadians + getRoulettePocketIndex(drawnNumber) * ROULETTE_POCKET_ANGLE_RADIANS;
+}
+
+/**
+ * Número da casa onde a bolinha está, derivado somente do ângulo mundial da
+ * bolinha e do ângulo do rotor: a casa de centro mais próximo do ângulo
+ * relativo da bolinha. Fronteiras exatas entre duas casas resolvem para a
+ * casa seguinte na ordem da roda.
+ */
+export function getRouletteNumberAtAngle(
+  ballAngleRadians: number,
+  rotorAngleRadians: number
+): number {
+  const relativeAngle = normalizeAngleRadians(ballAngleRadians - rotorAngleRadians);
+  const pocketIndex =
+    Math.round(relativeAngle / ROULETTE_POCKET_ANGLE_RADIANS) % ROULETTE_POCKET_COUNT;
+  return ROULETTE_WHEEL_ORDER[pocketIndex];
+}
+
+/** Cor da casa onde a bolinha está, derivada dos mesmos ângulos. */
+export function getRouletteColorAtAngle(
+  ballAngleRadians: number,
+  rotorAngleRadians: number
+): RouletteColor {
+  return getRouletteColor(getRouletteNumberAtAngle(ballAngleRadians, rotorAngleRadians));
+}
+
+export interface RouletteSpinPlan {
+  drawnNumber: number;
+  pocketIndex: number;
+  /** Ângulo do rotor no início e no fim do giro (o rotor avança no sentido positivo). */
+  rotorStartAngleRadians: number;
+  rotorEndAngleRadians: number;
+  /** Ângulo da bolinha no início e no fim (a bolinha orbita no sentido contrário). */
+  ballStartAngleRadians: number;
+  ballEndAngleRadians: number;
+}
+
+/**
+ * Planeja os ângulos finais de um giro de forma determinística: o rotor
+ * avança pelo menos o número de voltas pedido mais um deslocamento extra, e
+ * a bolinha orbita no sentido contrário pelo menos o número de voltas pedido,
+ * terminando exatamente sobre o centro da casa sorteada. Como o ângulo final
+ * da bolinha é construído a partir do ângulo final do rotor somado ao centro
+ * da casa, `getRouletteNumberAtAngle(ballEnd, rotorEnd)` é sempre o número
+ * sorteado, com a cor correspondente.
+ */
+export function planRouletteSpin(options: {
+  drawnNumber: number;
+  currentRotorAngleRadians: number;
+  currentBallAngleRadians: number;
+  rotorTurns?: number;
+  ballTurns?: number;
+  rotorExtraAngleRadians?: number;
+}): RouletteSpinPlan {
+  const {
+    drawnNumber,
+    currentRotorAngleRadians,
+    currentBallAngleRadians,
+    rotorTurns = 3,
+    ballTurns = 5,
+    rotorExtraAngleRadians = 0,
+  } = options;
+  const pocketIndex = getRoulettePocketIndex(drawnNumber);
+
+  const rotorStartAngleRadians = currentRotorAngleRadians;
+  const rotorEndAngleRadians =
+    rotorStartAngleRadians +
+    Math.max(0, rotorTurns) * FULL_TURN_RADIANS +
+    normalizeAngleRadians(rotorExtraAngleRadians);
+
+  const targetBallAngleModulo = normalizeAngleRadians(
+    getRoulettePocketCenterAngleRadians(drawnNumber, rotorEndAngleRadians)
+  );
+  const ballStartAngleRadians = currentBallAngleRadians;
+  const ballTravelLimit = ballStartAngleRadians - Math.max(0, ballTurns) * FULL_TURN_RADIANS;
+  const backwardsRemainder = normalizeAngleRadians(ballTravelLimit - targetBallAngleModulo);
+  const ballEndAngleRadians = ballTravelLimit - backwardsRemainder;
+
+  return {
+    drawnNumber,
+    pocketIndex,
+    rotorStartAngleRadians,
+    rotorEndAngleRadians,
+    ballStartAngleRadians,
+    ballEndAngleRadians,
+  };
+}
+
 export function isValidRouletteNumber(value: number): boolean {
   return Number.isInteger(value) && value >= 0 && value <= 36;
 }
@@ -278,6 +410,73 @@ export function evaluateSlotSymbols(
     };
   }
   return { outcomeKind: 'semPremio', winningSymbol: null, payoutMultiplier: 0 };
+}
+
+/* ----------------------------------------------------------------------------
+ * Geometria dos cilindros do caça-níquel: fonte única da verdade entre o
+ * símbolo sorteado, a rotação final de cada cilindro e a linha de pagamento.
+ *
+ * Cada cilindro tem faces planas ao redor do eixo horizontal. A face de
+ * índice i tem centro no ângulo i * (2π / faces) medido a partir da frente
+ * da máquina; girar o cilindro de G em torno do eixo horizontal leva essa
+ * face para o ângulo i * (2π / faces) - G, de modo que ela fica exatamente
+ * de frente para o jogador quando G é congruente a i * (2π / faces). A faixa
+ * do símbolo central tem meia-altura igual ao raio do cilindro multiplicado
+ * pelo seno de meio passo angular: é nessa altura exata, acima e abaixo do
+ * centro, que as linhas douradas da linha de pagamento devem ficar para
+ * emoldurar o símbolo retornado sem cortá-lo nem sobrar.
+ * -------------------------------------------------------------------------- */
+
+export function getSlotReelFaceAngleRadians(faceIndex: number, facesPerReel: number): number {
+  if (!Number.isInteger(facesPerReel) || facesPerReel <= 0) {
+    throw new RangeError('O cilindro do caça-níquel deve ter um número inteiro positivo de faces.');
+  }
+  return normalizeAngleRadians(faceIndex * (FULL_TURN_RADIANS / facesPerReel));
+}
+
+/** Índice da face que está de frente para o jogador, dada a rotação do cilindro. */
+export function getSlotReelFaceIndexAtRotation(
+  reelRotationRadians: number,
+  facesPerReel: number
+): number {
+  if (!Number.isInteger(facesPerReel) || facesPerReel <= 0) {
+    throw new RangeError('O cilindro do caça-níquel deve ter um número inteiro positivo de faces.');
+  }
+  const step = FULL_TURN_RADIANS / facesPerReel;
+  return Math.round(normalizeAngleRadians(reelRotationRadians) / step) % facesPerReel;
+}
+
+/**
+ * Rotação final determinística de um cilindro: avança pelo menos o número de
+ * voltas pedido a partir da rotação atual e para exatamente com a face alvo
+ * de frente para o jogador, no centro da linha de pagamento.
+ */
+export function planSlotReelRotation(options: {
+  faceIndex: number;
+  facesPerReel: number;
+  currentRotationRadians: number;
+  fullTurns?: number;
+}): number {
+  const { faceIndex, facesPerReel, currentRotationRadians, fullTurns = 3 } = options;
+  const targetAngle = getSlotReelFaceAngleRadians(faceIndex, facesPerReel);
+  const travelLimit = currentRotationRadians + Math.max(0, fullTurns) * FULL_TURN_RADIANS;
+  const remainder = normalizeAngleRadians(targetAngle - travelLimit);
+  return travelLimit + remainder;
+}
+
+/**
+ * Meia-altura exata da faixa do símbolo central: distância do centro da
+ * janela até cada linha dourada da linha de pagamento, para o raio e o
+ * número de faces do cilindro informados.
+ */
+export function getSlotPaylineHalfHeight(reelRadius: number, facesPerReel: number): number {
+  if (!Number.isFinite(reelRadius) || reelRadius <= 0) {
+    throw new RangeError('O raio do cilindro do caça-níquel deve ser positivo.');
+  }
+  if (!Number.isInteger(facesPerReel) || facesPerReel <= 0) {
+    throw new RangeError('O cilindro do caça-níquel deve ter um número inteiro positivo de faces.');
+  }
+  return reelRadius * Math.sin(Math.PI / facesPerReel);
 }
 
 function drawSlotSymbol(rng: () => number): SlotSymbolId {

@@ -1246,7 +1246,8 @@ export function isSafeDialHit(current: number, target: number, tolerance = 0): b
 }
 
 /* ============================================================================
- * MINIGAME: BATEDOR DE CARTEIRA (1ª PESSOA NO BOLSO TRASEIRO DO NPC)
+ * MINI-GAME LEGADO DE FURTO EM PRIMEIRA PESSOA (somente modo de teste;
+ * o crime jogável da chave 'furto' hoje é a Extorsão, ver extortion.ts)
  * ============================================================================ */
 
 export const PICKPOCKET_DURATION_SEC = 10;
@@ -2013,7 +2014,7 @@ export function computeCrimePayout(
 }
 
 /** Teto de reputação ganha por mini-game de crime, distribuído pela dificuldade:
- * furto 1 · fraude 2 · roubo de carros 3 · contrabando 4 · assalto a cofre 5. */
+ * extorsão 1 · fraude 2 · roubo de carros 3 · contrabando 4 · assalto a cofre 5. */
 export const CRIME_REPUTATION_MAX = 5;
 
 export const PETTY_CRIME_CONFIGS: Record<
@@ -2031,17 +2032,22 @@ export const PETTY_CRIME_CONFIGS: Record<
     maxMult: number;
   }
 > = {
+  // A chave interna continua 'furto' para preservar saves e histórico antigos;
+  // o crime exibido ao jogador é a Extorsão de comércios (ver extortion.ts).
+  // O pagamento inicial e o valor mensal vêm do valor exigido no mini-game
+  // (entre $1.000 e $10.000), via baseRewardOverride; reward é o valor de
+  // referência quando a ação é resolvida sem o mini-game.
   furto: {
-    label: 'Batedor de Carteiras',
-    reward: 320,
-    heat: 9,
-    risk: 0.28,
-    riskLabel: 'Risco Baixo',
+    label: 'Extorsão',
+    reward: 3500,
+    heat: 14,
+    risk: 0.35,
+    riskLabel: 'Risco Moderado',
     orgRepGain: 1,
     personalRepGain: 1,
-    failRepLoss: 2,
-    minMult: 1.15,
-    maxMult: 1.45,
+    failRepLoss: 4,
+    minMult: 0.65,
+    maxMult: 1.75,
   },
   fraude: {
     label: 'Fraude Documental',

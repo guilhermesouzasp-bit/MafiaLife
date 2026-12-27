@@ -910,8 +910,8 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
                   data-testid="gym-plates-per-side"
                   data-plates-per-side={strengthInfo.platesPerSide}
                 >
-                  <rect x="98" y={barY - 9.5} width="8" height="19" rx="2" fill="#D4AF37" />
-                  <rect x="334" y={barY - 9.5} width="8" height="19" rx="2" fill="#D4AF37" />
+                  <rect x="98" y={barY - 9.5} width="8" height="19" rx="2" fill="#52525B" />
+                  <rect x="334" y={barY - 9.5} width="8" height="19" rx="2" fill="#52525B" />
 
                   {Array.from({ length: strengthInfo.platesPerSide }).map((_, idx) => {
                     const plateW = Math.max(10, 15 - idx);
@@ -919,16 +919,8 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
                     const plateY = barY - plateH / 2;
                     const leftX = 83 - idx * 14;
                     const rightX = 342 + idx * 14;
-                    const strokeColor =
-                      idx === 0
-                        ? '#D4AF37'
-                        : idx === 1
-                        ? '#991B1B'
-                        : idx === 2
-                        ? '#E5E7EB'
-                        : idx === 3
-                        ? '#F59E0B'
-                        : '#10B981';
+                    // Anilhas de ferro, sem bordinhas coloridas: visual sóbrio.
+                    const strokeColor = '#3A3A42';
                     return (
                       <g key={idx}>
                         <rect

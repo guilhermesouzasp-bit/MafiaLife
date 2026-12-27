@@ -2,6 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CASINO_MINIMUM_STAKE,
+  ROULETTE_POCKET_ANGLE_RADIANS,
+  ROULETTE_POCKET_COUNT,
   ROULETTE_RED_NUMBERS,
   ROULETTE_WHEEL_ORDER,
   SLOT_PAIR_MULTIPLIER,
@@ -9,9 +11,19 @@ import {
   describeRouletteBet,
   evaluateSlotSymbols,
   getRouletteColor,
+  getRouletteColorAtAngle,
+  getRouletteNumberAtAngle,
   getRouletteParity,
   getRoulettePayoutMultiplier,
+  getRoulettePocketCenterAngleRadians,
+  getRoulettePocketIndex,
+  getSlotPaylineHalfHeight,
+  getSlotReelFaceAngleRadians,
+  getSlotReelFaceIndexAtRotation,
   isValidCasinoStake,
+  normalizeAngleRadians,
+  planRouletteSpin,
+  planSlotReelRotation,
   resolveRouletteBet,
   resolveSlotMachineBet,
 } from './casinoGames';
@@ -192,6 +204,182 @@ describe('Roleta europeia: resolução das apostas', () => {
       () => resolveRouletteBet(100, { kind: 'cor', color: 'vermelho' }, 40),
       RangeError
     );
+  });
+});
+
+describe('Roleta europeia: coerência entre ângulo final e casa indicada', () => {
+  const rotorAngles = [0, 0.37, Math.PI / 3, Math.PI, -2.9, 25.4, -100.75];
+
+  it('todas as trinta e sete casas: centro da casa devolve o próprio número e a própria cor', () => {
+    assert.equal(ROULETTE_POCKET_COUNT, 37);
+    for (let drawnNumber = 0; drawnNumber <= 36; drawnNumber += 1) {
+      for (const rotorAngle of rotorAngles) {
+        const ballAngle = getRoulettePocketCenterAngleRadians(drawnNumber, rotorAngle);
+        assert.equal(
+          getRouletteNumberAtAngle(ballAngle, rotorAngle),
+          drawnNumber,
+          `número ${drawnNumber} com rotor em ${rotorAngle}`
+        );
+        assert.equal(
+          getRouletteColorAtAngle(ballAngle, rotorAngle),
+          getRouletteColor(drawnNumber),
+          `cor do número ${drawnNumber} com rotor em ${rotorAngle}`
+        );
+      }
+    }
+  });
+
+  it('o índice da casa segue a ordem europeia da roda', () => {
+    ROULETTE_WHEEL_ORDER.forEach((drawnNumber, pocketIndex) => {
+      assert.equal(getRoulettePocketIndex(drawnNumber), pocketIndex);
+    });
+    assert.equal(getRoulettePocketIndex(0), 0);
+    assert.equal(getRoulettePocketIndex(32), 1);
+    assert.equal(getRoulettePocketIndex(26), 36);
+  });
+
+  it('dentro da casa, perto das bordas, o número continua sendo o da casa', () => {
+    const halfPocket = ROULETTE_POCKET_ANGLE_RADIANS / 2;
+    for (let drawnNumber = 0; drawnNumber <= 36; drawnNumber += 1) {
+      const rotorAngle = 1.234;
+      const center = getRoulettePocketCenterAngleRadians(drawnNumber, rotorAngle);
+      for (const offset of [-halfPocket + 1e-9, -halfPocket / 2, 0, halfPocket / 2, halfPocket - 1e-9]) {
+        assert.equal(getRouletteNumberAtAngle(center + offset, rotorAngle), drawnNumber);
+        assert.equal(
+          getRouletteColorAtAngle(center + offset, rotorAngle),
+          getRouletteColor(drawnNumber)
+        );
+      }
+    }
+  });
+
+  it('logo além da borda, o número passa a ser o da casa vizinha na ordem da roda', () => {
+    const halfPocket = ROULETTE_POCKET_ANGLE_RADIANS / 2;
+    for (let pocketIndex = 0; pocketIndex < ROULETTE_POCKET_COUNT; pocketIndex += 1) {
+      const drawnNumber = ROULETTE_WHEEL_ORDER[pocketIndex];
+      const rotorAngle = -0.87;
+      const center = getRoulettePocketCenterAngleRadians(drawnNumber, rotorAngle);
+      const nextNumber = ROULETTE_WHEEL_ORDER[(pocketIndex + 1) % ROULETTE_POCKET_COUNT];
+      const previousNumber =
+        ROULETTE_WHEEL_ORDER[(pocketIndex + ROULETTE_POCKET_COUNT - 1) % ROULETTE_POCKET_COUNT];
+      assert.equal(
+        getRouletteNumberAtAngle(center + halfPocket + 1e-6, rotorAngle),
+        nextNumber
+      );
+      assert.equal(
+        getRouletteNumberAtAngle(center - halfPocket - 1e-6, rotorAngle),
+        previousNumber
+      );
+    }
+  });
+
+  it('o plano de giro termina exatamente na casa sorteada, para todas as casas', () => {
+    const startPairs: Array<[number, number]> = [
+      [0, 0],
+      [2.5, -7.25],
+      [-40.2, 130.9],
+      [1000.5, -999.25],
+    ];
+    const extras = [0, 0.01, 1.7, Math.PI, 6.28];
+    for (let drawnNumber = 0; drawnNumber <= 36; drawnNumber += 1) {
+      for (const [rotorStart, ballStart] of startPairs) {
+        for (const rotorExtraAngleRadians of extras) {
+          const plan = planRouletteSpin({
+            drawnNumber,
+            currentRotorAngleRadians: rotorStart,
+            currentBallAngleRadians: ballStart,
+            rotorTurns: 3,
+            ballTurns: 5,
+            rotorExtraAngleRadians,
+          });
+          // A bolinha para sobre o centro da casa sorteada: o ângulo relativo
+          // final é o índice da casa multiplicado pelo passo angular.
+          const relativeEnd = normalizeAngleRadians(
+            plan.ballEndAngleRadians - plan.rotorEndAngleRadians
+          );
+          const expectedRelative = normalizeAngleRadians(
+            plan.pocketIndex * ROULETTE_POCKET_ANGLE_RADIANS
+          );
+          assert.ok(
+            Math.abs(normalizeAngleRadians(relativeEnd - expectedRelative + Math.PI) - Math.PI) < 1e-9,
+            `casa ${drawnNumber}: ângulo relativo final ${relativeEnd} diferente de ${expectedRelative}`
+          );
+          // E a leitura ângulo → casa devolve número e cor sorteados.
+          assert.equal(
+            getRouletteNumberAtAngle(plan.ballEndAngleRadians, plan.rotorEndAngleRadians),
+            drawnNumber
+          );
+          assert.equal(
+            getRouletteColorAtAngle(plan.ballEndAngleRadians, plan.rotorEndAngleRadians),
+            getRouletteColor(drawnNumber)
+          );
+          // Rotor avança pelo menos três voltas; bolinha orbita ao contrário
+          // pelo menos cinco voltas.
+          assert.ok(plan.rotorEndAngleRadians - plan.rotorStartAngleRadians >= 3 * Math.PI * 2);
+          assert.ok(plan.ballStartAngleRadians - plan.ballEndAngleRadians >= 5 * Math.PI * 2);
+          assert.ok(plan.ballStartAngleRadians - plan.ballEndAngleRadians < 6 * Math.PI * 2);
+        }
+      }
+    }
+  });
+
+  it('giros consecutivos encadeados continuam coerentes casa a casa', () => {
+    let rotorAngle = 0;
+    let ballAngle = 0;
+    for (let spin = 0; spin < 74; spin += 1) {
+      const drawnNumber = ROULETTE_WHEEL_ORDER[spin % ROULETTE_POCKET_COUNT];
+      const plan = planRouletteSpin({
+        drawnNumber,
+        currentRotorAngleRadians: rotorAngle,
+        currentBallAngleRadians: ballAngle,
+        rotorExtraAngleRadians: (spin * 0.61803398875) % (Math.PI * 2),
+      });
+      assert.equal(
+        getRouletteNumberAtAngle(plan.ballEndAngleRadians, plan.rotorEndAngleRadians),
+        drawnNumber
+      );
+      assert.equal(
+        getRouletteColorAtAngle(plan.ballEndAngleRadians, plan.rotorEndAngleRadians),
+        getRouletteColor(drawnNumber)
+      );
+      rotorAngle = plan.rotorEndAngleRadians;
+      ballAngle = plan.ballEndAngleRadians;
+    }
+  });
+});
+
+describe('Caça-níquel: geometria dos cilindros e da linha de pagamento', () => {
+  it('toda face para exatamente de frente ao fim da rotação planejada', () => {
+    const facesPerReel = 12;
+    for (let faceIndex = 0; faceIndex < facesPerReel; faceIndex += 1) {
+      for (const currentRotation of [0, 1.3, -8.9, 250.75]) {
+        const endRotation = planSlotReelRotation({
+          faceIndex,
+          facesPerReel,
+          currentRotationRadians: currentRotation,
+          fullTurns: 4,
+        });
+        assert.equal(getSlotReelFaceIndexAtRotation(endRotation, facesPerReel), faceIndex);
+        assert.ok(endRotation - currentRotation >= 4 * Math.PI * 2);
+        assert.ok(endRotation - currentRotation < 5 * Math.PI * 2);
+        const targetAngle = getSlotReelFaceAngleRadians(faceIndex, facesPerReel);
+        assert.ok(
+          Math.abs(normalizeAngleRadians(endRotation - targetAngle + Math.PI) - Math.PI) < 1e-9,
+          `face ${faceIndex}: rotação final fora do centro`
+        );
+      }
+    }
+  });
+
+  it('a meia-altura da linha de pagamento é o raio vezes o seno de meio passo', () => {
+    assert.ok(Math.abs(getSlotPaylineHalfHeight(1, 12) - Math.sin(Math.PI / 12)) < 1e-12);
+    assert.ok(Math.abs(getSlotPaylineHalfHeight(0.95, 12) - 0.95 * Math.sin(Math.PI / 12)) < 1e-12);
+    // Com doze faces, a faixa central ocupa exatamente um doze avos da volta:
+    // a linha dourada encosta na borda entre a face central e a vizinha.
+    const halfHeight = getSlotPaylineHalfHeight(2, 12);
+    assert.ok(Math.abs(Math.asin(halfHeight / 2) - Math.PI / 12) < 1e-12);
+    assert.throws(() => getSlotPaylineHalfHeight(0, 12), RangeError);
+    assert.throws(() => getSlotPaylineHalfHeight(1, 0), RangeError);
   });
 });
 

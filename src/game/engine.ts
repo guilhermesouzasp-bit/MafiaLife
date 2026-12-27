@@ -6,6 +6,7 @@ import {
   resolveSlotMachineBet,
 } from './casinoGames';
 import { sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from './timelineFormat';
+import { advanceExtortionProtections, clampExtortionDemand } from './extortion';
 import {
   FAMILY_CRIME_TRIBUTE_RATE,
   PETTY_CRIME_CONFIGS,
@@ -130,6 +131,7 @@ import {
   CharacterProfile,
   DynastyAncestor,
   EventEffects,
+  ExtortionProtection,
   FoodPlanId,
   GameEvent,
   GameState,
@@ -1784,6 +1786,7 @@ export function createNewLife(
     version: 11,
     consequences: [],
     consequencesResolved: 0,
+    extortionProtections: [],
     fortnightsElapsed: 0,
     roundNumber: 1,
     startingOrigin,
@@ -3042,6 +3045,57 @@ export function advanceOneMonth(
     }
   }
 
+  // Proteção recorrente de comércios extorquidos: paga por rodada, com
+  // medo arrefecendo, rancor subindo em valor abusivo e risco de o
+  // comércio quebrar ou denunciar (ver extortion.ts).
+  if (state.extortionProtections && state.extortionProtections.length > 0) {
+    const extortionMonth = advanceExtortionProtections(state.extortionProtections, rng);
+    state.extortionProtections = extortionMonth.protections;
+    if (extortionMonth.totalPaid > 0) {
+      stepIncome += extortionMonth.totalPaid;
+      summaryItems.push({
+        id: 'extortion_protection',
+        label: `Proteção de Comércios (${extortionMonth.payments.length} ${extortionMonth.payments.length === 1 ? 'comércio' : 'comércios'})`,
+        detail: extortionMonth.payments
+          .map((payment) => `${payment.protection.businessName} (${formatCurrency(payment.amount)})`)
+          .slice(0, 3)
+          .join(' · '),
+        amount: extortionMonth.totalPaid,
+        category: 'mafia',
+      });
+      for (const payment of extortionMonth.payments) {
+        addTimeline(
+          state,
+          'crime',
+          `Proteção Recebida · ${payment.protection.businessName}`,
+          `${payment.protection.ownerName} pagou ${formatCurrency(payment.amount)} pela proteção do comércio ${payment.protection.businessName} nesta rodada.`
+        );
+      }
+      logs.push(
+        `Proteção de comércios rendeu ${formatCurrency(extortionMonth.totalPaid)} nesta rodada.`
+      );
+    }
+    for (const broken of extortionMonth.brokenNow) {
+      addTimeline(
+        state,
+        'crime',
+        `Comércio Quebrou · ${broken.businessName}`,
+        `O comércio ${broken.businessName}, de ${broken.ownerName}, não aguentou pagar ${formatCurrency(broken.monthlyAmount)} por rodada e fechou as portas. A proteção recorrente acabou.`
+      );
+      logs.push(`O comércio ${broken.businessName} quebrou e parou de pagar proteção.`);
+    }
+    for (const denounced of extortionMonth.denouncedNow) {
+      state.police.suspicion = clampSuspicion(state.police.suspicion + 18, state.police.fugitive);
+      addTimeline(
+        state,
+        'policia',
+        `Denúncia de Extorsão · ${denounced.businessName}`,
+        `${denounced.ownerName}, dono do comércio ${denounced.businessName}, cansou de pagar ${formatCurrency(denounced.monthlyAmount)} por rodada e denunciou a extorsão à polícia. A proteção recorrente acabou e a suspeita sobre você aumentou.`
+      );
+      logs.push(`${denounced.ownerName} denunciou a extorsão do comércio ${denounced.businessName} à polícia.`);
+    }
+  }
+
   const survivingBusinesses: Business[] = [];
   let bizMonthNetTotal = 0;
   let bizCounted = 0;
@@ -4000,6 +4054,8 @@ export function performActivity(
         minigameSucceeded?: boolean;
         baseRewardOverride?: number;
         crimeLabelOverride?: string;
+        /** Proteção recorrente firmada na extorsão (somente crimeType 'furto'). */
+        extortionProtection?: ExtortionProtection;
       }
     | {
         type: 'gamble';
@@ -5196,14 +5252,14 @@ export function performActivity(
         const severity: 1 | 2 | 3 =
           activity.crimeType === 'assalto' ? 3 : activity.crimeType === 'furto' ? 1 : 2;
         const bailByCrime: Record<PettyCrimeId, number> = {
-          furto: 5000,
+          furto: 9000,
           fraude: 14000,
           roubo_carro: 18000,
           contrabando: 22000,
           assalto: 35000,
         };
         const evidenceByCrime: Record<PettyCrimeId, number> = {
-          furto: 68,
+          furto: 72,
           fraude: 74,
           roubo_carro: 76,
           contrabando: 78,
@@ -5289,7 +5345,7 @@ export function performActivity(
           const severity: 1 | 2 | 3 =
             activity.crimeType === 'assalto' ? 3 : activity.crimeType === 'furto' ? 1 : 2;
           const bailByCrime: Record<PettyCrimeId, number> = {
-            furto: 5000,
+            furto: 9000,
             fraude: 14000,
             roubo_carro: 18000,
             contrabando: 22000,
@@ -5369,10 +5425,35 @@ export function performActivity(
         cfg.label,
         `Operação concluída com sucesso (+${formatCurrency(crimeCut.netProfit)} líquidos)${tributeInfo}${orgRepInfo}.`
       );
+      // Extorsão firmada: registra a proteção recorrente que paga a cada rodada.
+      let protectionInfo = '';
+      if (activity.crimeType === 'furto' && activity.extortionProtection) {
+        const incoming = activity.extortionProtection;
+        const protection: ExtortionProtection = {
+          ...incoming,
+          monthlyAmount: clampExtortionDemand(incoming.monthlyAmount),
+          fear: clamp(Math.round(incoming.fear)),
+          resentment: clamp(Math.round(incoming.resentment)),
+          wealth: clamp(Math.round(incoming.wealth)),
+          broken: false,
+          monthsPaid: 0,
+        };
+        const existing = state.extortionProtections ?? [];
+        if (!existing.some((entry) => entry.id === protection.id)) {
+          state.extortionProtections = [...existing, protection];
+        }
+        addTimeline(
+          state,
+          'crime',
+          `Proteção Recorrente Firmada · ${protection.businessName}`,
+          `${protection.ownerName} aceitou pagar ${formatCurrency(protection.monthlyAmount)} por rodada pela proteção do comércio ${protection.businessName}.`
+        );
+        protectionInfo = ` Proteção recorrente de ${formatCurrency(protection.monthlyAmount)} por rodada firmada com ${protection.businessName}.`;
+      }
       checkAndUnlockAchievements(state);
       return {
         nextState: state,
-        message: `${cfg.label} bem-sucedido: +${formatCurrency(crimeCut.netProfit)}${tributeInfo}${orgRepInfo}!`,
+        message: `${cfg.label} bem-sucedido: +${formatCurrency(crimeCut.netProfit)}${tributeInfo}${orgRepInfo}!${protectionInfo}`,
         success: true,
       };
     }
@@ -7727,7 +7808,7 @@ export function performRelationshipAction(
       const lethalDeathReason = resolved.diedSelfDefense
         ? `Morto em legítima defesa por ${killerSocialStatus}, ${p.name}.`
         : (action.type === 'fight' || action.type === 'intimidate') && p.mafiaRank && originalRole !== 'Pai' && originalRole !== 'Mãe' && originalRole !== 'Irmão' && originalRole !== 'Avô' && originalRole !== 'Avó' && originalRole !== 'Filho(a)' && originalRole !== 'Namorada' && originalRole !== 'Esposa'
-        ? `Executado pela Família após ${action.type === 'fight' ? 'agredir' : 'intimidar'} ${p.name}, ${getOrgRankLabel(p.mafiaRank, p.orgId)} da máfia. Mafioso não tolera afronta.`
+        ? `Executado pela Família após ${action.type === 'fight' ? 'agredir' : 'intimidar'} ${p.name}, ${getOrgRankLabel(p.mafiaRank, p.orgId)} da Família. Nossa gente não tolera afronta.`
         : resolved.killed
         ? `Morto em retaliação armada após executar ${killerSocialStatus}, ${p.name}.`
         : `Morto em confronto violento por ${killerSocialStatus}, ${p.name}.`;

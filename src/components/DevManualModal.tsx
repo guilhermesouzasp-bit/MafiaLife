@@ -58,10 +58,10 @@ type ManualTab = 'regras' | 'mafia' | 'catalogos' | 'eventos';
 const ACTIVE_CRIMES_ORDERED = [
   {
     name: PETTY_CRIME_CONFIGS.furto.label,
-    reward: `${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.furto.reward, PETTY_CRIME_CONFIGS.furto.minMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}–${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.furto.reward, PETTY_CRIME_CONFIGS.furto.maxMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}`,
+    reward: '$1.000–$10.000 por rodada de proteção',
     risk: PETTY_CRIME_CONFIGS.furto.riskLabel,
     repGain: `+${PETTY_CRIME_CONFIGS.furto.orgRepGain} Reputação`,
-    summary: 'Primeira pessoa no bolso traseiro; desvie das bordas e recue quando o alvo olhar.',
+    summary: 'Escolha o comércio, defina o valor entre $1.000 e $10.000 e suba a escada de pressão até o dono aceitar a proteção recorrente.',
   },
   {
     name: PETTY_CRIME_CONFIGS.fraude.label,
@@ -417,8 +417,8 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     outro, incluindo o atributo <strong>Riqueza</strong>. Deixar contatos sem interação por
                     várias rodadas reduz o vínculo progressivamente. Conflitos e Riscos ficam lado a
                     lado, com <em>Romper Vínculo</em> separado abaixo. O botão{' '}
-                    <strong>Pedir em Casamento</strong> permanece visível na tela, porém temporariamente
-                    inativo e sem valor exibido.
+                    <strong>Pedir em Casamento</strong> fica em Interações Sociais, no mesmo tamanho
+                    dos outros botões, e só aparece para a namorada do jogador.
                   </li>
                   <li>
                     <strong>Saúde e Bem-estar:</strong> Consulte médicos e psicólogos no menu{' '}

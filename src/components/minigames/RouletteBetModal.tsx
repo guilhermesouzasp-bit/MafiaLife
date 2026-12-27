@@ -1,17 +1,23 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CircleDot, RotateCw, ShieldAlert, Trophy, Wallet } from 'lucide-react';
 import { formatCurrency } from '../../game/engine';
 import {
   CASINO_MINIMUM_STAKE,
   CASINO_PRESET_STAKES,
+  ROULETTE_POCKET_ANGLE_RADIANS,
   ROULETTE_WHEEL_ORDER,
   RouletteBet,
   RouletteBetResult,
+  RouletteSpinPlan,
   describeRouletteBet,
   describeRouletteDrawnNumber,
   getRouletteColor,
+  getRouletteNumberAtAngle,
   getRoulettePayoutMultiplier,
+  planRouletteSpin,
   resolveRouletteBet,
 } from '../../game/casinoGames';
 import {
@@ -30,12 +36,7 @@ interface RouletteBetModalProps {
   onClose: () => void;
 }
 
-const SPIN_DURATION_MS = 4200;
-const BALL_DROP_DELAY_MS = 2550;
-const POCKET_COUNT = ROULETTE_WHEEL_ORDER.length;
-const POCKET_ANGLE = 360 / POCKET_COUNT;
-const BALL_TRACK_RADIUS = 121;
-const BALL_POCKET_RADIUS = 100;
+const SPIN_DURATION_MS = 5200;
 
 function initialStakeForCash(cash: number, initialStake?: number): number {
   const maxAllowed = Math.max(0, Math.floor(cash));
@@ -46,22 +47,860 @@ function initialStakeForCash(cash: number, initialStake?: number): number {
   return affordable.length > 0 ? affordable[0] : maxAllowed;
 }
 
-function pocketBackground(drawnNumber: number, highlighted: boolean): string {
-  const color = getRouletteColor(drawnNumber);
-  if (color === 'verde') {
-    return highlighted
-      ? 'linear-gradient(180deg, #22C55E 0%, #15803D 100%)'
-      : 'linear-gradient(180deg, #16A34A 0%, #14532D 100%)';
-  }
-  if (color === 'vermelho') {
-    return highlighted
-      ? 'linear-gradient(180deg, #DC2626 0%, #991B1B 100%)'
-      : 'linear-gradient(180deg, #B91C1C 0%, #7F1D1D 100%)';
-  }
-  return highlighted
-    ? 'linear-gradient(180deg, #3F3F46 0%, #18181B 100%)'
-    : 'linear-gradient(180deg, #27272A 0%, #101014 100%)';
+/* ============================================================================
+ * Palco tridimensional da roleta europeia (Three.js)
+ *
+ * A cena segue a mesma convenção angular de `casinoGames.ts`: a casa de
+ * índice i tem centro no ângulo local i * (2π / 37), com posição horizontal
+ * (raio * seno do ângulo, raio * cosseno do ângulo), e girar o rotor soma o
+ * ângulo do rotor ao ângulo de todas as casas. Cada giro é planejado por
+ * `planRouletteSpin`, que constrói o ângulo final da bolinha a partir do
+ * ângulo final do rotor somado ao centro da casa sorteada. A animação apenas
+ * interpola até esses ângulos e, ao terminar, fixa rotor e bolinha
+ * exatamente neles: a casa onde a bolinha para visualmente é, por construção,
+ * o número e a cor indicados pelo jogo.
+ * ========================================================================== */
+
+const POCKET_BALL_RADIUS = 1.86;
+const POCKET_LABEL_RADIUS = 2.14;
+const POCKET_INNER_RADIUS = 1.56;
+const POCKET_OUTER_RADIUS = 2.34;
+const POCKET_FLOOR_TOP_Y = 0.35;
+const TRACK_RADIUS = 2.78;
+const TRACK_BALL_Y = 0.76;
+const BALL_RADIUS = 0.125;
+const POCKET_BALL_Y = POCKET_FLOOR_TOP_Y + BALL_RADIUS - 0.035;
+
+function easeOutCubic(t: number): number {
+  return 1 - Math.pow(1 - t, 3);
 }
+
+function easeOutQuart(t: number): number {
+  return 1 - Math.pow(1 - t, 4);
+}
+
+function smoothStep(t: number): number {
+  const clamped = Math.max(0, Math.min(1, t));
+  return clamped * clamped * (3 - 2 * clamped);
+}
+
+function lerp(from: number, to: number, t: number): number {
+  return from + (to - from) * t;
+}
+
+/** Textura procedural de mogno envernizado com veios orgânicos. */
+function createMahoganyTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const width = 512;
+  const height = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+
+  const base = ctx.createLinearGradient(0, 0, 0, height);
+  base.addColorStop(0, '#5A2A14');
+  base.addColorStop(0.45, '#421E0E');
+  base.addColorStop(1, '#2C1207');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, width, height);
+
+  for (let y = 0; y < height; y += 2) {
+    const alpha = 0.06 + ((y * 29) % 11) * 0.014;
+    ctx.strokeStyle =
+      y % 8 === 0 ? `rgba(150, 84, 42, ${alpha + 0.05})` : `rgba(16, 5, 2, ${alpha})`;
+    ctx.lineWidth = y % 8 === 0 ? 2 : 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(
+      width * 0.3,
+      y + Math.sin(y * 0.11) * 5,
+      width * 0.7,
+      y - Math.cos(y * 0.09) * 5,
+      width,
+      y + Math.sin(y * 0.05) * 3
+    );
+    ctx.stroke();
+  }
+  // Brilho de verniz em faixas largas e suaves
+  for (let band = 0; band < 5; band += 1) {
+    const gradient = ctx.createLinearGradient(0, band * 56, 0, band * 56 + 34);
+    gradient.addColorStop(0, 'rgba(255, 190, 120, 0)');
+    gradient.addColorStop(0.5, 'rgba(255, 190, 120, 0.07)');
+    gradient.addColorStop(1, 'rgba(255, 190, 120, 0)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, band * 56, width, 34);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = maxAnisotropy;
+  return texture;
+}
+
+/** Textura procedural de feltro verde de mesa de cassino. */
+function createFeltTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const gradient = ctx.createRadialGradient(
+    size * 0.5,
+    size * 0.46,
+    40,
+    size * 0.5,
+    size * 0.5,
+    size * 0.72
+  );
+  gradient.addColorStop(0, '#166B3E');
+  gradient.addColorStop(0.55, '#0E4D2B');
+  gradient.addColorStop(1, '#062B17');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 9000; i += 1) {
+    const x = (i * 7919) % size;
+    const y = (i * 104729) % size;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.055)';
+    ctx.fillRect(x, y, 2, 1);
+  }
+
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, 196, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.3)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, 182, 0, Math.PI * 2);
+  ctx.setLineDash([8, 8]);
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.2)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = maxAnisotropy;
+  return texture;
+}
+
+/** Número da casa pintado em branco sobre fundo transparente. */
+function createPocketNumberTexture(
+  pocketNumber: number,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const width = 192;
+  const height = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, width, height);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${pocketNumber >= 10 ? 118 : 142}px Georgia, "Times New Roman", serif`;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetY = 4;
+  ctx.fillStyle = '#F7F2E4';
+  ctx.fillText(String(pocketNumber), width / 2, height / 2 + 4);
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.strokeText(String(pocketNumber), width / 2, height / 2 + 4);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = maxAnisotropy;
+  return texture;
+}
+
+interface RouletteStageProps {
+  /** Número sorteado que a bolinha deve alcançar neste giro. */
+  targetNumber: number | null;
+  /** Incrementa a cada novo giro. */
+  spinTrigger: number;
+  /** Casa a destacar depois que a bolinha assenta. */
+  highlightNumber: number | null;
+  onSpinSettled: () => void;
+}
+
+interface RouletteAnimationState {
+  rotorAngle: number;
+  ballAngle: number;
+  ballPocketIndex: number;
+  spinning: boolean;
+  elapsedSeconds: number;
+  plan: RouletteSpinPlan | null;
+  pointerX: number;
+  pointerY: number;
+}
+
+const RouletteStage: React.FC<RouletteStageProps> = ({
+  targetNumber,
+  spinTrigger,
+  highlightNumber,
+  onSpinSettled,
+}) => {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const [webglError, setWebglError] = useState(false);
+
+  const callbacksRef = useRef({ onSpinSettled });
+  callbacksRef.current = { onSpinSettled };
+  const highlightRef = useRef<number | null>(highlightNumber);
+  highlightRef.current = highlightNumber;
+
+  const animationRef = useRef<RouletteAnimationState>({
+    rotorAngle: 0.35,
+    ballAngle: 0.35,
+    ballPocketIndex: 0,
+    spinning: false,
+    elapsedSeconds: 0,
+    plan: null,
+    pointerX: 0,
+    pointerY: 0,
+  });
+
+  // Planeja o giro a partir dos ângulos atuais assim que um novo giro começa.
+  useEffect(() => {
+    if (spinTrigger <= 0 || targetNumber === null) return;
+    const animation = animationRef.current;
+    animation.plan = planRouletteSpin({
+      drawnNumber: targetNumber,
+      currentRotorAngleRadians: animation.rotorAngle,
+      currentBallAngleRadians: animation.ballAngle,
+      rotorTurns: 2,
+      ballTurns: 5,
+      rotorExtraAngleRadians: Math.random() * Math.PI * 2,
+    });
+    animation.ballPocketIndex = animation.plan.pocketIndex;
+    animation.elapsedSeconds = 0;
+    animation.spinning = true;
+  }, [spinTrigger, targetNumber]);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const probeCanvas = document.createElement('canvas');
+    const probeGl =
+      probeCanvas.getContext('webgl2') ||
+      probeCanvas.getContext('webgl') ||
+      probeCanvas.getContext('experimental-webgl');
+    if (!probeGl) {
+      setWebglError(true);
+      return;
+    }
+    const debugInfo = (probeGl as WebGLRenderingContext).getExtension(
+      'WEBGL_debug_renderer_info'
+    );
+    const rendererName = debugInfo
+      ? String(
+          (probeGl as WebGLRenderingContext).getParameter(
+            debugInfo.UNMASKED_RENDERER_WEBGL
+          ) || ''
+        )
+      : '';
+    const isSoftwareGl = /SwiftShader|llvmpipe|Software|Mesa/i.test(rendererName);
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        alpha: false,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      setWebglError(true);
+      return;
+    }
+
+    const disposables: Array<{ dispose: () => void }> = [];
+    const track = <T extends { dispose: () => void }>(item: T): T => {
+      disposables.push(item);
+      return item;
+    };
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isSoftwareGl ? 1 : 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.14;
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const initialWidth = Math.max(260, container.clientWidth || 400);
+    const initialHeight = Math.max(180, container.clientHeight || 246);
+    renderer.setSize(initialWidth, initialHeight);
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x07130c);
+    scene.fog = new THREE.FogExp2(0x07130c, 0.028);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnvironment = new RoomEnvironment();
+    const environmentTarget = pmrem.fromScene(roomEnvironment, 0.04);
+    scene.environment = environmentTarget.texture;
+    roomEnvironment.dispose();
+    pmrem.dispose();
+    disposables.push(environmentTarget);
+
+    const camera = new THREE.PerspectiveCamera(35, initialWidth / initialHeight, 0.1, 60);
+    camera.position.set(0, 5.35, 5.95);
+    camera.lookAt(0, 0.18, 0);
+
+    const hemisphereLight = new THREE.HemisphereLight(0xd8e8ff, 0x0c2c1b, 0.55);
+    scene.add(hemisphereLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff0d4, 2.5);
+    keyLight.position.set(3.2, 7.5, 3.6);
+    if (!isSoftwareGl) {
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(1536, 1536);
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 20;
+      keyLight.shadow.camera.left = -4.6;
+      keyLight.shadow.camera.right = 4.6;
+      keyLight.shadow.camera.top = 4.6;
+      keyLight.shadow.camera.bottom = -4.6;
+      keyLight.shadow.bias = -0.0004;
+      keyLight.shadow.normalBias = 0.02;
+    }
+    scene.add(keyLight);
+
+    const rimLight = new THREE.PointLight(0xf3c96b, 16, 18, 1.8);
+    rimLight.position.set(-4.2, 3.4, -3.2);
+    scene.add(rimLight);
+
+    const fillLight = new THREE.PointLight(0xbfd8ff, 6, 16, 1.9);
+    fillLight.position.set(4.4, 2.2, 4.6);
+    scene.add(fillLight);
+
+    const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const woodTexture = track(createMahoganyTexture(maxAnisotropy));
+    const feltTexture = track(createFeltTexture(maxAnisotropy));
+
+    const woodMaterial = track(
+      new THREE.MeshPhysicalMaterial({
+        map: woodTexture,
+        roughness: 0.34,
+        metalness: 0.04,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.22,
+        side: THREE.DoubleSide,
+      })
+    );
+    const darkWoodMaterial = track(
+      new THREE.MeshPhysicalMaterial({
+        map: woodTexture,
+        color: 0x9a7a5f,
+        roughness: 0.42,
+        metalness: 0.03,
+        clearcoat: 0.6,
+        clearcoatRoughness: 0.3,
+        side: THREE.DoubleSide,
+      })
+    );
+    const brassMaterial = track(
+      new THREE.MeshStandardMaterial({
+        color: 0xd9b44a,
+        roughness: 0.22,
+        metalness: 0.92,
+      })
+    );
+    const polishedBrassMaterial = track(
+      new THREE.MeshStandardMaterial({
+        color: 0xf0cd6e,
+        roughness: 0.13,
+        metalness: 0.95,
+      })
+    );
+
+    // Mesa de feltro verde sob a roleta
+    const feltGeometry = track(new THREE.PlaneGeometry(17, 12));
+    const feltMaterial = track(
+      new THREE.MeshStandardMaterial({ map: feltTexture, roughness: 0.94, metalness: 0.01 })
+    );
+    const felt = new THREE.Mesh(feltGeometry, feltMaterial);
+    felt.rotation.x = -Math.PI / 2;
+    felt.position.y = -0.03;
+    felt.receiveShadow = true;
+    scene.add(felt);
+
+    const wheelGroup = new THREE.Group();
+    scene.add(wheelGroup);
+
+    // Tigela externa fixa: pista inclinada da bolinha, aro e saia de mogno.
+    // O perfil é torneado ao redor do eixo vertical (geometria de torno).
+    const bowlProfile: Array<[number, number]> = [
+      [2.3, 0.1],
+      [2.38, 0.3],
+      [2.56, 0.47],
+      [2.78, 0.65],
+      [2.96, 0.82],
+      [3.08, 0.92],
+      [3.18, 0.9],
+      [3.2, 0.62],
+      [3.16, 0.28],
+      [3.02, 0.05],
+      [2.72, 0.0],
+    ];
+    const bowlGeometry = track(
+      new THREE.LatheGeometry(
+        bowlProfile.map(([radius, y]) => new THREE.Vector2(radius, y)),
+        96
+      )
+    );
+    const bowl = new THREE.Mesh(bowlGeometry, woodMaterial);
+    bowl.castShadow = true;
+    bowl.receiveShadow = true;
+    wheelGroup.add(bowl);
+
+    // Filetes dourados do aro e da base
+    const rimRingGeometry = track(new THREE.TorusGeometry(3.1, 0.045, 18, 110));
+    const rimRing = new THREE.Mesh(rimRingGeometry, polishedBrassMaterial);
+    rimRing.rotation.x = Math.PI / 2;
+    rimRing.position.y = 0.93;
+    wheelGroup.add(rimRing);
+
+    const baseRingGeometry = track(new THREE.TorusGeometry(3.08, 0.05, 16, 100));
+    const baseRing = new THREE.Mesh(baseRingGeometry, brassMaterial);
+    baseRing.rotation.x = Math.PI / 2;
+    baseRing.position.y = 0.07;
+    wheelGroup.add(baseRing);
+
+    const trackRingGeometry = track(new THREE.TorusGeometry(2.44, 0.028, 14, 96));
+    const trackRing = new THREE.Mesh(trackRingGeometry, brassMaterial);
+    trackRing.rotation.x = Math.PI / 2;
+    trackRing.position.y = 0.38;
+    wheelGroup.add(trackRing);
+
+    // Defletores de latão em losango sobre a pista inclinada
+    const deflectorGeometry = track(new THREE.OctahedronGeometry(0.11));
+    for (let index = 0; index < 8; index += 1) {
+      const angle = (index / 8) * Math.PI * 2 + Math.PI / 8;
+      const deflector = new THREE.Mesh(deflectorGeometry, polishedBrassMaterial);
+      deflector.position.set(Math.sin(angle) * 2.8, 0.72, Math.cos(angle) * 2.8);
+      deflector.scale.set(0.72, 0.5, 1.35);
+      deflector.rotation.y = angle;
+      deflector.castShadow = true;
+      wheelGroup.add(deflector);
+    }
+
+    // Rotor giratório: base, casas, separadores, cone interno e cruzeta
+    const rotorGroup = new THREE.Group();
+    wheelGroup.add(rotorGroup);
+
+    const rotorBaseGeometry = track(
+      new THREE.CylinderGeometry(POCKET_OUTER_RADIUS + 0.06, POCKET_OUTER_RADIUS + 0.1, 0.24, 96)
+    );
+    const rotorBase = new THREE.Mesh(rotorBaseGeometry, darkWoodMaterial);
+    rotorBase.position.y = 0.16;
+    rotorBase.castShadow = true;
+    rotorBase.receiveShadow = true;
+    rotorGroup.add(rotorBase);
+
+    const rotorRimGeometry = track(
+      new THREE.TorusGeometry(POCKET_OUTER_RADIUS + 0.04, 0.032, 14, 96)
+    );
+    const rotorRim = new THREE.Mesh(rotorRimGeometry, brassMaterial);
+    rotorRim.rotation.x = Math.PI / 2;
+    rotorRim.position.y = 0.3;
+    rotorGroup.add(rotorRim);
+
+    // Casas numeradas na ordem europeia, com cores oficiais e número legível
+    const pocketMaterials: THREE.MeshPhysicalMaterial[] = [];
+    const pocketGapRadians = 0.006;
+    const pocketProfile = [
+      new THREE.Vector2(POCKET_INNER_RADIUS, POCKET_FLOOR_TOP_Y - 0.12),
+      new THREE.Vector2(POCKET_OUTER_RADIUS, POCKET_FLOOR_TOP_Y - 0.12),
+      new THREE.Vector2(POCKET_OUTER_RADIUS, POCKET_FLOOR_TOP_Y),
+      new THREE.Vector2(POCKET_INNER_RADIUS, POCKET_FLOOR_TOP_Y),
+    ];
+    const numberPlaneGeometry = track(new THREE.PlaneGeometry(0.27, 0.36));
+
+    ROULETTE_WHEEL_ORDER.forEach((pocketNumber, pocketIndex) => {
+      const centerAngle = pocketIndex * ROULETTE_POCKET_ANGLE_RADIANS;
+      const color = getRouletteColor(pocketNumber);
+      const pocketColor =
+        color === 'verde' ? 0x0e7a3d : color === 'vermelho' ? 0xa31621 : 0x17171d;
+      const pocketMaterial = track(
+        new THREE.MeshPhysicalMaterial({
+          color: pocketColor,
+          roughness: 0.34,
+          metalness: 0.05,
+          clearcoat: 0.75,
+          clearcoatRoughness: 0.18,
+          emissive: pocketColor,
+          emissiveIntensity: 0,
+          side: THREE.DoubleSide,
+        })
+      );
+      pocketMaterials.push(pocketMaterial);
+
+      const pocketGeometry = track(
+        new THREE.LatheGeometry(
+          pocketProfile,
+          5,
+          centerAngle - ROULETTE_POCKET_ANGLE_RADIANS / 2 + pocketGapRadians,
+          ROULETTE_POCKET_ANGLE_RADIANS - pocketGapRadians * 2
+        )
+      );
+      const pocket = new THREE.Mesh(pocketGeometry, pocketMaterial);
+      pocket.receiveShadow = true;
+      rotorGroup.add(pocket);
+
+      const numberTexture = track(createPocketNumberTexture(pocketNumber, maxAnisotropy));
+      const numberMaterial = track(
+        new THREE.MeshBasicMaterial({
+          map: numberTexture,
+          transparent: true,
+          depthWrite: false,
+        })
+      );
+      const numberLabel = new THREE.Mesh(numberPlaneGeometry, numberMaterial);
+      // O topo do número aponta para o centro da roda, como nas roletas reais:
+      // quem olha da borda para dentro lê o número de pé.
+      numberLabel.rotation.x = -Math.PI / 2;
+      const labelHolder = new THREE.Group();
+      labelHolder.rotation.y = centerAngle;
+      numberLabel.position.set(0, POCKET_FLOOR_TOP_Y + 0.006, POCKET_LABEL_RADIUS);
+      labelHolder.add(numberLabel);
+      rotorGroup.add(labelHolder);
+    });
+
+    // Separadores de latão entre as casas (as "paredinhas" que seguram a bolinha)
+    const fretGeometry = track(
+      new THREE.BoxGeometry(0.038, 0.17, POCKET_OUTER_RADIUS - POCKET_INNER_RADIUS)
+    );
+    for (let pocketIndex = 0; pocketIndex < ROULETTE_WHEEL_ORDER.length; pocketIndex += 1) {
+      const boundaryAngle = (pocketIndex + 0.5) * ROULETTE_POCKET_ANGLE_RADIANS;
+      const fret = new THREE.Mesh(fretGeometry, polishedBrassMaterial);
+      const fretRadius = (POCKET_INNER_RADIUS + POCKET_OUTER_RADIUS) / 2;
+      fret.position.set(
+        Math.sin(boundaryAngle) * fretRadius,
+        POCKET_FLOOR_TOP_Y + 0.045,
+        Math.cos(boundaryAngle) * fretRadius
+      );
+      fret.rotation.y = boundaryAngle;
+      fret.castShadow = true;
+      rotorGroup.add(fret);
+    }
+
+    // Cone interno de mogno que sobe até a cruzeta central
+    const innerConeProfile: Array<[number, number]> = [
+      [0.02, 0.56],
+      [0.5, 0.54],
+      [1.0, 0.47],
+      [1.42, 0.4],
+      [POCKET_INNER_RADIUS + 0.04, 0.35],
+      [POCKET_INNER_RADIUS + 0.04, 0.24],
+    ];
+    const innerConeGeometry = track(
+      new THREE.LatheGeometry(
+        innerConeProfile.map(([radius, y]) => new THREE.Vector2(radius, y)),
+        96
+      )
+    );
+    const innerCone = new THREE.Mesh(innerConeGeometry, woodMaterial);
+    innerCone.castShadow = true;
+    innerCone.receiveShadow = true;
+    rotorGroup.add(innerCone);
+
+    const innerRingGeometry = track(
+      new THREE.TorusGeometry(POCKET_INNER_RADIUS + 0.02, 0.03, 14, 96)
+    );
+    const innerRing = new THREE.Mesh(innerRingGeometry, brassMaterial);
+    innerRing.rotation.x = Math.PI / 2;
+    innerRing.position.y = 0.36;
+    rotorGroup.add(innerRing);
+
+    // Cruzeta dourada central com eixo, braços e esferas nas pontas
+    const spindleGeometry = track(new THREE.CylinderGeometry(0.085, 0.13, 0.62, 24));
+    const spindle = new THREE.Mesh(spindleGeometry, polishedBrassMaterial);
+    spindle.position.y = 0.82;
+    spindle.castShadow = true;
+    rotorGroup.add(spindle);
+
+    const armGeometry = track(new THREE.CylinderGeometry(0.045, 0.045, 1.56, 16));
+    const armBallGeometry = track(new THREE.SphereGeometry(0.095, 24, 18));
+    for (let armIndex = 0; armIndex < 2; armIndex += 1) {
+      const armHolder = new THREE.Group();
+      armHolder.rotation.y = armIndex * (Math.PI / 2) + Math.PI / 4;
+      const arm = new THREE.Mesh(armGeometry, polishedBrassMaterial);
+      arm.rotation.z = Math.PI / 2;
+      arm.position.y = 0.88;
+      arm.castShadow = true;
+      armHolder.add(arm);
+      for (const side of [-1, 1]) {
+        const armBall = new THREE.Mesh(armBallGeometry, polishedBrassMaterial);
+        armBall.position.set(side * 0.78, 0.88, 0);
+        armBall.castShadow = true;
+        armHolder.add(armBall);
+      }
+      rotorGroup.add(armHolder);
+    }
+
+    const finialGeometry = track(new THREE.SphereGeometry(0.17, 28, 22));
+    const finial = new THREE.Mesh(finialGeometry, polishedBrassMaterial);
+    finial.position.y = 1.22;
+    finial.castShadow = true;
+    rotorGroup.add(finial);
+
+    const finialTipGeometry = track(new THREE.ConeGeometry(0.07, 0.2, 20));
+    const finialTip = new THREE.Mesh(finialTipGeometry, polishedBrassMaterial);
+    finialTip.position.y = 1.46;
+    rotorGroup.add(finialTip);
+
+    // Bolinha de marfim polido
+    const ballGeometry = track(new THREE.SphereGeometry(BALL_RADIUS, 32, 24));
+    const ballMaterial = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf7f1e2,
+        roughness: 0.16,
+        metalness: 0.02,
+        clearcoat: 1,
+        clearcoatRoughness: 0.08,
+      })
+    );
+    const ball = new THREE.Mesh(ballGeometry, ballMaterial);
+    ball.castShadow = true;
+    wheelGroup.add(ball);
+
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      setWebglError(true);
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
+
+    const onPointerMove = (event: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      animationRef.current.pointerX = ((event.clientX - rect.left) / rect.width - 0.5) * 2;
+      animationRef.current.pointerY = ((event.clientY - rect.top) / rect.height - 0.5) * 2;
+    };
+    const onPointerLeave = () => {
+      animationRef.current.pointerX = 0;
+      animationRef.current.pointerY = 0;
+    };
+    container.addEventListener('pointermove', onPointerMove);
+    container.addEventListener('pointerleave', onPointerLeave);
+
+    const resizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const width = Math.max(220, Math.floor(entry.contentRect.width));
+      const height = Math.max(150, Math.floor(entry.contentRect.height));
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+    });
+    resizeObserver.observe(container);
+
+    const lookTarget = new THREE.Vector3(0, 0.18, 0);
+    const ballTangentAxis = new THREE.Vector3();
+    let stopped = false;
+    let rafId = 0;
+    let timerId = 0;
+    let lastTimestamp = performance.now();
+    let previousBallAngle = animationRef.current.ballAngle;
+    let previousBallRadius = POCKET_BALL_RADIUS;
+
+    const scheduleNext = (fn: (timestamp: number) => void) => {
+      if (stopped) return;
+      if (isSoftwareGl) {
+        rafId = requestAnimationFrame(() => {
+          if (stopped) return;
+          timerId = window.setTimeout(() => fn(performance.now()), 0);
+        });
+      } else {
+        rafId = requestAnimationFrame(fn);
+      }
+    };
+
+    const tick = (now: number) => {
+      if (stopped) return;
+      const deltaSeconds = Math.min(0.05, Math.max(0.004, (now - lastTimestamp) / 1000));
+      lastTimestamp = now;
+      const animation = animationRef.current;
+
+      let ballRadius = POCKET_BALL_RADIUS;
+      let ballY = POCKET_BALL_Y;
+
+      if (animation.spinning && animation.plan) {
+        animation.elapsedSeconds += deltaSeconds;
+        const progress = Math.min(1, animation.elapsedSeconds / (SPIN_DURATION_MS / 1000));
+        const plan = animation.plan;
+
+        animation.rotorAngle = lerp(
+          plan.rotorStartAngleRadians,
+          plan.rotorEndAngleRadians,
+          easeOutCubic(progress)
+        );
+        animation.ballAngle = lerp(
+          plan.ballStartAngleRadians,
+          plan.ballEndAngleRadians,
+          easeOutQuart(progress)
+        );
+
+        if (progress < 0.52) {
+          // Órbita alta na pista inclinada, descendo bem devagar
+          const descent = smoothStep(progress / 0.52);
+          ballRadius = lerp(TRACK_RADIUS, TRACK_RADIUS - 0.14, descent);
+          ballY = lerp(TRACK_BALL_Y, TRACK_BALL_Y - 0.1, descent);
+        } else if (progress < 0.8) {
+          // Espiral para dentro com quiques sobre os separadores
+          const drop = (progress - 0.52) / 0.28;
+          const easedDrop = smoothStep(drop);
+          ballRadius = lerp(TRACK_RADIUS - 0.14, POCKET_BALL_RADIUS, easedDrop);
+          ballY =
+            lerp(TRACK_BALL_Y - 0.1, POCKET_BALL_Y, easedDrop) +
+            Math.abs(Math.sin(drop * Math.PI * 3)) * (1 - drop) * 0.15;
+        } else {
+          // Assentamento na casa: trepidação curta e cada vez menor, até parar
+          const settle = (progress - 0.8) / 0.2;
+          const damping = 1 - settle;
+          ballRadius =
+            POCKET_BALL_RADIUS + Math.sin(settle * Math.PI * 4) * damping * 0.022;
+          ballY = POCKET_BALL_Y + Math.abs(Math.sin(settle * Math.PI * 2)) * damping * 0.035;
+        }
+
+        if (progress >= 1) {
+          // Fixa exatamente os ângulos planejados: a casa visual é a sorteada.
+          animation.rotorAngle = plan.rotorEndAngleRadians;
+          animation.ballAngle = plan.ballEndAngleRadians;
+          ballRadius = POCKET_BALL_RADIUS;
+          ballY = POCKET_BALL_Y;
+          animation.spinning = false;
+          animation.plan = null;
+          // Conferência da fonte única da verdade: o ângulo final da bolinha
+          // em relação ao rotor tem de indicar a casa sorteada.
+          console.assert(
+            getRouletteNumberAtAngle(animation.ballAngle, animation.rotorAngle) ===
+              plan.drawnNumber,
+            'A bolinha assentou fora da casa sorteada.'
+          );
+          callbacksRef.current.onSpinSettled();
+        }
+      } else {
+        // Repouso: o rotor gira bem devagar com a bolinha assentada na casa.
+        animation.rotorAngle += deltaSeconds * 0.14;
+        animation.ballAngle =
+          animation.rotorAngle + animation.ballPocketIndex * ROULETTE_POCKET_ANGLE_RADIANS;
+      }
+
+      rotorGroup.rotation.y = animation.rotorAngle;
+      ball.position.set(
+        Math.sin(animation.ballAngle) * ballRadius,
+        ballY,
+        Math.cos(animation.ballAngle) * ballRadius
+      );
+
+      // Rolamento da bolinha ao redor do próprio eixo, conforme o deslocamento
+      const ballAngleDelta = animation.ballAngle - previousBallAngle;
+      const travelled = ballAngleDelta * ((ballRadius + previousBallRadius) / 2);
+      if (Math.abs(travelled) > 0.00001) {
+        ballTangentAxis.set(
+          Math.cos(animation.ballAngle),
+          0,
+          -Math.sin(animation.ballAngle)
+        );
+        ball.rotateOnWorldAxis(ballTangentAxis, travelled / BALL_RADIUS);
+      }
+      previousBallAngle = animation.ballAngle;
+      previousBallRadius = ballRadius;
+
+      // Destaque dourado pulsante na casa vencedora depois do assentamento
+      const highlight = highlightRef.current;
+      pocketMaterials.forEach((material, pocketIndex) => {
+        const isHighlighted =
+          highlight !== null && ROULETTE_WHEEL_ORDER[pocketIndex] === highlight;
+        material.emissiveIntensity = isHighlighted
+          ? 0.5 + Math.sin(now * 0.006) * 0.22
+          : 0;
+      });
+
+      // Paralaxe discreta da câmera
+      const targetCameraX = animation.pointerX * 0.42 + Math.sin(now * 0.00045) * 0.07;
+      const targetCameraY = 5.35 - animation.pointerY * 0.28;
+      const targetCameraZ = 5.95 + Math.cos(now * 0.00035) * 0.06;
+      const cameraBlend = Math.min(1, deltaSeconds * 3.2);
+      camera.position.x += (targetCameraX - camera.position.x) * cameraBlend;
+      camera.position.y += (targetCameraY - camera.position.y) * cameraBlend;
+      camera.position.z += (targetCameraZ - camera.position.z) * cameraBlend;
+      camera.lookAt(lookTarget);
+
+      renderer.render(scene, camera);
+      scheduleNext(tick);
+    };
+
+    scheduleNext(tick);
+
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+      resizeObserver.disconnect();
+      container.removeEventListener('pointermove', onPointerMove);
+      container.removeEventListener('pointerleave', onPointerLeave);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      for (const item of disposables) {
+        item.dispose();
+      }
+      renderer.dispose();
+      container.innerHTML = '';
+    };
+  }, []);
+
+  if (webglError) {
+    const shownNumber = highlightNumber ?? targetNumber;
+    const shownColor = shownNumber !== null ? getRouletteColor(shownNumber) : null;
+    return (
+      <div
+        data-testid="roulette-visual"
+        className="relative h-[246px] sm:h-[262px] rounded-xl border border-[#D4AF37]/25 overflow-hidden flex flex-col items-center justify-center gap-2"
+        style={{
+          background:
+            'radial-gradient(ellipse 90% 80% at 50% 38%, #1B6B3C 0%, #14532D 46%, #0B3D21 74%, #062A16 100%)',
+        }}
+      >
+        <div
+          className={`w-20 h-20 rounded-full border-4 border-[#D4AF37] flex items-center justify-center font-display text-3xl font-black text-[#F4F1EA] shadow-2xl ${
+            shownColor === 'verde'
+              ? 'bg-[#14532D]'
+              : shownColor === 'vermelho'
+              ? 'bg-[#991B1B]'
+              : 'bg-[#17171E]'
+          }`}
+        >
+          {shownNumber !== null ? shownNumber : '◆'}
+        </div>
+        <span className="text-[11px] text-[#E4E0D8]">
+          {shownNumber !== null
+            ? `Parou no ${describeRouletteDrawnNumber(shownNumber)}`
+            : 'Roleta Europeia'}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-testid="roulette-visual"
+      className="relative h-[246px] sm:h-[262px] rounded-xl border border-[#D4AF37]/25 overflow-hidden bg-[#07130C]"
+      style={{ boxShadow: 'inset 0 0 42px rgba(0,0,0,0.55)' }}
+    >
+      <div ref={mountRef} className="w-full h-full" />
+    </div>
+  );
+};
 
 export const RouletteBetModal: React.FC<RouletteBetModalProps> = ({
   cash,
@@ -72,10 +911,8 @@ export const RouletteBetModal: React.FC<RouletteBetModalProps> = ({
   const [bet, setBet] = useState<RouletteBet>({ kind: 'cor', color: 'vermelho' });
   const [stake, setStake] = useState<number>(() => initialStakeForCash(cash, initialStake));
   const [spinning, setSpinning] = useState(false);
-  const [spinCount, setSpinCount] = useState(0);
-  const [wheelRotation, setWheelRotation] = useState(0);
-  const [ballRotation, setBallRotation] = useState(0);
-  const [ballDropped, setBallDropped] = useState(false);
+  const [spinTrigger, setSpinTrigger] = useState(0);
+  const [targetNumber, setTargetNumber] = useState<number | null>(null);
   const [lastOutcome, setLastOutcome] = useState<RouletteBetResult | null>(null);
 
   const pendingOutcomeRef = useRef<RouletteBetResult | null>(null);
@@ -114,45 +951,27 @@ export const RouletteBetModal: React.FC<RouletteBetModalProps> = ({
     if (!canSpin) return;
     playDiceRollShake();
     setLastOutcome(null);
-    setBallDropped(false);
-    setSpinCount((count) => count + 1);
 
     const outcome = resolveRouletteBet(effectiveStake, bet);
     pendingOutcomeRef.current = outcome;
-
-    const pocketIndex = ROULETTE_WHEEL_ORDER.indexOf(outcome.drawnNumber);
-    const pocketAngle = pocketIndex * POCKET_ANGLE;
-
-    // A roda gira no sentido horário várias voltas completas com desaceleração.
-    const nextWheelRotation = wheelRotation + 360 * 4 + Math.floor(Math.random() * 360);
-    // A bolinha orbita no sentido contrário e termina exatamente sobre a casa sorteada.
-    const targetBallAngle = ((pocketAngle + nextWheelRotation) % 360 + 360) % 360;
-    const currentBallAngle = ((ballRotation % 360) + 360) % 360;
-    const backwardsDelta = ((currentBallAngle - targetBallAngle) % 360 + 360) % 360;
-    const nextBallRotation = ballRotation - (360 * 3 + backwardsDelta);
-
-    setWheelRotation(nextWheelRotation);
-    setBallRotation(nextBallRotation);
+    setTargetNumber(outcome.drawnNumber);
+    setSpinTrigger((count) => count + 1);
     setSpinning(true);
 
-    // Cliques da bolinha sobre as casas, cada vez mais espaçados ao desacelerar.
+    // Cliques da bolinha sobre os separadores, cada vez mais espaçados.
     let elapsed = 0;
-    let interval = 65;
-    while (elapsed < SPIN_DURATION_MS - 250) {
+    let interval = 70;
+    while (elapsed < SPIN_DURATION_MS - 350) {
       const scheduledAt = elapsed;
-      timersRef.current.push(
-        window.setTimeout(() => playSafeDialTick(0.12), scheduledAt)
-      );
+      timersRef.current.push(window.setTimeout(() => playSafeDialTick(0.12), scheduledAt));
       elapsed += interval;
-      interval = Math.min(340, interval * 1.14);
+      interval = Math.min(380, interval * 1.13);
     }
 
-    timersRef.current.push(
-      window.setTimeout(() => setBallDropped(true), BALL_DROP_DELAY_MS)
-    );
-    timersRef.current.push(
-      window.setTimeout(commitSettledOutcome, SPIN_DURATION_MS + 180)
-    );
+    // Rede de segurança: se o palco tridimensional não confirmar o
+    // assentamento (por exemplo, sem WebGL), o resultado é entregue mesmo
+    // assim, um pouco depois do fim previsto da animação.
+    timersRef.current.push(window.setTimeout(commitSettledOutcome, SPIN_DURATION_MS + 900));
   };
 
   const chooseBet = (nextBet: RouletteBet) => {
@@ -161,7 +980,12 @@ export const RouletteBetModal: React.FC<RouletteBetModalProps> = ({
     setBet(nextBet);
   };
 
-  const evenMoneyOptions: Array<{ bet: RouletteBet; label: string; testId: string; className: string }> = [
+  const evenMoneyOptions: Array<{
+    bet: RouletteBet;
+    label: string;
+    testId: string;
+    className: string;
+  }> = [
     {
       bet: { kind: 'cor', color: 'vermelho' },
       label: 'Vermelho',
@@ -197,9 +1021,9 @@ export const RouletteBetModal: React.FC<RouletteBetModalProps> = ({
       aria-modal="true"
       aria-labelledby="roulette-bet-title"
       data-testid="roulette-bet-modal"
-      className="fixed inset-0 z-[80] bg-black/90 flex items-center justify-center p-2 sm:p-3"
+      className="fixed inset-0 z-[80] bg-black/90 flex items-center justify-center p-2 sm:p-3 overflow-y-auto"
     >
-      <div className="animate-modal-pop w-full max-w-[min(96vw,450px)] rounded-2xl border border-[#D4AF37]/45 noir-surface p-3 sm:p-3.5 shadow-2xl space-y-2.5 overflow-hidden">
+      <div className="animate-modal-pop w-full max-w-[min(96vw,450px)] rounded-2xl border border-[#D4AF37]/45 noir-surface p-3 sm:p-3.5 shadow-2xl space-y-2.5 overflow-hidden my-auto">
         {/* Cabeçalho compacto com saldo em dinheiro vivo */}
         <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
           <div className="min-w-0">
@@ -217,164 +1041,24 @@ export const RouletteBetModal: React.FC<RouletteBetModalProps> = ({
 
           <div className="rounded-lg border border-[#D4AF37]/30 bg-[#14141B] px-2.5 py-1 flex items-center gap-1.5 text-[11px] shrink-0">
             <Wallet className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-            <span data-testid="roulette-cash-display" className="font-mono-num font-bold text-[#D4AF37]">
+            <span
+              data-testid="roulette-cash-display"
+              className="font-mono-num font-bold text-[#D4AF37]"
+            >
               {formatCurrency(cash)}
             </span>
           </div>
         </div>
 
-        {/* Palco tridimensional: roda inclinada de mogno sobre feltro verde */}
-        <div
-          className="relative h-[188px] sm:h-[208px] rounded-xl border border-[#D4AF37]/25 overflow-hidden"
-          style={{
-            background:
-              'radial-gradient(ellipse 90% 80% at 50% 38%, #1B6B3C 0%, #14532D 46%, #0B3D21 74%, #062A16 100%)',
-            boxShadow: 'inset 0 0 42px rgba(0,0,0,0.72), inset 0 1px 0 rgba(212,175,55,0.22)',
-          }}
-        >
-          <div className="absolute left-1/2 bottom-2 -translate-x-1/2 w-60 h-9 rounded-full bg-black/55 blur-xl" />
+        {/* Palco tridimensional da roleta com barra de estado sobreposta */}
+        <div className="relative">
+          <RouletteStage
+            targetNumber={targetNumber}
+            spinTrigger={spinTrigger}
+            highlightNumber={!spinning && lastOutcome ? lastOutcome.drawnNumber : null}
+            onSpinSettled={commitSettledOutcome}
+          />
 
-          <div
-            className="absolute inset-0 flex items-center justify-center"
-            style={{ perspective: '950px' }}
-          >
-            <div
-              className="relative w-[272px] h-[272px] shrink-0"
-              style={{
-                transform: 'rotateX(56deg)',
-                transformStyle: 'preserve-3d',
-              }}
-            >
-              {/* Aro externo de mogno polido com filete dourado */}
-              <div
-                className="absolute inset-0 rounded-full"
-                style={{
-                  background:
-                    'conic-gradient(from 210deg, #5B2C14 0deg, #8A4B21 42deg, #4A2110 96deg, #7C3F1B 150deg, #3E1C0C 205deg, #8A4B21 262deg, #4A2110 318deg, #5B2C14 360deg)',
-                  boxShadow:
-                    '0 18px 34px rgba(0,0,0,0.66), inset 0 0 0 3px rgba(212,175,55,0.55), inset 0 0 22px rgba(0,0,0,0.72)',
-                }}
-              />
-
-              {/* Rotor giratório com as trinta e sete casas numeradas */}
-              <div
-                className="absolute rounded-full"
-                style={{
-                  inset: '13px',
-                  transform: `rotateZ(${wheelRotation}deg)`,
-                  transformStyle: 'preserve-3d',
-                  transition: spinning
-                    ? `transform ${SPIN_DURATION_MS}ms cubic-bezier(0.12, 0.74, 0.07, 1)`
-                    : 'none',
-                  background:
-                    'radial-gradient(circle, #2A160B 0%, #1C0F07 58%, #120A05 100%)',
-                  boxShadow: 'inset 0 0 0 2px rgba(212,175,55,0.42), inset 0 0 26px rgba(0,0,0,0.8)',
-                }}
-              >
-                {ROULETTE_WHEEL_ORDER.map((pocketNumber, index) => {
-                  const highlighted =
-                    !spinning && lastOutcome !== null && lastOutcome.drawnNumber === pocketNumber;
-                  return (
-                    <div
-                      key={pocketNumber}
-                      className="absolute left-1/2 top-1/2 w-[19px] h-[38px] flex items-start justify-center"
-                      style={{
-                        marginLeft: '-9.5px',
-                        marginTop: '-19px',
-                        transform: `rotateZ(${index * POCKET_ANGLE}deg) translateY(-${BALL_POCKET_RADIUS}px)${highlighted ? ' scale(1.14)' : ''}`,
-                        clipPath: 'polygon(0 0, 100% 0, 76% 100%, 24% 100%)',
-                        background: pocketBackground(pocketNumber, highlighted),
-                        boxShadow: 'inset 0 0 0 1px rgba(212,175,55,0.35)',
-                        filter: highlighted ? 'drop-shadow(0 0 5px rgba(212,175,55,0.95))' : undefined,
-                      }}
-                    >
-                      <span
-                        className={`pt-[3px] font-mono-num text-[9px] font-black leading-none ${
-                          highlighted ? 'text-[#F3D878]' : 'text-[#F4F1EA]'
-                        }`}
-                      >
-                        {pocketNumber}
-                      </span>
-                    </div>
-                  );
-                })}
-
-                {/* Disco interno de mogno com cruzeta dourada central */}
-                <div
-                  className="absolute left-1/2 top-1/2 w-[152px] h-[152px] rounded-full"
-                  style={{
-                    marginLeft: '-76px',
-                    marginTop: '-76px',
-                    transform: 'translateZ(6px)',
-                    background:
-                      'radial-gradient(circle at 38% 32%, #7C3F1B 0%, #4A2110 52%, #2A1408 100%)',
-                    boxShadow:
-                      'inset 0 0 0 2px rgba(212,175,55,0.5), inset 0 0 24px rgba(0,0,0,0.66), 0 6px 14px rgba(0,0,0,0.5)',
-                  }}
-                >
-                  {[0, 45, 90, 135].map((armAngle) => (
-                    <div
-                      key={armAngle}
-                      className="absolute left-1/2 top-1/2 w-[118px] h-[7px] rounded-full"
-                      style={{
-                        marginLeft: '-59px',
-                        marginTop: '-3.5px',
-                        transform: `rotateZ(${armAngle}deg)`,
-                        background:
-                          'linear-gradient(180deg, #F3D878 0%, #D4AF37 46%, #8A6D1F 100%)',
-                        boxShadow: '0 2px 5px rgba(0,0,0,0.55)',
-                      }}
-                    />
-                  ))}
-                  <div
-                    className="absolute left-1/2 top-1/2 w-[42px] h-[42px] rounded-full flex items-center justify-center"
-                    style={{
-                      marginLeft: '-21px',
-                      marginTop: '-21px',
-                      transform: 'translateZ(12px)',
-                      background:
-                        'radial-gradient(circle at 34% 28%, #F7E7A8 0%, #D4AF37 48%, #8A6D1F 100%)',
-                      boxShadow: '0 5px 12px rgba(0,0,0,0.6), inset 0 -3px 7px rgba(0,0,0,0.42)',
-                    }}
-                  >
-                    <span className="font-display text-[13px] font-black text-[#3E2A05] leading-none">
-                      {!spinning && lastOutcome ? lastOutcome.drawnNumber : '◆'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Bolinha de marfim orbitando em sentido contrário até cair na casa */}
-              <div
-                className="absolute inset-0"
-                style={{
-                  transform: `rotateZ(${ballRotation}deg)`,
-                  transformStyle: 'preserve-3d',
-                  transition: spinning
-                    ? `transform ${SPIN_DURATION_MS}ms cubic-bezier(0.1, 0.68, 0.05, 1)`
-                    : 'none',
-                }}
-              >
-                <div
-                  key={spinCount}
-                  className="absolute left-1/2 top-1/2 w-[15px] h-[15px] rounded-full"
-                  style={{
-                    marginLeft: '-7.5px',
-                    marginTop: '-7.5px',
-                    transform: `translateY(-${ballDropped ? BALL_POCKET_RADIUS : BALL_TRACK_RADIUS}px) translateZ(16px)`,
-                    transition: spinning
-                      ? `transform ${SPIN_DURATION_MS - BALL_DROP_DELAY_MS}ms cubic-bezier(0.3, 0.9, 0.35, 1.25)`
-                      : 'none',
-                    background:
-                      'radial-gradient(circle at 32% 28%, #FFFFFF 0%, #EDE9E0 42%, #B9B2A4 78%, #7E7768 100%)',
-                    boxShadow: '0 4px 8px rgba(0,0,0,0.62), inset 0 -2px 4px rgba(0,0,0,0.34)',
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Barra de estado sobre o palco */}
           <div className="pointer-events-none absolute top-2 left-2 right-2 flex items-center justify-between gap-2 text-[10px]">
             <span className="px-2 py-0.5 rounded-md bg-black/65 border border-white/10 text-[#D4D0C8]">
               {spinning
@@ -404,8 +1088,14 @@ export const RouletteBetModal: React.FC<RouletteBetModalProps> = ({
               )}
               <span className="leading-tight font-medium">
                 {lastOutcome.won
-                  ? `Parou no ${describeRouletteDrawnNumber(lastOutcome.drawnNumber)}! +${formatCurrency(lastOutcome.netDelta)} (retorno de ${formatCurrency(lastOutcome.totalReturn)})`
-                  : `Parou no ${describeRouletteDrawnNumber(lastOutcome.drawnNumber)}. Perdeu ${formatCurrency(lastOutcome.stake)}.`}
+                  ? `Parou no ${describeRouletteDrawnNumber(
+                      lastOutcome.drawnNumber
+                    )}! +${formatCurrency(lastOutcome.netDelta)} (retorno de ${formatCurrency(
+                      lastOutcome.totalReturn
+                    )})`
+                  : `Parou no ${describeRouletteDrawnNumber(
+                      lastOutcome.drawnNumber
+                    )}. Perdeu ${formatCurrency(lastOutcome.stake)}.`}
               </span>
             </div>
           )}
@@ -523,7 +1213,9 @@ export const RouletteBetModal: React.FC<RouletteBetModalProps> = ({
                 setStake(maxStake);
               }}
               className={`btn-tactile py-1.5 px-1 rounded-lg border font-mono-num text-[11px] font-bold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                maxStake > 0 && effectiveStake === maxStake && !CASINO_PRESET_STAKES.includes(maxStake)
+                maxStake > 0 &&
+                effectiveStake === maxStake &&
+                !CASINO_PRESET_STAKES.includes(maxStake)
                   ? 'border-red-500 bg-red-950/60 text-red-200'
                   : 'border-red-700/50 bg-[#1F1215] text-red-300 hover:border-red-500'
               }`}

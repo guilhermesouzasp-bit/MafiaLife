@@ -67,7 +67,9 @@ import {
   isReadingUnlockedForAge,
 } from '../../game/minigames';
 import { playUiClick } from '../../game/sound';
+import { EXTORTION_MAX_DEMAND, EXTORTION_MIN_DEMAND } from '../../game/extortion';
 import {
+  ExtortionProtection,
   GameState,
   KillMethodId,
   MafiaRank,
@@ -88,7 +90,7 @@ import { ChessMinigameModal } from '../minigames/ChessMinigameModal';
 import { DiceBetModal } from '../minigames/DiceBetModal';
 import { DocumentFraudModal } from '../minigames/DocumentFraudModal';
 import { GymBenchModal } from '../minigames/GymBenchModal';
-import { PickpocketMinigameModal } from '../minigames/PickpocketMinigameModal';
+import { ExtortionMinigameModal } from '../minigames/ExtortionMinigameModal';
 import { PrisonCafeteriaModal } from '../minigames/PrisonCafeteriaModal';
 import { PrisonWorkshopModal } from '../minigames/PrisonWorkshopModal';
 import { SafeCrackModal } from '../minigames/SafeCrackModal';
@@ -192,6 +194,7 @@ interface AtividadesTabProps {
           minigameSucceeded?: boolean;
           baseRewardOverride?: number;
           crimeLabelOverride?: string;
+          extortionProtection?: ExtortionProtection;
         }
       | {
           type: 'gamble';
@@ -276,7 +279,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   const [showRouletteModal, setShowRouletteModal] = useState(false);
   const [showSlotMachineModal, setShowSlotMachineModal] = useState(false);
   const [showSafeCrackModal, setShowSafeCrackModal] = useState(false);
-  const [showPickpocketModal, setShowPickpocketModal] = useState(false);
+  const [showExtortionModal, setShowExtortionModal] = useState(false);
   const [showDocumentFraudModal, setShowDocumentFraudModal] = useState(false);
   const [showCarTheftModal, setShowCarTheftModal] = useState(false);
   const [showCargoModal, setShowCargoModal] = useState(false);
@@ -1289,14 +1292,27 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
             const crimeItems = (['furto', 'fraude', 'roubo_carro', 'contrabando', 'assalto'] as PettyCrimeId[])
               .map((id) => {
                 const cfg = PETTY_CRIME_CONFIGS[id];
-                const minBase = id === 'roubo_carro'
+                // Extorsão: o valor exibido é a faixa exigível por rodada.
+                const minBase = id === 'furto'
+                  ? EXTORTION_MIN_DEMAND
+                  : id === 'roubo_carro'
                   ? Math.min(...CAR_THEFT_TARGETS.map((c) => c.baseReward))
                   : cfg.reward;
-                const maxBase = id === 'roubo_carro'
+                const maxBase = id === 'furto'
+                  ? EXTORTION_MAX_DEMAND
+                  : id === 'roubo_carro'
                   ? Math.max(...CAR_THEFT_TARGETS.map((c) => c.baseReward))
                   : cfg.reward;
-                const minNet = computeCrimePayout(minBase, cfg.minMult, tributeRate).netProfit;
-                const maxNet = computeCrimePayout(maxBase, cfg.maxMult, tributeRate).netProfit;
+                const minNet = computeCrimePayout(
+                  minBase,
+                  id === 'furto' ? 1 : cfg.minMult,
+                  tributeRate
+                ).netProfit;
+                const maxNet = computeCrimePayout(
+                  maxBase,
+                  id === 'furto' ? 1 : cfg.maxMult,
+                  tributeRate
+                ).netProfit;
                 const repPoints = Math.max(cfg.orgRepGain, cfg.personalRepGain);
                 return {
                   id,
@@ -1311,7 +1327,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
 
             const handleOpenCrime = (id: PettyCrimeId) => {
               if (id === 'furto') {
-                setShowPickpocketModal(true);
+                setShowExtortionModal(true);
                 return;
               }
               if (id === 'fraude') {
@@ -1689,19 +1705,17 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
         />
       )}
 
-      {/* Mini-game de Batedor de Carteiras (Primeira Pessoa) */}
-      {showPickpocketModal && !police.imprisoned && (
-        <PickpocketMinigameModal
-          playerAvatar={character.avatar}
-          targetOrgName={currentOrg?.name}
-          baseReward={PETTY_CRIME_CONFIGS.furto.reward}
+      {/* Mini-game de Extorsão de comércios (proteção recorrente) */}
+      {showExtortionModal && !police.imprisoned && (
+        <ExtortionMinigameModal
+          orgName={currentOrg?.name}
           tributeRate={currentOrg ? FAMILY_CRIME_TRIBUTE_RATE : 0}
           onClose={() => {
-            setShowPickpocketModal(false);
+            setShowExtortionModal(false);
             onAction({ type: 'flee_crime', crimeType: 'furto' });
           }}
           onComplete={(outcome) => {
-            setShowPickpocketModal(false);
+            setShowExtortionModal(false);
             if (!outcome.success && !outcome.caughtByPolice) {
               onAction({ type: 'flee_crime', crimeType: 'furto' });
               return;
@@ -1714,6 +1728,9 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               suspicionMultiplier: outcome.suspicionMultiplier,
               caughtByPolice: outcome.caughtByPolice,
               minigameSucceeded: outcome.success,
+              baseRewardOverride: outcome.baseReward,
+              crimeLabelOverride: outcome.crimeLabel,
+              extortionProtection: outcome.protection,
             });
           }}
         />

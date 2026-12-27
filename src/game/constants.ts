@@ -49,7 +49,7 @@ export const BIRTH_ERAS: BirthEraDef[] = [
     birthYear: 1942,
     adultYear: 1960,
     subtitle: '18 anos em 1960 · Pós-Guerra e Porto Velho',
-    description: 'Cresça na transição industrial do Brasil e entre no meio mafioso clássico dos anos 60.',
+    description: 'Cresça na transição industrial do Brasil e entre para a Família no estilo clássico dos anos 60.',
   },
   {
     id: 'era_1952',
@@ -2130,7 +2130,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'batismo_sangue', title: 'Batismo na Máfia', description: 'Ingresse em uma família da máfia.', category: 'Máfia' },
   { id: 'caporegime_rank', title: 'Comandante de Rua', description: 'Alcance o cargo de Caporegime.', category: 'Máfia' },
   { id: 'chefe_supremo', title: 'Chefe', description: 'Torne-se Chefe de uma família ou funde seu império.', category: 'Máfia' },
-  { id: 'traidor_sobrevivente', title: 'Mudança de Lealdade', description: 'Troque de família mafiosa e sobreviva.', category: 'Máfia' },
+  { id: 'traidor_sobrevivente', title: 'Mudança de Lealdade', description: 'Troque de Família e sobreviva.', category: 'Máfia' },
   { id: 'proprietario', title: 'Dono de Negócio', description: 'Compre seu primeiro estabelecimento comercial.', category: 'Negócios' },
   { id: 'conglomerado', title: 'Conglomerado Urbano', description: 'Administre 4 ou mais negócios simultaneamente.', category: 'Negócios' },
   { id: 'dono_distrito', title: 'Senhor do Bairro', description: 'Conquiste o controle dominante de um território.', category: 'Territórios' },

@@ -1095,6 +1095,38 @@ export interface PendingConsequence {
   delayedCount?: number;
 }
 
+/** Personalidade do dono de comércio alvo de extorsão. */
+export type ExtortionOwnerPersonality =
+  | 'medroso'
+  | 'pragmatico'
+  | 'teimoso'
+  | 'orgulhoso'
+  | 'protegido_por_outra_familia'
+  | 'parente_de_policial';
+
+/** Proteção recorrente firmada com um comércio extorquido. */
+export interface ExtortionProtection {
+  id: string;
+  /** Tipo do comércio, por exemplo "Padaria". */
+  businessType: string;
+  /** Nome do estabelecimento, por exemplo "Padaria do Bairro". */
+  businessName: string;
+  ownerName: string;
+  /** Valor cobrado por rodada. */
+  monthlyAmount: number;
+  /** Medo do dono (0 a 100); arrefece aos poucos a cada rodada. */
+  fear: number;
+  /** Rancor do dono (0 a 100); sobe quando o valor é abusivo. */
+  resentment: number;
+  /** Riqueza do comércio (0 a 100). */
+  wealth: number;
+  personality: ExtortionOwnerPersonality;
+  /** Verdadeiro quando o comércio quebrou ou denunciou e parou de pagar. */
+  broken?: boolean;
+  /** Quantas rodadas de proteção já foram pagas. */
+  monthsPaid?: number;
+}
+
 export interface GameState {
   lifeId?: string;
   version: number;
@@ -1162,4 +1194,6 @@ export interface GameState {
   consequences?: PendingConsequence[];
   /** Total de repercussões já resolvidas/encaradas nesta vida */
   consequencesResolved?: number;
+  /** Proteções recorrentes de comércios extorquidos (ausente em saves antigos) */
+  extortionProtections?: ExtortionProtection[];
 }

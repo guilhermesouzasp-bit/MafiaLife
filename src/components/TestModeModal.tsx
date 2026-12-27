@@ -25,7 +25,7 @@ import { ChessMinigameModal } from './minigames/ChessMinigameModal';
 import { DiceBetModal } from './minigames/DiceBetModal';
 import { DocumentFraudModal } from './minigames/DocumentFraudModal';
 import { GymBenchModal } from './minigames/GymBenchModal';
-import { PickpocketMinigameModal } from './minigames/PickpocketMinigameModal';
+import { ExtortionMinigameModal } from './minigames/ExtortionMinigameModal';
 import { PoliceEscapeModal } from './minigames/PoliceEscapeModal';
 import { PrisonCafeteriaModal } from './minigames/PrisonCafeteriaModal';
 import { PrisonWorkshopModal } from './minigames/PrisonWorkshopModal';
@@ -80,7 +80,7 @@ interface TestModeModalProps {
 type EditorTab = 'personagem' | 'financas' | 'mafia' | 'policia' | 'relacoes' | 'sandbox' | 'minigames';
 
 type TestMiniGameId =
-  | 'pickpocket'
+  | 'extortion'
   | 'document_fraud'
   | 'car_theft'
   | 'cargo_negotiation'
@@ -143,17 +143,15 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
     const orgName = currentOrg?.name;
 
     switch (activeTestGame) {
-      case 'pickpocket':
+      case 'extortion':
         return (
-          <PickpocketMinigameModal
-            playerAvatar={character.avatar}
-            targetOrgName={orgName}
-            baseReward={PETTY_CRIME_CONFIGS.furto.reward}
+          <ExtortionMinigameModal
+            orgName={orgName}
             tributeRate={tributeRate}
-            onClose={() => closeTestGame('Teste encerrado: Batedor de Carteiras.')}
+            onClose={() => closeTestGame('Teste encerrado: Extorsão.')}
             onComplete={(outcome) =>
               closeTestGame(
-                `Batedor de Carteiras finalizado — ${outcome.success ? 'Sucesso' : outcome.caughtByPolice ? 'Preso' : 'Fuga'} (multiplicador ${outcome.payoutMultiplier.toFixed(2)}x).`
+                `Extorsão finalizada — ${outcome.success ? 'Proteção firmada' : outcome.caughtByPolice ? 'Preso' : 'Sem acordo'}.`
               )
             }
           />
@@ -1772,7 +1770,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                 title: 'Crimes',
                 subtitle: 'Todos os mini-games de ações ilegais usando a família e o tributo atual.',
                 games: [
-                  { id: 'pickpocket', label: 'Batedor de Carteiras', desc: 'Furto em primeira pessoa' },
+                  { id: 'extortion', label: 'Extorsão', desc: 'Proteção de comércios do bairro' },
                   { id: 'document_fraud', label: 'Fraude Documental', desc: 'Falsificação e selo de cartório' },
                   { id: 'car_theft', label: 'Roubo de Carros', desc: 'Escolha de alvo e ligação direta' },
                   { id: 'cargo_negotiation', label: 'Desvio de Carga no Cais', desc: 'Negociação clandestina de lote' },

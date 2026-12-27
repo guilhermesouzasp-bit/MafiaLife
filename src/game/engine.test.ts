@@ -1006,7 +1006,7 @@ test('mafia has distinct missions per rank and promotion requires minimum time i
   assert.equal(state.membership?.rank, 'Associado');
   assert.equal(state.membership?.monthsInOrg, 0);
 
-  // Verify Batedor de Carteiras (furto) grants unified low-difficulty reputation (+2)
+  // Verify Extorsão (chave interna furto) grants unified low-difficulty reputation (+1)
   const repBeforeFurto = state.character.attributes.reputacao;
   const furtoRes = performActivity(state, { type: 'petty_crime', crimeType: 'furto', minigameSucceeded: true }, () => 0.99);
   assert.equal(furtoRes.success, true);
@@ -1418,7 +1418,7 @@ test('mafia takes percentage tribute of every profit, tracks notoriety, restrict
   const chefeCashBefore = chefeState.finances.cash;
   const chefeCrime = performActivity(chefeState, { type: 'petty_crime', crimeType: 'furto' }, () => 0.95);
   assert.equal(chefeCrime.success, true);
-  assert.equal(chefeCrime.nextState.finances.cash, chefeCashBefore + (320 - Math.round(320 * 0.3)));
+  assert.equal(chefeCrime.nextState.finances.cash, chefeCashBefore + (3500 - Math.round(3500 * 0.3)));
 
   // 5b) Casino wins pay ZERO Mafia tribute even for active Associado/Soldado
   const casinoState = structuredClone(state);

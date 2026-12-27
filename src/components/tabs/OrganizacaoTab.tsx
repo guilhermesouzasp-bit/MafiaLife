@@ -15,7 +15,6 @@ import {
   Lock,
   Network,
   Pencil,
-  Percent,
   Shield,
   Skull,
   Swords,
@@ -576,8 +575,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                         data-testid="mafia-tribute-badge"
                         className="mt-0.5 inline-flex items-center gap-1 font-mono-num font-semibold text-red-400"
                       >
-                        <Percent className="w-3.5 h-3.5 shrink-0" />
-                        Porcentagem 30
+                        30%
                       </span>
                     </div>
                     <div className="min-w-0">

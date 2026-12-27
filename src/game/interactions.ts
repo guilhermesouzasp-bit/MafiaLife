@@ -1476,7 +1476,7 @@ export function resolveNpcInteraction(params: {
     return success ? profile.intimidateSuccessLines : profile.intimidateFailLines;
   };
 
-  // Código da máfia: mafioso não tolera intimidação nem agressão. A
+  // Código da Família: homem de honra não tolera intimidação nem agressão. A
   // consequência leva em conta o cargo da pessoa, se ela é da mesma Família
   // do jogador e a posição do jogador na hierarquia. Afrontar a cúpula sem
   // estar acima dela é sentença de morte; cargos menores retaliam de forma
@@ -1502,7 +1502,14 @@ export function resolveNpcInteraction(params: {
   const mafiaDeathChance = (kind: 'intimidate' | 'fight'): number => {
     if (!isMafiaPerson) return 0;
     if (playerAboveTarget) return kind === 'fight' ? 0.08 : 0.03;
-    if (isCupula) return 1;
+    if (isCupula) {
+      // Afrontar a cúpula é quase sempre sentença de morte. Só existe uma
+      // chance pequena de escapar quando há um motivo muito específico:
+      // vínculo excepcional de respeito e confiança com aquela pessoa, que
+      // pode interceder e poupar o jogador uma única vez.
+      const exceptionalBond = person.relation >= 85 && person.trust >= 85;
+      return exceptionalBond ? 0.8 : 0.97;
+    }
     const base =
       targetRankIndex >= MAFIA_RANK_ORDER.indexOf('Soldado')
         ? kind === 'fight'
@@ -1523,14 +1530,14 @@ export function resolveNpcInteraction(params: {
         actionLabel: 'Intimidar',
         dialogue: isCupula
           ? `“Você ousa levantar a voz para ${mafiaRankLabel} da Família? Isso não é coragem, é a sua sentença de morte.”`
-          : `“Acha que mafioso abaixa a cabeça para ameaça? Você acabou de assinar a própria sentença.”`,
+          : `“Acha que um homem da Família abaixa a cabeça para ameaça? Você acabou de assinar a própria sentença.”`,
         outcomeText: isCupula
           ? `Você tentou intimidar ${displayName}, ${mafiaRankLabel} da cúpula${sameFamily ? ' da sua própria Família' : ''}. Na máfia, afrontar a cúpula é inadmissível: a ordem de execução foi dada na hora.`
-          : `Você tentou intimidar ${displayName}, ${mafiaRankLabel}. Mafioso não tolera intimidação: a retaliação veio pesada e sem aviso.`,
+          : `Você tentou intimidar ${displayName}, ${mafiaRankLabel}. Nossa gente não tolera intimidação: a retaliação veio pesada e sem aviso.`,
         tone: 'danger',
         relationDelta: -70,
         trustDelta: -70,
-        healthDelta: isCupula ? -100 : -35,
+        healthDelta: isCupula ? -65 : -35,
         happinessDelta: -20,
         reputationDelta: -15,
         intelligenceDelta: 0,
@@ -1602,14 +1609,14 @@ export function resolveNpcInteraction(params: {
         actionLabel: `${person.gender === 'F' ? 'Agredi-la' : 'Agredi-lo'} (${methodLabel})`,
         dialogue: isCupula
           ? `“Você levantou a mão para ${mafiaRankLabel} da Família?! Ninguém faz isso e continua respirando.”`
-          : `“Você bateu em um mafioso e achou que ia ficar por isso mesmo? A Família cobra com sangue.”`,
+          : `“Você bateu em um homem da Família e achou que ia ficar por isso mesmo? A Família cobra com sangue.”`,
         outcomeText: isCupula
-          ? `Você agrediu ${displayName}, ${mafiaRankLabel} da cúpula${sameFamily ? ' da sua própria Família' : ''}. No mundo mafioso isso é inadmissível: os homens da Família executaram você sem julgamento.`
-          : `Você agrediu ${displayName}, ${mafiaRankLabel}. Mafioso não tolera agressão: a resposta foi uma retaliação brutal, proporcional ao cargo dele.`,
+          ? `Você agrediu ${displayName}, ${mafiaRankLabel} da cúpula${sameFamily ? ' da sua própria Família' : ''}. Entre nossa gente isso é inadmissível: os homens da Família executaram você sem julgamento.`
+          : `Você agrediu ${displayName}, ${mafiaRankLabel}. Nossa gente não tolera agressão: a resposta foi uma retaliação brutal, proporcional ao cargo dele.`,
         tone: 'danger',
         relationDelta: -80,
         trustDelta: -80,
-        healthDelta: isCupula ? -100 : -45,
+        healthDelta: isCupula ? -75 : -45,
         happinessDelta: -25,
         reputationDelta: -20,
         intelligenceDelta: 0,

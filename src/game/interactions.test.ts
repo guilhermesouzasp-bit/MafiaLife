@@ -45,19 +45,19 @@ function interact(
   });
 }
 
-test('agredir membro da cúpula da própria Família é sentença de morte', () => {
+test('agredir membro da cúpula da própria Família é quase sempre sentença de morte', () => {
   const capo = makePerson({ mafiaRank: 'Caporegime' });
   const result = interact(capo, 'fight', 'Soldado');
-  assert.equal(result.retaliationDeathChance, 1);
+  assert.ok(result.retaliationDeathChance >= 0.95);
   assert.equal(result.tone, 'danger');
   assert.ok(!result.dialogue.includes('cuidar dos ferimentos'));
   assert.ok(result.outcomeText.includes('cúpula'));
 });
 
-test('intimidar o Don também é sentença de morte', () => {
+test('intimidar o Don também é quase sempre sentença de morte', () => {
   const don = makePerson({ mafiaRank: 'Chefe' });
   const result = interact(don, 'intimidate', 'Caporegime');
-  assert.equal(result.retaliationDeathChance, 1);
+  assert.ok(result.retaliationDeathChance >= 0.95);
   assert.ok(result.dialogue.includes('sentença de morte') || result.outcomeText.includes('execução'));
 });
 
@@ -89,7 +89,8 @@ test('textos da noite: Diplomacia, porcentagem 30, Advogados e saldo insuficient
     fs.readFileSync(path.join(process.cwd(), relative), 'utf8');
   const organizacao = read('src/components/tabs/OrganizacaoTab.tsx');
   assert.ok(organizacao.includes("label: 'Diplomacia'"));
-  assert.ok(organizacao.includes('Porcentagem 30'));
+  assert.ok(organizacao.includes('30%'));
+  assert.ok(!organizacao.includes('Porcentagem 30'));
   assert.ok(!organizacao.includes('Tributo de trinta por cento'));
   assert.ok(organizacao.includes('Ganho por Rodada'));
   assert.ok(!organizacao.includes('rodadas na família</span>'));
@@ -99,4 +100,35 @@ test('textos da noite: Diplomacia, porcentagem 30, Advogados e saldo insuficient
   assert.ok(policia.includes("'Saldo insuficiente'"));
   assert.ok(!policia.includes('de cem'));
   assert.ok(!policia.includes('knowledgeLevel} de'));
+});
+
+test('chance pequena contra a cúpula só com motivo muito específico', () => {
+  const capo = makePerson({ mafiaRank: 'Caporegime', relation: 95, trust: 95 });
+  const result = interact(capo, 'fight', 'Soldado');
+  assert.ok(result.retaliationDeathChance < 0.95);
+  assert.ok(result.retaliationDeathChance >= 0.75);
+});
+
+test('personagem nunca se chama de mafioso nas falas e consequências', () => {
+  for (const rank of ['Associado', 'Soldado', 'Caporegime', 'Chefe'] as MafiaRank[]) {
+    for (const action of ['intimidate', 'fight'] as const) {
+      const result = interact(makePerson({ mafiaRank: rank }), action, 'Associado');
+      assert.ok(!/mafioso/i.test(result.dialogue), `${rank}/${action}: ${result.dialogue}`);
+      assert.ok(!/mafioso/i.test(result.outcomeText), `${rank}/${action}: ${result.outcomeText}`);
+    }
+  }
+});
+
+test('modal de interações sem aviso prévio e casamento só para a namorada', () => {
+  const modal = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/NpcInteractionModal.tsx'),
+    'utf8'
+  );
+  assert.ok(!modal.includes('Código da Família:'));
+  assert.ok(!modal.includes('mafia-code-warning'));
+  assert.ok(modal.includes("person.role === 'Namorada'"));
+  assert.ok(modal.includes('Pedir em Casamento'));
+  assert.ok(!modal.includes('w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-white/10'));
+  // morte do jogador fecha o diálogo: tela de morte direto
+  assert.ok(modal.includes('if (!character.alive) return null;'));
 });
