@@ -12,6 +12,7 @@ import {
   MIN_ORG_JOIN_REPUTATION,
   PYRAMID_COMMAND_RANKS,
   PYRAMID_SLOTS_BY_RANK,
+  addOrAccumulateCase,
   addOrgReputation,
   advanceOneMonth,
   ageUpOneYear,
@@ -45,6 +46,7 @@ import {
   getEffectiveOrgLeader,
   getFatherOrgId,
   getLawyerRetainer,
+  getLegalChargeNames,
   getLeisureCost,
   getMafiaTributeRate,
   getMonthlyVehicleWear,
@@ -4555,7 +4557,7 @@ test('6s safe crack strict peak lock, police arrest on timeout, first-person pic
     rng
   );
   assert.equal(adultArrest.success, false);
-  assert.equal(adultArrest.nextState.police.imprisoned, false);
+  assert.equal(adultArrest.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(adultArrest.nextState.police.activeCase, 'Expected crime arrest to open activeCase for trial');
   assert.equal(adultArrest.nextState.police.activeCase!.severity, 3);
 
@@ -4712,7 +4714,7 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
     },
     rng
   );
-  assert.equal(flagrante.nextState.police.imprisoned, false);
+  assert.equal(flagrante.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(flagrante.nextState.police.activeCase, 'Flagrante crime must go to trial first');
   assert.equal(flagrante.nextState.police.activeCase!.caughtInTheAct, true);
 
@@ -5027,7 +5029,7 @@ test('fugitive re-arrest accumulates owed prison sentence, monthly financial dat
     { type: 'petty_crime', crimeType: 'assalto', caughtByPolice: true },
     () => 0.5
   );
-  assert.equal(flagranteRes.nextState.police.imprisoned, false);
+  assert.equal(flagranteRes.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(flagranteRes.nextState.police.activeCase, 'Fugitive flagrante must open activeCase for trial');
   assert.equal(flagranteRes.nextState.police.activeCase!.isAggravated, true);
 
@@ -5039,7 +5041,7 @@ test('fugitive re-arrest accumulates owed prison sentence, monthly financial dat
     { type: 'petty_crime', crimeType: 'furto' },
     () => seqVals[Math.min(seqIdx++, seqVals.length - 1)]
   );
-  assert.equal(failCaptureRes.nextState.police.imprisoned, false);
+  assert.equal(failCaptureRes.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(failCaptureRes.nextState.police.activeCase, 'Fugitive failed crime must go to trial');
   assert.equal(failCaptureRes.nextState.police.activeCase!.isAggravated, true);
 
@@ -5965,7 +5967,7 @@ test('document fraud caughtByPolice and all petty_crime penalties format sentenc
     },
     rng
   );
-  assert.equal(fraudCaught.nextState.police.imprisoned, false);
+  assert.equal(fraudCaught.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(fraudCaught.nextState.police.activeCase, 'Expected fraud arrest to open activeCase');
   assert.equal(fraudCaught.nextState.police.activeCase!.severity, 2);
   assert.ok(!/\bdias?\b/i.test(fraudCaught.message), `Unexpected dias in: ${fraudCaught.message}`);
@@ -5982,7 +5984,7 @@ test('document fraud caughtByPolice and all petty_crime penalties format sentenc
     },
     rng
   );
-  assert.equal(vaultCaught.nextState.police.imprisoned, false);
+  assert.equal(vaultCaught.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(vaultCaught.nextState.police.activeCase, 'Expected vault arrest to open activeCase');
   assert.equal(vaultCaught.nextState.police.activeCase!.severity, 3);
   assert.ok(!/\bdias?\b/i.test(vaultCaught.message), `Unexpected dias in: ${vaultCaught.message}`);
@@ -6448,7 +6450,7 @@ test('hierarchy has zero duplicate names across ranks, bail requires judge grant
     { type: 'petty_crime', crimeType: 'furto', caughtByPolice: true },
     rng
   );
-  assert.equal(arrestRes.nextState.police.imprisoned, false);
+  assert.equal(arrestRes.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(arrestRes.nextState.police.activeCase);
   const blockedBail = performPoliceAction(arrestRes.nextState, { type: 'pay_bail' }, rng);
   assert.equal(blockedBail.success, false);
@@ -6610,3 +6612,260 @@ test('hierarquia: primeira interação materializa integrante gerado em relacion
   assert.equal(materialized.orgId, org.id);
   assert.equal(materialized.mafiaRank, generated.rank);
 });
+
+test('processo acumulativo: crimes novos somam acusações, fiança e provas sem substituir o caso', () => {
+  const state = createTestLife(() => 0.5);
+  state.character.age = 30;
+  state.membership = null;
+  state.police.activeCase = null;
+  state.police.imprisoned = false;
+
+  addOrAccumulateCase(state, {
+    id: 'case_primeiro',
+    charge: 'Furto qualificado',
+    severity: 1,
+    isOrganizedCrime: false,
+    evidenceStrength: 50,
+    bailAmount: 9000,
+    interrogated: false,
+    fortnightsPending: 0,
+  });
+  addOrAccumulateCase(state, {
+    id: 'case_segundo',
+    charge: 'Assalto a mão armada',
+    severity: 3,
+    isOrganizedCrime: false,
+    evidenceStrength: 80,
+    bailAmount: 35000,
+    interrogated: true,
+    fortnightsPending: 0,
+  });
+
+  const activeCase = state.police.activeCase!;
+  assert.deepEqual(getLegalChargeNames(activeCase), ['Furto qualificado', 'Assalto a mão armada']);
+  assert.equal(activeCase.charge, 'Furto qualificado e Assalto a mão armada');
+  assert.equal(activeCase.severity, 3, 'gravidade é a máxima das acusações');
+  assert.equal(activeCase.bailAmount, 44000, 'fiança é a soma das acusações');
+  assert.equal(activeCase.evidenceStrength, 85, 'provas são a maior força mais bônus por acusação extra');
+  assert.equal(state.police.imprisoned, false, 'sem flagrante, o processo segue o fluxo atual');
+
+  // Crime novo depois de fiança concedida reabre o julgamento do conjunto.
+  activeCase.bailGrantedByJudge = true;
+  activeCase.sentencedDays = 300;
+  activeCase.bailRoundsLeft = 1;
+  addOrAccumulateCase(state, {
+    id: 'case_terceiro',
+    charge: 'Contrabando',
+    severity: 2,
+    isOrganizedCrime: false,
+    evidenceStrength: 60,
+    bailAmount: 22000,
+    interrogated: false,
+    fortnightsPending: 0,
+  });
+  assert.equal(activeCase.charges!.length, 3);
+  assert.equal(activeCase.bailAmount, 66000);
+  assert.equal(activeCase.bailGrantedByJudge, false, 'julgamento reaberto para o conjunto');
+  assert.equal(activeCase.sentencedDays, undefined);
+  assert.equal(activeCase.bailRoundsLeft, undefined);
+});
+
+test('julgamento do conjunto: duas acusações somam pena e fiança maiores que uma só', () => {
+  const makeState = (charges: Array<{ charge: string; severity: 1 | 2 | 3; bailAmount: number }>) => {
+    const state = createTestLife(() => 0.5);
+    state.character.age = 30;
+    state.membership = null;
+    state.businesses = [];
+    state.finances.cash = 500000;
+    state.finances.bankBalance = 500000;
+    state.police.imprisoned = false;
+    state.police.fugitive = false;
+    state.police.activeCase = {
+      id: 'case_conjunto',
+      charge: charges.map((item) => item.charge).join(' e '),
+      severity: 2,
+      isOrganizedCrime: false,
+      evidenceStrength: 95,
+      bailAmount: charges.reduce((sum, item) => sum + item.bailAmount, 0),
+      interrogated: true,
+      fortnightsPending: 0,
+      charges,
+    };
+    return state;
+  };
+
+  const single = performPoliceAction(
+    makeState([{ charge: 'Contrabando', severity: 2, bailAmount: 20000 }]),
+    { type: 'face_trial' },
+    () => 0.99
+  );
+  const double = performPoliceAction(
+    makeState([
+      { charge: 'Contrabando', severity: 2, bailAmount: 20000 },
+      { charge: 'Fraude comercial', severity: 2, bailAmount: 14000 },
+    ]),
+    { type: 'face_trial' },
+    () => 0.99
+  );
+  assert.ok(single.nextState.police.prisonDaysLeft > 0);
+  assert.equal(
+    double.nextState.police.prisonDaysLeft,
+    single.nextState.police.prisonDaysLeft * 2,
+    'pena do conjunto soma a pena de cada acusação'
+  );
+  assert.ok(double.message.includes('Contrabando') && double.message.includes('Fraude comercial'));
+
+  // Com fiança concedida, o valor é o total das duas acusações e o prazo é de duas rodadas.
+  let roll = 0;
+  const rolls = [0.99, 0.5, 0.5, 0.01];
+  const bailTrial = performPoliceAction(
+    makeState([
+      { charge: 'Contrabando', severity: 2, bailAmount: 20000 },
+      { charge: 'Fraude comercial', severity: 2, bailAmount: 14000 },
+    ]),
+    { type: 'face_trial' },
+    () => rolls[Math.min(roll++, rolls.length - 1)]
+  );
+  assert.equal(bailTrial.nextState.police.activeCase?.bailGrantedByJudge, true);
+  assert.equal(bailTrial.nextState.police.activeCase?.bailAmount, 34000);
+  assert.equal(bailTrial.nextState.police.activeCase?.bailRoundsLeft, 2);
+});
+
+test('flagrante detém com duas rodadas de preparo e julgamento automático ao zerar', () => {
+  const state = createTestLife(() => 0.5);
+  state.character.age = 30;
+  state.membership = null;
+  state.businesses = [];
+  state.finances.cash = 500000;
+  state.finances.bankBalance = 500000;
+  state.police.imprisoned = false;
+  state.police.fugitive = false;
+  state.police.suspicion = 0;
+  state.pendingEvent = null;
+  state.monthsUntilNextEvent = 99;
+
+  const arrest = performActivity(
+    state,
+    { type: 'petty_crime', crimeType: 'furto', caughtByPolice: true },
+    () => 0.5
+  );
+  assert.equal(arrest.nextState.police.imprisoned, true, 'detido em flagrante');
+  assert.equal(arrest.nextState.police.activeCase?.detainedAwaitingTrial, true);
+  assert.equal(arrest.nextState.police.activeCase?.trialPrepRoundsLeft, 2);
+  assert.equal(arrest.nextState.police.prisonDaysLeft, 0, 'detenção não cria pena fictícia');
+
+  const lawyer = performPoliceAction(
+    arrest.nextState,
+    { type: 'hire_lawyer', tier: 'adv_rafael_mendes' },
+    () => 0.5
+  );
+  assert.equal(lawyer.success, true, 'detido pode escolher advogado durante o preparo');
+
+  const afterOne = advanceOneMonth(lawyer.nextState, () => 0.99).nextState;
+  assert.equal(afterOne.police.imprisoned, true, 'continua detido na primeira rodada de preparo');
+  assert.equal(afterOne.police.activeCase?.trialPrepRoundsLeft, 1);
+  assert.equal(afterOne.police.prisonDaysLeft, 0, 'avanço não decrementa pena inexistente nem solta o detido');
+
+  const afterTwo = advanceOneMonth(afterOne, () => 0.99).nextState;
+  assert.equal(afterTwo.police.activeCase, null, 'julgamento automático ao zerar o preparo');
+  assert.equal(afterTwo.police.imprisoned, true);
+  assert.ok(afterTwo.police.prisonDaysLeft > 0, 'condenado no julgamento automático começa a cumprir a pena');
+});
+
+test('fiança não paga em duas rodadas vira pena automática e fiança paga no prazo libera', () => {
+  const makeState = () => {
+    const state = createTestLife(() => 0.5);
+    state.character.age = 30;
+    state.membership = null;
+    state.businesses = [];
+    state.finances.cash = 500000;
+    state.finances.bankBalance = 500000;
+    state.police.imprisoned = false;
+    state.police.fugitive = false;
+    state.police.suspicion = 0;
+    state.pendingEvent = null;
+    state.monthsUntilNextEvent = 99;
+    state.police.activeCase = {
+      id: 'case_fianca',
+      charge: 'Contrabando',
+      severity: 2,
+      isOrganizedCrime: false,
+      evidenceStrength: 80,
+      bailAmount: 20000,
+      interrogated: true,
+      fortnightsPending: 0,
+      bailGrantedByJudge: true,
+      sentencedDays: 360,
+      bailRoundsLeft: 2,
+      charges: [{ charge: 'Contrabando', severity: 2, bailAmount: 20000 }],
+    };
+    return state;
+  };
+
+  const afterOne = advanceOneMonth(makeState(), () => 0.5).nextState;
+  assert.equal(afterOne.police.activeCase?.bailRoundsLeft, 1);
+  assert.equal(afterOne.police.imprisoned, false);
+
+  const afterTwo = advanceOneMonth(afterOne, () => 0.5).nextState;
+  assert.equal(afterTwo.police.activeCase, null, 'prazo da fiança vencido encerra o processo');
+  assert.equal(afterTwo.police.imprisoned, true, 'pena cumprida automaticamente');
+  assert.equal(afterTwo.police.prisonDaysLeft, 360);
+  assert.ok(
+    afterTwo.timeline.some((entry) => entry.title === 'Fiança Não Paga no Prazo'),
+    'linha do tempo explica o vencimento do prazo'
+  );
+
+  const paidState = advanceOneMonth(makeState(), () => 0.5).nextState;
+  const cashBefore = paidState.finances.cash + paidState.finances.bankBalance;
+  const paid = performPoliceAction(paidState, { type: 'pay_bail' }, () => 0.5);
+  assert.equal(paid.success, true, paid.message);
+  assert.equal(paid.nextState.police.activeCase, null);
+  assert.equal(paid.nextState.police.imprisoned, false, 'fiança paga dentro do prazo mantém a liberdade');
+  assert.equal(cashBefore - (paid.nextState.finances.cash + paid.nextState.finances.bankBalance), 20000);
+});
+
+test('save antigo sem acusações acumuladas carrega normalizado sem punição retroativa', () => {
+  const state = createTestLife(() => 0.5);
+  state.character.age = 30;
+  state.police.imprisoned = false;
+  state.police.activeCase = {
+    id: 'case_antigo',
+    charge: 'Contrabando no Porto',
+    severity: 2,
+    isOrganizedCrime: false,
+    evidenceStrength: 70,
+    bailAmount: 25000,
+    interrogated: true,
+    fortnightsPending: 3,
+    bailGrantedByJudge: true,
+    sentencedDays: 300,
+  };
+  const raw = JSON.parse(exportGameJson(state)) as Record<string, any>;
+  delete raw.police.activeCase.charges;
+  delete raw.police.activeCase.bailRoundsLeft;
+  const migrated = importGameJson(JSON.stringify(raw));
+  assert.ok(migrated?.police.activeCase);
+  assert.deepEqual(getLegalChargeNames(migrated!.police.activeCase!), ['Contrabando no Porto']);
+  assert.equal(migrated!.police.activeCase!.bailAmount, 25000);
+  assert.equal(migrated!.police.activeCase!.bailRoundsLeft, 2, 'fiança antiga ganha duas rodadas a partir de agora');
+  assert.equal(migrated!.police.imprisoned, false);
+
+  const flagranteRaw = JSON.parse(exportGameJson(state)) as Record<string, any>;
+  flagranteRaw.police.activeCase = {
+    id: 'case_flagrante_antigo',
+    charge: 'Furto',
+    severity: 1,
+    isOrganizedCrime: false,
+    evidenceStrength: 72,
+    bailAmount: 9000,
+    interrogated: true,
+    fortnightsPending: 0,
+    caughtInTheAct: true,
+  };
+  flagranteRaw.police.imprisoned = false;
+  const migratedFlagrante = importGameJson(JSON.stringify(flagranteRaw));
+  assert.deepEqual(getLegalChargeNames(migratedFlagrante!.police.activeCase!), ['Furto']);
+  assert.equal(migratedFlagrante!.police.imprisoned, false, 'ninguém é detido retroativamente');
+  assert.ok(!migratedFlagrante!.police.activeCase!.detainedAwaitingTrial);
+});
+

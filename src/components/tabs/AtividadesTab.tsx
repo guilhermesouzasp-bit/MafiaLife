@@ -8,7 +8,6 @@ import {
   Briefcase,
   Car,
   Check,
-  CheckCircle2,
   ChevronDown,
   Clock,
   Crosshair,
@@ -16,7 +15,6 @@ import {
   Dices,
   Dumbbell,
   Flame,
-  Hammer,
   Heart,
   HeartPulse,
   Lock,
@@ -31,7 +29,6 @@ import {
   Swords,
   UserPlus,
   Users,
-  UtensilsCrossed,
   Wind,
   X,
   XCircle,
@@ -48,10 +45,8 @@ import {
   ensureHealthState,
   ensureLifestylePlans,
   formatCurrency,
-  formatPrisonRemaining,
   getActivityMonthlyCount,
   getDoctorConsultationCost,
-  getParoleEligibility,
   getPsychologistConsultationCost,
   getSchoolClassForView,
 } from '../../game/engine';
@@ -91,8 +86,6 @@ import { DiceBetModal } from '../minigames/DiceBetModal';
 import { DocumentFraudModal } from '../minigames/DocumentFraudModal';
 import { GymBenchModal } from '../minigames/GymBenchModal';
 import { ExtortionMinigameModal } from '../minigames/ExtortionMinigameModal';
-import { PrisonCafeteriaModal } from '../minigames/PrisonCafeteriaModal';
-import { PrisonWorkshopModal } from '../minigames/PrisonWorkshopModal';
 import { SafeCrackModal } from '../minigames/SafeCrackModal';
 import { OrgFlag } from '../OrgFlag';
 import { RouletteBetModal } from '../minigames/RouletteBetModal';
@@ -102,7 +95,6 @@ import { RelacionamentosTab, RelActionPayload } from './RelacionamentosTab';
 
 export type ActivityCategoryId =
   | 'desenvolvimento'
-  | 'presidio'
   | 'bem_estar'
   | 'relacionamentos'
   | 'crimes'
@@ -249,7 +241,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   onCategoryChange,
   onAction,
   onOrgAction,
-  onPoliceAction,
   onRelAction,
   onSelectPerson,
   onSelectSpecialist,
@@ -283,8 +274,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   const [showDocumentFraudModal, setShowDocumentFraudModal] = useState(false);
   const [showCarTheftModal, setShowCarTheftModal] = useState(false);
   const [showCargoModal, setShowCargoModal] = useState(false);
-  const [showWorkshopModal, setShowWorkshopModal] = useState(false);
-  const [showCafeteriaModal, setShowCafeteriaModal] = useState(false);
 
   const { character, police, membership, organizations, finances } = state;
   const isAdult = character.age >= 18;
@@ -322,7 +311,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     { id: 'desenvolvimento', label: 'Atividades', icon: Sparkles },
-    ...(police.imprisoned ? [{ id: 'presidio' as const, label: 'Presídio', icon: Lock }] : []),
     { id: 'bem_estar', label: 'Bem-estar', icon: HeartPulse },
     { id: 'relacionamentos', label: 'Relacionamentos', icon: Heart },
     ...(showCrimesCategory ? [{ id: 'crimes' as const, label: 'Crimes', icon: Skull }] : []),
@@ -351,7 +339,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
 
   const renderCategorySelector = (imprisonedMode: boolean) => {
     const effectiveId: ActivityCategoryId = imprisonedMode
-      ? activeCategory === 'presidio' || activeCategory === 'relacionamentos'
+      ? activeCategory === 'relacionamentos'
         ? activeCategory
         : 'desenvolvimento'
       : activeCategory;
@@ -403,9 +391,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               const Icon = cat.icon;
               const isAllowed =
                 !imprisonedMode ||
-                cat.id === 'desenvolvimento' ||
-                cat.id === 'presidio' ||
-                cat.id === 'relacionamentos';
+                cat.id === 'desenvolvimento' || cat.id === 'relacionamentos';
               const isActive = effectiveId === cat.id;
               const isCrime = cat.id === 'crimes';
               return (
@@ -460,98 +446,15 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   };
 
   const effectiveCategory: ActivityCategoryId = police.imprisoned
-    ? activeCategory === 'presidio' || activeCategory === 'relacionamentos'
+    ? activeCategory === 'relacionamentos'
       ? activeCategory
       : 'desenvolvimento'
     : activeCategory;
-  const donePrisonActivities = police.prisonActivitiesDoneThisMonth || [];
-  const nearRelease = police.imprisoned && !police.isLifeSentence && police.prisonDaysLeft <= 30;
-  const workshopDone = donePrisonActivities.includes('prison_work_program');
-  const cafeteriaDone = donePrisonActivities.includes('prison_serve_food');
-  const paroleElig = police.imprisoned ? getParoleEligibility(state) : null;
 
   return (
     <div className="space-y-3.5 sm:space-y-5">
       {/* Category Dropdown Selector */}
       {renderCategorySelector(police.imprisoned)}
-
-      {/* ==================== CATEGORIA: PRESÍDIO ==================== */}
-      {effectiveCategory === 'presidio' && police.imprisoned && paroleElig && (
-        <div className="space-y-4" data-testid="prison-activities-panel">
-          <section className="rounded-xl border border-amber-700/45 bg-[#171410] p-4 sm:p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-                <h2 className="font-display text-sm sm:text-base font-bold text-[#F4F1EA]">
-                  Presídio
-                </h2>
-              </div>
-              <span className="font-mono-num text-xs font-semibold text-amber-300">
-                {police.isLifeSentence
-                  ? 'Prisão Perpétua'
-                  : `Restam ${formatPrisonRemaining(police.prisonDaysLeft, police.isLifeSentence)}`}
-              </span>
-            </div>
-
-            <p className="text-xs text-[#C5C0B8] leading-relaxed">
-              {police.isLifeSentence
-                ? 'Você cumpre Prisão Perpétua. As opções de trabalho e lazer permitidas ficam na categoria Atividades.'
-                : nearRelease
-                ? 'Falta apenas 1 rodada para o fim da sua pena. As atividades internas estão encerradas enquanto aguarda a liberação.'
-                : 'Acompanhe sua situação na penitenciária. As opções de trabalho e lazer permitidas ficam na categoria Atividades.'}
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
-              <div className="rounded-lg border border-white/10 bg-[#141418] p-3 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#9C978E]">Pena Cumprida</span>
-                  <span className="font-mono-num font-bold text-[#F4F1EA]">
-                    {police.isLifeSentence ? 'Perpétua' : `${paroleElig.servedPct}%/${paroleElig.requiredPct}%`}
-                  </span>
-                </div>
-                {!police.isLifeSentence && (
-                  <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-amber-400"
-                      style={{ width: `${Math.min(100, Math.max(0, paroleElig.servedPct))}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="rounded-lg border border-white/10 bg-[#141418] p-3 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#9C978E]">Boa Conduta</span>
-                  <span className="font-mono-num font-bold text-emerald-400">
-                    {paroleElig.goodBehavior}%/{paroleElig.minGoodBehavior}%
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-emerald-400"
-                    style={{ width: `${Math.min(100, Math.max(0, paroleElig.goodBehavior))}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-white/10 bg-[#141418] p-3 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#9C978E]">Respeito</span>
-                  <span className="font-mono-num font-bold text-[#D4AF37]">
-                    {police.prisonRespect}/100
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[#D4AF37]"
-                    style={{ width: `${Math.min(100, Math.max(0, police.prisonRespect))}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
-      )}
 
       {/* ==================== CATEGORIA: DESENVOLVIMENTO ==================== */}
       {effectiveCategory === 'desenvolvimento' && (
@@ -601,61 +504,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               </div>
             ) : isAdult ? (
               <div className="space-y-4">
-                {/* Divisória: TRABALHO NO PRESÍDIO (no topo enquanto estiver preso) */}
-                {police.imprisoned && (
-                  <section data-testid="atividades-group-presidio-work" className="space-y-2.5">
-                    <div className="flex items-center gap-2.5 pt-0.5">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shrink-0">
-                        <Hammer className="w-3.5 h-3.5 text-[#D4AF37]" />
-                        <span>Trabalho no Presídio</span>
-                      </span>
-                      <div className="h-px flex-1 bg-white/10" />
-                      <span className="font-mono-num text-[11px] text-[#9C978E] shrink-0">2</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        data-testid="open-prison-workshop-btn"
-                        disabled={workshopDone || nearRelease}
-                        onClick={() => {
-                          playUiClick();
-                          setShowWorkshopModal(true);
-                        }}
-                        className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                      >
-                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2 whitespace-nowrap">
-                          {workshopDone ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                          ) : (
-                            <Hammer className="w-4 h-4 text-emerald-400 shrink-0" />
-                          )}
-                          <span>Oficina da Penitenciária</span>
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        data-testid="open-prison-cafeteria-btn"
-                        disabled={cafeteriaDone || nearRelease}
-                        onClick={() => {
-                          playUiClick();
-                          setShowCafeteriaModal(true);
-                        }}
-                        className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                      >
-                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2 whitespace-nowrap">
-                          {cafeteriaDone ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                          ) : (
-                            <UtensilsCrossed className="w-4 h-4 text-emerald-400 shrink-0" />
-                          )}
-                          <span>Refeitório do Presídio</span>
-                        </span>
-                      </button>
-                    </div>
-                  </section>
-                )}
-
                 {/* Divisória: SOCIAL (invisível enquanto estiver preso) */}
                 {!police.imprisoned && (
                   <section
@@ -1785,31 +1633,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               minigameMultiplier: payoutMultiplier,
               suspicionMultiplier,
               minigameSucceeded: true,
-            });
-          }}
-        />
-      )}
-      {/* Mini-games do Presídio */}
-      {showWorkshopModal && police.imprisoned && (
-        <PrisonWorkshopModal
-          onCancel={() => setShowWorkshopModal(false)}
-          onComplete={({ stonesBroken, perfectStrikes }) => {
-            setShowWorkshopModal(false);
-            onPoliceAction?.({ type: 'prison_work_program', stonesBroken, perfectStrikes });
-          }}
-        />
-      )}
-
-      {showCafeteriaModal && police.imprisoned && (
-        <PrisonCafeteriaModal
-          onCancel={() => setShowCafeteriaModal(false)}
-          onComplete={({ servedPlates, targetPlates, spills }) => {
-            setShowCafeteriaModal(false);
-            onPoliceAction?.({
-              type: 'prison_serve_food',
-              servedPlates,
-              targetPlates,
-              spills,
             });
           }}
         />

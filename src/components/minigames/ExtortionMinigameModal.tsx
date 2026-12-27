@@ -110,6 +110,68 @@ const AttributeBar: React.FC<{ label: string; value: number; barClassName: strin
   </div>
 );
 
+interface ExtortionOwnerSummaryProps {
+  target: ExtortionTarget;
+  avatar: AvatarConfig;
+  fear: number;
+  wealth: number;
+  personalityDescription?: string;
+}
+
+/**
+ * Conjunto alinhado e centralizado usado nas três etapas: nome do comércio
+ * destacado, foto do dono à esquerda e cada informação em sua linha, à
+ * direita da foto e centralizada.
+ */
+const ExtortionOwnerSummary: React.FC<ExtortionOwnerSummaryProps> = ({
+  target,
+  avatar,
+  fear,
+  wealth,
+  personalityDescription,
+}) => {
+  const personality = EXTORTION_PERSONALITIES[target.personality];
+  return (
+    <div className="mx-auto w-full max-w-[340px] space-y-3" data-testid="extortion-owner-summary">
+      <div className="space-y-1 text-center">
+        <p className="text-lg font-bold text-[#F4F1EA] leading-tight break-words">
+          {target.businessName}
+        </p>
+        <p className="text-[11px] text-[#9C978E] leading-tight break-words">
+          {target.businessType}
+        </p>
+      </div>
+      <div className="flex items-center justify-center gap-3 text-left">
+        <AvatarPortrait
+          avatar={avatar}
+          age={target.ownerAge}
+          gender={target.ownerGender}
+          size={72}
+          className="shrink-0 ring-1 ring-[#D4AF37]/35"
+        />
+        <div className="flex-1 min-w-0 space-y-1.5 text-center">
+          <p className="text-[11px] text-[#E4E0D8] leading-tight break-words">
+            Nome do dono: {target.ownerName}
+          </p>
+          <p className="text-[11px] text-[#9C978E] leading-tight break-words">
+            Idade do dono: {target.ownerAge} anos
+          </p>
+          <p className="text-[11px] font-semibold text-amber-300/90 leading-tight break-words">
+            Personalidade: {personality.label}
+          </p>
+          <AttributeBar label="Medo" value={fear} barClassName="bg-red-500" />
+          <AttributeBar label="Riqueza" value={wealth} barClassName="bg-[#D4AF37]" />
+        </div>
+      </div>
+      {personalityDescription && (
+        <p className="text-center text-[11px] text-[#A6A199] leading-snug break-words">
+          {personalityDescription}
+        </p>
+      )}
+    </div>
+  );
+};
+
 export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
   orgName,
   tributeRate = 0,
@@ -316,55 +378,31 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                 Escolha o comércio que vai pagar proteção{orgName ? ` para ${orgName}` : ''}
               </p>
               <div className="space-y-2.5">
-                {targets.map((target) => {
-                  const personality = EXTORTION_PERSONALITIES[target.personality];
-                  return (
-                    <button
-                      key={target.id}
-                      type="button"
-                      data-testid={`extortion-target-${target.id}`}
-                      onClick={() => handleChooseTarget(target)}
-                      className="btn-tactile w-full text-center rounded-xl border border-white/10 bg-[#17171E] hover:border-[#D4AF37]/65 p-3.5 cursor-pointer transition-colors space-y-2.5"
-                    >
-                      <p className="text-base font-bold text-[#F4F1EA] leading-tight break-words">
-                        {target.businessName}
+                {targets.map((target) => (
+                  <button
+                    key={target.id}
+                    type="button"
+                    data-testid={`extortion-target-${target.id}`}
+                    onClick={() => handleChooseTarget(target)}
+                    className="btn-tactile w-full text-center rounded-xl border border-white/10 bg-[#17171E] hover:border-[#D4AF37]/65 p-3.5 cursor-pointer transition-colors space-y-3"
+                  >
+                    <ExtortionOwnerSummary
+                      target={target}
+                      avatar={avatars[target.id]}
+                      fear={target.fear}
+                      wealth={target.wealth}
+                    />
+                    <div className="space-y-0.5 border-t border-white/8 pt-2.5 text-[11px] text-[#A6A199] leading-snug">
+                      <p>
+                        Sustenta cerca de{' '}
+                        <span className="font-mono-num font-bold text-emerald-400">
+                          {formatCurrency(sustainableMonthlyAmount(target.wealth))}
+                        </span>
                       </p>
-                      <p className="text-[11px] text-[#9C978E] leading-tight break-words">
-                        {target.businessType}
-                      </p>
-                      <div className="flex items-center gap-3 text-left">
-                        <AvatarPortrait
-                          avatar={avatars[target.id]}
-                          age={target.ownerAge}
-                          gender={target.ownerGender}
-                          size={56}
-                          className="shrink-0 ring-1 ring-[#D4AF37]/35"
-                        />
-                        <div className="flex-1 min-w-0 space-y-1 text-center">
-                          <p className="text-[11px] text-[#9C978E] leading-tight break-words">
-                            Dono: {target.ownerName}, {target.ownerAge} anos
-                          </p>
-                          <p className="text-[11px] text-amber-300/90 leading-tight break-words">
-                            Personalidade: {personality.label}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="space-y-2.5 border-t border-white/8 pt-2.5 text-left">
-                        <AttributeBar label="Medo" value={target.fear} barClassName="bg-red-500" />
-                        <AttributeBar label="Riqueza" value={target.wealth} barClassName="bg-[#D4AF37]" />
-                      </div>
-                      <div className="space-y-0.5 border-t border-white/8 pt-2.5 text-[11px] text-[#A6A199] leading-snug">
-                        <p>
-                          Sustenta cerca de{' '}
-                          <span className="font-mono-num font-bold text-emerald-400">
-                            {formatCurrency(sustainableMonthlyAmount(target.wealth))}
-                          </span>
-                        </p>
-                        <p>por rodada sem sufocar</p>
-                      </div>
-                    </button>
-                  );
-                })}
+                      <p>por rodada sem sufocar</p>
+                    </div>
+                  </button>
+                ))}
               </div>
             </div>
           )}
@@ -372,37 +410,16 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
           {/* Etapa de negociação e pressão */}
           {stage === 'negotiate' && selected && (
             <div className="p-3.5 space-y-3 text-center">
-              <div className="rounded-xl border border-white/10 bg-gradient-to-b from-[#1B1B24] to-[#0E0E13] p-3.5 space-y-2.5">
-                <p className="text-lg font-bold text-[#F4F1EA] leading-tight break-words">
-                  {selected.businessName}
-                </p>
-                <p className="text-[11px] text-[#9C978E] leading-tight break-words">
-                  {selected.businessType}
-                </p>
-                <div className="flex items-center gap-3 text-left">
-                  <AvatarPortrait
-                    avatar={avatars[selected.id]}
-                    age={selected.ownerAge}
-                    gender={selected.ownerGender}
-                    size={64}
-                    className="shrink-0 ring-1 ring-[#D4AF37]/35"
-                  />
-                  <div className="flex-1 min-w-0 space-y-1 text-center">
-                    <p className="text-[11px] text-[#9C978E] leading-tight break-words">
-                      Dono: {selected.ownerName}, {selected.ownerAge} anos
-                    </p>
-                    <p className="text-[11px] font-semibold text-amber-300/90 leading-tight break-words">
-                      {EXTORTION_PERSONALITIES[selected.personality].label}
-                    </p>
-                    <p className="text-[11px] text-[#A6A199] leading-snug break-words">
-                      {EXTORTION_PERSONALITIES[selected.personality].description}
-                    </p>
-                  </div>
-                </div>
-                <div className="space-y-2.5 border-t border-white/8 pt-2.5 text-left">
-                  <AttributeBar label="Medo" value={fear} barClassName="bg-red-500" />
-                  <AttributeBar label="Riqueza" value={wealth} barClassName="bg-[#D4AF37]" />
-                </div>
+              <div className="rounded-xl border border-white/10 bg-gradient-to-b from-[#1B1B24] to-[#0E0E13] p-3.5">
+                <ExtortionOwnerSummary
+                  target={selected}
+                  avatar={avatars[selected.id]}
+                  fear={fear}
+                  wealth={wealth}
+                  personalityDescription={
+                    EXTORTION_PERSONALITIES[selected.personality].description
+                  }
+                />
               </div>
 
               {/* Valor exigido */}
@@ -565,24 +582,15 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                     ? 'Recusa até o fim'
                     : 'Extorsão abandonada'}
                 </p>
-                <div className="space-y-1">
-                  <p className="text-base font-bold text-[#F4F1EA] leading-tight break-words">
-                    {selected.businessName}
-                  </p>
-                  <p className="text-[11px] text-[#9C978E] leading-tight break-words">
-                    {selected.businessType}
-                  </p>
-                  <p className="text-[11px] text-[#9C978E] leading-tight break-words">
-                    Dono: {selected.ownerName}, {selected.ownerAge} anos
-                  </p>
-                </div>
+                <ExtortionOwnerSummary
+                  target={selected}
+                  avatar={avatars[selected.id]}
+                  fear={fear}
+                  wealth={wealth}
+                />
                 <p className="text-xs text-[#C5C0B8] leading-snug break-words border-t border-white/8 pt-2.5">
                   {resultSummary}
                 </p>
-                <div className="space-y-2.5 border-t border-white/8 pt-2.5 text-left">
-                  <AttributeBar label="Medo" value={fear} barClassName="bg-red-500" />
-                  <AttributeBar label="Riqueza" value={wealth} barClassName="bg-[#D4AF37]" />
-                </div>
                 {resultKind === 'accepted' && (
                   <div className="space-y-1 border-t border-white/8 pt-2.5 text-[11px] text-[#A6A199] leading-snug">
                     <p className="inline-flex items-center justify-center gap-1.5">

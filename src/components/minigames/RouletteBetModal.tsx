@@ -1037,7 +1037,7 @@ export const RouletteBetModal: React.FC<RouletteBetModalProps> = ({
       data-testid="roulette-bet-modal"
       className="fixed inset-0 z-[80] bg-black/90 flex items-center justify-center p-2 sm:p-3 overflow-y-auto"
     >
-      <div className="animate-modal-pop w-full max-w-[min(96vw,450px)] rounded-2xl border border-[#D4AF37]/45 noir-surface p-3 sm:p-3.5 shadow-2xl space-y-2.5 overflow-hidden my-auto">
+      <div className="animate-modal-pop w-full max-w-[min(96vw,450px)] max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain rounded-2xl border border-[#D4AF37]/45 noir-surface p-3 sm:p-3.5 shadow-2xl space-y-2.5 my-auto">
         {/* Cabeçalho compacto com saldo em dinheiro vivo */}
         <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
           <div className="min-w-0">
@@ -1064,56 +1064,60 @@ export const RouletteBetModal: React.FC<RouletteBetModalProps> = ({
           </div>
         </div>
 
-        {/* Palco tridimensional da roleta com barra de estado sobreposta */}
-        <div className="relative">
+        {/* Área limpa da roleta: somente a roda, sem nada sobreposto */}
+        <div data-testid="roulette-clean-stage">
           <RouletteStage
             targetNumber={targetNumber}
             spinTrigger={spinTrigger}
             highlightNumber={!spinning && lastOutcome ? lastOutcome.drawnNumber : null}
             onSpinSettled={commitSettledOutcome}
           />
+        </div>
 
-          <div className="pointer-events-none absolute top-2 left-2 right-2 flex items-center justify-between gap-2 text-[10px]">
-            <span className="px-2 py-0.5 rounded-md bg-black/65 border border-white/10 text-[#D4D0C8]">
-              {spinning
-                ? 'A bolinha está girando.'
-                : lastOutcome
-                ? `Parou no ${describeRouletteDrawnNumber(lastOutcome.drawnNumber)}`
-                : 'Escolha onde apostar e gire a roleta'}
-            </span>
-            <span className="px-2 py-0.5 rounded-md bg-black/65 border border-[#D4AF37]/35 text-[#D4AF37] font-bold whitespace-nowrap">
-              {describeRouletteBet(bet)} · {payoutMultiplier} vezes
+        {/* Estado da rodada e aposta escolhida, abaixo da roleta */}
+        <div
+          data-testid="roulette-status-below-stage"
+          className="space-y-1.5 text-center text-[11px]"
+        >
+          <p className="text-[#D4D0C8] leading-snug">
+            {spinning
+              ? 'A bolinha está girando.'
+              : lastOutcome
+              ? `Parou no ${describeRouletteDrawnNumber(lastOutcome.drawnNumber)}`
+              : 'Escolha onde apostar e gire a roleta'}
+          </p>
+          <p className="font-bold text-[#D4AF37] leading-snug">
+            Aposta escolhida: {describeRouletteBet(bet)} · retorno de {payoutMultiplier} vezes
+          </p>
+        </div>
+
+        {lastOutcome && !spinning && (
+          <div
+            data-testid="roulette-outcome-banner"
+            className={`rounded-lg border px-2.5 py-1.5 text-[11px] flex items-center gap-1.5 shadow-lg ${
+              lastOutcome.won
+                ? 'border-emerald-400/60 bg-emerald-950/90 text-emerald-100'
+                : 'border-red-500/60 bg-red-950/90 text-red-100'
+            }`}
+          >
+            {lastOutcome.won ? (
+              <Trophy className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+            ) : (
+              <ShieldAlert className="w-3.5 h-3.5 text-red-300 shrink-0" />
+            )}
+            <span className="leading-tight font-medium">
+              {lastOutcome.won
+                ? `Parou no ${describeRouletteDrawnNumber(
+                    lastOutcome.drawnNumber
+                  )}! +${formatCurrency(lastOutcome.netDelta)} (retorno de ${formatCurrency(
+                    lastOutcome.totalReturn
+                  )})`
+                : `Parou no ${describeRouletteDrawnNumber(
+                    lastOutcome.drawnNumber
+                  )}. Perdeu ${formatCurrency(lastOutcome.stake)}.`}
             </span>
           </div>
-
-          {lastOutcome && !spinning && (
-            <div
-              data-testid="roulette-outcome-banner"
-              className={`absolute bottom-2 left-2 right-2 rounded-lg border px-2.5 py-1.5 text-[11px] flex items-center gap-1.5 shadow-lg ${
-                lastOutcome.won
-                  ? 'border-emerald-400/60 bg-emerald-950/90 text-emerald-100'
-                  : 'border-red-500/60 bg-red-950/90 text-red-100'
-              }`}
-            >
-              {lastOutcome.won ? (
-                <Trophy className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-              ) : (
-                <ShieldAlert className="w-3.5 h-3.5 text-red-300 shrink-0" />
-              )}
-              <span className="leading-tight font-medium">
-                {lastOutcome.won
-                  ? `Parou no ${describeRouletteDrawnNumber(
-                      lastOutcome.drawnNumber
-                    )}! +${formatCurrency(lastOutcome.netDelta)} (retorno de ${formatCurrency(
-                      lastOutcome.totalReturn
-                    )})`
-                  : `Parou no ${describeRouletteDrawnNumber(
-                      lastOutcome.drawnNumber
-                    )}. Perdeu ${formatCurrency(lastOutcome.stake)}.`}
-              </span>
-            </div>
-          )}
-        </div>
+        )}
 
         {/* Escolha da aposta: cor, paridade ou número exato */}
         <div className="space-y-1.5">

@@ -9,6 +9,8 @@ import { AvatarPortrait } from './AvatarPortrait';
 export interface CourtroomTrialCutsceneData {
   judgeName: string;
   charge: string;
+  /** Todas as acusações julgadas juntas; ausente em dados antigos. */
+  charges?: string[];
   lawyerName: string;
   acquitted: boolean;
   sentencedLife: boolean;
@@ -49,7 +51,15 @@ export const CourtroomCutsceneModal: React.FC<CourtroomCutsceneModalProps> = ({
   onFinish,
 }) => {
   const lines = useMemo(() => {
-    const opening = `Silêncio no plenário. Declaro encerrado o julgamento referente à acusação de ${data.charge}.`;
+    const chargeNames = data.charges && data.charges.length > 0 ? data.charges : [data.charge];
+    const chargeList =
+      chargeNames.length <= 1
+        ? chargeNames[0]
+        : `${chargeNames.slice(0, -1).join('; ')} e ${chargeNames[chargeNames.length - 1]}`;
+    const opening =
+      chargeNames.length > 1
+        ? `Silêncio no plenário. Declaro encerrado o julgamento referente às acusações de ${chargeList}.`
+        : `Silêncio no plenário. Declaro encerrado o julgamento referente à acusação de ${chargeList}.`;
     if (data.acquitted) {
       return [
         opening,
@@ -58,18 +68,20 @@ export const CourtroomCutsceneModal: React.FC<CourtroomCutsceneModalProps> = ({
       ];
     }
     const baseSentence = data.sentencedLife
-      ? `Considerando a extrema gravidade dos fatos e as provas reunidas nos autos, condeno o réu à PRISÃO PERPÉTUA.`
+      ? chargeNames.length > 1
+        ? `Considerando a extrema gravidade dos fatos e as provas reunidas nos autos pelo conjunto das acusações de ${chargeList}, condeno o réu à PRISÃO PERPÉTUA.`
+        : `Considerando a extrema gravidade dos fatos e as provas reunidas nos autos, condeno o réu à PRISÃO PERPÉTUA.`
+      : chargeNames.length > 1
+      ? `Diante das provas apresentadas contra a defesa de ${data.lawyerName}, condeno o réu, pelo conjunto das acusações de ${chargeList}, à pena de ${data.penaltyLabel} em regime fechado.`
       : `Diante das provas apresentadas contra a defesa de ${data.lawyerName}, condeno o réu à pena de ${data.penaltyLabel} em regime fechado.`;
     if (data.bailGranted) {
-      const formattedBail = new Intl.NumberFormat('en-US', {
-        style: 'currency',
-        currency: 'USD',
-        maximumFractionDigits: 0,
-      }).format(Math.max(0, data.bailAmount || 0));
+      const formattedBail = `$${Math.round(Math.max(0, data.bailAmount || 0)).toLocaleString('pt-BR')}`;
       return [
         opening,
         baseSentence,
-        `Contudo, considerando o tipo do crime, concedo ao réu o direito de responder em liberdade mediante fiança de ${formattedBail}. Decida no painel Jurídico.`,
+        chargeNames.length > 1
+          ? `Contudo, considerando o conjunto das acusações, concedo ao réu o direito de responder em liberdade mediante fiança total de ${formattedBail}. Você tem duas rodadas para pagar; decida no painel Jurídico.`
+          : `Contudo, considerando o tipo do crime, concedo ao réu o direito de responder em liberdade mediante fiança de ${formattedBail}. Você tem duas rodadas para pagar; decida no painel Jurídico.`,
       ];
     }
     if (data.assetsConfiscated) {

@@ -1153,6 +1153,10 @@ export default function App() {
                       data: {
                         judgeName: judgeContact?.name || 'Arthur Nóbrega',
                         charge: activeCase.charge,
+                        charges:
+                          activeCase.charges && activeCase.charges.length > 0
+                            ? activeCase.charges.map((item) => item.charge)
+                            : [activeCase.charge],
                         lawyerName: LAWYER_OPTIONS[migrateLawyerTier(gameState.police.lawyerTier)].name,
                         acquitted,
                         sentencedLife,

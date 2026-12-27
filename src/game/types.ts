@@ -687,12 +687,28 @@ export interface SchoolClassState {
   studentInteractedSteps?: Record<string, number>;
 }
 
+/** Uma acusação individual dentro do processo. Crimes novos acumulam acusações aqui. */
+export interface LegalCharge {
+  charge: string;
+  severity: 1 | 2 | 3;
+  bailAmount: number;
+  isOrganizedCrime?: boolean;
+  nonBailable?: boolean;
+  isHeinous?: boolean;
+  isHomicide?: boolean;
+  isAggravated?: boolean;
+  caughtInTheAct?: boolean;
+}
+
 export interface LegalCase {
   id: string;
+  /** Lista legível de todas as acusações (compatibilidade com telas e linha do tempo). */
   charge: string;
+  /** Gravidade máxima entre as acusações acumuladas. */
   severity: 1 | 2 | 3;
   isOrganizedCrime: boolean;
   evidenceStrength: number;
+  /** Fiança total: soma da fiança de todas as acusações acumuladas. */
   bailAmount: number;
   nonBailable?: boolean;
   isHeinous?: boolean;
@@ -704,6 +720,14 @@ export interface LegalCase {
   sentencedDays?: number;
   sentencedLife?: boolean;
   caughtInTheAct?: boolean;
+  /** Todas as acusações do processo; ausente em saves antigos (normalizado ao carregar). */
+  charges?: LegalCharge[];
+  /** Rodadas restantes de preparo antes do julgamento automático (flagrante). */
+  trialPrepRoundsLeft?: number;
+  /** Rodadas restantes para pagar a fiança concedida antes de cumprir a pena. */
+  bailRoundsLeft?: number;
+  /** Detido aguardando julgamento após prisão em flagrante. */
+  detainedAwaitingTrial?: boolean;
 }
 
 export type PoliticalContactRole = 'delegado' | 'juiz' | 'politico';

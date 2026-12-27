@@ -110,7 +110,7 @@ function SlotSymbolIcon({
  * altura exata da célula do símbolo retornado, sem cortar e sem sobrar.
  * ========================================================================== */
 
-const CELL_HEIGHT = 72;
+const CELL_HEIGHT = 64;
 const STRIP_REPEATS = 10;
 const BASE_OFFSET_CELLS = FACE_COUNT * 3;
 
@@ -209,11 +209,11 @@ const SlotStage: React.FC<SlotStageProps> = ({
   return (
     <div
       data-testid="slot-machine-visual"
-      className="relative h-[302px] sm:h-[322px] rounded-xl border border-[#D4AF37]/25 overflow-hidden bg-[#0A0A0B] flex items-center justify-center"
+      className="relative w-full rounded-xl bg-black px-2 py-3 flex items-center justify-center"
       style={{ boxShadow: 'inset 0 0 42px rgba(0,0,0,0.55)' }}
     >
       {/* Gabinete bidimensional */}
-      <div className="relative w-[300px] max-w-[92%] rounded-2xl border-2 border-[#8C6D1F] bg-gradient-to-b from-[#3A1418] via-[#241016] to-[#160A0E] px-3 pt-2.5 pb-3 shadow-[0_18px_36px_rgba(0,0,0,0.65)]">
+      <div className="relative box-border w-full max-w-[320px] rounded-2xl border-2 border-[#8C6D1F] bg-gradient-to-b from-[#3A1418] via-[#241016] to-[#160A0E] px-3 pt-2.5 pb-3 shadow-[0_18px_36px_rgba(0,0,0,0.65)]">
         {/* Letreiro com lâmpadas */}
         <div className="flex items-center justify-between px-1" aria-hidden="true">
           {Array.from({ length: 9 }).map((_, index) => (
@@ -272,7 +272,7 @@ const SlotStage: React.FC<SlotStageProps> = ({
                         >
                           <SlotSymbolIcon
                             symbolId={symbolId}
-                            sizeClassName="w-9 h-9 text-[36px]"
+                            sizeClassName="w-8 h-8 text-[32px]"
                           />
                           <span className="text-[8px] font-bold uppercase tracking-wider text-[#6B5320] leading-none">
                             {SYMBOL_LABELS[symbolId]}
@@ -324,17 +324,6 @@ const SlotStage: React.FC<SlotStageProps> = ({
         </div>
       </div>
 
-      {/* Alavanca lateral */}
-      <div aria-hidden="true" className="absolute right-2 top-1/2 -translate-y-1/2 hidden min-[380px]:flex flex-col items-center">
-        <div
-          className="flex flex-col items-center origin-bottom transition-transform duration-300"
-          style={{ transform: spinning ? 'rotate(38deg)' : 'rotate(0deg)' }}
-        >
-          <span className="w-5 h-5 rounded-full bg-gradient-to-b from-[#EF4444] to-[#991B1B] border border-red-300/50 shadow-md" />
-          <span className="w-1.5 h-16 bg-gradient-to-b from-[#D6D2CA] to-[#6B7280]" />
-        </div>
-        <span className="w-4 h-4 rounded-full bg-[#2A2B36] border border-[#8C7B48]" />
-      </div>
     </div>
   );
 };
@@ -415,9 +404,9 @@ export const SlotMachineBetModal: React.FC<SlotMachineBetModalProps> = ({
       aria-modal="true"
       aria-labelledby="slot-machine-bet-title"
       data-testid="slot-machine-bet-modal"
-      className="fixed inset-0 z-[80] bg-black/90 flex items-center justify-center p-2 sm:p-3 overflow-y-auto"
+      className="fixed inset-0 z-[80] bg-black flex items-center justify-center p-2 sm:p-3 overflow-y-auto"
     >
-      <div className="animate-modal-pop w-full max-w-[min(96vw,450px)] rounded-2xl border border-[#D4AF37]/45 noir-surface p-3 sm:p-3.5 shadow-2xl space-y-2.5 overflow-hidden my-auto">
+      <div className="animate-modal-pop w-full max-w-[min(96vw,450px)] max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain rounded-2xl border border-[#D4AF37]/45 bg-black p-3 sm:p-3.5 shadow-2xl space-y-2.5 my-auto">
         {/* Cabeçalho compacto com saldo em dinheiro vivo */}
         <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
           <div className="min-w-0">
@@ -444,8 +433,8 @@ export const SlotMachineBetModal: React.FC<SlotMachineBetModalProps> = ({
           </div>
         </div>
 
-        {/* Palco bidimensional da máquina com barra de estado sobreposta */}
-        <div className="relative">
+        {/* Tela do caça-níquel ajustada ao fundo preto, sem sobreposição */}
+        <div data-testid="slot-clean-stage">
           <SlotStage
             targetSymbols={targetSymbols}
             spinTrigger={spinTrigger}
@@ -453,47 +442,48 @@ export const SlotMachineBetModal: React.FC<SlotMachineBetModalProps> = ({
             paylineWon={!spinning && Boolean(lastOutcome?.won)}
             onSpinSettled={commitSettledOutcome}
           />
+        </div>
 
-          <div className="pointer-events-none absolute top-2 left-2 flex items-center gap-2 text-[10px]">
-            <span className="px-2 py-0.5 rounded-md bg-black/65 border border-white/10 text-[#D4D0C8]">
-              {spinning
-                ? 'Os cilindros estão girando.'
-                : lastOutcome
-                ? lastOutcome.symbolLabels.join(' · ')
-                : 'Trinca paga · Par devolve a aposta'}
+        <p
+          data-testid="slot-status-below-stage"
+          className="text-center text-[11px] text-[#D4D0C8] leading-snug"
+        >
+          {spinning
+            ? 'Os cilindros estão girando.'
+            : lastOutcome
+            ? lastOutcome.symbolLabels.join(' · ')
+            : 'Trinca paga · Par devolve a aposta'}
+        </p>
+
+        {lastOutcome && !spinning && (
+          <div
+            data-testid="slot-machine-outcome-banner"
+            className={`rounded-lg border px-2.5 py-1.5 text-[11px] flex items-center gap-1.5 shadow-lg ${
+              lastOutcome.won
+                ? 'border-emerald-400/60 bg-emerald-950/90 text-emerald-100'
+                : lastOutcome.refunded
+                ? 'border-[#D4AF37]/60 bg-[#292212]/95 text-[#F3D878]'
+                : 'border-red-500/60 bg-red-950/90 text-red-100'
+            }`}
+          >
+            {lastOutcome.won || lastOutcome.refunded ? (
+              <Trophy className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+            ) : (
+              <ShieldAlert className="w-3.5 h-3.5 text-red-300 shrink-0" />
+            )}
+            <span className="leading-tight font-medium">
+              {lastOutcome.won
+                ? `Trinca de ${lastOutcome.symbolLabels[0]}! +${formatCurrency(
+                    lastOutcome.netDelta
+                  )} (retorno de ${formatCurrency(lastOutcome.totalReturn)})`
+                : lastOutcome.refunded
+                ? `Par formado. A máquina devolveu ${formatCurrency(
+                    lastOutcome.totalReturn
+                  )}, exatamente o valor apostado.`
+                : `Sem trinca e sem par. Perdeu ${formatCurrency(lastOutcome.stake)}.`}
             </span>
           </div>
-
-          {lastOutcome && !spinning && (
-            <div
-              data-testid="slot-machine-outcome-banner"
-              className={`absolute bottom-2 left-2 right-2 rounded-lg border px-2.5 py-1.5 text-[11px] flex items-center gap-1.5 shadow-lg ${
-                lastOutcome.won
-                  ? 'border-emerald-400/60 bg-emerald-950/90 text-emerald-100'
-                  : lastOutcome.refunded
-                  ? 'border-[#D4AF37]/60 bg-[#292212]/95 text-[#F3D878]'
-                  : 'border-red-500/60 bg-red-950/90 text-red-100'
-              }`}
-            >
-              {lastOutcome.won || lastOutcome.refunded ? (
-                <Trophy className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-              ) : (
-                <ShieldAlert className="w-3.5 h-3.5 text-red-300 shrink-0" />
-              )}
-              <span className="leading-tight font-medium">
-                {lastOutcome.won
-                  ? `Trinca de ${lastOutcome.symbolLabels[0]}! +${formatCurrency(
-                      lastOutcome.netDelta
-                    )} (retorno de ${formatCurrency(lastOutcome.totalReturn)})`
-                  : lastOutcome.refunded
-                  ? `Par formado. A máquina devolveu ${formatCurrency(
-                      lastOutcome.totalReturn
-                    )}, exatamente o valor apostado.`
-                  : `Sem trinca e sem par. Perdeu ${formatCurrency(lastOutcome.stake)}.`}
-              </span>
-            </div>
-          )}
-        </div>
+        )}
 
         {/* Tabela de prêmios da trinca */}
         <div className="space-y-1.5">

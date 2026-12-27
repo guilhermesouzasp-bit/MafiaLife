@@ -25,12 +25,11 @@ test('extorsão: Medo em cima, Riqueza embaixo, sem fuga ao fechar no X', () => 
   assert.ok(!extortion.includes('Medo do dono'));
   assert.ok(!extortion.includes('Riqueza do comércio'));
   assert.ok(!extortion.includes('abandonar a operação'));
-  // Nas três telas (escolha, negociação e resultado) Medo vem antes de Riqueza.
-  const medo = [...extortion.matchAll(/label="Medo"/g)].map((match) => match.index ?? -1);
-  const riqueza = [...extortion.matchAll(/label="Riqueza"/g)].map((match) => match.index ?? -1);
-  assert.equal(medo.length, 3);
-  assert.equal(riqueza.length, 3);
-  medo.forEach((index, i) => assert.ok(index < riqueza[i]));
+  // O conjunto do dono é o mesmo nas três telas (escolha, negociação e
+  // resultado), com Medo antes de Riqueza dentro dele.
+  const summaryUses = [...extortion.matchAll(/<ExtortionOwnerSummary\n/g)];
+  assert.equal(summaryUses.length, 3);
+  assert.ok(extortion.indexOf('label="Medo"') < extortion.indexOf('label="Riqueza"'));
   // Layout compacto, centralizado e com rolagem interna.
   assert.ok(extortion.includes('max-w-sm'));
   assert.ok(extortion.includes('overflow-y-auto overscroll-contain'));
@@ -65,15 +64,26 @@ test('patrimônio: quantidade mantida, sem valor somado ao lado', () => {
   assert.ok(!patrimonio.includes('{formatCurrency(vehiclesTotal)}'));
 });
 
-test('preso: Social invisível e Trabalho no Presídio no topo das Atividades', () => {
+test('preso: Social invisível, sem categoria Presídio em Atividades e trabalho em Jurídico', () => {
   const atividades = read('src/components/tabs/AtividadesTab.tsx');
   assert.ok(atividades.includes('{!police.imprisoned && ('));
   assert.ok(!atividades.includes('Inativo no presídio'));
-  const workIndex = atividades.indexOf('data-testid="atividades-group-presidio-work"');
-  const socialIndex = atividades.indexOf('data-testid="atividades-group-social"');
-  const lazerIndex = atividades.indexOf('data-testid="atividades-group-lazer"');
-  assert.ok(workIndex >= 0 && workIndex < socialIndex);
-  assert.ok(workIndex < lazerIndex);
+  assert.ok(!atividades.includes("'presidio'"));
+  assert.ok(!atividades.includes('label: \'Presídio\''));
+  assert.ok(!atividades.includes('atividades-group-presidio-work'));
+  assert.ok(!atividades.includes('PrisonWorkshopModal'));
+  assert.ok(!atividades.includes('PrisonCafeteriaModal'));
+  assert.ok(!atividades.includes('Trabalho no Presídio'));
+
+  const policia = read('src/components/tabs/PoliciaTab.tsx');
+  assert.ok(policia.includes('data-testid="juridico-prison-panel"'));
+  assert.ok(policia.includes('data-testid="juridico-prison-work"'));
+  assert.ok(policia.includes('Trabalho no Presídio'));
+  assert.ok(policia.includes('Oficina da Penitenciária'));
+  assert.ok(policia.includes('Refeitório do Presídio'));
+  assert.ok(policia.includes('<PrisonWorkshopModal'));
+  assert.ok(policia.includes('<PrisonCafeteriaModal'));
+  assert.ok(!policia.includes('estão disponíveis no menu'));
 });
 
 test('quarta rodada: extorsão, roubo de carros, caça-níquel 2D e Decidir em barra', () => {
@@ -83,8 +93,10 @@ test('quarta rodada: extorsão, roubo de carros, caça-níquel 2D e Decidir em b
   assert.ok(!extortion.includes('Dono medroso aceita'));
   assert.ok(extortion.includes('Escolha o comércio que vai pagar proteção'));
   // Foto do dono à esquerda, informações à direita centralizadas.
-  assert.ok(extortion.includes('flex items-center gap-3 text-left'));
-  assert.ok(extortion.includes('flex-1 min-w-0 space-y-1 text-center'));
+  assert.ok(extortion.includes('flex items-center justify-center gap-3 text-left'));
+  assert.ok(extortion.includes('flex-1 min-w-0 space-y-1.5 text-center'));
+  assert.ok(extortion.includes('Nome do dono:'));
+  assert.ok(extortion.includes('Personalidade:'));
   assert.ok(!extortion.includes('mx-auto ring-1 ring-[#D4AF37]/35'));
 
   const carTheft = read('src/components/minigames/CarTheftModal.tsx');
@@ -105,4 +117,69 @@ test('quarta rodada: extorsão, roubo de carros, caça-níquel 2D e Decidir em b
   const eventModal = read('src/components/EventModal.tsx');
   assert.ok(eventModal.includes('data-testid="event-decide-bar"'));
   assert.ok(eventModal.includes('flex w-full items-center justify-center'));
+});
+
+test('quinta rodada: fiança, advogados com setas, penitenciária, roleta, caça-níquel e diplomacia', () => {
+  const policia = read('src/components/tabs/PoliciaTab.tsx');
+  // Fiança: notificação com o valor acima e botões sem valor, lado a lado.
+  assert.ok(policia.includes('O juiz concedeu liberdade mediante fiança de'));
+  assert.ok(policia.includes('data-testid="bail-action-buttons"'));
+  assert.ok(policia.includes('<span>Pagar Fiança</span>'));
+  assert.ok(policia.includes('<span>Cumprir Pena</span>'));
+  assert.ok(!policia.includes('Pagar Fiança ({formatCurrency'));
+  // Acusações acumuladas e prazos lidos de forma defensiva.
+  assert.ok(policia.includes('Acusações acumuladas:'));
+  assert.ok(policia.includes('activeCaseExtras.charges'));
+  assert.ok(policia.includes('escolha seu advogado e prepare a defesa'));
+  assert.ok(policia.includes('Prazo para pagar a fiança:'));
+  assert.ok(policia.includes('pena é cumprida automaticamente'));
+  // Advogados: um por vez, com setas circulares e indicador de posição.
+  assert.ok(policia.includes('data-testid="lawyer-carousel"'));
+  assert.ok(policia.includes('data-testid="lawyer-previous-btn"'));
+  assert.ok(policia.includes('data-testid="lawyer-next-btn"'));
+  assert.ok(policia.includes('data-testid="lawyer-carousel-position"'));
+  assert.ok(!policia.includes('LAWYER_PROFILES.map((lawyer)'));
+  assert.ok(policia.includes("'Saldo insuficiente'"));
+  assert.ok(policia.includes('lawyer-rescind-btn'));
+  // Penitenciária: cada informação em sua linha, com porcentagens.
+  for (const label of [
+    'Restam',
+    'Pena cumprida',
+    'Conduta',
+    'Respeito',
+    'Chance de condicional',
+  ]) {
+    assert.ok(policia.includes(`>${label}<`), label);
+  }
+  assert.ok(policia.includes('paroleElig.servedPct'));
+  assert.ok(policia.includes('paroleElig.goodBehavior'));
+  assert.ok(policia.includes('data-testid="parole-chance-value"'));
+
+  const roulette = read('src/components/minigames/RouletteBetModal.tsx');
+  assert.ok(roulette.includes('data-testid="roulette-clean-stage"'));
+  assert.ok(roulette.includes('data-testid="roulette-status-below-stage"'));
+  assert.ok(!roulette.includes('absolute top-2 left-2 right-2'));
+  assert.ok(!roulette.includes('absolute bottom-2 left-2 right-2'));
+  assert.ok(
+    roulette.indexOf('roulette-clean-stage') < roulette.indexOf('roulette-status-below-stage')
+  );
+  assert.ok(
+    roulette.indexOf('roulette-status-below-stage') < roulette.indexOf('Onde apostar')
+  );
+
+  const slot = read('src/components/minigames/SlotMachineBetModal.tsx');
+  assert.ok(!slot.includes('Alavanca'));
+  assert.ok(slot.includes('bg-black px-2 py-3'));
+  assert.ok(slot.includes('max-w-[320px]'));
+  assert.ok(!slot.includes('h-[302px]'));
+  assert.ok(slot.includes('data-testid="slot-status-below-stage"'));
+  assert.ok(!slot.includes('absolute top-2 left-2'));
+  assert.ok(!slot.includes('absolute bottom-2 left-2 right-2'));
+
+  const organizacao = read('src/components/tabs/OrganizacaoTab.tsx');
+  assert.ok(organizacao.includes("label: 'Diplomacia'"));
+  assert.ok(organizacao.includes('<RepercussionsPanel'));
+  assert.ok(!organizacao.includes('declare_war'));
+  const sandbox = read('src/game/sandbox.ts');
+  assert.ok(sandbox.includes('export const DIPLOMACY_ENABLED = false'));
 });

@@ -141,6 +141,8 @@ import {
   HealthState,
   KillMethodId,
   LawyerTier,
+  LegalCase,
+  LegalCharge,
   LifestylePlans,
   MafiaRank,
   MedicalSpecialtyId,
@@ -760,6 +762,7 @@ export function clampAllGameStateBounds(state: GameState): GameState {
   }
 
   if (state.police) {
+    if (state.police.activeCase) normalizeLegalCase(state.police.activeCase);
     state.police.suspicion = clampSuspicion(state.police.suspicion, Boolean(state.police.fugitive));
     state.police.prisonRespect = clamp(state.police.prisonRespect ?? 0, 0, 100);
     state.police.prisonGoodBehavior = clamp(state.police.prisonGoodBehavior ?? 20, 0, 100);
@@ -1145,8 +1148,14 @@ export function getParoleEligibility(state: GameState): ParoleEligibility {
   const paroleBonus = state.police.prisonParoleBonus ?? 0;
   const hasServedEnough = !state.police.isLifeSentence && servedPct >= requiredPct;
   const hasGoodBehavior = goodBehavior >= minGoodBehavior;
+  const detainedWithoutSentence =
+    Boolean(state.police.activeCase?.detainedAwaitingTrial) && daysLeft <= 0;
   const eligible =
-    state.police.imprisoned && !state.police.isLifeSentence && hasServedEnough && hasGoodBehavior;
+    state.police.imprisoned &&
+    !detainedWithoutSentence &&
+    !state.police.isLifeSentence &&
+    hasServedEnough &&
+    hasGoodBehavior;
 
   return {
     eligible,
@@ -1243,6 +1252,427 @@ export function addTimeline(
   }
 }
 
+
+// =============================================================================
+// Processo criminal acumulativo: crimes novos somam acusações ao processo
+// ativo em vez de substituí-lo. O juiz julga o conjunto de uma só vez.
+// =============================================================================
+
+/** Rodadas de preparo do detido em flagrante antes do julgamento automático. */
+export const TRIAL_PREP_ROUNDS = 2;
+/** Rodadas para pagar a fiança concedida antes de cumprir a pena automaticamente. */
+export const BAIL_PAYMENT_ROUNDS = 2;
+
+/** Une os nomes das acusações de forma legível: "A; B e C". */
+export function formatLegalChargeList(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join('; ')} e ${names[names.length - 1]}`;
+}
+
+function legalChargeFromCaseFields(c: LegalCase): LegalCharge {
+  return {
+    charge: c.charge,
+    severity: c.severity,
+    bailAmount: c.bailAmount,
+    isOrganizedCrime: c.isOrganizedCrime,
+    nonBailable: c.nonBailable,
+    isHeinous: c.isHeinous,
+    isHomicide: c.isHomicide,
+    isAggravated: c.isAggravated,
+    caughtInTheAct: c.caughtInTheAct,
+  };
+}
+
+/**
+ * Normaliza um processo (inclusive de save antigo, sem `charges`): garante a
+ * lista de acusações, sincroniza gravidade máxima, flags (OU de todas as
+ * acusações) e o texto legível em `charge`. Não recalcula `bailAmount` a
+ * partir das acusações para não desfazer redução de fiança já concedida por
+ * favor judicial; a soma é mantida na acumulação. Prazos ausentes ganham o
+ * padrão de duas rodadas, sem punição retroativa.
+ */
+export function normalizeLegalCase(c: LegalCase): LegalCase {
+  if (!Array.isArray(c.charges) || c.charges.length === 0) {
+    c.charges = [legalChargeFromCaseFields(c)];
+  }
+  const charges = c.charges;
+  const gravest = charges.reduce((best, ch) => (ch.severity > best.severity ? ch : best), charges[0]);
+  if (c.severity > gravest.severity) gravest.severity = c.severity;
+  const flagKeys = [
+    'isOrganizedCrime',
+    'nonBailable',
+    'isHeinous',
+    'isHomicide',
+    'isAggravated',
+    'caughtInTheAct',
+  ] as const;
+  for (const key of flagKeys) {
+    if (c[key] && !charges.some((ch) => ch[key])) gravest[key] = true;
+  }
+  c.severity = charges.reduce<1 | 2 | 3>((max, ch) => (ch.severity > max ? ch.severity : max), 1);
+  c.isOrganizedCrime = charges.some((ch) => ch.isOrganizedCrime);
+  c.nonBailable = charges.some((ch) => ch.nonBailable);
+  c.isHeinous = charges.some((ch) => ch.isHeinous);
+  c.isHomicide = charges.some((ch) => ch.isHomicide);
+  c.isAggravated = charges.some((ch) => ch.isAggravated);
+  c.caughtInTheAct = charges.some((ch) => ch.caughtInTheAct);
+  c.charge = formatLegalChargeList(charges.map((ch) => ch.charge));
+  if (c.bailGrantedByJudge && c.bailRoundsLeft === undefined) {
+    c.bailRoundsLeft = BAIL_PAYMENT_ROUNDS;
+  }
+  if (c.detainedAwaitingTrial && c.trialPrepRoundsLeft === undefined) {
+    c.trialPrepRoundsLeft = TRIAL_PREP_ROUNDS;
+  }
+  return c;
+}
+
+/** Acusações do processo, já normalizadas (save antigo vira lista de uma). */
+export function getLegalCaseCharges(c: LegalCase): LegalCharge[] {
+  const copy: LegalCase = {
+    ...c,
+    charges: Array.isArray(c.charges) ? c.charges.map((ch) => ({ ...ch })) : undefined,
+  };
+  return normalizeLegalCase(copy).charges ?? [];
+}
+
+/** Nomes de todas as acusações do processo, na ordem em que foram acumuladas. */
+export function getLegalChargeNames(c: LegalCase): string[] {
+  return getLegalCaseCharges(c).map((ch) => ch.charge);
+}
+
+/**
+ * Detenção aguardando julgamento: o jogador fica preso (`imprisoned`), mas
+ * sem pena fictícia — `prisonDaysLeft` não é alterado (continua zero para
+ * quem não cumpre outra pena, e o avanço de rodada não o decrementa nem
+ * solta o detido). As atividades e a condicional do presídio ficam
+ * bloqueadas até a condenação; contratar advogado e ir a julgamento antes
+ * do prazo continuam disponíveis.
+ */
+function startDetentionAwaitingTrial(state: GameState, c: LegalCase): void {
+  c.detainedAwaitingTrial = true;
+  c.trialPrepRoundsLeft = TRIAL_PREP_ROUNDS;
+  const wasImprisoned = state.police.imprisoned;
+  state.police.imprisoned = true;
+  applyImprisonmentHappinessShock(state, wasImprisoned);
+}
+
+/** Solta o detido somente se ele não estiver cumprindo outra pena. */
+function releaseDetentionIfNoSentence(state: GameState): void {
+  if ((state.police.prisonDaysLeft || 0) <= 0 && !state.police.isLifeSentence) {
+    state.police.imprisoned = false;
+  }
+}
+
+/**
+ * Abre o processo ou acumula a nova acusação no processo ativo: gravidade é
+ * a máxima, fiança é a soma, força das provas é a maior mais bônus por
+ * acusação extra (teto de noventa e sete por cento) e as flags são o OU de
+ * todas. Se o processo já tinha fiança concedida, o julgamento reabre para
+ * o juiz julgar o conjunto inteiro. Crime em flagrante detém o jogador
+ * aguardando julgamento com duas rodadas de preparo.
+ */
+export function addOrAccumulateCase(state: GameState, novoCaso: LegalCase): LegalCase {
+  normalizeLegalCase(novoCaso);
+  const existing = state.police.activeCase;
+  if (!existing) {
+    state.police.activeCase = novoCaso;
+    if (novoCaso.caughtInTheAct) startDetentionAwaitingTrial(state, novoCaso);
+    return novoCaso;
+  }
+  normalizeLegalCase(existing);
+  const wasBailGranted = Boolean(existing.bailGrantedByJudge);
+  const newCharges = novoCaso.charges ?? [];
+  existing.charges = [...(existing.charges ?? []), ...newCharges];
+  existing.bailAmount = Math.max(0, existing.bailAmount || 0) + Math.max(0, novoCaso.bailAmount || 0);
+  existing.evidenceStrength = Math.min(
+    97,
+    Math.max(existing.evidenceStrength || 0, novoCaso.evidenceStrength || 0) +
+      5 * Math.max(1, newCharges.length)
+  );
+  existing.interrogated = existing.interrogated || novoCaso.interrogated;
+  if (wasBailGranted) {
+    existing.bailGrantedByJudge = false;
+    existing.sentencedDays = undefined;
+    existing.sentencedLife = undefined;
+    existing.bailRoundsLeft = undefined;
+  }
+  normalizeLegalCase(existing);
+  if (novoCaso.caughtInTheAct) startDetentionAwaitingTrial(state, existing);
+  return existing;
+}
+
+function rollChargeSentenceDays(
+  state: GameState,
+  charge: LegalCharge,
+  rng: () => number
+): { days: number; life: boolean } {
+  if (charge.isHomicide) {
+    const hasPriorHomicide = state.police.criminalRecord.some(
+      (rec) => rec.toLowerCase().includes('homicídio') || rec.toLowerCase().includes('assassinato')
+    );
+    if ((charge.isAggravated && rng() < 0.35) || hasPriorHomicide) {
+      return { days: 36500, life: true };
+    }
+    const years = 20 + Math.floor(rng() * 16);
+    return { days: years * 360, life: false };
+  }
+  if (charge.isHeinous) {
+    const years = 8 + Math.floor(rng() * 11);
+    return { days: years * 360, life: false };
+  }
+  if (charge.severity === 1) {
+    return { days: (6 + Math.floor(rng() * 7)) * 30, life: false };
+  }
+  if (charge.severity === 2) {
+    return { days: (14 + Math.floor(rng() * 13)) * 30, life: false };
+  }
+  return { days: (28 + Math.floor(rng() * 21)) * 30, life: false };
+}
+
+/**
+ * Julgamento do conjunto de acusações do processo ativo. A pena soma a pena
+ * de cada acusação (prisão perpétua domina o total), a chance de absolvição
+ * piora com mais acusações e a fiança é o total acumulado.
+ */
+function resolveTrial(
+  state: GameState,
+  rng: () => number
+): { message: string; success: boolean } {
+  const c = normalizeLegalCase(state.police.activeCase as LegalCase);
+  const charges = c.charges ?? [];
+  const chargeCount = Math.max(1, charges.length);
+  const lawyer = LAWYER_OPTIONS[state.police.lawyerTier];
+  const judgeBonus = getPoliticalTrialBonus(state);
+  const acquittalChance = Math.min(
+    0.92,
+    Math.max(
+      0.1 - Math.min(0.05, (chargeCount - 1) * 0.02),
+      (lawyer.defenseBonus + judgeBonus + state.character.attributes.reputacao * 0.3 - c.evidenceStrength * 0.5) /
+        100 +
+        0.28 -
+        (chargeCount - 1) * 0.07
+    )
+  );
+  if (rng() < acquittalChance) {
+    const wasDetained = Boolean(c.detainedAwaitingTrial);
+    state.police.activeCase = null;
+    if (wasDetained) releaseDetentionIfNoSentence(state);
+    state.police.suspicion = clampSuspicion(state.police.suspicion - 25, state.police.fugitive);
+    state.careerStats.lawsuitsWon += 1;
+    addTimeline(
+      state,
+      'policia',
+      'Absolvido no Tribunal',
+      chargeCount > 1
+        ? `Sua defesa (${lawyer.name}) derrotou todas as acusações: ${c.charge}.`
+        : `Sua defesa (${lawyer.name}) derrotou a acusação de ${c.charge}.`
+    );
+    checkAndUnlockAchievements(state);
+    return { message: 'Você foi ABSOLVIDO pelo tribunal!', success: true };
+  }
+
+  let sentencedLife = false;
+  let newDays = 0;
+  for (const charge of charges) {
+    const rolled = rollChargeSentenceDays(state, charge, rng);
+    if (rolled.life) sentencedLife = true;
+    newDays += rolled.days;
+  }
+  if (sentencedLife) newDays = 36500;
+
+  const priorFugitiveDays = state.police.fugitive ? Math.max(0, state.police.fugitiveDaysOwed || 0) : 0;
+  const totalDays = sentencedLife ? 36500 : (state.police.prisonDaysLeft || 0) + priorFugitiveDays + newDays;
+  const sentenceLabel = formatPrisonRemaining(newDays, sentencedLife);
+  const totalLabel = formatPrisonRemaining(totalDays, sentencedLife || state.police.isLifeSentence);
+
+  const detainedWithoutSentence =
+    Boolean(c.detainedAwaitingTrial) &&
+    (state.police.prisonDaysLeft || 0) <= 0 &&
+    !state.police.isLifeSentence;
+  const canGrantBail =
+    !sentencedLife &&
+    !c.isHomicide &&
+    !c.isHeinous &&
+    !c.nonBailable &&
+    (!state.police.imprisoned || detainedWithoutSentence) &&
+    !state.police.fugitive;
+  const bailGrantChance = canGrantBail
+    ? Math.max(
+        0.05,
+        (c.severity === 1 ? 0.6 : c.severity === 2 ? 0.45 : 0.28) -
+          (chargeCount - 1) * 0.05 +
+          lawyer.defenseBonus * 0.004
+      )
+    : 0;
+  if (canGrantBail && rng() < bailGrantChance) {
+    const wasDetained = Boolean(c.detainedAwaitingTrial);
+    c.bailGrantedByJudge = true;
+    c.sentencedDays = totalDays;
+    c.sentencedLife = false;
+    c.bailRoundsLeft = BAIL_PAYMENT_ROUNDS;
+    c.detainedAwaitingTrial = false;
+    c.trialPrepRoundsLeft = undefined;
+    if (wasDetained) releaseDetentionIfNoSentence(state);
+    addTimeline(
+      state,
+      'policia',
+      'Sentença com Direito à Fiança',
+      `O juiz condenou você a ${sentenceLabel} por "${c.charge}", mas concedeu direito à fiança de ${formatCurrency(c.bailAmount)}. Você tem duas rodadas para pagar; depois disso, a pena será cumprida automaticamente.`
+    );
+    return {
+      message: `Condenado a ${sentenceLabel} com direito à fiança de ${formatCurrency(c.bailAmount)}! Você tem duas rodadas para pagar ou cumprir a pena.`,
+      success: false,
+    };
+  }
+
+  state.police.criminalRecord.push(
+    sentencedLife
+      ? `${c.charge} (Prisão Perpétua)`
+      : priorFugitiveDays > 0
+      ? `${c.charge} (${sentenceLabel} + pena pendente = ${totalLabel})`
+      : `${c.charge} (${sentenceLabel})`
+  );
+  state.police.activeCase = null;
+  const wasImprisoned = state.police.imprisoned;
+  state.police.imprisoned = true;
+  if (sentencedLife) {
+    state.police.isLifeSentence = true;
+  }
+  applyImprisonmentHappinessShock(state, wasImprisoned);
+  state.police.fugitive = false;
+  state.police.fugitiveDaysOwed = 0;
+  state.police.suspicion = Math.min(100, state.police.suspicion);
+  state.police.prisonDaysLeft = totalDays;
+  state.police.prisonSentenceTotalDays = Math.max(
+    totalDays,
+    (state.police.prisonSentenceTotalDays || 0) + priorFugitiveDays + newDays
+  );
+  state.police.prisonCrimeSeverity = c.severity;
+  state.police.prisonGoodBehavior = priorFugitiveDays > 0 ? 10 : 20;
+  state.police.prisonParoleBonus = 0;
+  state.police.prisonActivitiesDoneThisMonth = [];
+  state.police.prisonConfiscated = false;
+  state.character.job = null;
+  state.character.jobAsCover = false;
+  state.careerStats.arrests += 1;
+  addTimeline(
+    state,
+    'policia',
+    sentencedLife ? 'Condenação: Prisão Perpétua' : 'Condenação Judicial',
+    sentencedLife
+      ? `Condenado à Prisão Perpétua por "${c.charge}".`
+      : priorFugitiveDays > 0
+      ? `Condenado a ${sentenceLabel} por "${c.charge}", somados à pena pendente da fuga (${formatPrisonRemaining(priorFugitiveDays)}). Total: ${totalLabel}.`
+      : `Condenado a ${sentenceLabel} por "${c.charge}".`
+  );
+
+  if (c.isOrganizedCrime) {
+    confiscateOrganizedCrimeAssets(state, c.charge);
+    return {
+      message: sentencedLife
+        ? `Condenado à Prisão Perpétua por crime ligado à máfia! Seus bens e conta bancária foram confiscados.`
+        : priorFugitiveDays > 0
+        ? `Condenado a ${totalLabel} (incluindo pena pendente da fuga) por crime ligado à máfia! Seus bens e conta bancária foram confiscados.`
+        : `Condenado a ${sentenceLabel} por crime ligado à máfia! Seus bens e conta bancária foram confiscados pela justiça.`,
+      success: false,
+    };
+  }
+  return {
+    message: sentencedLife
+      ? `Condenado à Prisão Perpétua por "${c.charge}".`
+      : priorFugitiveDays > 0
+      ? `Condenado a ${totalLabel} de prisão por "${c.charge}" (somada à pena anterior da fuga).`
+      : `Condenado a ${sentenceLabel} de prisão por "${c.charge}".`,
+    success: false,
+  };
+}
+
+/** Cumpre a pena da sentença com fiança, por escolha ou por prazo vencido. */
+function applyPrisonSentenceFromBail(
+  state: GameState,
+  automatic: boolean
+): { message: string; success: boolean } {
+  const c = normalizeLegalCase(state.police.activeCase as LegalCase);
+  const totalDays = Math.max(30, c.sentencedDays || c.severity * 180);
+  const totalLabel = formatPrisonRemaining(totalDays, Boolean(c.sentencedLife));
+  state.police.criminalRecord.push(`${c.charge} (${totalLabel})`);
+  state.police.activeCase = null;
+  const wasImprisoned = state.police.imprisoned;
+  state.police.imprisoned = true;
+  if (c.sentencedLife) state.police.isLifeSentence = true;
+  applyImprisonmentHappinessShock(state, wasImprisoned);
+  state.police.fugitive = false;
+  state.police.fugitiveDaysOwed = 0;
+  state.police.suspicion = Math.min(100, state.police.suspicion);
+  state.police.prisonDaysLeft = Math.max(state.police.prisonDaysLeft || 0, totalDays);
+  state.police.prisonSentenceTotalDays = Math.max(
+    state.police.prisonDaysLeft,
+    (state.police.prisonSentenceTotalDays || 0) + totalDays
+  );
+  state.police.prisonCrimeSeverity = c.severity;
+  state.police.prisonGoodBehavior = 20;
+  state.police.prisonParoleBonus = 0;
+  state.police.prisonActivitiesDoneThisMonth = [];
+  state.police.prisonConfiscated = false;
+  state.character.job = null;
+  state.character.jobAsCover = false;
+  state.careerStats.arrests += 1;
+  addTimeline(
+    state,
+    'policia',
+    automatic ? 'Fiança Não Paga no Prazo' : 'Condenação Judicial',
+    automatic
+      ? `O prazo de duas rodadas para pagar a fiança de ${formatCurrency(c.bailAmount)} terminou sem pagamento. Você começou a cumprir a pena de ${totalLabel} por "${c.charge}".`
+      : `Você optou por cumprir pena de ${totalLabel} por "${c.charge}".`
+  );
+  if (c.isOrganizedCrime) {
+    confiscateOrganizedCrimeAssets(state, c.charge);
+  }
+  return {
+    message: automatic
+      ? `O prazo para pagar a fiança terminou. Você foi encaminhado ao presídio por ${totalLabel}.`
+      : `Encaminhado ao presídio por ${totalLabel}.`,
+    success: false,
+  };
+}
+
+/**
+ * Prazos do processo no avanço de rodada: preparo do detido em flagrante e
+ * pagamento da fiança concedida, cada um de até duas rodadas. Ao zerar, o
+ * julgamento acontece automaticamente ou a pena começa a ser cumprida.
+ */
+function processLegalCaseDeadlines(state: GameState, rng: () => number, logs: string[]): void {
+  const c = state.police.activeCase;
+  if (!c || !state.character.alive) return;
+  const deadlineWasUndefined =
+    (Boolean(c.bailGrantedByJudge) && c.bailRoundsLeft === undefined) ||
+    (Boolean(c.detainedAwaitingTrial) && c.trialPrepRoundsLeft === undefined);
+  normalizeLegalCase(c);
+  if (deadlineWasUndefined) return;
+  if (c.bailGrantedByJudge) {
+    c.bailRoundsLeft = (c.bailRoundsLeft ?? BAIL_PAYMENT_ROUNDS) - 1;
+    if (c.bailRoundsLeft <= 0) {
+      logs.push(applyPrisonSentenceFromBail(state, true).message);
+    } else {
+      logs.push(
+        `Resta uma rodada para pagar a fiança de ${formatCurrency(c.bailAmount)}; depois disso, a pena será cumprida automaticamente.`
+      );
+    }
+    return;
+  }
+  if (c.detainedAwaitingTrial) {
+    c.trialPrepRoundsLeft = (c.trialPrepRoundsLeft ?? TRIAL_PREP_ROUNDS) - 1;
+    if (c.trialPrepRoundsLeft <= 0) {
+      logs.push('O prazo de preparo terminou e você foi levado a julgamento automaticamente.');
+      logs.push(resolveTrial(state, rng).message);
+    } else {
+      logs.push(
+        'Você está detido aguardando julgamento. Resta uma rodada de preparo antes do julgamento automático.'
+      );
+    }
+  }
+}
+
 export function calculateBusinessAnnual(biz: Business): { revenue: number; expense: number; heat: number } {
   const levelMultiplier = 1 + (biz.level - 1) * 0.48;
   const staffRatio = biz.maxStaff > 0 ? 0.72 + (biz.staffCount / biz.maxStaff) * 0.68 : 1;
@@ -1275,6 +1705,10 @@ export function calculateNetWorth(state: GameState): number {
 }
 
 export function getCharacterCargoLabel(state: GameState): string {
+  if (state.police.activeCase?.detainedAwaitingTrial && state.police.imprisoned) {
+    const roundsLeft = state.police.activeCase.trialPrepRoundsLeft ?? TRIAL_PREP_ROUNDS;
+    return `Detido aguardando julgamento (${roundsLeft} ${roundsLeft === 1 ? 'rodada' : 'rodadas'} de preparo)`;
+  }
   if (state.police.imprisoned) {
     return `Preso (${formatPrisonRemaining(state.police.prisonDaysLeft)})`;
   }
@@ -2243,7 +2677,7 @@ function applyEffects(state: GameState, effects: EventEffects, rng: () => number
   if (effects.addCharge) {
     const isOrg = Boolean(effects.chargeIsOrganizedCrime || state.membership);
     const sev: 1 | 2 | 3 = state.membership && MAFIA_RANKS.indexOf(state.membership.rank) >= 3 ? 3 : 2;
-    state.police.activeCase = {
+    addOrAccumulateCase(state, {
       id: uid('case', rng),
       charge: effects.addCharge,
       severity: sev,
@@ -2252,7 +2686,7 @@ function applyEffects(state: GameState, effects: EventEffects, rng: () => number
       bailAmount: sev === 3 ? 65000 : 25000,
       interrogated: false,
       fortnightsPending: 0,
-    };
+    });
   }
 
   if (effects.businessDeltaValue && state.businesses.length > 0) {
@@ -2945,7 +3379,13 @@ export function advanceOneMonth(
   }
 
   // 2. Prison 1-month (30-day) countdown & Good Behavior progress
-  if (state.police.imprisoned) {
+  // Detido aguardando julgamento sem outra pena não tem pena para decrementar
+  // nem é solto por este bloco; o prazo de preparo é tratado no fim da rodada.
+  const detainedWithoutSentence =
+    Boolean(state.police.activeCase?.detainedAwaitingTrial) &&
+    (state.police.prisonDaysLeft || 0) <= 0 &&
+    !state.police.isLifeSentence;
+  if (state.police.imprisoned && !detainedWithoutSentence) {
     if (!state.police.isLifeSentence) {
       state.police.prisonDaysLeft = Math.max(0, state.police.prisonDaysLeft - 30);
     }
@@ -2957,7 +3397,11 @@ export function advanceOneMonth(
     if (state.fortnightsElapsed % 2 === 0) {
       state.character.attributes.felicidade = clamp(state.character.attributes.felicidade - 3);
     }
-    if (!state.police.isLifeSentence && state.police.prisonDaysLeft === 0) {
+    if (
+      !state.police.isLifeSentence &&
+      state.police.prisonDaysLeft === 0 &&
+      !state.police.activeCase?.detainedAwaitingTrial
+    ) {
       state.police.imprisoned = false;
       state.police.isLifeSentence = false;
       state.police.fugitive = false;
@@ -3141,18 +3585,17 @@ export function advanceOneMonth(
       const receitaRisk = calculateReceitaRisk(biz) * getPoliticalReceitaMultiplier(state);
       if (rng() < receitaRisk) {
         state.police.suspicion = clampSuspicion(state.police.suspicion + 28, state.police.fugitive);
-        if (!state.police.activeCase && !state.police.imprisoned) {
-          state.police.activeCase = {
-            id: uid('case', rng),
-            charge: `Denúncia da Receita Federal e caixa paralelo (${biz.name})`,
-            severity: 2,
-            isOrganizedCrime: Boolean(state.membership),
-            evidenceStrength: 78,
-            bailAmount: 36000,
-            interrogated: false,
-            fortnightsPending: 0,
-          };
-        }
+        // Nova denúncia acumula acusação no processo ativo, sem substituí-lo.
+        addOrAccumulateCase(state, {
+          id: uid('case', rng),
+          charge: `Denúncia da Receita Federal e caixa paralelo (${biz.name})`,
+          severity: 2,
+          isOrganizedCrime: Boolean(state.membership),
+          evidenceStrength: 78,
+          bailAmount: 36000,
+          interrogated: false,
+          fortnightsPending: 0,
+        });
         const accLabel = biz.accountant ? `${biz.accountant.name} (lealdade ${biz.accountant.loyalty}%)` : 'sem contador';
         addTimeline(
           state,
@@ -3743,7 +4186,7 @@ export function advanceOneMonth(
     const hasCover = !state.police.fugitive && Boolean(state.character.job && state.character.jobAsCover);
     const rankIdx = state.membership ? MAFIA_RANKS.indexOf(state.membership.rank) : -1;
 
-    if (!state.police.imprisoned && state.police.activeCase) {
+    if (!state.police.imprisoned && state.police.activeCase && !state.police.activeCase.bailGrantedByJudge) {
       state.police.activeCase.fortnightsPending += 1;
       if (state.police.activeCase.fortnightsPending >= 12 && rng() < 0.25) {
         const c = state.police.activeCase;
@@ -3782,7 +4225,9 @@ export function advanceOneMonth(
         }
         logs.push(`Mandado cumprido: você foi preso por ${months} rodadas!`);
       }
-    } else if (!state.police.imprisoned && !state.police.fugitive && age >= 18 && state.fortnightsElapsed % 3 === 0) {
+    }
+    // Nova operação federal acumula acusação no processo ativo, sem substituí-lo.
+    if (!state.police.imprisoned && !state.police.fugitive && age >= 18 && state.fortnightsElapsed % 3 === 0) {
       const controlledCount = state.territories.filter((t) => t.playerControl >= 50).length;
       const topExposure =
         rankIdx >= 3 || controlledCount >= 2 || state.businesses.filter((b) => b.illicitFront).length >= 2;
@@ -3826,7 +4271,8 @@ export function advanceOneMonth(
         const charge = chargesList[Math.floor(rng() * chargesList.length)];
         const severity: 1 | 2 | 3 = isOrgCrime && (rankIdx >= 3 || state.police.suspicion >= 85) ? 3 : 2;
         const baseEvidence = Math.round(state.police.suspicion * 0.88 + (rankIdx >= 3 ? 10 : 0));
-        state.police.activeCase = {
+        const hadActiveCase = Boolean(state.police.activeCase);
+        addOrAccumulateCase(state, {
           id: uid('case', rng),
           charge,
           severity,
@@ -3835,15 +4281,21 @@ export function advanceOneMonth(
           bailAmount: severity === 3 ? 85000 : 28000,
           interrogated: false,
           fortnightsPending: 0,
-        };
+        });
         state.police.interrogationsCount += 1;
         addTimeline(
           state,
           'policia',
           'Operação Federal e Processo',
-          `A polícia reuniu provas contra você por "${charge}". Enfrente o julgamento na aba Jurídico.`
+          hadActiveCase
+            ? `A polícia reuniu novas provas contra você por "${charge}". A acusação foi acrescentada ao processo ativo e será julgada junto com as demais na aba Jurídico.`
+            : `A polícia reuniu provas contra você por "${charge}". Enfrente o julgamento na aba Jurídico.`
         );
-        logs.push(`Alerta máximo: processo criminal aberto por "${charge}"!`);
+        logs.push(
+          hadActiveCase
+            ? `Alerta máximo: nova acusação acrescentada ao processo por "${charge}"!`
+            : `Alerta máximo: processo criminal aberto por "${charge}"!`
+        );
       }
     }
   }
@@ -3951,6 +4403,9 @@ export function advanceOneMonth(
     clampAllGameStateBounds(state);
     return { nextState: state, logs, summary };
   }
+
+  // Prazos de preparo do detido e de pagamento da fiança vencem nesta rodada.
+  processLegalCaseDeadlines(state, rng, logs);
 
   const dateLabel = formatGameDate(state.character);
   state.currentSituationSummary = logs.length > 0 ? logs.join(' ') : `${dateLabel} · ${age} ${age === 1 ? 'ano' : 'anos'}.`;
@@ -5271,7 +5726,7 @@ export function performActivity(
 
         if (state.character.age >= 18) {
           const wasFugitive = Boolean(state.police.fugitive);
-          state.police.activeCase = {
+          addOrAccumulateCase(state, {
             id: uid('case', rng),
             charge: cfg.label,
             severity,
@@ -5283,17 +5738,17 @@ export function performActivity(
             caughtInTheAct: true,
             interrogated: true,
             fortnightsPending: 0,
-          };
+          });
           addTimeline(
             state,
             'policia',
             wasFugitive ? `Foragido Detido em Flagrante · ${cfg.label}` : `Preso em Flagrante · ${cfg.label}`,
-            `A polícia deteve você em flagrante durante ${cfg.label.toLowerCase()}. Um processo criminal foi aberto e você aguarda julgamento.`
+            `A polícia deteve você em flagrante durante ${cfg.label.toLowerCase()}. Você ficou detido aguardando julgamento, com duas rodadas para preparar a defesa e escolher um advogado.`
           );
           checkAndUnlockAchievements(state);
           return {
             nextState: state,
-            message: `Detido em flagrante em ${cfg.label}! Você deve ir a julgamento na aba Jurídico.`,
+            message: `Detido em flagrante em ${cfg.label}! Você tem duas rodadas de preparo na aba Jurídico antes do julgamento automático.`,
             success: false,
           };
         }
@@ -5353,7 +5808,7 @@ export function performActivity(
             assalto: 35000,
           };
           const wasFugitive = Boolean(state.police.fugitive);
-          state.police.activeCase = {
+          addOrAccumulateCase(state, {
             id: uid('case', rng),
             charge: cfg.label,
             severity,
@@ -5365,16 +5820,16 @@ export function performActivity(
             caughtInTheAct: true,
             interrogated: true,
             fortnightsPending: 0,
-          };
+          });
           addTimeline(
             state,
             'policia',
             wasFugitive ? `Foragido Detido em ${cfg.label}` : `Flagrante em ${cfg.label}`,
-            'A polícia deteve você e abriu processo criminal para julgamento.'
+            'A polícia deteve você em flagrante. Você ficou detido aguardando julgamento, com duas rodadas para preparar a defesa e escolher um advogado.'
           );
           return {
             nextState: state,
-            message: `A operação "${cfg.label}" falhou! Você deve ir a julgamento na aba Jurídico.`,
+            message: `A operação "${cfg.label}" falhou e você foi detido em flagrante! Você tem duas rodadas de preparo na aba Jurídico antes do julgamento automático.`,
             success: false,
           };
         }
@@ -6210,7 +6665,7 @@ export function performOrgAction(
           return { nextState: state, message: state.character.deathReason || 'Você morreu durante a missão.', success: false };
         }
         if (rankIdx >= 2 && rng() < 0.45 && !state.police.fugitive) {
-          state.police.activeCase = {
+          addOrAccumulateCase(state, {
             id: uid('case', rng),
             charge: `${spec.title} em associação mafiosa`,
             severity: rankIdx >= 3 ? 3 : 2,
@@ -6219,7 +6674,7 @@ export function performOrgAction(
             bailAmount: rankIdx >= 3 ? 65000 : 25000,
             interrogated: true,
             fortnightsPending: 0,
-          };
+          });
           addTimeline(state, 'policia', `Flagrante: ${spec.title}`, 'Você caiu em escuta policial e agora responde a processo!');
           return { nextState: state, message: `Operação interceptada pela polícia! Processo aberto na aba Jurídico.`, success: false };
         }
@@ -7759,11 +8214,11 @@ export function performRelationshipAction(
         }
       }
 
-      if (resolved.charge && state.character.age >= 18 && !state.police.activeCase && !state.police.fugitive) {
+      if (resolved.charge && state.character.age >= 18 && !state.police.fugitive) {
         const isHomicide = Boolean(resolved.isHomicide);
         const isHeinous = Boolean(resolved.isHeinous);
         const severity: 1 | 2 | 3 = isHomicide || isHeinous ? 3 : (resolved.severity ?? 2);
-        state.police.activeCase = {
+        addOrAccumulateCase(state, {
           id: uid('case', rng),
           charge: resolved.charge,
           severity,
@@ -7776,7 +8231,7 @@ export function performRelationshipAction(
           isHeinous,
           isHomicide,
           isAggravated: Boolean(resolved.isAggravated),
-        };
+        });
       }
 
       // Consequência familiar: agredir ou intimidar a mãe pode levar o pai ou irmão a dar uma lição no jogador
@@ -8351,6 +8806,19 @@ export function performPoliceAction(
 ): { nextState: GameState; message: string; success: boolean } {
   const state = cloneState(prevState);
   if (!state.character.alive) return { nextState: state, message: 'Personagem falecido.', success: false };
+  if (
+    action.type.startsWith('prison_') &&
+    action.type !== 'prison_escape' &&
+    state.police.activeCase?.detainedAwaitingTrial &&
+    (state.police.prisonDaysLeft || 0) <= 0
+  ) {
+    return {
+      nextState: state,
+      message:
+        'Você está detido aguardando julgamento. As atividades e a condicional do presídio só valem após uma condenação; prepare sua defesa com um advogado ou enfrente o julgamento.',
+      success: false,
+    };
+  }
 
   switch (action.type) {
     case 'hire_lawyer': {
@@ -8413,7 +8881,7 @@ export function performPoliceAction(
       };
     }
     case 'pay_bail': {
-      const c = state.police.activeCase;
+      const c = state.police.activeCase ? normalizeLegalCase(state.police.activeCase) : null;
       if (!c) return { nextState: state, message: 'Não há processo ativo.', success: false };
       if (c.nonBailable) {
         return {
@@ -8432,7 +8900,9 @@ export function performPoliceAction(
       if (!spendFunds(state, c.bailAmount)) {
         return { nextState: state, message: `Fiança exige ${formatCurrency(c.bailAmount)}.`, success: false };
       }
+      const wasDetained = Boolean(c.detainedAwaitingTrial);
       state.police.activeCase = null;
+      if (wasDetained) releaseDetentionIfNoSentence(state);
       state.police.suspicion = clampSuspicion(state.police.suspicion - 20, state.police.fugitive);
       state.police.criminalRecord.push(`${c.charge} (Fiança paga: ${formatCurrency(c.bailAmount)})`);
       addTimeline(state, 'policia', 'Fiança Concedida e Paga', `Você pagou ${formatCurrency(c.bailAmount)} conforme sentença judicial e respondeu em liberdade.`);
@@ -8443,32 +8913,8 @@ export function performPoliceAction(
       if (!c || !c.bailGrantedByJudge) {
         return { nextState: state, message: 'Não há sentença aguardando decisão de fiança.', success: false };
       }
-      const totalDays = Math.max(30, c.sentencedDays || c.severity * 180);
-      const totalLabel = formatPrisonRemaining(totalDays, Boolean(c.sentencedLife));
-      state.police.criminalRecord.push(`${c.charge} (${totalLabel})`);
-      state.police.activeCase = null;
-      const wasImprisoned = state.police.imprisoned;
-      state.police.imprisoned = true;
-      if (c.sentencedLife) state.police.isLifeSentence = true;
-      applyImprisonmentHappinessShock(state, wasImprisoned);
-      state.police.fugitive = false;
-      state.police.fugitiveDaysOwed = 0;
-      state.police.suspicion = Math.min(100, state.police.suspicion);
-      state.police.prisonDaysLeft = totalDays;
-      state.police.prisonSentenceTotalDays = Math.max(totalDays, (state.police.prisonSentenceTotalDays || 0) + totalDays);
-      state.police.prisonCrimeSeverity = c.severity;
-      state.police.prisonGoodBehavior = 20;
-      state.police.prisonParoleBonus = 0;
-      state.police.prisonActivitiesDoneThisMonth = [];
-      state.police.prisonConfiscated = false;
-      state.character.job = null;
-      state.character.jobAsCover = false;
-      state.careerStats.arrests += 1;
-      addTimeline(state, 'policia', 'Condenação Judicial', `Você optou por cumprir pena de ${totalLabel} por "${c.charge}".`);
-      if (c.isOrganizedCrime) {
-        confiscateOrganizedCrimeAssets(state, c.charge);
-      }
-      return { nextState: state, message: `Encaminhado ao presídio por ${totalLabel}.`, success: false };
+      const res = applyPrisonSentenceFromBail(state, false);
+      return { nextState: state, message: res.message, success: res.success };
     }
     case 'face_trial': {
       const c = state.police.activeCase;
@@ -8480,144 +8926,8 @@ export function performPoliceAction(
           success: false,
         };
       }
-      const lawyer = LAWYER_OPTIONS[state.police.lawyerTier];
-      const judgeBonus = getPoliticalTrialBonus(state);
-      const acquittalChance = Math.min(
-        0.92,
-        Math.max(
-          0.1,
-          (lawyer.defenseBonus + judgeBonus + state.character.attributes.reputacao * 0.3 - c.evidenceStrength * 0.5) /
-            100 +
-            0.28
-        )
-      );
-      if (rng() < acquittalChance) {
-        state.police.activeCase = null;
-        state.police.suspicion = clampSuspicion(state.police.suspicion - 25, state.police.fugitive);
-        state.careerStats.lawsuitsWon += 1;
-        addTimeline(state, 'policia', 'Absolvido no Tribunal', `Sua defesa (${lawyer.name}) derrotou a acusação de ${c.charge}.`);
-        checkAndUnlockAchievements(state);
-        return { nextState: state, message: 'Você foi ABSOLVIDO pelo tribunal!', success: true };
-      }
-
-      let sentencedLife = false;
-      let newDays: number;
-      if (c.isHomicide) {
-        const hasPriorHomicide = state.police.criminalRecord.some((rec) =>
-          rec.toLowerCase().includes('homicídio') || rec.toLowerCase().includes('assassinato')
-        );
-        if ((c.isAggravated && rng() < 0.35) || hasPriorHomicide) {
-          sentencedLife = true;
-          newDays = 36500;
-        } else {
-          const years = 20 + Math.floor(rng() * 16); // 240–420 rodadas
-          newDays = years * 360;
-        }
-      } else if (c.isHeinous) {
-        const years = 8 + Math.floor(rng() * 11); // 96–216 rodadas
-        newDays = years * 360;
-      } else if (c.severity === 1) {
-        const rounds = 6 + Math.floor(rng() * 7); // 6–12 rodadas
-        newDays = rounds * 30;
-      } else if (c.severity === 2) {
-        const rounds = 14 + Math.floor(rng() * 13); // 14–26 rodadas
-        newDays = rounds * 30;
-      } else {
-        const rounds = 28 + Math.floor(rng() * 21); // 28–48 rodadas
-        newDays = rounds * 30;
-      }
-
-      const priorFugitiveDays = state.police.fugitive ? Math.max(0, state.police.fugitiveDaysOwed || 0) : 0;
-      const totalDays = sentencedLife ? 36500 : (state.police.prisonDaysLeft || 0) + priorFugitiveDays + newDays;
-      const sentenceLabel = formatPrisonRemaining(newDays, sentencedLife);
-      const totalLabel = formatPrisonRemaining(totalDays, sentencedLife || state.police.isLifeSentence);
-
-      const canGrantBail = !sentencedLife && !c.isHomicide && !c.isHeinous && !c.nonBailable && !state.police.imprisoned && !state.police.fugitive;
-      const bailGrantChance = canGrantBail
-        ? (c.severity === 1 ? 0.6 : c.severity === 2 ? 0.45 : 0.28) + lawyer.defenseBonus * 0.004
-        : 0;
-      if (canGrantBail && rng() < bailGrantChance) {
-        state.police.activeCase = {
-          ...c,
-          bailGrantedByJudge: true,
-          sentencedDays: totalDays,
-          sentencedLife: false,
-        };
-        addTimeline(
-          state,
-          'policia',
-          'Sentença com Direito à Fiança',
-          `O juiz condenou você a ${sentenceLabel} por "${c.charge}", mas concedeu direito à fiança de ${formatCurrency(c.bailAmount)}.`
-        );
-        return {
-          nextState: state,
-          message: `Condenado a ${sentenceLabel} com direito à fiança de ${formatCurrency(c.bailAmount)}! Escolha pagar ou cumprir pena.`,
-          success: false,
-        };
-      }
-
-      state.police.criminalRecord.push(
-        sentencedLife
-          ? `${c.charge} (Prisão Perpétua)`
-          : priorFugitiveDays > 0
-          ? `${c.charge} (${sentenceLabel} + pena pendente = ${totalLabel})`
-          : `${c.charge} (${sentenceLabel})`
-      );
-      state.police.activeCase = null;
-      const wasImprisoned = state.police.imprisoned;
-      state.police.imprisoned = true;
-      if (sentencedLife) {
-        state.police.isLifeSentence = true;
-      }
-      applyImprisonmentHappinessShock(state, wasImprisoned);
-      state.police.fugitive = false;
-      state.police.fugitiveDaysOwed = 0;
-      state.police.suspicion = Math.min(100, state.police.suspicion);
-      state.police.prisonDaysLeft = totalDays;
-      state.police.prisonSentenceTotalDays = Math.max(
-        totalDays,
-        (state.police.prisonSentenceTotalDays || 0) + priorFugitiveDays + newDays
-      );
-      state.police.prisonCrimeSeverity = c.severity;
-      state.police.prisonGoodBehavior = priorFugitiveDays > 0 ? 10 : 20;
-      state.police.prisonParoleBonus = 0;
-      state.police.prisonActivitiesDoneThisMonth = [];
-      state.police.prisonConfiscated = false;
-      state.character.job = null;
-      state.character.jobAsCover = false;
-      state.careerStats.arrests += 1;
-      addTimeline(
-        state,
-        'policia',
-        sentencedLife ? 'Condenação: Prisão Perpétua' : 'Condenação Judicial',
-        sentencedLife
-          ? `Condenado à Prisão Perpétua por "${c.charge}".`
-          : priorFugitiveDays > 0
-          ? `Condenado a ${sentenceLabel} por "${c.charge}", somados à pena pendente da fuga (${formatPrisonRemaining(priorFugitiveDays)}). Total: ${totalLabel}.`
-          : `Condenado a ${sentenceLabel} por "${c.charge}".`
-      );
-
-      if (c.isOrganizedCrime) {
-        confiscateOrganizedCrimeAssets(state, c.charge);
-        return {
-          nextState: state,
-          message: sentencedLife
-            ? `Condenado à Prisão Perpétua por crime ligado à máfia! Seus bens e conta bancária foram confiscados.`
-            : priorFugitiveDays > 0
-            ? `Condenado a ${totalLabel} (incluindo pena pendente da fuga) por crime ligado à máfia! Seus bens e conta bancária foram confiscados.`
-            : `Condenado a ${sentenceLabel} por crime ligado à máfia! Seus bens e conta bancária foram confiscados pela justiça.`,
-          success: false,
-        };
-      }
-      return {
-        nextState: state,
-        message: sentencedLife
-          ? `Condenado à Prisão Perpétua por "${c.charge}".`
-          : priorFugitiveDays > 0
-          ? `Condenado a ${totalLabel} de prisão por "${c.charge}" (somada à pena anterior da fuga).`
-          : `Condenado a ${sentenceLabel} de prisão por "${c.charge}".`,
-        success: false,
-      };
+      const res = resolveTrial(state, rng);
+      return { nextState: state, message: res.message, success: res.success };
     }
     case 'surrender_to_police': {
       if (!state.police.fugitive || state.police.imprisoned) {
@@ -8829,6 +9139,10 @@ export function performPoliceAction(
       );
       if (rng() < escapeChance) {
         const owed = Math.max(360, state.police.prisonDaysLeft);
+        if (state.police.activeCase?.detainedAwaitingTrial) {
+          state.police.activeCase.detainedAwaitingTrial = false;
+          state.police.activeCase.trialPrepRoundsLeft = undefined;
+        }
         state.police.imprisoned = false;
         state.police.prisonDaysLeft = 0;
         state.police.prisonSentenceTotalDays = 0;
@@ -8960,8 +9274,15 @@ export function performPoliceAction(
         }
         contact.influence = clamp(contact.influence - 30);
         if (state.police.activeCase) {
+          normalizeLegalCase(state.police.activeCase);
           state.police.activeCase.evidenceStrength = Math.max(15, state.police.activeCase.evidenceStrength - 30);
-          state.police.activeCase.bailAmount = Math.max(5000, Math.round(state.police.activeCase.bailAmount * 0.55));
+          for (const charge of state.police.activeCase.charges ?? []) {
+            charge.bailAmount = Math.round(charge.bailAmount * 0.55);
+          }
+          state.police.activeCase.bailAmount = Math.max(
+            5000,
+            (state.police.activeCase.charges ?? []).reduce((sum, charge) => sum + charge.bailAmount, 0)
+          );
           addTimeline(state, 'policia', `Intervenção Judicial (${contact.name})`, 'Provas chave do processo foram anuladas e a fiança foi reduzida.');
           return {
             nextState: state,
@@ -9443,6 +9764,9 @@ function migrateSaveState(parsed: GameState): GameState {
       const ac = parsed.police.activeCase as unknown as Record<string, unknown>;
       if (ac.fortnightsPending === undefined) ac.fortnightsPending = ((ac.yearsPending as number) || 0) * 12;
       if (ac.isOrganizedCrime === undefined) ac.isOrganizedCrime = Boolean(parsed.membership);
+      // Save antigo: acusação única vira lista, fiança já concedida ganha duas
+      // rodadas a partir de agora e ninguém é detido retroativamente.
+      normalizeLegalCase(parsed.police.activeCase);
     }
   }
 

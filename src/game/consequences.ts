@@ -5,6 +5,7 @@ import {
   EventEffects,
   GameEvent,
   GameState,
+  LegalCase,
   PendingConsequence,
   TimelineCategory,
 } from './types';
@@ -181,6 +182,70 @@ function seize(state: GameState, amount: number): number {
 }
 
 /**
+ * Abre o processo ou acumula a acusação da repercussão no processo ativo,
+ * nas mesmas regras do motor: gravidade máxima, fiança somada, provas mais
+ * fortes e julgamento reaberto se já havia fiança concedida. Nenhum crime
+ * apaga o anterior. (Cópia local para não criar import circular com o motor.)
+ */
+function accumulateCase(state: GameState, novoCaso: LegalCase): void {
+  const existing = state.police.activeCase;
+  if (!existing) {
+    novoCaso.charges = [
+      {
+        charge: novoCaso.charge,
+        severity: novoCaso.severity,
+        bailAmount: novoCaso.bailAmount,
+        isOrganizedCrime: novoCaso.isOrganizedCrime,
+      },
+    ];
+    state.police.activeCase = novoCaso;
+    return;
+  }
+  if (!Array.isArray(existing.charges) || existing.charges.length === 0) {
+    existing.charges = [
+      {
+        charge: existing.charge,
+        severity: existing.severity,
+        bailAmount: existing.bailAmount,
+        isOrganizedCrime: existing.isOrganizedCrime,
+        nonBailable: existing.nonBailable,
+        isHeinous: existing.isHeinous,
+        isHomicide: existing.isHomicide,
+        isAggravated: existing.isAggravated,
+        caughtInTheAct: existing.caughtInTheAct,
+      },
+    ];
+  }
+  existing.charges.push({
+    charge: novoCaso.charge,
+    severity: novoCaso.severity,
+    bailAmount: novoCaso.bailAmount,
+    isOrganizedCrime: novoCaso.isOrganizedCrime,
+  });
+  existing.bailAmount = Math.max(0, existing.bailAmount || 0) + Math.max(0, novoCaso.bailAmount || 0);
+  existing.evidenceStrength = Math.min(
+    97,
+    Math.max(existing.evidenceStrength || 0, novoCaso.evidenceStrength || 0) + 5
+  );
+  existing.severity = existing.charges.reduce<1 | 2 | 3>(
+    (max, ch) => (ch.severity > max ? ch.severity : max),
+    1
+  );
+  existing.isOrganizedCrime = existing.charges.some((ch) => ch.isOrganizedCrime);
+  const names = existing.charges.map((ch) => ch.charge);
+  existing.charge =
+    names.length <= 1
+      ? names[0] || existing.charge
+      : `${names.slice(0, -1).join('; ')} e ${names[names.length - 1]}`;
+  if (existing.bailGrantedByJudge) {
+    existing.bailGrantedByJudge = false;
+    existing.sentencedDays = undefined;
+    existing.sentencedLife = undefined;
+    existing.bailRoundsLeft = undefined;
+  }
+}
+
+/**
  * Aplica o golpe de uma repercussão ignorada (ou encarada, com scale < 1).
  * Conecta sistemas: polícia ↔ organização ↔ família ↔ território ↔ finanças.
  * Retorna a mensagem para log/timeline e agenda a próxima da cadeia.
@@ -200,8 +265,8 @@ function triggerConsequence(
       const heat = Math.round((10 + sev * 5) * scale);
       state.police.suspicion = clamp(state.police.suspicion + heat, 0, state.police.fugitive ? 200 : 100);
       state.police.underInvestigation = true;
-      if (sev >= 3 && scale >= 1 && !state.police.activeCase && !state.police.imprisoned) {
-        state.police.activeCase = {
+      if (sev >= 3 && scale >= 1 && !state.police.imprisoned) {
+        accumulateCase(state, {
           id: `case_cons_${currentRound(state)}`,
           charge: 'Associação criminosa (investigação prolongada)',
           severity: 2,
@@ -210,7 +275,7 @@ function triggerConsequence(
           bailAmount: 30000,
           interrogated: false,
           fortnightsPending: 0,
-        };
+        });
       }
       addOrgRep(state, orgId, -Math.round(4 * sev * scale));
       const fam = familyTarget(state);
@@ -232,12 +297,8 @@ function triggerConsequence(
       const heat = Math.round(8 * sev * scale);
       state.police.suspicion = clamp(state.police.suspicion + heat, 0, state.police.fugitive ? 200 : 100);
       state.police.underInvestigation = true;
-      if (state.police.activeCase) {
-        state.police.activeCase.evidenceStrength = clamp(
-          state.police.activeCase.evidenceStrength + Math.round(12 * sev * scale)
-        );
-      } else if (scale >= 1 && !state.police.imprisoned) {
-        state.police.activeCase = {
+      if (scale >= 1 && !state.police.imprisoned) {
+        accumulateCase(state, {
           id: `case_wit_${currentRound(state)}`,
           charge: 'Depoimento de testemunha',
           severity: sev >= 3 ? 3 : 2,
@@ -246,7 +307,11 @@ function triggerConsequence(
           bailAmount: sev >= 3 ? 65000 : 25000,
           interrogated: false,
           fortnightsPending: 0,
-        };
+        });
+      } else if (state.police.activeCase) {
+        state.police.activeCase.evidenceStrength = clamp(
+          state.police.activeCase.evidenceStrength + Math.round(12 * sev * scale)
+        );
       }
       const fam = familyTarget(state, c.relationshipId);
       if (fam) fam.trust = clamp(fam.trust - Math.round(4 * sev * scale));
