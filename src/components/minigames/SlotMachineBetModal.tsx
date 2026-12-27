@@ -119,9 +119,11 @@ function SlotSymbolIcon({
  * na mesma proporção dos cilindros.
  * ========================================================================== */
 
-const REEL_RADIUS = 0.95;
-const REEL_WIDTH = 0.92;
-const REEL_CENTER_X = [-1.06, 0, 1.06];
+const REEL_RADIUS = 0.98;
+const REEL_WIDTH = 1.02;
+const REEL_CENTER_X = [-1.14, 0, 1.14];
+const REEL_CENTER_Y = -0.12;
+const REEL_CENTER_Z = -0.32;
 const PAYLINE_HALF_HEIGHT = getSlotPaylineHalfHeight(REEL_RADIUS, FACE_COUNT);
 const PANEL_HEIGHT = PAYLINE_HALF_HEIGHT * 2 * 0.96;
 
@@ -143,9 +145,9 @@ function createMahoganyTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   const base = ctx.createLinearGradient(0, 0, 0, height);
-  base.addColorStop(0, '#5A2A14');
-  base.addColorStop(0.45, '#421E0E');
-  base.addColorStop(1, '#2C1207');
+  base.addColorStop(0, '#4A2A18');
+  base.addColorStop(0.45, '#331A0E');
+  base.addColorStop(1, '#1E0F07');
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, width, height);
 
@@ -171,34 +173,6 @@ function createMahoganyTexture(maxAnisotropy: number): THREE.CanvasTexture {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = maxAnisotropy;
-  return texture;
-}
-
-/** Textura procedural de feltro verde sob a máquina. */
-function createFeltTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-
-  const gradient = ctx.createRadialGradient(size * 0.5, size * 0.46, 40, size * 0.5, size * 0.5, size * 0.72);
-  gradient.addColorStop(0, '#166B3E');
-  gradient.addColorStop(0.55, '#0E4D2B');
-  gradient.addColorStop(1, '#062B17');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, size, size);
-
-  for (let i = 0; i < 9000; i += 1) {
-    const x = (i * 7919) % size;
-    const y = (i * 104729) % size;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.055)';
-    ctx.fillRect(x, y, 2, 1);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = maxAnisotropy;
   return texture;
 }
@@ -450,8 +424,8 @@ function createSymbolFaceTexture(
   symbolId: SlotSymbolId,
   maxAnisotropy: number
 ): THREE.CanvasTexture {
-  const width = 512;
-  const height = 264;
+  const width = 536;
+  const height = 256;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -471,13 +445,26 @@ function createSymbolFaceTexture(
   ctx.lineWidth = 1.5;
   ctx.strokeRect(17, 17, width - 34, height - 34);
 
-  drawSymbolArtwork(ctx, symbolId, width / 2, 104);
+  const artworkScale: Record<SlotSymbolId, number> = {
+    sete: 1.14,
+    diamante: 1.42,
+    coroa: 1.3,
+    sino: 1.26,
+    cerejas: 1.22,
+    limao: 1.26,
+  };
+  ctx.save();
+  ctx.translate(width / 2, 102);
+  ctx.scale(artworkScale[symbolId], artworkScale[symbolId]);
+  ctx.translate(-width / 2, -102);
+  drawSymbolArtwork(ctx, symbolId, width / 2, 102);
+  ctx.restore();
 
-  ctx.font = '700 37px Georgia, "Times New Roman", serif';
+  ctx.font = '700 40px Georgia, "Times New Roman", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#6B5320';
-  ctx.fillText(SYMBOL_LABELS[symbolId].toUpperCase(), width / 2, 228);
+  ctx.fillText(SYMBOL_LABELS[symbolId].toUpperCase(), width / 2, 224);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -541,6 +528,7 @@ interface SlotAnimationState {
   finalFaceIndices: [number, number, number];
   spinning: boolean;
   elapsedSeconds: number;
+  spinStartedAtMs: number | null;
   leverPull: number;
   pointerX: number;
   pointerY: number;
@@ -583,6 +571,7 @@ const SlotStage: React.FC<SlotStageProps> = ({
     finalFaceIndices: initialFaceIndices(),
     spinning: false,
     elapsedSeconds: 0,
+    spinStartedAtMs: null,
     leverPull: 0,
     pointerX: 0,
     pointerY: 0,
@@ -608,6 +597,7 @@ const SlotStage: React.FC<SlotStageProps> = ({
       })
     ) as [number, number, number];
     animation.elapsedSeconds = 0;
+    animation.spinStartedAtMs = null;
     animation.spinning = true;
   }, [spinTrigger, targetSymbols]);
 
@@ -671,26 +661,36 @@ const SlotStage: React.FC<SlotStageProps> = ({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x07130c);
-    scene.fog = new THREE.FogExp2(0x07130c, 0.03);
+    // Fundo escuro neutro, sem cor: só a máquina no meio do quadro.
+    scene.background = new THREE.Color(0x0a0a0b);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnvironment = new RoomEnvironment();
     const environmentTarget = pmrem.fromScene(roomEnvironment, 0.04);
     scene.environment = environmentTarget.texture;
+    scene.environmentIntensity = 0.38;
     roomEnvironment.dispose();
     pmrem.dispose();
     disposables.push(environmentTarget);
 
-    const camera = new THREE.PerspectiveCamera(36, initialWidth / initialHeight, 0.1, 60);
-    camera.position.set(0, 0.62, 6.15);
-    camera.lookAt(0, 0.02, 0);
+    // Câmera perto da máquina, na altura dos cilindros, com a máquina
+    // ocupando quase todo o quadro.
+    const camera = new THREE.PerspectiveCamera(38, initialWidth / initialHeight, 0.1, 60);
+    let cameraDistance = 5.3;
+    const fitCamera = (aspect: number) => {
+      const visibleHeight = Math.max(3.8, 5.38 / Math.max(0.4, aspect));
+      cameraDistance =
+        visibleHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    };
+    fitCamera(initialWidth / initialHeight);
+    camera.position.set(-0.32, 0.36, cameraDistance);
+    camera.lookAt(0, -0.04, 0);
 
-    const hemisphereLight = new THREE.HemisphereLight(0xd8e8ff, 0x0c2c1b, 0.55);
+    const hemisphereLight = new THREE.HemisphereLight(0xe8ecf4, 0x17171c, 0.5);
     scene.add(hemisphereLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff0d4, 2.4);
-    keyLight.position.set(3.4, 6.5, 5.2);
+    const keyLight = new THREE.DirectionalLight(0xfff0d4, 2.6);
+    keyLight.position.set(3.2, 6.2, 5.4);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
       keyLight.shadow.mapSize.set(1536, 1536);
@@ -705,8 +705,8 @@ const SlotStage: React.FC<SlotStageProps> = ({
     }
     scene.add(keyLight);
 
-    const rimLight = new THREE.PointLight(0xf3c96b, 14, 18, 1.8);
-    rimLight.position.set(-4.4, 3.2, 2.8);
+    const rimLight = new THREE.PointLight(0xf3c96b, 12, 18, 1.8);
+    rimLight.position.set(-4.2, 3.4, 2.6);
     scene.add(rimLight);
 
     const fillLight = new THREE.PointLight(0xbfd8ff, 5, 16, 1.9);
@@ -715,7 +715,6 @@ const SlotStage: React.FC<SlotStageProps> = ({
 
     const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const woodTexture = track(createMahoganyTexture(maxAnisotropy));
-    const feltTexture = track(createFeltTexture(maxAnisotropy));
 
     const woodMaterial = track(
       new THREE.MeshPhysicalMaterial({
@@ -733,44 +732,86 @@ const SlotStage: React.FC<SlotStageProps> = ({
       new THREE.MeshStandardMaterial({ color: 0xf0cd6e, roughness: 0.13, metalness: 0.95 })
     );
     const darkInteriorMaterial = track(
-      new THREE.MeshStandardMaterial({ color: 0x140b06, roughness: 0.85, metalness: 0.05 })
+      new THREE.MeshStandardMaterial({ color: 0x100d0c, roughness: 0.85, metalness: 0.05 })
+    );
+    const lacquerMaterial = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x161216,
+        roughness: 0.26,
+        metalness: 0.06,
+        clearcoat: 1,
+        clearcoatRoughness: 0.14,
+      })
+    );
+    const burgundyMaterial = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x4a0f16,
+        roughness: 0.38,
+        metalness: 0.05,
+        clearcoat: 0.8,
+        clearcoatRoughness: 0.2,
+      })
     );
 
-    // Mesa de feltro verde
-    const feltGeometry = track(new THREE.PlaneGeometry(17, 12));
-    const feltMaterial = track(
-      new THREE.MeshStandardMaterial({ map: feltTexture, roughness: 0.94, metalness: 0.01 })
+    // Sem mesa e sem cor de fundo: só uma sombra suave sob a máquina.
+    const shadowCatcherGeometry = track(new THREE.PlaneGeometry(24, 24));
+    const shadowCatcherMaterial = track(
+      new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.4 })
     );
-    const felt = new THREE.Mesh(feltGeometry, feltMaterial);
-    felt.rotation.x = -Math.PI / 2;
-    felt.position.y = -1.86;
-    felt.receiveShadow = true;
-    scene.add(felt);
+    const shadowCatcher = new THREE.Mesh(shadowCatcherGeometry, shadowCatcherMaterial);
+    shadowCatcher.rotation.x = -Math.PI / 2;
+    shadowCatcher.position.y = -1.86;
+    shadowCatcher.receiveShadow = true;
+    scene.add(shadowCatcher);
 
     const machineGroup = new THREE.Group();
+    // Desloca para o conjunto gabinete + alavanca ficar centrado no quadro.
+    machineGroup.position.x = -0.16;
     scene.add(machineGroup);
 
-    // Gabinete de mogno com cantos arredondados
-    const cabinetGeometry = track(new RoundedBoxGeometry(3.95, 3.72, 0.95, 4, 0.09));
-    const cabinet = new THREE.Mesh(cabinetGeometry, woodMaterial);
-    cabinet.position.set(0, 0.02, -0.62);
+    // Gabinete largo de laca escura com cantos arredondados, painel frontal
+    // bordô, colunas de latão nas laterais e base de mogno.
+    const cabinetGeometry = track(new RoundedBoxGeometry(4.5, 3.3, 1.0, 4, 0.1));
+    const cabinet = new THREE.Mesh(cabinetGeometry, lacquerMaterial);
+    cabinet.position.set(0, 0, -0.6);
     cabinet.castShadow = true;
     cabinet.receiveShadow = true;
     machineGroup.add(cabinet);
 
+    const frontPanelGeometry = track(new RoundedBoxGeometry(4.24, 3.04, 0.08, 3, 0.05));
+    const frontPanel = new THREE.Mesh(frontPanelGeometry, burgundyMaterial);
+    frontPanel.position.set(0, 0, -0.08);
+    frontPanel.receiveShadow = true;
+    machineGroup.add(frontPanel);
+
+    const plinthGeometry = track(new RoundedBoxGeometry(4.72, 0.2, 1.18, 3, 0.05));
+    const plinth = new THREE.Mesh(plinthGeometry, woodMaterial);
+    plinth.position.set(0, -1.74, -0.42);
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    machineGroup.add(plinth);
+
+    const columnGeometry = track(new THREE.CylinderGeometry(0.085, 0.085, 3.06, 20));
+    for (const sideX of [-1, 1]) {
+      const column = new THREE.Mesh(columnGeometry, brassMaterial);
+      column.position.set(sideX * 2.13, 0, -0.02);
+      column.castShadow = true;
+      machineGroup.add(column);
+    }
+
     // Moldura dourada ao redor da frente do gabinete
     const frameBarGeometries = {
-      horizontal: track(new THREE.BoxGeometry(3.95, 0.09, 0.06)),
-      vertical: track(new THREE.BoxGeometry(0.09, 3.72, 0.06)),
+      horizontal: track(new THREE.BoxGeometry(4.24, 0.07, 0.05)),
+      vertical: track(new THREE.BoxGeometry(0.07, 3.04, 0.05)),
     };
     for (const sideY of [-1, 1]) {
       const bar = new THREE.Mesh(frameBarGeometries.horizontal, brassMaterial);
-      bar.position.set(0, 0.02 + sideY * 1.82, -0.13);
+      bar.position.set(0, sideY * 1.5, -0.03);
       machineGroup.add(bar);
     }
     for (const sideX of [-1, 1]) {
       const bar = new THREE.Mesh(frameBarGeometries.vertical, brassMaterial);
-      bar.position.set(sideX * 1.94, 0.02, -0.13);
+      bar.position.set(sideX * 2.1, 0, -0.03);
       machineGroup.add(bar);
     }
 
@@ -782,7 +823,7 @@ const SlotStage: React.FC<SlotStageProps> = ({
     const signSideMaterial = track(
       new THREE.MeshStandardMaterial({ color: 0x3b0a0a, roughness: 0.5, metalness: 0.1 })
     );
-    const signGeometry = track(new THREE.BoxGeometry(3.45, 0.64, 0.2));
+    const signGeometry = track(new THREE.BoxGeometry(3.9, 0.6, 0.22));
     const sign = new THREE.Mesh(signGeometry, [
       signSideMaterial,
       signSideMaterial,
@@ -791,19 +832,19 @@ const SlotStage: React.FC<SlotStageProps> = ({
       signFaceMaterial,
       signSideMaterial,
     ]);
-    sign.position.set(0, 1.42, -0.02);
+    sign.position.set(0, 1.24, 0.04);
     sign.castShadow = true;
     machineGroup.add(sign);
 
     const bulbGeometry = track(new THREE.SphereGeometry(0.052, 18, 14));
     const bulbMaterials: THREE.MeshStandardMaterial[] = [];
     const bulbPositions: Array<[number, number]> = [];
-    for (let index = 0; index < 11; index += 1) {
-      bulbPositions.push([-1.6 + index * 0.32, 1.82]);
+    for (let index = 0; index < 13; index += 1) {
+      bulbPositions.push([-1.92 + index * 0.32, 1.62]);
     }
     for (let index = 0; index < 3; index += 1) {
-      bulbPositions.push([-1.83, 1.62 - index * 0.2]);
-      bulbPositions.push([1.83, 1.62 - index * 0.2]);
+      bulbPositions.push([-2.06, 1.42 - index * 0.2]);
+      bulbPositions.push([2.06, 1.42 - index * 0.2]);
     }
     bulbPositions.forEach(([x, y], bulbIndex) => {
       const bulbColor = bulbIndex % 2 === 0 ? 0xf3d878 : 0xdc2626;
@@ -818,14 +859,14 @@ const SlotStage: React.FC<SlotStageProps> = ({
       );
       bulbMaterials.push(bulbMaterial);
       const bulb = new THREE.Mesh(bulbGeometry, bulbMaterial);
-      bulb.position.set(x, y, 0.1);
+      bulb.position.set(x, y, 0.14);
       machineGroup.add(bulb);
     });
 
     // Fundo escuro da janela dos cilindros
-    const windowBackGeometry = track(new THREE.BoxGeometry(3.42, 1.72, 0.08));
+    const windowBackGeometry = track(new THREE.BoxGeometry(3.86, 1.9, 0.08));
     const windowBack = new THREE.Mesh(windowBackGeometry, darkInteriorMaterial);
-    windowBack.position.set(0, 0, -0.18);
+    windowBack.position.set(0, REEL_CENTER_Y, -0.02);
     machineGroup.add(windowBack);
 
     // Cilindros de doze faces planas com os símbolos desenhados
@@ -842,7 +883,7 @@ const SlotStage: React.FC<SlotStageProps> = ({
 
     REEL_STRIPS.forEach((strip, reelIndex) => {
       const reelGroup = new THREE.Group();
-      reelGroup.position.set(REEL_CENTER_X[reelIndex], 0, 0);
+      reelGroup.position.set(REEL_CENTER_X[reelIndex], REEL_CENTER_Y, REEL_CENTER_Z);
       const frontMaterials: THREE.MeshStandardMaterial[] = [];
 
       strip.forEach((symbolId, faceIndex) => {
@@ -892,39 +933,65 @@ const SlotStage: React.FC<SlotStageProps> = ({
     });
 
     // Separadores de latão entre os cilindros
-    const separatorGeometry = track(new THREE.BoxGeometry(0.09, 1.66, 0.95));
-    for (const separatorX of [-0.53, 0.53]) {
+    const separatorGeometry = track(new THREE.BoxGeometry(0.09, 1.72, 0.8));
+    for (const separatorX of [-0.57, 0.57]) {
       const separator = new THREE.Mesh(separatorGeometry, brassMaterial);
-      separator.position.set(separatorX, 0, 0.28);
+      separator.position.set(separatorX, REEL_CENTER_Y, 0.22);
       separator.castShadow = true;
       machineGroup.add(separator);
     }
 
     // Moldura da janela: barras de mogno com filete dourado que recortam a
     // vista para três símbolos por cilindro
-    const windowTopGeometry = track(new RoundedBoxGeometry(3.62, 0.34, 0.5, 3, 0.05));
-    const windowBottomGeometry = track(new RoundedBoxGeometry(3.62, 0.34, 0.5, 3, 0.05));
-    const windowSideGeometry = track(new RoundedBoxGeometry(0.34, 2.02, 0.5, 3, 0.05));
+    const windowTopGeometry = track(new RoundedBoxGeometry(4.02, 0.3, 0.62, 3, 0.05));
+    const windowBottomGeometry = track(new RoundedBoxGeometry(4.02, 0.3, 0.62, 3, 0.05));
+    const windowSideGeometry = track(new RoundedBoxGeometry(0.36, 1.86, 0.62, 3, 0.05));
     const windowTop = new THREE.Mesh(windowTopGeometry, woodMaterial);
-    windowTop.position.set(0, 0.99, 0.32);
+    windowTop.position.set(0, REEL_CENTER_Y + 0.86, 0.36);
     windowTop.castShadow = true;
     machineGroup.add(windowTop);
     const windowBottom = new THREE.Mesh(windowBottomGeometry, woodMaterial);
-    windowBottom.position.set(0, -0.99, 0.32);
+    windowBottom.position.set(0, REEL_CENTER_Y - 0.86, 0.36);
     windowBottom.castShadow = true;
     machineGroup.add(windowBottom);
     for (const sideX of [-1, 1]) {
       const windowSide = new THREE.Mesh(windowSideGeometry, woodMaterial);
-      windowSide.position.set(sideX * 1.8, 0, 0.32);
+      windowSide.position.set(sideX * 1.86, REEL_CENTER_Y, 0.36);
       windowSide.castShadow = true;
       machineGroup.add(windowSide);
     }
-    const windowTrimGeometry = track(new THREE.BoxGeometry(3.3, 0.045, 0.05));
+    const windowTrimGeometry = track(new THREE.BoxGeometry(3.72, 0.045, 0.05));
     for (const sideY of [-1, 1]) {
       const trim = new THREE.Mesh(windowTrimGeometry, polishedBrassMaterial);
-      trim.position.set(0, sideY * 0.83, 0.58);
+      trim.position.set(0, REEL_CENTER_Y + sideY * 0.72, 0.68);
       machineGroup.add(trim);
     }
+
+    // Vidro da janela com um reflexo diagonal discreto sobre os cilindros
+    const glassCanvas = document.createElement('canvas');
+    glassCanvas.width = 512;
+    glassCanvas.height = 256;
+    const glassCtx = glassCanvas.getContext('2d')!;
+    const glassGradient = glassCtx.createLinearGradient(0, 0, 512, 256);
+    glassGradient.addColorStop(0, 'rgba(255,255,255,0.22)');
+    glassGradient.addColorStop(0.28, 'rgba(255,255,255,0.03)');
+    glassGradient.addColorStop(0.55, 'rgba(255,255,255,0)');
+    glassGradient.addColorStop(0.8, 'rgba(255,255,255,0.05)');
+    glassGradient.addColorStop(1, 'rgba(255,255,255,0)');
+    glassCtx.fillStyle = glassGradient;
+    glassCtx.fillRect(0, 0, 512, 256);
+    const glassTexture = track(new THREE.CanvasTexture(glassCanvas));
+    const glassMaterial = track(
+      new THREE.MeshBasicMaterial({
+        map: glassTexture,
+        transparent: true,
+        depthWrite: false,
+      })
+    );
+    const glassGeometry = track(new THREE.PlaneGeometry(3.72, 1.62));
+    const glass = new THREE.Mesh(glassGeometry, glassMaterial);
+    glass.position.set(0, REEL_CENTER_Y, 0.71);
+    machineGroup.add(glass);
 
     // Linha de pagamento: duas linhas douradas exatamente nas bordas da
     // faixa do símbolo central, com ponteiros triangulares nas laterais
@@ -937,36 +1004,44 @@ const SlotStage: React.FC<SlotStageProps> = ({
         metalness: 0.9,
       })
     );
-    const paylineBarGeometry = track(new THREE.BoxGeometry(3.34, 0.038, 0.035));
+    const paylineBarGeometry = track(new THREE.BoxGeometry(3.62, 0.026, 0.03));
     for (const sideY of [-1, 1]) {
       const paylineBar = new THREE.Mesh(paylineBarGeometry, paylineMaterial);
-      paylineBar.position.set(0, sideY * PAYLINE_HALF_HEIGHT, REEL_RADIUS + 0.045);
+      paylineBar.position.set(
+        0,
+        REEL_CENTER_Y + sideY * PAYLINE_HALF_HEIGHT,
+        REEL_CENTER_Z + REEL_RADIUS + 0.06
+      );
       machineGroup.add(paylineBar);
     }
     const pointerGeometry = track(new THREE.ConeGeometry(0.11, 0.26, 4));
     for (const sideX of [-1, 1]) {
       const pointer = new THREE.Mesh(pointerGeometry, paylineMaterial);
-      pointer.position.set(sideX * 1.78, 0, REEL_RADIUS + 0.045);
+      pointer.position.set(sideX * 1.92, REEL_CENTER_Y, REEL_CENTER_Z + REEL_RADIUS + 0.06);
       pointer.rotation.z = sideX > 0 ? Math.PI / 2 : -Math.PI / 2;
       pointer.rotation.y = Math.PI / 4;
       machineGroup.add(pointer);
     }
 
     // Bandeja de moedas na base com fichas douradas
-    const trayGeometry = track(new RoundedBoxGeometry(2.7, 0.16, 0.78, 3, 0.05));
-    const tray = new THREE.Mesh(trayGeometry, brassMaterial);
-    tray.position.set(0, -1.52, 0.28);
+    const trayGeometry = track(new RoundedBoxGeometry(2.7, 0.15, 0.58, 3, 0.05));
+    const tray = new THREE.Mesh(trayGeometry, darkInteriorMaterial);
+    tray.position.set(0, -1.44, 0.22);
     tray.castShadow = true;
     tray.receiveShadow = true;
     machineGroup.add(tray);
+    const trayLipGeometry = track(new RoundedBoxGeometry(2.78, 0.07, 0.1, 2, 0.03));
+    const trayLip = new THREE.Mesh(trayLipGeometry, brassMaterial);
+    trayLip.position.set(0, -1.4, 0.5);
+    machineGroup.add(trayLip);
 
     const coinGeometry = track(new THREE.CylinderGeometry(0.11, 0.11, 0.028, 22));
     const coinPositions: Array<[number, number, number]> = [
-      [-0.85, -1.42, 0.42],
-      [-0.62, -1.42, 0.3],
-      [0.15, -1.42, 0.48],
-      [0.72, -1.42, 0.34],
-      [0.95, -1.42, 0.5],
+      [-0.85, -1.35, 0.34],
+      [-0.6, -1.35, 0.2],
+      [0.12, -1.35, 0.38],
+      [0.72, -1.35, 0.24],
+      [0.98, -1.35, 0.4],
     ];
     coinPositions.forEach(([x, y, z], coinIndex) => {
       const coin = new THREE.Mesh(coinGeometry, polishedBrassMaterial);
@@ -980,11 +1055,11 @@ const SlotStage: React.FC<SlotStageProps> = ({
     const leverBaseGeometry = track(new THREE.CylinderGeometry(0.17, 0.2, 0.22, 24));
     const leverBase = new THREE.Mesh(leverBaseGeometry, brassMaterial);
     leverBase.rotation.z = Math.PI / 2;
-    leverBase.position.set(2.04, -0.42, 0.05);
+    leverBase.position.set(2.3, -0.5, 0.02);
     machineGroup.add(leverBase);
 
     const leverPivot = new THREE.Group();
-    leverPivot.position.set(2.16, -0.42, 0.05);
+    leverPivot.position.set(2.42, -0.5, 0.02);
     machineGroup.add(leverPivot);
 
     const leverRodGeometry = track(new THREE.CylinderGeometry(0.045, 0.055, 1.55, 16));
@@ -993,7 +1068,7 @@ const SlotStage: React.FC<SlotStageProps> = ({
     leverRod.castShadow = true;
     leverPivot.add(leverRod);
 
-    const leverBallGeometry = track(new THREE.SphereGeometry(0.18, 28, 22));
+    const leverBallGeometry = track(new THREE.SphereGeometry(0.2, 28, 22));
     const leverBallMaterial = track(
       new THREE.MeshPhysicalMaterial({
         color: 0xb91c1c,
@@ -1034,11 +1109,12 @@ const SlotStage: React.FC<SlotStageProps> = ({
       const height = Math.max(150, Math.floor(entry.contentRect.height));
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      fitCamera(camera.aspect);
       renderer.setSize(width, height);
     });
     resizeObserver.observe(container);
 
-    const lookTarget = new THREE.Vector3(0, 0.02, 0);
+    const lookTarget = new THREE.Vector3(0, -0.04, 0);
     let stopped = false;
     let rafId = 0;
     let timerId = 0;
@@ -1063,7 +1139,10 @@ const SlotStage: React.FC<SlotStageProps> = ({
       const animation = animationRef.current;
 
       if (animation.spinning) {
-        animation.elapsedSeconds += deltaSeconds;
+        // Relógio de parede: os cilindros param no tempo previsto mesmo
+        // num aparelho lento, junto com o resultado indicado.
+        if (animation.spinStartedAtMs === null) animation.spinStartedAtMs = now;
+        animation.elapsedSeconds = (now - animation.spinStartedAtMs) / 1000;
         let allSettled = true;
         for (let reelIndex = 0; reelIndex < 3; reelIndex += 1) {
           const progress = Math.min(
@@ -1126,9 +1205,9 @@ const SlotStage: React.FC<SlotStageProps> = ({
         ? 0.75 + Math.sin(now * 0.006) * 0.25
         : 0.35;
 
-      const targetCameraX = animation.pointerX * 0.38 + Math.sin(now * 0.00045) * 0.06;
-      const targetCameraY = 0.62 - animation.pointerY * 0.24;
-      const targetCameraZ = 6.15 + Math.cos(now * 0.00035) * 0.05;
+      const targetCameraX = -0.32 + animation.pointerX * 0.3;
+      const targetCameraY = 0.36 - animation.pointerY * 0.18;
+      const targetCameraZ = cameraDistance;
       const cameraBlend = Math.min(1, deltaSeconds * 3.2);
       camera.position.x += (targetCameraX - camera.position.x) * cameraBlend;
       camera.position.y += (targetCameraY - camera.position.y) * cameraBlend;
@@ -1162,10 +1241,10 @@ const SlotStage: React.FC<SlotStageProps> = ({
     return (
       <div
         data-testid="slot-machine-visual"
-        className="relative h-[246px] sm:h-[262px] rounded-xl border border-[#D4AF37]/25 overflow-hidden flex flex-col items-center justify-center gap-3"
+        className="relative h-[302px] sm:h-[322px] rounded-xl border border-[#D4AF37]/25 overflow-hidden flex flex-col items-center justify-center gap-3"
         style={{
           background:
-            'radial-gradient(ellipse 92% 84% at 50% 30%, #1B6B3C 0%, #14532D 48%, #0B3D21 76%, #062A16 100%)',
+            'radial-gradient(ellipse 92% 84% at 50% 38%, #1C1C21 0%, #101014 55%, #0A0A0B 100%)',
         }}
       >
         <div className="font-display text-sm font-black tracking-[0.22em] text-[#F3D878]">
@@ -1191,7 +1270,7 @@ const SlotStage: React.FC<SlotStageProps> = ({
   return (
     <div
       data-testid="slot-machine-visual"
-      className="relative h-[246px] sm:h-[262px] rounded-xl border border-[#D4AF37]/25 overflow-hidden bg-[#07130C]"
+      className="relative h-[302px] sm:h-[322px] rounded-xl border border-[#D4AF37]/25 overflow-hidden bg-[#0A0A0B]"
       style={{ boxShadow: 'inset 0 0 42px rgba(0,0,0,0.55)' }}
     >
       <div ref={mountRef} className="w-full h-full" />

@@ -61,14 +61,14 @@ function initialStakeForCash(cash: number, initialStake?: number): number {
  * o número e a cor indicados pelo jogo.
  * ========================================================================== */
 
-const POCKET_BALL_RADIUS = 1.86;
-const POCKET_LABEL_RADIUS = 2.14;
-const POCKET_INNER_RADIUS = 1.56;
-const POCKET_OUTER_RADIUS = 2.34;
-const POCKET_FLOOR_TOP_Y = 0.35;
-const TRACK_RADIUS = 2.78;
-const TRACK_BALL_Y = 0.76;
-const BALL_RADIUS = 0.125;
+const POCKET_BALL_RADIUS = 1.64;
+const POCKET_LABEL_RADIUS = 2.13;
+const POCKET_INNER_RADIUS = 1.32;
+const POCKET_OUTER_RADIUS = 2.42;
+const POCKET_FLOOR_TOP_Y = 0.34;
+const TRACK_RADIUS = 2.82;
+const TRACK_BALL_Y = 0.8;
+const BALL_RADIUS = 0.145;
 const POCKET_BALL_Y = POCKET_FLOOR_TOP_Y + BALL_RADIUS - 0.035;
 
 function easeOutCubic(t: number): number {
@@ -98,9 +98,9 @@ function createMahoganyTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   const base = ctx.createLinearGradient(0, 0, 0, height);
-  base.addColorStop(0, '#5A2A14');
-  base.addColorStop(0.45, '#421E0E');
-  base.addColorStop(1, '#2C1207');
+  base.addColorStop(0, '#4A2A18');
+  base.addColorStop(0.45, '#331A0E');
+  base.addColorStop(1, '#1E0F07');
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, width, height);
 
@@ -139,61 +139,13 @@ function createMahoganyTexture(maxAnisotropy: number): THREE.CanvasTexture {
   return texture;
 }
 
-/** Textura procedural de feltro verde de mesa de cassino. */
-function createFeltTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-
-  const gradient = ctx.createRadialGradient(
-    size * 0.5,
-    size * 0.46,
-    40,
-    size * 0.5,
-    size * 0.5,
-    size * 0.72
-  );
-  gradient.addColorStop(0, '#166B3E');
-  gradient.addColorStop(0.55, '#0E4D2B');
-  gradient.addColorStop(1, '#062B17');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, size, size);
-
-  for (let i = 0; i < 9000; i += 1) {
-    const x = (i * 7919) % size;
-    const y = (i * 104729) % size;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.055)';
-    ctx.fillRect(x, y, 2, 1);
-  }
-
-  ctx.beginPath();
-  ctx.arc(size / 2, size / 2, 196, 0, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(212, 175, 55, 0.3)';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(size / 2, size / 2, 182, 0, Math.PI * 2);
-  ctx.setLineDash([8, 8]);
-  ctx.strokeStyle = 'rgba(212, 175, 55, 0.2)';
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = maxAnisotropy;
-  return texture;
-}
-
 /** Número da casa pintado em branco sobre fundo transparente. */
 function createPocketNumberTexture(
   pocketNumber: number,
   maxAnisotropy: number
 ): THREE.CanvasTexture {
-  const width = 192;
-  const height = 256;
+  const width = 256;
+  const height = 384;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -201,7 +153,7 @@ function createPocketNumberTexture(
   ctx.clearRect(0, 0, width, height);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `900 ${pocketNumber >= 10 ? 118 : 142}px Georgia, "Times New Roman", serif`;
+  ctx.font = `900 ${pocketNumber >= 10 ? 178 : 216}px Georgia, "Times New Roman", serif`;
   ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
   ctx.shadowBlur = 6;
   ctx.shadowOffsetY = 4;
@@ -234,6 +186,7 @@ interface RouletteAnimationState {
   ballPocketIndex: number;
   spinning: boolean;
   elapsedSeconds: number;
+  spinStartedAtMs: number | null;
   plan: RouletteSpinPlan | null;
   pointerX: number;
   pointerY: number;
@@ -259,6 +212,7 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
     ballPocketIndex: 0,
     spinning: false,
     elapsedSeconds: 0,
+    spinStartedAtMs: null,
     plan: null,
     pointerX: 0,
     pointerY: 0,
@@ -278,6 +232,7 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
     });
     animation.ballPocketIndex = animation.plan.pocketIndex;
     animation.elapsedSeconds = 0;
+    animation.spinStartedAtMs = null;
     animation.spinning = true;
   }, [spinTrigger, targetNumber]);
 
@@ -341,26 +296,37 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x07130c);
-    scene.fog = new THREE.FogExp2(0x07130c, 0.028);
+    // Fundo escuro neutro, sem cor: só a roleta no meio do quadro.
+    scene.background = new THREE.Color(0x0a0a0b);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnvironment = new RoomEnvironment();
     const environmentTarget = pmrem.fromScene(roomEnvironment, 0.04);
     scene.environment = environmentTarget.texture;
+    scene.environmentIntensity = 0.34;
     roomEnvironment.dispose();
     pmrem.dispose();
     disposables.push(environmentTarget);
 
-    const camera = new THREE.PerspectiveCamera(35, initialWidth / initialHeight, 0.1, 60);
-    camera.position.set(0, 5.35, 5.95);
-    camera.lookAt(0, 0.18, 0);
+    // Câmera sobre a roleta, olhando de cima para baixo: a roda inteira
+    // aparece como um círculo, como quem se debruça sobre a mesa.
+    const camera = new THREE.PerspectiveCamera(30, initialWidth / initialHeight, 0.1, 60);
+    camera.up.set(0, 0, -1);
+    let cameraDistance = 12.8;
+    const fitCamera = (aspect: number) => {
+      const visibleHeight = Math.max(7.18, 7.18 / Math.max(0.4, aspect));
+      cameraDistance =
+        visibleHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    };
+    fitCamera(initialWidth / initialHeight);
+    camera.position.set(0, cameraDistance, 0);
+    camera.lookAt(0, 0, 0);
 
-    const hemisphereLight = new THREE.HemisphereLight(0xd8e8ff, 0x0c2c1b, 0.55);
+    const hemisphereLight = new THREE.HemisphereLight(0xe8ecf4, 0x17171c, 0.5);
     scene.add(hemisphereLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff0d4, 2.5);
-    keyLight.position.set(3.2, 7.5, 3.6);
+    const keyLight = new THREE.DirectionalLight(0xfff0d4, 2.25);
+    keyLight.position.set(4.2, 8.5, 2.4);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
       keyLight.shadow.mapSize.set(1536, 1536);
@@ -375,8 +341,8 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
     }
     scene.add(keyLight);
 
-    const rimLight = new THREE.PointLight(0xf3c96b, 16, 18, 1.8);
-    rimLight.position.set(-4.2, 3.4, -3.2);
+    const rimLight = new THREE.PointLight(0xf3c96b, 13, 18, 1.8);
+    rimLight.position.set(-4.4, 3.6, -3.4);
     scene.add(rimLight);
 
     const fillLight = new THREE.PointLight(0xbfd8ff, 6, 16, 1.9);
@@ -385,15 +351,14 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
 
     const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const woodTexture = track(createMahoganyTexture(maxAnisotropy));
-    const feltTexture = track(createFeltTexture(maxAnisotropy));
 
     const woodMaterial = track(
       new THREE.MeshPhysicalMaterial({
         map: woodTexture,
-        roughness: 0.34,
-        metalness: 0.04,
-        clearcoat: 0.85,
-        clearcoatRoughness: 0.22,
+        roughness: 0.44,
+        metalness: 0.03,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.32,
         side: THREE.DoubleSide,
       })
     );
@@ -423,16 +388,28 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
       })
     );
 
-    // Mesa de feltro verde sob a roleta
-    const feltGeometry = track(new THREE.PlaneGeometry(17, 12));
-    const feltMaterial = track(
-      new THREE.MeshStandardMaterial({ map: feltTexture, roughness: 0.94, metalness: 0.01 })
+    // Sem mesa e sem cor de fundo: só uma sombra suave sob a roleta para
+    // dar profundidade sobre o fundo escuro neutro.
+    const shadowCatcherGeometry = track(new THREE.PlaneGeometry(24, 24));
+    const shadowCatcherMaterial = track(
+      new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.42 })
     );
-    const felt = new THREE.Mesh(feltGeometry, feltMaterial);
-    felt.rotation.x = -Math.PI / 2;
-    felt.position.y = -0.03;
-    felt.receiveShadow = true;
-    scene.add(felt);
+    const shadowCatcher = new THREE.Mesh(shadowCatcherGeometry, shadowCatcherMaterial);
+    shadowCatcher.rotation.x = -Math.PI / 2;
+    shadowCatcher.position.y = -0.02;
+    shadowCatcher.receiveShadow = true;
+    scene.add(shadowCatcher);
+
+    const charcoalMaterial = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x1b1b21,
+        roughness: 0.48,
+        metalness: 0.06,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.3,
+        side: THREE.DoubleSide,
+      })
+    );
 
     const wheelGroup = new THREE.Group();
     scene.add(wheelGroup);
@@ -440,17 +417,16 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
     // Tigela externa fixa: pista inclinada da bolinha, aro e saia de mogno.
     // O perfil é torneado ao redor do eixo vertical (geometria de torno).
     const bowlProfile: Array<[number, number]> = [
-      [2.3, 0.1],
-      [2.38, 0.3],
-      [2.56, 0.47],
-      [2.78, 0.65],
-      [2.96, 0.82],
-      [3.08, 0.92],
-      [3.18, 0.9],
-      [3.2, 0.62],
-      [3.16, 0.28],
-      [3.02, 0.05],
-      [2.72, 0.0],
+      [2.42, 0.12],
+      [2.52, 0.34],
+      [2.72, 0.55],
+      [2.92, 0.74],
+      [3.06, 0.88],
+      [3.16, 0.9],
+      [3.2, 0.6],
+      [3.14, 0.24],
+      [2.98, 0.02],
+      [2.6, 0.0],
     ];
     const bowlGeometry = track(
       new THREE.LatheGeometry(
@@ -463,23 +439,41 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
     bowl.receiveShadow = true;
     wheelGroup.add(bowl);
 
+    // Pista inclinada onde a bolinha orbita: laca escura polida, para as
+    // casas vermelhas e pretas se destacarem sem cor de fundo competindo.
+    const trackProfile: Array<[number, number]> = [
+      [2.6, 0.48],
+      [2.76, 0.64],
+      [2.92, 0.79],
+      [3.04, 0.88],
+    ];
+    const trackGeometry = track(
+      new THREE.LatheGeometry(
+        trackProfile.map(([radius, y]) => new THREE.Vector2(radius, y)),
+        128
+      )
+    );
+    const trackBand = new THREE.Mesh(trackGeometry, charcoalMaterial);
+    trackBand.receiveShadow = true;
+    wheelGroup.add(trackBand);
+
     // Filetes dourados do aro e da base
-    const rimRingGeometry = track(new THREE.TorusGeometry(3.1, 0.045, 18, 110));
+    const rimRingGeometry = track(new THREE.TorusGeometry(3.11, 0.04, 18, 128));
     const rimRing = new THREE.Mesh(rimRingGeometry, polishedBrassMaterial);
     rimRing.rotation.x = Math.PI / 2;
-    rimRing.position.y = 0.93;
+    rimRing.position.y = 0.91;
     wheelGroup.add(rimRing);
 
-    const baseRingGeometry = track(new THREE.TorusGeometry(3.08, 0.05, 16, 100));
+    const baseRingGeometry = track(new THREE.TorusGeometry(3.06, 0.045, 16, 128));
     const baseRing = new THREE.Mesh(baseRingGeometry, brassMaterial);
     baseRing.rotation.x = Math.PI / 2;
     baseRing.position.y = 0.07;
     wheelGroup.add(baseRing);
 
-    const trackRingGeometry = track(new THREE.TorusGeometry(2.44, 0.028, 14, 96));
+    const trackRingGeometry = track(new THREE.TorusGeometry(2.5, 0.026, 14, 128));
     const trackRing = new THREE.Mesh(trackRingGeometry, brassMaterial);
     trackRing.rotation.x = Math.PI / 2;
-    trackRing.position.y = 0.38;
+    trackRing.position.y = 0.42;
     wheelGroup.add(trackRing);
 
     // Defletores de latão em losango sobre a pista inclinada
@@ -487,7 +481,7 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
     for (let index = 0; index < 8; index += 1) {
       const angle = (index / 8) * Math.PI * 2 + Math.PI / 8;
       const deflector = new THREE.Mesh(deflectorGeometry, polishedBrassMaterial);
-      deflector.position.set(Math.sin(angle) * 2.8, 0.72, Math.cos(angle) * 2.8);
+      deflector.position.set(Math.sin(angle) * 2.84, 0.76, Math.cos(angle) * 2.84);
       deflector.scale.set(0.72, 0.5, 1.35);
       deflector.rotation.y = angle;
       deflector.castShadow = true;
@@ -524,20 +518,20 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
       new THREE.Vector2(POCKET_OUTER_RADIUS, POCKET_FLOOR_TOP_Y),
       new THREE.Vector2(POCKET_INNER_RADIUS, POCKET_FLOOR_TOP_Y),
     ];
-    const numberPlaneGeometry = track(new THREE.PlaneGeometry(0.27, 0.36));
+    const numberPlaneGeometry = track(new THREE.PlaneGeometry(0.36, 0.54));
 
     ROULETTE_WHEEL_ORDER.forEach((pocketNumber, pocketIndex) => {
       const centerAngle = pocketIndex * ROULETTE_POCKET_ANGLE_RADIANS;
       const color = getRouletteColor(pocketNumber);
       const pocketColor =
-        color === 'verde' ? 0x0e7a3d : color === 'vermelho' ? 0xa31621 : 0x17171d;
+        color === 'verde' ? 0x0d6e35 : color === 'vermelho' ? 0x8f101c : 0x141419;
       const pocketMaterial = track(
         new THREE.MeshPhysicalMaterial({
           color: pocketColor,
-          roughness: 0.34,
-          metalness: 0.05,
-          clearcoat: 0.75,
-          clearcoatRoughness: 0.18,
+          roughness: 0.42,
+          metalness: 0.04,
+          clearcoat: 0.4,
+          clearcoatRoughness: 0.28,
           emissive: pocketColor,
           emissiveIntensity: 0,
           side: THREE.DoubleSide,
@@ -578,7 +572,7 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
 
     // Separadores de latão entre as casas (as "paredinhas" que seguram a bolinha)
     const fretGeometry = track(
-      new THREE.BoxGeometry(0.038, 0.17, POCKET_OUTER_RADIUS - POCKET_INNER_RADIUS)
+      new THREE.BoxGeometry(0.04, 0.15, POCKET_OUTER_RADIUS - POCKET_INNER_RADIUS)
     );
     for (let pocketIndex = 0; pocketIndex < ROULETTE_WHEEL_ORDER.length; pocketIndex += 1) {
       const boundaryAngle = (pocketIndex + 0.5) * ROULETTE_POCKET_ANGLE_RADIANS;
@@ -586,7 +580,7 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
       const fretRadius = (POCKET_INNER_RADIUS + POCKET_OUTER_RADIUS) / 2;
       fret.position.set(
         Math.sin(boundaryAngle) * fretRadius,
-        POCKET_FLOOR_TOP_Y + 0.045,
+        POCKET_FLOOR_TOP_Y + 0.04,
         Math.cos(boundaryAngle) * fretRadius
       );
       fret.rotation.y = boundaryAngle;
@@ -596,12 +590,12 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
 
     // Cone interno de mogno que sobe até a cruzeta central
     const innerConeProfile: Array<[number, number]> = [
-      [0.02, 0.56],
-      [0.5, 0.54],
-      [1.0, 0.47],
-      [1.42, 0.4],
-      [POCKET_INNER_RADIUS + 0.04, 0.35],
-      [POCKET_INNER_RADIUS + 0.04, 0.24],
+      [0.02, 0.5],
+      [0.45, 0.48],
+      [0.9, 0.42],
+      [1.2, 0.37],
+      [POCKET_INNER_RADIUS + 0.04, 0.34],
+      [POCKET_INNER_RADIUS + 0.04, 0.22],
     ];
     const innerConeGeometry = track(
       new THREE.LatheGeometry(
@@ -619,44 +613,60 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
     );
     const innerRing = new THREE.Mesh(innerRingGeometry, brassMaterial);
     innerRing.rotation.x = Math.PI / 2;
-    innerRing.position.y = 0.36;
+    innerRing.position.y = 0.35;
     rotorGroup.add(innerRing);
 
+    // Filetes dourados concêntricos sobre o cone interno
+    for (const [ringRadius, ringY] of [
+      [0.62, 0.478],
+      [0.98, 0.428],
+    ] as Array<[number, number]>) {
+      const inlayGeometry = track(new THREE.TorusGeometry(ringRadius, 0.014, 10, 96));
+      const inlay = new THREE.Mesh(inlayGeometry, brassMaterial);
+      inlay.rotation.x = Math.PI / 2;
+      inlay.position.y = ringY;
+      rotorGroup.add(inlay);
+    }
+    const medallionGeometry = track(new THREE.CylinderGeometry(0.24, 0.27, 0.045, 36));
+    const medallion = new THREE.Mesh(medallionGeometry, brassMaterial);
+    medallion.position.y = 0.5;
+    rotorGroup.add(medallion);
+
     // Cruzeta dourada central com eixo, braços e esferas nas pontas
-    const spindleGeometry = track(new THREE.CylinderGeometry(0.085, 0.13, 0.62, 24));
+    const spindleGeometry = track(new THREE.CylinderGeometry(0.07, 0.115, 0.55, 24));
     const spindle = new THREE.Mesh(spindleGeometry, polishedBrassMaterial);
-    spindle.position.y = 0.82;
+    spindle.position.y = 0.74;
     spindle.castShadow = true;
     rotorGroup.add(spindle);
 
-    const armGeometry = track(new THREE.CylinderGeometry(0.045, 0.045, 1.56, 16));
-    const armBallGeometry = track(new THREE.SphereGeometry(0.095, 24, 18));
+    const armGeometry = track(new THREE.CylinderGeometry(0.042, 0.042, 1.38, 16));
+    const armBallGeometry = track(new THREE.SphereGeometry(0.085, 24, 18));
     for (let armIndex = 0; armIndex < 2; armIndex += 1) {
       const armHolder = new THREE.Group();
       armHolder.rotation.y = armIndex * (Math.PI / 2) + Math.PI / 4;
       const arm = new THREE.Mesh(armGeometry, polishedBrassMaterial);
       arm.rotation.z = Math.PI / 2;
-      arm.position.y = 0.88;
+      arm.position.y = 0.8;
       arm.castShadow = true;
       armHolder.add(arm);
       for (const side of [-1, 1]) {
         const armBall = new THREE.Mesh(armBallGeometry, polishedBrassMaterial);
-        armBall.position.set(side * 0.78, 0.88, 0);
+        armBall.position.set(side * 0.69, 0.8, 0);
         armBall.castShadow = true;
         armHolder.add(armBall);
       }
       rotorGroup.add(armHolder);
     }
 
-    const finialGeometry = track(new THREE.SphereGeometry(0.17, 28, 22));
+    const finialGeometry = track(new THREE.SphereGeometry(0.15, 28, 22));
     const finial = new THREE.Mesh(finialGeometry, polishedBrassMaterial);
-    finial.position.y = 1.22;
+    finial.position.y = 1.08;
     finial.castShadow = true;
     rotorGroup.add(finial);
 
-    const finialTipGeometry = track(new THREE.ConeGeometry(0.07, 0.2, 20));
+    const finialTipGeometry = track(new THREE.ConeGeometry(0.06, 0.18, 20));
     const finialTip = new THREE.Mesh(finialTipGeometry, polishedBrassMaterial);
-    finialTip.position.y = 1.46;
+    finialTip.position.y = 1.3;
     rotorGroup.add(finialTip);
 
     // Bolinha de marfim polido
@@ -700,11 +710,12 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
       const height = Math.max(150, Math.floor(entry.contentRect.height));
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      fitCamera(camera.aspect);
       renderer.setSize(width, height);
     });
     resizeObserver.observe(container);
 
-    const lookTarget = new THREE.Vector3(0, 0.18, 0);
+    const lookTarget = new THREE.Vector3(0, 0, 0);
     const ballTangentAxis = new THREE.Vector3();
     let stopped = false;
     let rafId = 0;
@@ -735,7 +746,10 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
       let ballY = POCKET_BALL_Y;
 
       if (animation.spinning && animation.plan) {
-        animation.elapsedSeconds += deltaSeconds;
+        // Relógio de parede: mesmo num aparelho lento, a bolinha assenta
+        // no tempo previsto, junto com o resultado indicado.
+        if (animation.spinStartedAtMs === null) animation.spinStartedAtMs = now;
+        animation.elapsedSeconds = (now - animation.spinStartedAtMs) / 1000;
         const progress = Math.min(1, animation.elapsedSeconds / (SPIN_DURATION_MS / 1000));
         const plan = animation.plan;
 
@@ -827,13 +841,13 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
           : 0;
       });
 
-      // Paralaxe discreta da câmera
-      const targetCameraX = animation.pointerX * 0.42 + Math.sin(now * 0.00045) * 0.07;
-      const targetCameraY = 5.35 - animation.pointerY * 0.28;
-      const targetCameraZ = 5.95 + Math.cos(now * 0.00035) * 0.06;
+      // Paralaxe mínima: a câmera continua sobre a roleta, só inclina um
+      // pouco com o toque para revelar a profundidade da tigela e da cruzeta.
+      const targetCameraX = animation.pointerX * 0.55;
+      const targetCameraZ = animation.pointerY * 0.55;
       const cameraBlend = Math.min(1, deltaSeconds * 3.2);
       camera.position.x += (targetCameraX - camera.position.x) * cameraBlend;
-      camera.position.y += (targetCameraY - camera.position.y) * cameraBlend;
+      camera.position.y += (cameraDistance - camera.position.y) * cameraBlend;
       camera.position.z += (targetCameraZ - camera.position.z) * cameraBlend;
       camera.lookAt(lookTarget);
 
@@ -865,10 +879,10 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
     return (
       <div
         data-testid="roulette-visual"
-        className="relative h-[246px] sm:h-[262px] rounded-xl border border-[#D4AF37]/25 overflow-hidden flex flex-col items-center justify-center gap-2"
+        className="relative h-[302px] sm:h-[322px] rounded-xl border border-[#D4AF37]/25 overflow-hidden flex flex-col items-center justify-center gap-2"
         style={{
           background:
-            'radial-gradient(ellipse 90% 80% at 50% 38%, #1B6B3C 0%, #14532D 46%, #0B3D21 74%, #062A16 100%)',
+            'radial-gradient(ellipse 90% 80% at 50% 42%, #1C1C21 0%, #101014 55%, #0A0A0B 100%)',
         }}
       >
         <div
@@ -894,7 +908,7 @@ const RouletteStage: React.FC<RouletteStageProps> = ({
   return (
     <div
       data-testid="roulette-visual"
-      className="relative h-[246px] sm:h-[262px] rounded-xl border border-[#D4AF37]/25 overflow-hidden bg-[#07130C]"
+      className="relative h-[302px] sm:h-[322px] rounded-xl border border-[#D4AF37]/25 overflow-hidden bg-[#0A0A0B]"
       style={{ boxShadow: 'inset 0 0 42px rgba(0,0,0,0.55)' }}
     >
       <div ref={mountRef} className="w-full h-full" />
@@ -1002,13 +1016,13 @@ export const RouletteBetModal: React.FC<RouletteBetModalProps> = ({
       bet: { kind: 'paridade', parity: 'par' },
       label: 'Par',
       testId: 'roulette-pick-par',
-      className: 'bg-[#14532D] text-[#F4F1EA]',
+      className: 'bg-gradient-to-b from-[#26262E] to-[#141419] text-[#F4F1EA]',
     },
     {
       bet: { kind: 'paridade', parity: 'impar' },
       label: 'Ímpar',
       testId: 'roulette-pick-impar',
-      className: 'bg-[#14532D] text-[#F4F1EA]',
+      className: 'bg-gradient-to-b from-[#26262E] to-[#141419] text-[#F4F1EA]',
     },
   ];
 

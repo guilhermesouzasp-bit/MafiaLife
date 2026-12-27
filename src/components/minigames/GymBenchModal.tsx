@@ -5,8 +5,10 @@ import {
   BenchPressHitResult,
   GYM_TARGET_REPS,
   calculateGymHealthGain,
+  benchPressStartsFromRight,
   calculateGymStrengthGain,
   evaluateBenchPressHit,
+  getBenchPressBarPosition,
   getArmMuscleFactor,
   getGymRatingLabel,
   getGymStrengthInfo,
@@ -155,9 +157,8 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
 
   const handlePress = useCallback(() => {
     if (finished || isPressing) return;
-    const elapsed = (performance.now() - animStartRef.current) % cycleMs;
-    const phase = elapsed / cycleMs;
-    const barPos = phase <= 0.5 ? 2 + phase * 2 * 96 : 2 + (2 - phase * 2) * 96;
+    const elapsed = performance.now() - animStartRef.current;
+    const barPos = getBenchPressBarPosition(elapsed, cycleMs, benchPressStartsFromRight(reps));
     const hit = evaluateBenchPressHit(barPos);
     const nextReps = reps + 1;
     setIsPressing(true);
@@ -1040,7 +1041,11 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
                   {/* Moving indicator (pure CSS GPU compositor sweep, zero JS rAF loop) */}
                   <div
                     key={reps}
-                    className="pointer-events-none absolute inset-0 gym-bar-sweep"
+                    data-testid="gym-rhythm-indicator"
+                    data-starts-from={benchPressStartsFromRight(reps) ? 'direita' : 'esquerda'}
+                    className={`pointer-events-none absolute inset-0 ${
+                      benchPressStartsFromRight(reps) ? 'gym-bar-sweep-reverse' : 'gym-bar-sweep'
+                    }`}
                     style={{ animationDuration: `${cycleMs}ms` }}
                   >
                     <div className="absolute top-0.5 bottom-0.5 left-0 w-2.5 -ml-1.25 rounded-full bg-[#F4F1EA] shadow-[0_0_10px_rgba(212,175,55,0.9)]" />

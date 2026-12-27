@@ -198,6 +198,29 @@ export interface BenchPressHitResult {
 /**
  * Evaluates where the oscillating power bar (0..100) landed when the player pushed the barbell.
  */
+/**
+ * Lado de onde o ritmo do supino parte em cada repetição: alterna a cada
+ * acionamento/acertar (repetição par parte da esquerda, ímpar da direita).
+ */
+export function benchPressStartsFromRight(completedReps: number): boolean {
+  return Math.abs(Math.trunc(completedReps)) % 2 === 1;
+}
+
+/**
+ * Posição (2..98) do indicador do ritmo do supino no instante dado,
+ * espelhada quando a repetição parte do lado direito.
+ */
+export function getBenchPressBarPosition(
+  elapsedMs: number,
+  cycleMs: number,
+  startsFromRight: boolean
+): number {
+  const safeCycle = Math.max(1, cycleMs);
+  const phase = (((elapsedMs % safeCycle) + safeCycle) % safeCycle) / safeCycle;
+  const fromLeft = phase <= 0.5 ? 2 + phase * 2 * 96 : 2 + (2 - phase * 2) * 96;
+  return startsFromRight ? 100 - fromLeft : fromLeft;
+}
+
 export function evaluateBenchPressHit(barPosition: number): BenchPressHitResult {
   const pos = Math.max(0, Math.min(100, barPosition));
   if (pos >= 36 && pos <= 64) {

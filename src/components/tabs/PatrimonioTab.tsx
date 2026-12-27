@@ -235,9 +235,6 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
               <span className="font-mono-num text-base font-bold text-[#F4F1EA] leading-tight">
                 {finances.properties.length}
               </span>
-              <span className="font-mono-num text-[11px] text-[#A6A199] whitespace-nowrap">
-                {formatCurrency(propertiesTotal)}
-              </span>
             </span>
           </div>
 
@@ -247,9 +244,6 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
               <span className="font-mono-num text-base font-bold text-[#D4AF37] leading-tight">
                 {finances.vehicles.length}
               </span>
-              <span className="font-mono-num text-[11px] text-[#A6A199] whitespace-nowrap">
-                {formatCurrency(vehiclesTotal)}
-              </span>
             </span>
           </div>
 
@@ -258,9 +252,6 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
             <span className="flex items-baseline gap-2">
               <span className="font-mono-num text-base font-bold text-emerald-400 leading-tight whitespace-nowrap">
                 {garageStats.usedSlots}/{garageStats.totalSlots}
-              </span>
-              <span className="text-[11px] text-[#A6A199] whitespace-nowrap">
-                {garageStats.freeSlots} {garageStats.freeSlots === 1 ? 'vaga livre' : 'vagas livres'}
               </span>
             </span>
           </div>

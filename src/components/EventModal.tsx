@@ -90,34 +90,37 @@ export const EventModal: React.FC<EventModalProps> = ({ event, age, onChoose }) 
               <span>Escolha sua ação:</span>
             </div>
             {event.choices.map((choice, idx) => (
-              <button
+              <div
                 key={choice.id}
-                type="button"
-                onClick={() => onChoose(idx)}
-                className="btn-tactile w-full text-left px-3.5 py-3 rounded-xl border border-white/12 bg-[#181820]/95 hover:bg-[#24181D] hover:border-[#D4AF37]/55 hover:shadow-md cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
+                className="rounded-xl border border-white/12 bg-[#181820]/95 px-3.5 py-3 space-y-2"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs sm:text-sm font-medium text-[#F4F1EA] group-hover:text-[#F3D878] transition-colors leading-snug">
-                    {choice.label}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-xs text-[#8E8A82] group-hover:text-[#D4AF37] shrink-0 transition-colors">
-                    <span>Decidir</span>
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
-                  </span>
-                </div>
+                {/* Decisão escrita em cima */}
+                <p className="text-xs sm:text-sm font-medium text-[#F4F1EA] leading-snug break-words">
+                  {choice.label}
+                </p>
+                {/* Ganho e porcentagem de êxito embaixo, cada um em sua linha */}
                 {choice.failChance !== undefined && (
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px]">
-                    <span className="font-semibold text-red-400">
-                      {Math.round((1 - choice.failChance) * 100)}% de êxito estimado
-                    </span>
+                  <div className="space-y-0.5 text-[11px]">
                     {choice.effects.cash !== undefined && choice.effects.cash > 0 && (
-                      <span className="font-mono-num font-semibold text-emerald-400">
-                        +{formatCurrency(choice.effects.cash)}
-                      </span>
+                      <p className="font-mono-num font-semibold text-emerald-400">
+                        Ganho de {formatCurrency(choice.effects.cash)}
+                      </p>
                     )}
+                    <p className="font-semibold text-red-400">
+                      {Math.round((1 - choice.failChance) * 100)}% de êxito estimado
+                    </p>
                   </div>
                 )}
-              </button>
+                {/* Botão Decidir junto ao card, embaixo e proporcional */}
+                <button
+                  type="button"
+                  onClick={() => onChoose(idx)}
+                  className="btn-tactile inline-flex items-center justify-center gap-1 rounded-lg border border-[#D4AF37]/55 bg-[#D4AF37]/12 hover:bg-[#D4AF37]/22 px-4 py-1.5 text-xs font-semibold text-[#D4AF37] cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
+                >
+                  <span>Decidir</span>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              </div>
             ))}
           </div>
         </div>

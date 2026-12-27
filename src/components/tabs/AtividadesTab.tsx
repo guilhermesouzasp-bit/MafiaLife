@@ -601,66 +601,119 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               </div>
             ) : isAdult ? (
               <div className="space-y-4">
-                {/* Divisória: SOCIAL */}
-                <section
-                  data-testid="atividades-group-social"
-                  className={`space-y-2.5 ${police.imprisoned ? 'opacity-55' : ''}`}
-                >
-                  <div className="flex items-center gap-2.5 pt-0.5">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shrink-0">
-                      {police.imprisoned ? (
-                        <Lock className="w-3.5 h-3.5 text-[#9C978E]" />
-                      ) : (
+                {/* Divisória: TRABALHO NO PRESÍDIO (no topo enquanto estiver preso) */}
+                {police.imprisoned && (
+                  <section data-testid="atividades-group-presidio-work" className="space-y-2.5">
+                    <div className="flex items-center gap-2.5 pt-0.5">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shrink-0">
+                        <Hammer className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        <span>Trabalho no Presídio</span>
+                      </span>
+                      <div className="h-px flex-1 bg-white/10" />
+                      <span className="font-mono-num text-[11px] text-[#9C978E] shrink-0">2</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        data-testid="open-prison-workshop-btn"
+                        disabled={workshopDone || nearRelease}
+                        onClick={() => {
+                          playUiClick();
+                          setShowWorkshopModal(true);
+                        }}
+                        className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      >
+                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2 whitespace-nowrap">
+                          {workshopDone ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                          ) : (
+                            <Hammer className="w-4 h-4 text-emerald-400 shrink-0" />
+                          )}
+                          <span>Oficina da Penitenciária</span>
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="open-prison-cafeteria-btn"
+                        disabled={cafeteriaDone || nearRelease}
+                        onClick={() => {
+                          playUiClick();
+                          setShowCafeteriaModal(true);
+                        }}
+                        className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      >
+                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2 whitespace-nowrap">
+                          {cafeteriaDone ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                          ) : (
+                            <UtensilsCrossed className="w-4 h-4 text-emerald-400 shrink-0" />
+                          )}
+                          <span>Refeitório do Presídio</span>
+                        </span>
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {/* Divisória: SOCIAL (invisível enquanto estiver preso) */}
+                {!police.imprisoned && (
+                  <section
+                    data-testid="atividades-group-social"
+                    className="space-y-2.5"
+                  >
+                    <div className="flex items-center gap-2.5 pt-0.5">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shrink-0">
                         <Users className="w-3.5 h-3.5 text-[#D4AF37]" />
-                      )}
-                      <span>Social</span>
-                    </span>
-                    <div className="h-px flex-1 bg-white/10" />
-                    <span className="font-mono-num text-[11px] text-[#9C978E] shrink-0">
-                      {police.imprisoned ? 'Inativo no presídio' : '3'}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                    <button
-                      type="button"
-                      data-testid="dev-date-new-btn"
-                      disabled={police.imprisoned || hasActivePartner || isDoneThisMonth('date_new')}
-                      onClick={() => onRelAction({ type: 'date_new' })}
-                      className="text-left p-3.5 rounded-lg border border-rose-500/30 bg-[#1C1418] hover:border-rose-400/60 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                    >
-                      <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
-                        <Heart className="w-4 h-4 text-rose-400 shrink-0" />
-                        <span>Procurar Romance</span>
+                        <span>Social</span>
                       </span>
-                    </button>
+                      <div className="h-px flex-1 bg-white/10" />
+                      <span className="font-mono-num text-[11px] text-[#9C978E] shrink-0">
+                        {'3'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      <button
+                        type="button"
+                        data-testid="dev-date-new-btn"
+                        disabled={hasActivePartner || isDoneThisMonth('date_new')}
+                        onClick={() => onRelAction({ type: 'date_new' })}
+                        className="text-left p-3.5 rounded-lg border border-rose-500/30 bg-[#1C1418] hover:border-rose-400/60 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      >
+                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
+                          <Heart className="w-4 h-4 text-rose-400 shrink-0" />
+                          <span>Procurar Romance</span>
+                        </span>
+                      </button>
 
-                    <button
-                      type="button"
-                      data-testid="dev-make-friend-btn"
-                      disabled={police.imprisoned || isDoneThisMonth('make_friend')}
-                      onClick={() => onRelAction({ type: 'make_friend' })}
-                      className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                    >
-                      <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
-                        <UserPlus className="w-4 h-4 text-sky-400 shrink-0" />
-                        <span>Fazer Amizade</span>
-                      </span>
-                    </button>
+                      <button
+                        type="button"
+                        data-testid="dev-make-friend-btn"
+                        disabled={isDoneThisMonth('make_friend')}
+                        onClick={() => onRelAction({ type: 'make_friend' })}
+                        className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      >
+                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
+                          <UserPlus className="w-4 h-4 text-sky-400 shrink-0" />
+                          <span>Fazer Amizade</span>
+                        </span>
+                      </button>
 
-                    <button
-                      type="button"
-                      data-testid="practice-prestige-btn"
-                      disabled={police.imprisoned || isDoneThisMonth('practice_prestige')}
-                      onClick={() => onAction({ type: 'practice_prestige' })}
-                      className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                    >
-                      <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
-                        <Users className="w-4 h-4 text-sky-400 shrink-0" />
-                        <span>Círculos Sociais</span>
-                      </span>
-                    </button>
-                  </div>
-                </section>
+                      <button
+                        type="button"
+                        data-testid="practice-prestige-btn"
+                        disabled={isDoneThisMonth('practice_prestige')}
+                        onClick={() => onAction({ type: 'practice_prestige' })}
+                        className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      >
+                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
+                          <Users className="w-4 h-4 text-sky-400 shrink-0" />
+                          <span>Círculos Sociais</span>
+                        </span>
+                      </button>
+                    </div>
+                  </section>
+                )}
 
                 {/* Divisória: LAZER & MENTE */}
                 <section data-testid="atividades-group-lazer" className="space-y-2.5">
@@ -793,59 +846,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                   </section>
                 )}
 
-                {police.imprisoned && (
-                  <section data-testid="atividades-group-presidio-work" className="space-y-2.5">
-                    <div className="flex items-center gap-2.5 pt-0.5">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shrink-0">
-                        <Hammer className="w-3.5 h-3.5 text-[#D4AF37]" />
-                        <span>Trabalho no Presídio</span>
-                      </span>
-                      <div className="h-px flex-1 bg-white/10" />
-                      <span className="font-mono-num text-[11px] text-[#9C978E] shrink-0">2</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        data-testid="open-prison-workshop-btn"
-                        disabled={workshopDone || nearRelease}
-                        onClick={() => {
-                          playUiClick();
-                          setShowWorkshopModal(true);
-                        }}
-                        className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                      >
-                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2 whitespace-nowrap">
-                          {workshopDone ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                          ) : (
-                            <Hammer className="w-4 h-4 text-emerald-400 shrink-0" />
-                          )}
-                          <span>Oficina da Penitenciária</span>
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        data-testid="open-prison-cafeteria-btn"
-                        disabled={cafeteriaDone || nearRelease}
-                        onClick={() => {
-                          playUiClick();
-                          setShowCafeteriaModal(true);
-                        }}
-                        className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                      >
-                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2 whitespace-nowrap">
-                          {cafeteriaDone ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                          ) : (
-                            <UtensilsCrossed className="w-4 h-4 text-emerald-400 shrink-0" />
-                          )}
-                          <span>Refeitório do Presídio</span>
-                        </span>
-                      </button>
-                    </div>
-                  </section>
-                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5" data-testid="youth-dynamics-section">
@@ -1711,8 +1711,8 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
           orgName={currentOrg?.name}
           tributeRate={currentOrg ? FAMILY_CRIME_TRIBUTE_RATE : 0}
           onClose={() => {
+            // Fechar no X é só não iniciar a extorsão: sem fuga e sem consequência.
             setShowExtortionModal(false);
-            onAction({ type: 'flee_crime', crimeType: 'furto' });
           }}
           onComplete={(outcome) => {
             setShowExtortionModal(false);

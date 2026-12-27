@@ -526,6 +526,25 @@
   will-change: transform;
 }
 
+@keyframes gymBarSweepReverse {
+  0% {
+    transform: translate3d(98%, 0, 0);
+  }
+  50% {
+    transform: translate3d(2%, 0, 0);
+  }
+  100% {
+    transform: translate3d(98%, 0, 0);
+  }
+}
+
+.gym-bar-sweep-reverse {
+  animation-name: gymBarSweepReverse;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
 /* 2D Open Book realistic page-flip animation */
 .book-stage-3d {
   perspective: 1400px;

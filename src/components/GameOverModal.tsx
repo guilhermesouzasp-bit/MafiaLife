@@ -68,37 +68,38 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
           {state.character.deathReason || 'Sua trajetória chegou ao fim.'}
         </p>
 
-        <div className="grid grid-cols-2 gap-3 text-sm">
-          <div className="bg-[#16161C] border border-white/8 rounded-lg p-3">
-            <div className="text-xs text-[#9C978E]">Trajetória</div>
-            <div className="font-semibold text-[#D4AF37] mt-0.5">{trajectory}</div>
+        {/* Trajetória: cada informação em uma linha, uma embaixo da outra */}
+        <div className="rounded-lg border border-white/8 bg-[#16161C] divide-y divide-white/8 text-sm">
+          <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+            <span className="text-xs text-[#9C978E] shrink-0">Trajetória</span>
+            <span className="font-semibold text-[#D4AF37] text-right break-words">{trajectory}</span>
           </div>
-          <div className="bg-[#16161C] border border-white/8 rounded-lg p-3">
-            <div className="text-xs text-[#9C978E]">Patrimônio Final</div>
-            <div className="font-mono-num font-semibold text-[#F4F1EA] mt-0.5">
+          <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+            <span className="text-xs text-[#9C978E] shrink-0">Patrimônio Final</span>
+            <span className="font-mono-num font-semibold text-[#F4F1EA] text-right whitespace-nowrap">
               {formatCurrency(netWorth)}
-            </div>
+            </span>
           </div>
-          <div className="bg-[#16161C] border border-white/8 rounded-lg p-3">
-            <div className="text-xs text-[#9C978E]">Família</div>
-            <div className="font-semibold text-[#F4F1EA] mt-0.5 flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+            <span className="text-xs text-[#9C978E] shrink-0">Família</span>
+            <span className="font-semibold text-[#F4F1EA] text-right inline-flex flex-wrap items-center justify-end gap-1.5">
               {orgObj && state.membership ? (
                 <>
                   <OrgFlag orgId={orgObj.id} countryCode={orgObj.countryCode} size="xs" />
-                  <span>
+                  <span className="break-words">
                     {getOrgRankLabel(state.membership.rank, orgObj.id)} · {orgName}
                   </span>
                 </>
               ) : (
                 'Independente'
               )}
-            </div>
+            </span>
           </div>
-          <div className="bg-[#16161C] border border-white/8 rounded-lg p-3">
-            <div className="text-xs text-[#9C978E]">Conquistas</div>
-            <div className="font-mono-num font-semibold text-[#F4F1EA] mt-0.5">
+          <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+            <span className="text-xs text-[#9C978E] shrink-0">Conquistas</span>
+            <span className="font-mono-num font-semibold text-[#F4F1EA] text-right whitespace-nowrap">
               {Object.keys(state.unlockedAchievements).length} desbloqueadas
-            </div>
+            </span>
           </div>
         </div>
 

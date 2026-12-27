@@ -78,10 +78,20 @@ test('Don disciplinando subordinado não recebe sentença automática', () => {
 });
 
 test('advogados mostram somente grau de faculdade', () => {
-  const degrees = new Set(['Graduado', 'Pós-graduado', 'Mestre', 'Doutor']);
+  const degrees = new Set(['Graduado', 'Pós-graduado', 'Mestre', 'Doutor', 'Doutor - PhD']);
   for (const lawyer of LAWYER_PROFILES) {
     assert.ok(degrees.has(lawyer.knowledgeLabel), `${lawyer.name}: ${lawyer.knowledgeLabel}`);
   }
+  // Somente o nível mais alto recebe o grau máximo.
+  const byKnowledge = [...LAWYER_PROFILES].sort((a, b) => b.knowledgeLevel - a.knowledgeLevel);
+  assert.equal(byKnowledge[0].name, 'Valentina Moretti');
+  assert.equal(byKnowledge[0].knowledgeLabel, 'Doutor - PhD');
+  assert.equal(byKnowledge[1].name, 'Augusto Ferraz');
+  assert.equal(byKnowledge[1].knowledgeLabel, 'Doutor');
+  assert.equal(
+    LAWYER_PROFILES.filter((lawyer) => lawyer.knowledgeLabel === 'Doutor - PhD').length,
+    1
+  );
 });
 
 test('textos da noite: Diplomacia, porcentagem 30, Advogados e saldo insuficiente', () => {

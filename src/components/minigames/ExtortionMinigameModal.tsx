@@ -85,10 +85,10 @@ function chanceLabel(chance: number): string {
 }
 
 function policeRiskLabel(chance: number): string {
-  if (chance >= 0.2) return 'risco alto de a polícia aparecer';
-  if (chance >= 0.1) return 'risco moderado de a polícia aparecer';
-  if (chance >= 0.04) return 'risco baixo de a polícia aparecer';
-  return 'risco muito baixo de a polícia aparecer';
+  if (chance >= 0.2) return 'Risco alto de a polícia aparecer';
+  if (chance >= 0.1) return 'Risco moderado de a polícia aparecer';
+  if (chance >= 0.04) return 'Risco baixo de a polícia aparecer';
+  return 'Risco muito baixo de a polícia aparecer';
 }
 
 const AttributeBar: React.FC<{ label: string; value: number; barClassName: string }> = ({
@@ -270,276 +270,291 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
     : 0;
   const payout = computeCrimePayout(amount, 1, tributeRate);
 
+  // O X só existe antes de começar: clicar nele é só não iniciar a extorsão,
+  // sem texto de fuga e sem nenhuma consequência.
+  const canCloseWithoutStarting =
+    stage === 'choose' || (stage === 'negotiate' && nextPressureLevel === 0 && logLines.length === 0);
+
   return createPortal(
     <div
       data-testid="extortion-modal"
-      className="fixed inset-0 z-[92] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-[92] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3"
     >
-      <div className="w-full max-w-md max-h-[92vh] overflow-y-auto rounded-2xl border border-[#D4AF37]/40 bg-[#101015] shadow-2xl">
-        {/* Cabeçalho */}
-        <div className="px-4 py-3 border-b border-white/10 bg-[#16161D] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+      <div className="w-full max-w-sm mx-auto max-h-[88dvh] flex flex-col rounded-2xl border border-[#D4AF37]/40 bg-[#101015] shadow-2xl overflow-hidden">
+        {/* Cabeçalho compacto e centralizado */}
+        <div className="relative shrink-0 px-10 py-3 border-b border-white/10 bg-[#16161D] text-center">
+          <h2 className="font-display text-base font-bold text-[#F4F1EA] leading-tight inline-flex items-center justify-center gap-2">
             <HandCoins className="w-4 h-4 text-[#D4AF37] shrink-0" />
-            <div className="min-w-0">
-              <h2 className="font-display text-sm font-bold text-[#F4F1EA] leading-tight">
-                Extorsão
-              </h2>
-              <p className="text-[11px] text-[#A6A199] leading-tight break-words">
-                {stage === 'choose'
-                  ? `Escolha o comércio que vai pagar proteção${orgName ? ` para ${orgName}` : ''}`
-                  : selected
-                  ? `${selected.businessName} · dono ${selected.ownerName}`
-                  : ''}
-              </p>
-            </div>
-          </div>
-          {stage !== 'result' && (
+            Extorsão
+          </h2>
+          <p className="text-[11px] text-[#A6A199] leading-tight mt-0.5 break-words">
+            {stage === 'choose'
+              ? `Escolha o comércio que vai pagar proteção${orgName ? ` para ${orgName}` : ''}`
+              : stage === 'negotiate'
+              ? 'Negociação com o dono do comércio'
+              : 'Resultado da extorsão'}
+          </p>
+          {canCloseWithoutStarting && (
             <button
               type="button"
-              aria-label="Fechar e abandonar a operação"
+              aria-label="Fechar"
+              data-testid="extortion-close-btn"
               onClick={onClose}
-              className="shrink-0 w-9 h-9 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#17171E] text-[#C5C0B8] hover:border-[#D4AF37]/60 cursor-pointer"
+              className="absolute right-2.5 top-2.5 w-9 h-9 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#17171E] text-[#C5C0B8] hover:border-[#D4AF37]/60 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           )}
         </div>
 
-        {/* Etapa de escolha do comércio */}
-        {stage === 'choose' && (
-          <div className="p-3.5 space-y-3">
-            <p className="text-xs text-[#C5C0B8] leading-snug">
-              Cada comércio tem um dono com medo, riqueza e personalidade próprios. Comércio rico
-              sustenta valor maior por rodada; dono medroso aceita com menos pressão.
-            </p>
-            <div className="space-y-2.5">
-              {targets.map((target) => {
-                const personality = EXTORTION_PERSONALITIES[target.personality];
-                return (
-                  <button
-                    key={target.id}
-                    type="button"
-                    data-testid={`extortion-target-${target.id}`}
-                    onClick={() => handleChooseTarget(target)}
-                    className="btn-tactile w-full text-left rounded-xl border border-white/10 bg-[#17171E] hover:border-[#D4AF37]/65 p-3 cursor-pointer transition-colors"
-                  >
-                    <div className="flex items-center gap-3">
+        {/* Corpo com rolagem interna */}
+        <div className="overflow-y-auto overscroll-contain">
+          {/* Etapa de escolha do comércio */}
+          {stage === 'choose' && (
+            <div className="p-3.5 space-y-3 text-center">
+              <div className="space-y-1 text-xs text-[#C5C0B8] leading-snug">
+                <p>Cada comércio tem um dono com medo, riqueza e personalidade próprios.</p>
+                <p>Comércio rico sustenta valor maior por rodada.</p>
+                <p>Dono medroso aceita com menos pressão.</p>
+              </div>
+              <div className="space-y-2.5">
+                {targets.map((target) => {
+                  const personality = EXTORTION_PERSONALITIES[target.personality];
+                  return (
+                    <button
+                      key={target.id}
+                      type="button"
+                      data-testid={`extortion-target-${target.id}`}
+                      onClick={() => handleChooseTarget(target)}
+                      className="btn-tactile w-full text-center rounded-xl border border-white/10 bg-[#17171E] hover:border-[#D4AF37]/65 p-3.5 cursor-pointer transition-colors space-y-2.5"
+                    >
                       <AvatarPortrait
                         avatar={avatars[target.id]}
                         age={target.ownerAge}
                         gender={target.ownerGender}
-                        size={52}
-                        className="shrink-0 ring-1 ring-[#D4AF37]/35"
+                        size={56}
+                        className="mx-auto ring-1 ring-[#D4AF37]/35"
                       />
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <div className="text-xs font-bold text-[#F4F1EA] leading-tight break-words">
+                      <div className="space-y-1">
+                        <p className="text-base font-bold text-[#F4F1EA] leading-tight break-words">
                           {target.businessName}
-                        </div>
-                        <div className="text-[11px] text-[#9C978E] leading-tight break-words">
-                          {target.businessType} · dono {target.ownerName}, {target.ownerAge} anos
-                        </div>
-                        <div className="text-[11px] text-amber-300/90 leading-tight break-words">
+                        </p>
+                        <p className="text-[11px] text-[#9C978E] leading-tight break-words">
+                          {target.businessType}
+                        </p>
+                        <p className="text-[11px] text-[#9C978E] leading-tight break-words">
+                          Dono: {target.ownerName}, {target.ownerAge} anos
+                        </p>
+                        <p className="text-[11px] text-amber-300/90 leading-tight break-words">
                           Personalidade: {personality.label}
-                        </div>
+                        </p>
                       </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 mt-2.5">
-                      <AttributeBar label="Medo do dono" value={target.fear} barClassName="bg-red-500" />
-                      <AttributeBar
-                        label="Riqueza do comércio"
-                        value={target.wealth}
-                        barClassName="bg-[#D4AF37]"
-                      />
-                    </div>
-                    <div className="text-[11px] text-[#A6A199] mt-2 leading-snug">
-                      Sustenta cerca de{' '}
-                      <span className="font-mono-num font-bold text-emerald-400">
-                        {formatCurrency(sustainableMonthlyAmount(target.wealth))}
-                      </span>{' '}
-                      por rodada sem sufocar.
-                    </div>
-                  </button>
-                );
-              })}
+                      <div className="space-y-2.5 border-t border-white/8 pt-2.5 text-left">
+                        <AttributeBar label="Medo" value={target.fear} barClassName="bg-red-500" />
+                        <AttributeBar label="Riqueza" value={target.wealth} barClassName="bg-[#D4AF37]" />
+                      </div>
+                      <div className="space-y-0.5 border-t border-white/8 pt-2.5 text-[11px] text-[#A6A199] leading-snug">
+                        <p>
+                          Sustenta cerca de{' '}
+                          <span className="font-mono-num font-bold text-emerald-400">
+                            {formatCurrency(sustainableMonthlyAmount(target.wealth))}
+                          </span>
+                        </p>
+                        <p>por rodada sem sufocar</p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Etapa de negociação e pressão */}
-        {stage === 'negotiate' && selected && (
-          <div className="p-3.5 space-y-3.5">
-            <div className="rounded-xl border border-white/10 bg-gradient-to-b from-[#1B1B24] to-[#0E0E13] p-3 space-y-3">
-              <div className="flex items-center gap-3">
+          {/* Etapa de negociação e pressão */}
+          {stage === 'negotiate' && selected && (
+            <div className="p-3.5 space-y-3 text-center">
+              <div className="rounded-xl border border-white/10 bg-gradient-to-b from-[#1B1B24] to-[#0E0E13] p-3.5 space-y-2.5">
                 <AvatarPortrait
                   avatar={avatars[selected.id]}
                   age={selected.ownerAge}
                   gender={selected.ownerGender}
                   size={64}
-                  className="shrink-0 ring-1 ring-[#D4AF37]/35"
+                  className="mx-auto ring-1 ring-[#D4AF37]/35"
                 />
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="text-sm font-bold text-[#F4F1EA] leading-tight break-words">
+                <div className="space-y-1">
+                  <p className="text-lg font-bold text-[#F4F1EA] leading-tight break-words">
                     {selected.businessName}
-                  </div>
-                  <div className="text-[11px] text-[#9C978E] leading-tight break-words">
-                    {selected.businessType} · dono {selected.ownerName}, {selected.ownerAge} anos
-                  </div>
-                  <div className="text-[11px] text-amber-300/90 leading-snug break-words">
-                    {EXTORTION_PERSONALITIES[selected.personality].label}:{' '}
+                  </p>
+                  <p className="text-[11px] text-[#9C978E] leading-tight break-words">
+                    {selected.businessType}
+                  </p>
+                  <p className="text-[11px] text-[#9C978E] leading-tight break-words">
+                    Dono: {selected.ownerName}, {selected.ownerAge} anos
+                  </p>
+                  <p className="text-[11px] font-semibold text-amber-300/90 leading-tight break-words">
+                    {EXTORTION_PERSONALITIES[selected.personality].label}
+                  </p>
+                  <p className="text-[11px] text-[#A6A199] leading-snug break-words">
                     {EXTORTION_PERSONALITIES[selected.personality].description}
-                  </div>
+                  </p>
+                </div>
+                <div className="space-y-2.5 border-t border-white/8 pt-2.5 text-left">
+                  <AttributeBar label="Medo" value={fear} barClassName="bg-red-500" />
+                  <AttributeBar label="Riqueza" value={wealth} barClassName="bg-[#D4AF37]" />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <AttributeBar label="Medo do dono" value={fear} barClassName="bg-red-500" />
-                <AttributeBar label="Riqueza do comércio" value={wealth} barClassName="bg-[#D4AF37]" />
-              </div>
-            </div>
 
-            {/* Valor exigido */}
-            <div className="rounded-xl border border-white/10 bg-[#17171E] p-3 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F4F1EA]">
+              {/* Valor exigido */}
+              <div className="rounded-xl border border-white/10 bg-[#17171E] p-3.5 space-y-2.5">
+                <p className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#F4F1EA]">
                   <Banknote className="w-3.5 h-3.5 text-[#D4AF37]" />
                   Valor exigido por rodada
-                </span>
-                <span className="font-mono-num text-sm font-bold text-[#D4AF37]">
+                </p>
+                <p className="font-mono-num text-xl font-bold text-[#D4AF37] leading-tight">
                   {formatCurrency(amount)}
-                </span>
-              </div>
-              <input
-                type="range"
-                data-testid="extortion-amount-slider"
-                min={EXTORTION_MIN_DEMAND}
-                max={EXTORTION_MAX_DEMAND}
-                step={EXTORTION_DEMAND_STEP}
-                value={amount}
-                disabled={nextPressureLevel > 0}
-                onChange={(event) => setAmount(clampExtortionDemand(Number(event.target.value)))}
-                className="w-full accent-[#D4AF37] disabled:opacity-40"
-              />
-              <div className="grid grid-cols-5 gap-1.5">
-                {AMOUNT_PRESETS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    disabled={nextPressureLevel > 0}
-                    onClick={() => {
-                      playUiClick();
-                      setAmount(preset);
-                    }}
-                    className={`h-10 rounded-lg border text-[11px] font-mono-num font-bold cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                      amount === preset
-                        ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]'
-                        : 'border-white/10 bg-[#121216] text-[#C5C0B8] hover:border-[#D4AF37]/60'
-                    }`}
-                  >
-                    {formatCurrency(preset)}
-                  </button>
-                ))}
-              </div>
-              <p className={`text-[11px] leading-snug ${demandClassColor}`}>
-                {EXTORTION_DEMAND_CLASS_LABELS[demandClass]}. O comércio sustenta cerca de{' '}
-                {formatCurrency(sustainableMonthlyAmount(wealth))} por rodada.
-              </p>
-              <p className="text-[11px] text-[#A6A199] leading-snug">
-                Se aceitar, o dono paga {formatCurrency(amount)} agora
-                {tributeRate > 0
-                  ? ` (${formatCurrency(payout.netProfit)} líquidos depois do tributo da Família)`
-                  : ''}{' '}
-                e continua pagando {formatCurrency(amount)} a cada rodada.
-              </p>
-            </div>
-
-            {/* Registro da conversa */}
-            {logLines.length > 0 && (
-              <div className="rounded-xl border border-red-500/25 bg-red-500/[0.06] p-3 space-y-1.5">
-                {logLines.map((line, index) => (
-                  <p key={index} className="text-[11px] text-[#E8D9D9] leading-snug">
-                    {line}
+                </p>
+                <input
+                  type="range"
+                  data-testid="extortion-amount-slider"
+                  min={EXTORTION_MIN_DEMAND}
+                  max={EXTORTION_MAX_DEMAND}
+                  step={EXTORTION_DEMAND_STEP}
+                  value={amount}
+                  disabled={nextPressureLevel > 0}
+                  onChange={(event) => setAmount(clampExtortionDemand(Number(event.target.value)))}
+                  className="w-full accent-[#D4AF37] disabled:opacity-40"
+                />
+                <div className="grid grid-cols-5 gap-1.5">
+                  {AMOUNT_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      disabled={nextPressureLevel > 0}
+                      onClick={() => {
+                        playUiClick();
+                        setAmount(preset);
+                      }}
+                      className={`h-10 rounded-lg border px-0.5 text-[10px] font-mono-num font-bold cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                        amount === preset
+                          ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]'
+                          : 'border-white/10 bg-[#121216] text-[#C5C0B8] hover:border-[#D4AF37]/60'
+                      }`}
+                    >
+                      {formatCurrency(preset)}
+                    </button>
+                  ))}
+                </div>
+                <div className="space-y-1 border-t border-white/8 pt-2.5 text-[11px] leading-snug">
+                  <p className={demandClassColor}>{EXTORTION_DEMAND_CLASS_LABELS[demandClass]}</p>
+                  <p className="text-[#A6A199]">
+                    O comércio sustenta cerca de {formatCurrency(sustainableMonthlyAmount(wealth))} por
+                    rodada
                   </p>
-                ))}
+                  <p className="text-[#A6A199]">Se aceitar, o dono paga {formatCurrency(amount)} agora</p>
+                  {tributeRate > 0 && (
+                    <p className="text-[#A6A199]">
+                      {formatCurrency(payout.netProfit)} líquidos depois do tributo da Família
+                    </p>
+                  )}
+                  <p className="text-[#A6A199]">
+                    E continua pagando {formatCurrency(amount)} a cada rodada
+                  </p>
+                </div>
               </div>
-            )}
 
-            {/* Escada de pressão */}
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5">
-                {EXTORTION_PRESSURE_STEPS.map((step) => (
-                  <div
-                    key={step.level}
-                    className={`flex-1 rounded-lg border px-1.5 py-1.5 text-center text-[10px] leading-tight ${
-                      step.level < nextPressureLevel
-                        ? 'border-red-500/40 bg-red-500/10 text-red-300'
-                        : step.level === nextPressureLevel
-                        ? 'border-[#D4AF37] bg-[#D4AF37]/12 text-[#D4AF37] font-bold'
-                        : 'border-white/10 bg-[#121216] text-[#9C978E]'
-                    }`}
-                  >
-                    {step.label}
-                  </div>
-                ))}
+              {/* Registro da conversa */}
+              {logLines.length > 0 && (
+                <div className="rounded-xl border border-red-500/25 bg-red-500/[0.06] p-3 space-y-1.5">
+                  {logLines.map((line, index) => (
+                    <p key={index} className="text-[11px] text-[#E8D9D9] leading-snug break-words">
+                      {line}
+                    </p>
+                  ))}
+                </div>
+              )}
+
+              {/* Escada de pressão */}
+              <div className="space-y-2.5">
+                <div className="flex items-stretch gap-1.5">
+                  {EXTORTION_PRESSURE_STEPS.map((step) => (
+                    <div
+                      key={step.level}
+                      className={`flex-1 rounded-lg border px-1 py-1.5 text-center text-[10px] leading-tight break-words ${
+                        step.level < nextPressureLevel
+                          ? 'border-red-500/40 bg-red-500/10 text-red-300'
+                          : step.level === nextPressureLevel
+                          ? 'border-[#D4AF37] bg-[#D4AF37]/12 text-[#D4AF37] font-bold'
+                          : 'border-white/10 bg-[#121216] text-[#9C978E]'
+                      }`}
+                    >
+                      {step.label}
+                    </div>
+                  ))}
+                </div>
+                <div className="space-y-1 text-[11px] text-[#A6A199] leading-snug">
+                  <p>
+                    Próxima etapa:{' '}
+                    <span className="text-[#F4F1EA] font-semibold">{nextStep.label}</span>
+                  </p>
+                  <p className="break-words">{nextStep.description}</p>
+                  <p>Aceitação {chanceLabel(previewAcceptance)}</p>
+                  <p>{policeRiskLabel(previewPolice)}</p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="extortion-pressure-btn"
+                  onClick={handlePressure}
+                  className="btn-tactile w-full min-h-[44px] rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-sm font-bold text-[#D4AF37] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors px-3 py-2"
+                >
+                  {nextStep.level === 0 ? (
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                  ) : nextStep.level === 1 ? (
+                    <ShieldAlert className="w-4 h-4 shrink-0" />
+                  ) : nextStep.level === 2 ? (
+                    <Hammer className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <Flame className="w-4 h-4 shrink-0" />
+                  )}
+                  <span className="break-words">
+                    {nextStep.level === 0
+                      ? `Fazer a proposta de ${formatCurrency(amount)} por rodada`
+                      : nextStep.label}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="extortion-give-up-btn"
+                  onClick={handleGiveUp}
+                  className="btn-tactile w-full min-h-[44px] rounded-xl border border-white/10 bg-[#17171E] hover:border-white/30 text-sm font-semibold text-[#C5C0B8] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors px-3 py-2"
+                >
+                  <LogOut className="w-4 h-4 shrink-0" />
+                  Desistir e ir embora
+                </button>
               </div>
-              <p className="text-[11px] text-[#A6A199] leading-snug">
-                Próxima etapa: <span className="text-[#F4F1EA] font-semibold">{nextStep.label}</span>.{' '}
-                {nextStep.description} Aceitação {chanceLabel(previewAcceptance)} ·{' '}
-                {policeRiskLabel(previewPolice)}.
-              </p>
-              <button
-                type="button"
-                data-testid="extortion-pressure-btn"
-                onClick={handlePressure}
-                className="btn-tactile w-full min-h-[44px] rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-sm font-bold text-[#D4AF37] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors px-3 py-2"
-              >
-                {nextStep.level === 0 ? (
-                  <MessageCircle className="w-4 h-4 shrink-0" />
-                ) : nextStep.level === 1 ? (
-                  <ShieldAlert className="w-4 h-4 shrink-0" />
-                ) : nextStep.level === 2 ? (
-                  <Hammer className="w-4 h-4 shrink-0" />
-                ) : (
-                  <Flame className="w-4 h-4 shrink-0" />
-                )}
-                <span className="break-words">
-                  {nextStep.level === 0
-                    ? `Fazer a proposta de ${formatCurrency(amount)} por rodada`
-                    : nextStep.label}
-                </span>
-              </button>
-              <button
-                type="button"
-                data-testid="extortion-give-up-btn"
-                onClick={handleGiveUp}
-                className="btn-tactile w-full min-h-[44px] rounded-xl border border-white/10 bg-[#17171E] hover:border-white/30 text-sm font-semibold text-[#C5C0B8] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors px-3 py-2"
-              >
-                <LogOut className="w-4 h-4 shrink-0" />
-                Desistir e ir embora
-              </button>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Resultado */}
-        {stage === 'result' && selected && resultKind && (
-          <div className="p-3.5 space-y-3.5">
-            <div
-              className={`rounded-xl border p-3.5 space-y-2 ${
-                resultKind === 'accepted'
-                  ? 'border-emerald-500/35 bg-emerald-500/[0.07]'
-                  : resultKind === 'police'
-                  ? 'border-red-500/40 bg-red-500/[0.08]'
-                  : 'border-white/12 bg-[#17171E]'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                {resultKind === 'accepted' ? (
-                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                ) : resultKind === 'police' ? (
-                  <Siren className="w-5 h-5 text-red-400 shrink-0" />
-                ) : (
-                  <XCircle className="w-5 h-5 text-[#9C978E] shrink-0" />
-                )}
-                <span className="font-display text-sm font-bold text-[#F4F1EA] break-words">
+          {/* Resultado: proteção firmada ou falha */}
+          {stage === 'result' && selected && resultKind && (
+            <div className="p-3.5 space-y-3 text-center">
+              <div
+                className={`rounded-xl border p-3.5 space-y-2.5 ${
+                  resultKind === 'accepted'
+                    ? 'border-emerald-500/35 bg-emerald-500/[0.07]'
+                    : resultKind === 'police'
+                    ? 'border-red-500/40 bg-red-500/[0.08]'
+                    : 'border-white/12 bg-[#17171E]'
+                }`}
+              >
+                <div className="flex justify-center">
+                  {resultKind === 'accepted' ? (
+                    <CheckCircle2 className="w-7 h-7 text-emerald-400 shrink-0" />
+                  ) : resultKind === 'police' ? (
+                    <Siren className="w-7 h-7 text-red-400 shrink-0" />
+                  ) : (
+                    <XCircle className="w-7 h-7 text-[#9C978E] shrink-0" />
+                  )}
+                </div>
+                <p className="font-display text-base font-bold text-[#F4F1EA] break-words">
                   {resultKind === 'accepted'
                     ? 'Proteção firmada'
                     : resultKind === 'police'
@@ -547,43 +562,62 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                     : resultKind === 'refused'
                     ? 'Recusa até o fim'
                     : 'Extorsão abandonada'}
-                </span>
-              </div>
-              <p className="text-xs text-[#C5C0B8] leading-snug">{resultSummary}</p>
-              {resultKind === 'accepted' && (
-                <div className="space-y-1 text-[11px] text-[#A6A199] leading-snug">
-                  <p className="inline-flex items-center gap-1.5">
-                    <Store className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                    Pagamento inicial: {formatCurrency(payout.netProfit)} líquidos
-                    {payout.tribute > 0
-                      ? ` (tributo da Família de ${formatCurrency(payout.tribute)})`
-                      : ''}
-                    .
+                </p>
+                <div className="space-y-1">
+                  <p className="text-base font-bold text-[#F4F1EA] leading-tight break-words">
+                    {selected.businessName}
                   </p>
-                  <p>
-                    A cada rodada, {selected.businessName} paga {formatCurrency(amount)} de
-                    proteção. Valor abusivo gera rancor e pode quebrar o comércio ou terminar em
-                    denúncia.
+                  <p className="text-[11px] text-[#9C978E] leading-tight break-words">
+                    {selected.businessType}
+                  </p>
+                  <p className="text-[11px] text-[#9C978E] leading-tight break-words">
+                    Dono: {selected.ownerName}, {selected.ownerAge} anos
                   </p>
                 </div>
-              )}
-              {resultKind === 'police' && (
-                <p className="inline-flex items-center gap-1.5 text-[11px] text-red-300 leading-snug">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  Um processo criminal será aberto e você aguardará julgamento.
+                <p className="text-xs text-[#C5C0B8] leading-snug break-words border-t border-white/8 pt-2.5">
+                  {resultSummary}
                 </p>
-              )}
+                <div className="space-y-2.5 border-t border-white/8 pt-2.5 text-left">
+                  <AttributeBar label="Medo" value={fear} barClassName="bg-red-500" />
+                  <AttributeBar label="Riqueza" value={wealth} barClassName="bg-[#D4AF37]" />
+                </div>
+                {resultKind === 'accepted' && (
+                  <div className="space-y-1 border-t border-white/8 pt-2.5 text-[11px] text-[#A6A199] leading-snug">
+                    <p className="inline-flex items-center justify-center gap-1.5">
+                      <Store className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                      Pagamento inicial: {formatCurrency(payout.netProfit)} líquidos
+                    </p>
+                    {payout.tribute > 0 && (
+                      <p>Tributo da Família de {formatCurrency(payout.tribute)}</p>
+                    )}
+                    <p>
+                      A cada rodada, {selected.businessName} paga {formatCurrency(amount)} de proteção
+                    </p>
+                    <p>Valor abusivo gera rancor no dono</p>
+                    <p>Pode quebrar o comércio ou terminar em denúncia</p>
+                  </div>
+                )}
+                {resultKind === 'police' && (
+                  <div className="space-y-1 border-t border-white/8 pt-2.5 text-[11px] text-red-300 leading-snug">
+                    <p className="inline-flex items-center justify-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      Um processo criminal será aberto
+                    </p>
+                    <p>Você aguardará julgamento</p>
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                data-testid="extortion-confirm-btn"
+                onClick={handleConfirmResult}
+                className="btn-tactile w-full min-h-[44px] rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-sm font-bold text-[#D4AF37] cursor-pointer transition-colors px-3 py-2"
+              >
+                Confirmar
+              </button>
             </div>
-            <button
-              type="button"
-              data-testid="extortion-confirm-btn"
-              onClick={handleConfirmResult}
-              className="btn-tactile w-full min-h-[44px] rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-sm font-bold text-[#D4AF37] cursor-pointer transition-colors px-3 py-2"
-            >
-              Confirmar
-            </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>,
     document.body

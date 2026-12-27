@@ -30,7 +30,7 @@ import {
 } from './types';
 
 /** Versão atual do jogo (fonte única para exibição na interface) */
-export const GAME_VERSION = '0.1';
+export const GAME_VERSION = '0.2';
 export const GAME_VERSION_LABEL = `v${GAME_VERSION}`;
 
 export const SAVE_STORAGE_KEY = 'mafia_life_imperio_save_v1';
@@ -2059,7 +2059,7 @@ export const LAWYER_PROFILES: LawyerProfile[] = [
     gender: 'F',
     specialty: 'Estratégia penal completa para grandes chefes',
     knowledgeLevel: 96,
-    knowledgeLabel: 'Doutor',
+    knowledgeLabel: 'Doutor - PhD',
     retainer: 9500,
     defenseBonus: 38,
     description: 'A defesa mais respeitada de New Nort. Conhece cada lei, cada juiz e cada brecha; promotores pensam duas vezes antes de enfrentá-la.',
