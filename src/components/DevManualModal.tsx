@@ -336,9 +336,9 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     dossiê do Jurídico.
                   </li>
                   <li>
-                    <strong>Repercussões na Família:</strong> As Repercussões ficam na Família.
-                    Diplomacia, guerras de rua, investigação interna e segurança pessoal com
-                    guarda-costas estão desativados por enquanto.
+                    <strong>Diplomacia na Família:</strong> As ameaças com prazo ficam na Diplomacia, no menu Família.
+                    A diplomacia entre famílias, as guerras de rua, a investigação interna e a segurança pessoal com
+                    guarda-costas estão desativadas por enquanto.
                   </li>
                   <li>
                     <strong>Sucessão:</strong> Caso forme família e tenha filhos vivos durante a partida,
@@ -576,8 +576,8 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     viver uma vida de mafioso dentro da Família.
                   </li>
                   <li>
-                    As <strong>Repercussões</strong> ficam na Família. A investigação interna, a
-                    diplomacia e as guerras de rua estão desativadas por enquanto.
+                    As ameaças com prazo ficam na <strong>Diplomacia</strong>, no menu Família. A investigação interna, a
+                    diplomacia entre famílias e as guerras de rua estão desativadas por enquanto.
                   </li>
                 </ul>
               </section>

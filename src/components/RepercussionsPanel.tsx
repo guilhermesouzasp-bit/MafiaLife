@@ -31,7 +31,7 @@ export const RepercussionsPanel: React.FC<RepercussionsPanelProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-xs sm:text-sm font-bold text-red-200 uppercase tracking-wider inline-flex items-center gap-1.5">
             <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
-            Repercussões
+            Diplomacia
           </h2>
           <span className="text-[11px] text-[#A6A199]">
             {consequences.length === 0

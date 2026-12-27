@@ -849,6 +849,8 @@ export function resolveNpcInteraction(params: {
   playerIntelligence: number;
   playerBirthCity: string;
   fatherOrgName?: string;
+  playerOrgId?: string;
+  playerMafiaRank?: MafiaRank;
   giftItem?: GiftItemDef;
   killMethod?: KillMethodId;
   assaultMethod?: AssaultMethodId;
@@ -863,6 +865,8 @@ export function resolveNpcInteraction(params: {
     playerReputation,
     playerHealth,
     playerIntelligence,
+    playerOrgId,
+    playerMafiaRank,
     giftItem,
     killMethod,
     assaultMethod,
@@ -1424,6 +1428,17 @@ export function resolveNpcInteraction(params: {
     person.role === 'Filho(a)';
 
   const getEmotionalIntimidateLines = (success: boolean): string[] => {
+    if (isMafiaPerson) {
+      return success
+        ? [
+            '“Entendido. Não vou esquecer desta conversa, nem do tom que você usou comigo.”',
+            '“Você manda hoje. Mas na Família, afronta guardada vira conta cobrada depois.”',
+          ]
+        : [
+            '“Abaixa o tom. Nem dentro da Família aceito ser tratado assim.”',
+            '“Você está confundindo cargo com impunidade. Cuidado com o próximo passo.”',
+          ];
+    }
     if (person.role === 'Mãe') {
       return success
         ? [
@@ -1461,7 +1476,74 @@ export function resolveNpcInteraction(params: {
     return success ? profile.intimidateSuccessLines : profile.intimidateFailLines;
   };
 
+  // Código da máfia: mafioso não tolera intimidação nem agressão. A
+  // consequência leva em conta o cargo da pessoa, se ela é da mesma Família
+  // do jogador e a posição do jogador na hierarquia. Afrontar a cúpula sem
+  // estar acima dela é sentença de morte; cargos menores retaliam de forma
+  // severa e proporcional. Familiares de sangue e parceiras seguem as
+  // reações emocionais próprias, não o código da Família.
+  const MAFIA_RANK_ORDER: MafiaRank[] = [
+    'Associado',
+    'Soldado',
+    'Caporegime',
+    'Subchefe',
+    'Conselheiro',
+    'Chefe',
+  ];
+  const targetRankIndex = person.mafiaRank ? MAFIA_RANK_ORDER.indexOf(person.mafiaRank) : -1;
+  const playerRankIndex = playerMafiaRank ? MAFIA_RANK_ORDER.indexOf(playerMafiaRank) : -1;
+  const isMafiaPerson =
+    !isDirectRelative &&
+    !isPartnerRole &&
+    (targetRankIndex >= 0 || person.role === 'Membro da Organização' || person.role === 'Rival');
+  const isCupula = targetRankIndex >= MAFIA_RANK_ORDER.indexOf('Caporegime');
+  const playerAboveTarget = playerRankIndex > targetRankIndex && targetRankIndex >= 0;
+  const sameFamily = Boolean(person.orgId && playerOrgId && person.orgId === playerOrgId);
+  const mafiaDeathChance = (kind: 'intimidate' | 'fight'): number => {
+    if (!isMafiaPerson) return 0;
+    if (playerAboveTarget) return kind === 'fight' ? 0.08 : 0.03;
+    if (isCupula) return 1;
+    const base =
+      targetRankIndex >= MAFIA_RANK_ORDER.indexOf('Soldado')
+        ? kind === 'fight'
+          ? 0.55
+          : 0.35
+        : kind === 'fight'
+          ? 0.3
+          : 0.18;
+    return Math.min(0.95, base + (sameFamily ? 0.1 : 0));
+  };
+  const mafiaRankLabel = person.mafiaRank
+    ? getOrgRankLabel(person.mafiaRank, person.orgId)
+    : 'integrante da Família';
+
   if (action === 'intimidate') {
+    if (isMafiaPerson && !playerAboveTarget) {
+      return {
+        actionLabel: 'Intimidar',
+        dialogue: isCupula
+          ? `“Você ousa levantar a voz para ${mafiaRankLabel} da Família? Isso não é coragem, é a sua sentença de morte.”`
+          : `“Acha que mafioso abaixa a cabeça para ameaça? Você acabou de assinar a própria sentença.”`,
+        outcomeText: isCupula
+          ? `Você tentou intimidar ${displayName}, ${mafiaRankLabel} da cúpula${sameFamily ? ' da sua própria Família' : ''}. Na máfia, afrontar a cúpula é inadmissível: a ordem de execução foi dada na hora.`
+          : `Você tentou intimidar ${displayName}, ${mafiaRankLabel}. Mafioso não tolera intimidação: a retaliação veio pesada e sem aviso.`,
+        tone: 'danger',
+        relationDelta: -70,
+        trustDelta: -70,
+        healthDelta: isCupula ? -100 : -35,
+        happinessDelta: -20,
+        reputationDelta: -15,
+        intelligenceDelta: 0,
+        loyaltyDelta: -40,
+        suspicionDelta: 0,
+        cashCost: 0,
+        killed: false,
+        turnedRival: true,
+        retaliationDeathChance: mafiaDeathChance('intimidate'),
+        timelineTitle: `Afronta à Família: intimidação contra ${displayName}`,
+        timelineCategory: 'organizacao',
+      };
+    }
     const playerPower = 0.42 + (playerReputation / 200) + (playerHealth / 320);
     const successChance = Math.min(0.88, Math.max(0.15, playerPower - profile.intimidateResist * 0.55));
     const ok = rng() < successChance;
@@ -1513,6 +1595,36 @@ export function resolveNpcInteraction(params: {
   }
 
   if (action === 'fight') {
+    if (isMafiaPerson && !playerAboveTarget) {
+      const methodLabel =
+        ASSAULT_METHODS.find((m) => m.id === assaultMethod)?.label || 'Agressão';
+      return {
+        actionLabel: `${person.gender === 'F' ? 'Agredi-la' : 'Agredi-lo'} (${methodLabel})`,
+        dialogue: isCupula
+          ? `“Você levantou a mão para ${mafiaRankLabel} da Família?! Ninguém faz isso e continua respirando.”`
+          : `“Você bateu em um mafioso e achou que ia ficar por isso mesmo? A Família cobra com sangue.”`,
+        outcomeText: isCupula
+          ? `Você agrediu ${displayName}, ${mafiaRankLabel} da cúpula${sameFamily ? ' da sua própria Família' : ''}. No mundo mafioso isso é inadmissível: os homens da Família executaram você sem julgamento.`
+          : `Você agrediu ${displayName}, ${mafiaRankLabel}. Mafioso não tolera agressão: a resposta foi uma retaliação brutal, proporcional ao cargo dele.`,
+        tone: 'danger',
+        relationDelta: -80,
+        trustDelta: -80,
+        healthDelta: isCupula ? -100 : -45,
+        happinessDelta: -25,
+        reputationDelta: -20,
+        intelligenceDelta: 0,
+        loyaltyDelta: -50,
+        suspicionDelta: 0,
+        cashCost: 0,
+        killed: false,
+        turnedRival: true,
+        retaliationDeathChance: mafiaDeathChance('fight'),
+        isAggravated: true,
+        severity: 3,
+        timelineTitle: `Afronta à Família: agressão contra ${displayName}`,
+        timelineCategory: 'organizacao',
+      };
+    }
     const methodDef = ASSAULT_METHODS.find((m) => m.id === assaultMethod) || ASSAULT_METHODS[2];
     const partDef = bodyPart ? BODY_PARTS.find((b) => b.id === bodyPart) : undefined;
     const partSuffix = partDef ? ` ${partDef.prepLabel}` : '';
@@ -1523,6 +1635,12 @@ export function resolveNpcInteraction(params: {
     const isClose = isDirectRelative || isPartnerRole;
 
     const getAssaultDialogue = (): string[] => {
+      if (isMafiaPerson) {
+        return [
+          '“Você levantou a mão para um homem da Família. Isso fica registrado, e a conta vem.”',
+          '“Pode me bater hoje por causa do seu cargo. Amanhã, quem cobra sou eu.”',
+        ];
+      }
       if (isMother) {
         return [
           '“Como você pôde bater na sua mãe? Isso nem o diabo permite... Eu te criei com todo o meu amor!”',
@@ -1607,7 +1725,7 @@ export function resolveNpcInteraction(params: {
       cashCost: 0,
       killed: false,
       turnedRival: !isDirectRelative,
-      retaliationDeathChance: isFather ? 0.04 : 0.015 * profile.fightAggression,
+      retaliationDeathChance: isMafiaPerson ? mafiaDeathChance('fight') : isFather ? 0.04 : 0.015 * profile.fightAggression,
       charge: chargeText,
       policeCalled,
       isHeinous,

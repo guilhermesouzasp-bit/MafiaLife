@@ -579,6 +579,19 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-red-400/90">
                     Conflito e Risco
                   </div>
+                  {(person.mafiaRank || person.role === 'Membro da Organização' || person.role === 'Rival') && (
+                    <p
+                      data-testid="mafia-code-warning"
+                      className="rounded-lg border border-red-700/50 bg-red-950/30 px-2.5 py-2 text-[11px] leading-relaxed text-red-100"
+                    >
+                      {person.mafiaRank === 'Caporegime' ||
+                      person.mafiaRank === 'Subchefe' ||
+                      person.mafiaRank === 'Conselheiro' ||
+                      person.mafiaRank === 'Chefe'
+                        ? 'Código da Família: esta pessoa é da cúpula. Intimidar ou agredir a cúpula é sentença de morte.'
+                        : 'Código da Família: mafioso não tolera intimidação nem agressão. A retaliação pode ser mortal.'}
+                    </p>
+                  )}
                   <div className="grid grid-cols-2 gap-2">
                     {canIntimidate && (
                       <button

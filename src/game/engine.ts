@@ -7594,6 +7594,8 @@ export function performRelationshipAction(
         playerIntelligence: attr.inteligencia,
         playerBirthCity: state.character.birthCity,
         fatherOrgName: fatherOrg?.name,
+        playerOrgId: state.membership?.orgId,
+        playerMafiaRank: state.membership?.rank,
         giftItem: selectedGift,
         killMethod: action.type === 'kill' ? selectedKillMethod?.id : undefined,
         assaultMethod: action.type === 'fight' ? action.assaultMethod : undefined,
@@ -7724,6 +7726,8 @@ export function performRelationshipAction(
 
       const lethalDeathReason = resolved.diedSelfDefense
         ? `Morto em legítima defesa por ${killerSocialStatus}, ${p.name}.`
+        : (action.type === 'fight' || action.type === 'intimidate') && p.mafiaRank && originalRole !== 'Pai' && originalRole !== 'Mãe' && originalRole !== 'Irmão' && originalRole !== 'Avô' && originalRole !== 'Avó' && originalRole !== 'Filho(a)' && originalRole !== 'Namorada' && originalRole !== 'Esposa'
+        ? `Executado pela Família após ${action.type === 'fight' ? 'agredir' : 'intimidar'} ${p.name}, ${getOrgRankLabel(p.mafiaRank, p.orgId)} da máfia. Mafioso não tolera afronta.`
         : resolved.killed
         ? `Morto em retaliação armada após executar ${killerSocialStatus}, ${p.name}.`
         : `Morto em confronto violento por ${killerSocialStatus}, ${p.name}.`;
@@ -8286,7 +8290,7 @@ export function performPoliceAction(
         state,
         'policia',
         'Advogado Contratado',
-        `${profile.name} (${profile.knowledgeLabel.toLowerCase()}, nível de conhecimento ${profile.knowledgeLevel}) passou a cuidar da sua defesa por ${formatCurrency(cost)} por rodada.`
+        `${profile.name} (${profile.knowledgeLabel.toLowerCase()}) passou a cuidar da sua defesa por ${formatCurrency(cost)} por rodada.`
       );
       return {
         nextState: state,

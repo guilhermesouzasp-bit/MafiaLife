@@ -380,12 +380,12 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             </section>
           )}
 
-          {/* Advogados e Honorários: um contratado por vez */}
+          {/* Advogados: um contratado por vez */}
           <section className="rounded-xl border border-white/10 bg-[#121216] p-3.5 sm:p-4 space-y-2.5" data-testid="advogados-honorarios">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-display font-bold text-[#F4F1EA] inline-flex items-center gap-1.5">
                 <Scale className="w-4 h-4 text-[#D4AF37]" />
-                Advogados e Honorários
+                Advogados
               </span>
               <span className="text-[11px] text-[#9C978E] break-words">
                 {currentLawyer
@@ -395,8 +395,8 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             </div>
             <p className="text-[11px] leading-relaxed text-[#A6A199]">
               Os honorários são cobrados por rodada enquanto o contrato estiver ativo
-              {police.imprisoned ? ', com taxa prisional de cem por cento durante a prisão' : ''}.
-              O nível de conhecimento aumenta a defesa no tribunal, na fiança e na liberdade condicional.
+              {police.imprisoned ? ', com taxa prisional de 100% durante a prisão' : ''}.
+              O conhecimento aumenta a defesa no tribunal, na fiança e na liberdade condicional.
             </p>
 
             {currentLawyer ? (
@@ -424,8 +424,8 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
                   <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
-                    <span className="block text-[#9C978E]">Nível de conhecimento</span>
-                    <strong className="text-[#F4F1EA] break-words">{currentLawyer.knowledgeLabel} · {currentLawyer.knowledgeLevel} de cem</strong>
+                    <span className="block text-[#9C978E]">Grau de faculdade</span>
+                    <strong className="text-[#F4F1EA] break-words">{currentLawyer.knowledgeLabel}</strong>
                   </div>
                   <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
                     <span className="block text-[#9C978E]">Honorários</span>
@@ -436,7 +436,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                     <strong className="font-mono-num text-emerald-400">Mais {currentLawyer.defenseBonus} pontos</strong>
                   </div>
                 </div>
-                <div className="h-2 rounded-full bg-white/10 overflow-hidden" aria-label={`Nível de conhecimento ${currentLawyer.knowledgeLevel} de cem`}>
+                <div className="h-2 rounded-full bg-white/10 overflow-hidden" aria-label="Barra de conhecimento">
                   <div className="h-full rounded-full bg-gradient-to-r from-[#991B1B] to-[#D4AF37]" style={{ width: `${currentLawyer.knowledgeLevel}%` }} />
                 </div>
                 <button
@@ -472,11 +472,11 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                           <h3 className="text-sm font-bold text-[#F4F1EA] break-words">{lawyer.name}</h3>
                           <p className="text-[11px] text-[#C8C3BA] break-words">{lawyer.age} anos · {lawyer.specialty}</p>
                           <p className="text-[11px] font-semibold text-[#D4AF37] break-words">
-                            {lawyer.knowledgeLabel} · nível {lawyer.knowledgeLevel} de cem
+                            {lawyer.knowledgeLabel}
                           </p>
                         </div>
                       </div>
-                      <div className="h-1.5 rounded-full bg-white/10 overflow-hidden" aria-label={`Nível de conhecimento ${lawyer.knowledgeLevel} de cem`}>
+                      <div className="h-1.5 rounded-full bg-white/10 overflow-hidden" aria-label="Barra de conhecimento">
                         <div className="h-full rounded-full bg-gradient-to-r from-[#991B1B] to-[#D4AF37]" style={{ width: `${lawyer.knowledgeLevel}%` }} />
                       </div>
                       <p className="text-[11px] leading-relaxed text-[#A6A199] break-words">{lawyer.description}</p>
@@ -491,7 +491,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                         onClick={() => onPoliceAction({ type: 'hire_lawyer', tier: lawyer.id })}
                         className="btn-tactile w-full px-3 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] disabled:opacity-45 disabled:cursor-not-allowed text-[#09090B] text-xs font-bold cursor-pointer"
                       >
-                        {affordable ? `Contratar ${lawyer.name}` : `Saldo insuficiente para contratar ${lawyer.name}`}
+                        {affordable ? `Contratar ${lawyer.name}` : 'Saldo insuficiente'}
                       </button>
                     </article>
                   );

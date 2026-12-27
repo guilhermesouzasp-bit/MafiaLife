@@ -69,7 +69,7 @@ const ORG_SUBTAB_OPTIONS: Array<{
 }> = [
   { id: 'resumo', label: 'Resumo', icon: Shield },
   { id: 'hierarquia', label: 'Hierarquia', icon: Network },
-  { id: 'repercussoes', label: 'Repercussões', icon: AlertTriangle },
+  { id: 'repercussoes', label: 'Diplomacia', icon: AlertTriangle },
 ];
 
 interface OrganizacaoTabProps {
@@ -531,14 +531,9 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                   )}
                 </div>
               </div>
-              <div className="text-left sm:text-right shrink-0 space-y-0.5">
-                <div className="text-xs text-[#A6A199]">
-                  Cargo: <strong data-testid="active-org-rank-label" className="text-[#D4AF37]">{currentRankLabel}</strong> ·{' '}
-                  <span className="font-mono-num text-[#E4E0D8]">{monthsInOrg} rodadas na família</span>
-                </div>
+              <div className="text-left sm:text-right shrink-0">
                 <div className="font-mono-num text-xs text-[#C5C0B8]">
-                  {membership.missionsCompleted + (state.careerStats?.crimesCommitted ?? 0)} missões · Reputação {character.attributes.reputacao}/100 ·{' '}
-                  <span className="text-emerald-400">+{formatCurrency(Math.round(RANK_REQUIREMENTS[membership.rank].stipend / 12))} por rodada</span>
+                  {membership.missionsCompleted + (state.careerStats?.crimesCommitted ?? 0)} missões concluídas
                 </div>
               </div>
             </div>
@@ -582,8 +577,20 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                         className="mt-0.5 inline-flex items-center gap-1 font-mono-num font-semibold text-red-400"
                       >
                         <Percent className="w-3.5 h-3.5 shrink-0" />
-                        Tributo de trinta por cento
+                        Porcentagem 30
                       </span>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Cargo</span>
+                      <span data-testid="active-org-rank-label" className="mt-0.5 block font-semibold text-[#D4AF37] break-words">{currentRankLabel}</span>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Ganho por Rodada</span>
+                      <span className="mt-0.5 block font-mono-num font-semibold text-emerald-400">+{formatCurrency(Math.round(RANK_REQUIREMENTS[membership.rank].stipend / 12))} por rodada</span>
+                    </div>
+                    <div className="min-w-0 sm:col-span-2">
+                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Descrição da Família</span>
+                      <span className="mt-0.5 block text-[#C5C0B8] leading-relaxed break-words">{currentOrg.specialty}</span>
                     </div>
                   </div>
                 );
@@ -792,7 +799,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
         </section>
       )}
 
-      {/* Repercussões Sub-tab (área onde ficava a diplomacia) */}
+      {/* Diplomacia Sub-tab (ameaças com prazo para reagir) */}
       {currentOrg && membership && orgSubTab === 'repercussoes' && (
         <RepercussionsPanel state={state} onConsequenceAction={onConsequenceAction} />
       )}

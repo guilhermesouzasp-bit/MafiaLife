@@ -130,7 +130,7 @@ export function scheduleConsequence(
       state,
       meta.category,
       `Repercussão: ${meta.title}`,
-      `${input.description} Você tem ${consequence.monthsLeft} ${consequence.monthsLeft === 1 ? 'rodada' : 'rodadas'} para reagir em Família, na área de Repercussões.`
+      `${input.description} Você tem ${consequence.monthsLeft} ${consequence.monthsLeft === 1 ? 'rodada' : 'rodadas'} para reagir em Família, na área de Diplomacia.`
     );
   }
   return consequence;
@@ -349,7 +349,7 @@ export function tickConsequences(state: GameState): string[] {
       state.consequencesResolved = (state.consequencesResolved ?? 0) + 1;
     } else {
       if (c.monthsLeft === 1) {
-        logs.push(`Última chance: ${c.title.toLowerCase()} cobra na próxima rodada. Reaja em Família, na área de Repercussões.`);
+        logs.push(`Última chance: ${c.title.toLowerCase()} cobra na próxima rodada. Reaja em Família, na área de Diplomacia.`);
       }
       remaining.push(c);
     }
@@ -380,7 +380,7 @@ export function seedMonthlyConsequences(state: GameState): string[] {
       monthsLeft: 3,
       orgId,
     });
-    if (created) logs.push('Uma investigação começou a se fechar sobre você. Veja Repercussões em Família.');
+    if (created) logs.push('Uma investigação começou a se fechar sobre você. Veja a Diplomacia em Família.');
   }
 
   if (age >= 18 && state.activeRivalConflict) {
@@ -393,7 +393,7 @@ export function seedMonthlyConsequences(state: GameState): string[] {
       territoryId: state.activeRivalConflict.territoryId,
       orgId: state.activeRivalConflict.rivalOrgId,
     });
-    if (created) logs.push('Rivais preparam uma resposta. Veja Repercussões em Família.');
+    if (created) logs.push('Rivais preparam uma resposta. Veja a Diplomacia em Família.');
   }
 
   if (age >= 18 && state.membership && orgId) {
@@ -407,7 +407,7 @@ export function seedMonthlyConsequences(state: GameState): string[] {
         monthsLeft: 3,
         orgId,
       });
-      if (created) logs.push('A Família está de olho em você. Veja Repercussões em Família.');
+      if (created) logs.push('A Família está de olho em você. Veja a Diplomacia em Família.');
     }
   }
 
@@ -426,7 +426,7 @@ export function seedMonthlyConsequences(state: GameState): string[] {
       monthsLeft: 3,
       relationshipId: strained.id,
     });
-    if (created) logs.push('Em casa, a confiança está por um fio. Veja Repercussões em Família.');
+    if (created) logs.push('Em casa, a confiança está por um fio. Veja a Diplomacia em Família.');
   }
 
   return logs;
