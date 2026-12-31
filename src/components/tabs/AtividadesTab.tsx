@@ -244,7 +244,6 @@ interface AtividadesTabProps {
   ) => void;
 }
 
-const CASINO_STAKE_PRESETS = [500, 1000, 5000, 25000];
 
 export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   state,
@@ -273,7 +272,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const categoryMenuRef = useRef<HTMLDivElement | null>(null);
   const [wellnessSubTab, setWellnessSubTab] = useState<'medicos' | 'psicologos'>('medicos');
-  const [betStake, setBetStake] = useState(1000);
   const [showBookModal, setShowBookModal] = useState(false);
   const [showChessModal, setShowChessModal] = useState(false);
   const [showGymModal, setShowGymModal] = useState(false);
@@ -1392,39 +1390,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
             </p>
           ) : (
             <>
-              <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#E4E0D8] whitespace-nowrap">
-                    Valor da Aposta
-                  </span>
-                  <span className="font-mono-num text-xs font-bold text-[#D4AF37] whitespace-nowrap">
-                    {formatCurrency(betStake)}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {CASINO_STAKE_PRESETS.map((val) => {
-                    const selected = betStake === val;
-                    return (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => {
-                          playUiClick();
-                          setBetStake(val);
-                        }}
-                        className={`py-2 px-3 rounded-lg border font-mono-num text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                          selected
-                            ? 'border-[#D4AF37] bg-[#262012] text-[#F5D061]'
-                            : 'border-white/10 bg-[#17171E] text-[#C5C0B8] hover:border-white/25'
-                        }`}
-                      >
-                        {formatCurrency(val)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               <div className="grid grid-cols-1 gap-3">
                 <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
@@ -1448,7 +1413,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#E4E0D8] whitespace-nowrap">Roleta Europeia</span>
                     <span className="font-mono-num text-xs font-bold text-emerald-400 whitespace-nowrap">
-                      Retorno de {formatCurrency(betStake * 2)}
+                      Retorno em Dobro
                     </span>
                   </div>
                   <button
@@ -1473,7 +1438,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                     type="button"
                     data-testid="open-slot-machine-bet-btn"
                     onClick={() => setCasinoHowToPlay('caca_niquel')}
-                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-xs sm:text-sm font-bold text-[#09090B] cursor-pointer transition-colors whitespace-nowrap"
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#0F766E] hover:bg-[#14B8A6] text-xs sm:text-sm font-bold text-[#F4F1EA] cursor-pointer transition-colors whitespace-nowrap"
                   >
                     <Dices className="w-4 h-4 shrink-0" />
                     <span>Jogar Caça-Níquel</span>
@@ -1512,38 +1477,107 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               </button>
             </div>
 
-            {casinoHowToPlay === 'dados' && (
-              <div className="space-y-2.5 text-xs leading-relaxed text-[#C8C3BA]">
-                <p className="text-sm font-bold text-[#F4F1EA] whitespace-nowrap">Mesa de Dados</p>
-                <p>Escolha um número de um a seis e lance o dado. Se cair exatamente o número escolhido, a mesa paga o prêmio em dobro.</p>
-                <p>Se cair outro número, você perde o valor apostado. O valor da aposta pode ser trocado dentro da mesa.</p>
-              </div>
-            )}
-            {casinoHowToPlay === 'roleta' && (
-              <div className="space-y-2.5 text-xs leading-relaxed text-[#C8C3BA]">
-                <p className="text-sm font-bold text-[#F4F1EA] whitespace-nowrap">Roleta Europeia</p>
-                <p>Aposte em vermelho, preto, par, ímpar ou em um número exato de zero a trinta e seis. Cor e paridade retornam duas vezes; número exato retorna trinta e seis vezes.</p>
-                <p>Vermelho, Preto, Par e Ímpar retornam duas vezes a aposta. Número exato retorna trinta e seis vezes. O zero verde faz cor e paridade perderem.</p>
-              </div>
-            )}
-            {casinoHowToPlay === 'caca_niquel' && (
-              <div className="space-y-2.5 text-xs leading-relaxed text-[#C8C3BA]">
-                <p className="text-sm font-bold text-[#F4F1EA] whitespace-nowrap">Caça-Níquel</p>
-                <p>Três cilindros giram e param nos símbolos. Trinca paga conforme a tabela abaixo; qualquer par devolve exatamente o valor apostado.</p>
-                <p>Três símbolos iguais na linha central retornam o valor da tabela. Qualquer par devolve exatamente o valor apostado. Três símbolos diferentes perdem a aposta.</p>
-                <div className="space-y-1.5 pt-1">
-                  <p className="text-xs font-semibold text-[#E4E0D8] whitespace-nowrap">Tabela de Prêmios da Trinca</p>
-                  <div className="grid grid-cols-2 gap-1.5" data-testid="casino-how-to-play-paytable">
-                    {SLOT_SYMBOLS.map((symbol) => (
-                      <div key={symbol.id} className="rounded-lg border border-white/10 bg-[#15151C] px-2.5 py-1.5 flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-[#E4E0D8] whitespace-nowrap">{symbol.label}</span>
-                        <span className="font-mono-num text-[11px] font-bold text-[#D4AF37] whitespace-nowrap">{symbol.tripleMultiplier} vezes</span>
-                      </div>
-                    ))}
+            {(() => {
+              const howTo = {
+                dados: {
+                  name: 'Mesa de Dados',
+                  accent: '#D4AF37',
+                  intro: 'Escolha um número de um a seis e lance o dado.',
+                  steps: [
+                    'Escolha o valor da aposta dentro da mesa.',
+                    'Escolha um número de um a seis.',
+                    'Lance o dado e torça pelo seu número.',
+                  ],
+                  prizes: [
+                    { label: 'Número exato', value: 'Prêmio em Dobro' },
+                    { label: 'Outro número', value: 'Perde a Aposta' },
+                  ],
+                  note: 'Se cair exatamente o número escolhido, a mesa paga o prêmio em dobro. Se cair outro número, você perde o valor apostado.',
+                },
+                roleta: {
+                  name: 'Roleta Europeia',
+                  accent: '#B91C1C',
+                  intro: 'Aposte em vermelho, preto, par, ímpar ou em um número exato de zero a trinta e seis.',
+                  steps: [
+                    'Escolha o valor da aposta dentro da mesa.',
+                    'Escolha onde apostar: cor, paridade ou número exato.',
+                    'Gire a roleta e acompanhe a bolinha.',
+                  ],
+                  prizes: [
+                    { label: 'Vermelho ou Preto', value: 'Duas Vezes' },
+                    { label: 'Par ou Ímpar', value: 'Duas Vezes' },
+                    { label: 'Número exato', value: 'Trinta e Seis Vezes' },
+                    { label: 'Zero verde', value: 'Cor e Paridade Perdem' },
+                  ],
+                  note: 'Cor e paridade retornam duas vezes a aposta. Número exato retorna trinta e seis vezes. O zero verde faz cor e paridade perderem.',
+                },
+                caca_niquel: {
+                  name: 'Caça-Níquel',
+                  accent: '#14B8A6',
+                  intro: 'Três cilindros giram e param nos símbolos da linha central.',
+                  steps: [
+                    'Escolha o valor da aposta dentro da máquina.',
+                    'Acione os três cilindros.',
+                    'Confira os símbolos parados na linha central.',
+                  ],
+                  prizes: SLOT_SYMBOLS.map((symbol) => ({
+                    label: `Trinca de ${symbol.label}`,
+                    value: `${symbol.tripleMultiplier} vezes`,
+                  })),
+                  note: 'Três símbolos iguais na linha central retornam o valor da tabela. Qualquer par devolve exatamente o valor apostado. Três símbolos diferentes perdem a aposta.',
+                },
+              }[casinoHowToPlay];
+              return (
+                <div className="space-y-4" data-testid="casino-how-to-play-body">
+                  <div
+                    className="rounded-xl border px-4 py-3.5 text-center space-y-1.5"
+                    style={{ borderColor: `${howTo.accent}66`, background: `linear-gradient(180deg, ${howTo.accent}1F, rgba(16,16,21,0.9))` }}
+                  >
+                    <p className="font-display text-base font-bold text-[#F4F1EA] whitespace-nowrap">{howTo.name}</p>
+                    <p className="text-xs leading-relaxed text-[#C8C3BA]">{howTo.intro}</p>
                   </div>
+
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] whitespace-nowrap" style={{ color: howTo.accent }}>
+                      Como Funciona
+                    </p>
+                    <div className="rounded-xl border border-white/10 bg-[#121218] divide-y divide-white/6 overflow-hidden">
+                      {howTo.steps.map((step, index) => (
+                        <div key={step} className="flex items-center gap-3 px-3.5 py-2.5">
+                          <span
+                            className="w-6 h-6 rounded-full border flex items-center justify-center font-mono-num text-[11px] font-bold shrink-0"
+                            style={{ borderColor: `${howTo.accent}88`, color: howTo.accent }}
+                          >
+                            {index + 1}
+                          </span>
+                          <span className="text-xs leading-relaxed text-[#E4E0D8]">{step}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] whitespace-nowrap" style={{ color: howTo.accent }}>
+                      {casinoHowToPlay === 'caca_niquel' ? 'Tabela de Prêmios da Trinca' : 'Prêmios'}
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5" data-testid="casino-how-to-play-paytable">
+                      {howTo.prizes.map((prize) => (
+                        <div key={prize.label} className="rounded-lg border border-white/10 bg-[#15151C] px-2.5 py-2 space-y-0.5">
+                          <p className="text-[11px] font-semibold text-[#E4E0D8] leading-tight">{prize.label}</p>
+                          <p className="font-mono-num text-[11px] font-bold whitespace-nowrap" style={{ color: howTo.accent }}>
+                            {prize.value}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <p className="rounded-xl border border-white/8 bg-[#101015] px-3.5 py-3 text-xs leading-relaxed text-[#C8C3BA]">
+                    {howTo.note}
+                  </p>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             <button
               type="button"
@@ -1647,10 +1681,8 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
       {showDiceModal && isAdult && !police.imprisoned && (
         <DiceBetModal
           cash={state.finances.cash}
-          initialStake={betStake}
           onClose={() => setShowDiceModal(false)}
           onResolveBet={(stake, chosenNumber, rolledNumber) => {
-            setBetStake(stake);
             onAction({ type: 'gamble', stake, chosenNumber, rolledNumber });
           }}
         />
@@ -1659,10 +1691,8 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
       {showRouletteModal && isAdult && !police.imprisoned && (
         <RouletteBetModal
           cash={state.finances.cash}
-          initialStake={betStake}
           onClose={() => setShowRouletteModal(false)}
           onResolveBet={(stake, result) => {
-            setBetStake(stake);
             onAction({
               type: 'gamble',
               stake,
@@ -1677,10 +1707,8 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
       {showSlotMachineModal && isAdult && !police.imprisoned && (
         <SlotMachineBetModal
           cash={state.finances.cash}
-          initialStake={betStake}
           onClose={() => setShowSlotMachineModal(false)}
           onResolveBet={(stake, result) => {
-            setBetStake(stake);
             onAction({
               type: 'gamble',
               stake,

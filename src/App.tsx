@@ -782,7 +782,7 @@ export default function App() {
         <FloatingDeltas items={floatingDeltas} />
 
         {/* Top Character Status Header (Vertical Portrait Glassmorphic Aligned) */}
-        <header className="sticky top-0 z-30 noir-glass border-b border-white/10 px-2 min-h-[54px] py-1 flex items-center">
+        <header data-testid="character-header" className="sticky top-0 z-30 noir-glass border-b border-white/10 px-2 min-h-[66px] pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-2.5 flex items-center">
           <div className="w-full flex items-center justify-between gap-1.5 min-w-0">
             {/* Clickable Portrait + Name / Cargo·Family / District */}
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -1331,7 +1331,7 @@ export default function App() {
           !pendingEventKillChoice &&
           !pendingEventBoxingChoice &&
           Boolean(gameState?.character.alive) && (
-          <div className="pointer-events-none fixed top-[56px] left-1/2 -translate-x-1/2 w-full max-w-[520px] px-3 pt-1 z-[70] flex justify-center">
+          <div className="pointer-events-none fixed top-[calc(env(safe-area-inset-top,0px)+72px)] left-1/2 -translate-x-1/2 w-full max-w-[520px] px-3 pt-1 z-[70] flex justify-center">
             <div
               key={feedback.id}
               role={feedback.ok ? 'status' : 'alert'}

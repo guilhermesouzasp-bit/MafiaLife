@@ -20,6 +20,43 @@ const PAGE_LINES_RIGHT = [88, 94, 80, 92, 86, 95, 76, 89, 82, 70];
 const PAGE_LINES_ALT = [84, 92, 79, 95, 88, 74, 90, 86, 80, 62];
 const FLIP_DURATION_MS = 480;
 
+// Símbolos tipo letra de caverna: só simulam o texto da página, sem leitura.
+const CAVE_GLYPHS = ['ᚠ','ᚢ','ᚦ','ᚨ','ᚱ','ᚲ','ᚷ','ᚹ','ᚺ','ᚾ','ᛁ','ᛃ','ᛇ','ᛈ','ᛉ','ᛋ','ᛏ','ᛒ','ᛖ','ᛗ','ᛚ','ᛜ','ᛞ','ᛟ','⌇','⌁','⍜','⎔','⌖','⍾','⎊','⌬'];
+const glyphLine = (seed: number, widthPercent: number): string => {
+  let state = (seed * 2654435761) % 4294967296;
+  const next = () => {
+    state = (state * 1664525 + 1013904223) % 4294967296;
+    return state / 4294967296;
+  };
+  const words: string[] = [];
+  let total = 0;
+  const target = Math.round(widthPercent / 4.2);
+  while (total < target) {
+    const len = 2 + Math.floor(next() * 5);
+    let word = '';
+    for (let i = 0; i < len; i += 1) word += CAVE_GLYPHS[Math.floor(next() * CAVE_GLYPHS.length)];
+    words.push(word);
+    total += len + 1;
+  }
+  return words.join(' ');
+};
+const GlyphPageLines: React.FC<{ widths: number[]; seedBase: number }> = ({ widths, seedBase }) => (
+  <>
+    {widths.map((w, idx) => (
+      <div
+        key={`${seedBase}-${idx}`}
+        aria-hidden="true"
+        data-testid="book-glyph-line"
+        className="text-[7px] leading-[1.35] tracking-[0.14em] text-[#4A3B28]/55 whitespace-nowrap overflow-hidden select-none"
+        style={{ width: `${w}%` }}
+      >
+        {glyphLine(seedBase + idx * 17, w)}
+      </div>
+    ))}
+  </>
+);
+
+
 interface TurningLeaf {
   id: number;
   frontPage: number;
@@ -314,13 +351,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                     </div>
                     <div className="h-[1px] bg-[#9E8255]/30" />
                     <div className="space-y-1.5 pt-0.5">
-                      {PAGE_LINES_LEFT.map((w, idx) => (
-                        <div
-                          key={`l-${idx}`}
-                          className="h-[4px] rounded-full bg-[#4A3B28]/24"
-                          style={{ width: `${w}%` }}
-                        />
-                      ))}
+                      <GlyphPageLines widths={PAGE_LINES_LEFT} seedBase={11} />
                     </div>
                   </div>
                   <div className="flex items-center justify-between pt-1">
@@ -351,13 +382,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                     </div>
                     <div className="h-[1px] bg-[#9E8255]/30" />
                     <div className="space-y-1.5 pt-0.5">
-                      {(displayedPage % 2 === 0 ? PAGE_LINES_RIGHT : PAGE_LINES_ALT).map((w, idx) => (
-                        <div
-                          key={`r-${idx}`}
-                          className="h-[4px] rounded-full bg-[#4A3B28]/28"
-                          style={{ width: `${w}%` }}
-                        />
-                      ))}
+                      <GlyphPageLines widths={(displayedPage % 2 === 0 ? PAGE_LINES_RIGHT : PAGE_LINES_ALT)} seedBase={47} />
                     </div>
                   </div>
                   <div className="flex items-center justify-end pt-1">
@@ -425,13 +450,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                         </div>
                         <div className="h-[1px] bg-[#9E8255]/30" />
                         <div className="space-y-1.5 pt-0.5">
-                          {PAGE_LINES_RIGHT.map((w, lIdx) => (
-                            <div
-                              key={`fl-${leaf.id}-${lIdx}`}
-                              className="h-[4px] rounded-full bg-[#4A3B28]/28"
-                              style={{ width: `${w}%` }}
-                            />
-                          ))}
+                          <GlyphPageLines widths={PAGE_LINES_RIGHT} seedBase={83} />
                         </div>
                       </div>
                       <div className="flex justify-end font-mono-num text-[9px] text-[#7B6649]">
@@ -456,13 +475,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                         </div>
                         <div className="h-[1px] bg-[#9E8255]/30" />
                         <div className="space-y-1.5 pt-0.5">
-                          {PAGE_LINES_LEFT.map((w, lIdx) => (
-                            <div
-                              key={`bl-${leaf.id}-${lIdx}`}
-                              className="h-[4px] rounded-full bg-[#4A3B28]/22"
-                              style={{ width: `${w}%` }}
-                            />
-                          ))}
+                          <GlyphPageLines widths={PAGE_LINES_LEFT} seedBase={131} />
                         </div>
                       </div>
                       <div className="font-mono-num text-[9px] text-[#7B6649]">

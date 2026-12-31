@@ -54,7 +54,8 @@
 }
 
 /* Todo título fica em uma linha só, com a frase inteira.
-   Exceção: os registros da linha do tempo podem quebrar normalmente. */
+   Exceções: os registros da linha do tempo e os títulos das histórias
+   das famílias podem quebrar normalmente. */
 h1,
 h2,
 h3,
@@ -69,7 +70,8 @@ h6,
 }
 
 [data-testid="timeline-list"] *,
-[data-testid="timeline-list"] .font-display {
+[data-testid="timeline-list"] .font-display,
+.org-history-headline {
   white-space: normal !important;
   overflow-wrap: break-word !important;
 }

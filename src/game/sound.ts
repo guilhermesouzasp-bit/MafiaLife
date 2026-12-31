@@ -1,4 +1,5 @@
 import { assetPath } from './assetPath';
+import { POLICE_SIREN_REAL_DATA_URI, PRISON_CELL_DOOR_REAL_DATA_URI } from './realSounds';
 const SOUND_MUTE_KEY = 'mafia_life_sound_muted_v1';
 const SOUND_AMBIENCE_KEY = 'mafia_life_sound_ambience_v1';
 
@@ -368,15 +369,44 @@ export function playCrimeAction(): void {
   playTone(220, 0.24, { type: 'triangle', volume: 0.045, delay: 0.075, endFreq: 196, filterFreq: 1200 });
 }
 
-const POLICE_SIREN_AUDIO_SRC =
-  assetPath('/assets/aistudio/freesound_community-police-siren-one-loop-loop-able-104019_08ea79ee.mp3');
+// Sons reais da vida real (gravações livres), sem síntese fictícia.
+const POLICE_SIREN_AUDIO_SRC = POLICE_SIREN_REAL_DATA_URI;
+const PRISON_CELL_DOOR_AUDIO_SRC = PRISON_CELL_DOOR_REAL_DATA_URI;
 
 let policeSirenAudio: HTMLAudioElement | null = null;
 let policeSirenStopTimer: number | null = null;
+let prisonCellDoorAudio: HTMLAudioElement | null = null;
 
-/** Stops the arrest police siren MP3 if it is currently playing */
+function playRealAudioFile(
+  current: HTMLAudioElement | null,
+  src: string,
+  volume: number
+): HTMLAudioElement | null {
+  if (typeof Audio === 'undefined') return current;
+  try {
+    const audio = current ?? new Audio(src);
+    audio.preload = 'auto';
+    audio.loop = false;
+    audio.volume = volume;
+    try {
+      if (audio.readyState > 0) audio.currentTime = 0;
+      else audio.load();
+    } catch {
+      // Ignore seek error before metadata loads
+    }
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
+    }
+    return audio;
+  } catch {
+    return current;
+  }
+}
+
+/** Stops the arrest police siren recording if it is currently playing */
 export function stopPoliceSiren(): void {
-  if (policeSirenStopTimer !== null) {
+  if (policeSirenStopTimer !== null && typeof window !== 'undefined') {
     window.clearTimeout(policeSirenStopTimer);
     policeSirenStopTimer = null;
   }
@@ -389,104 +419,12 @@ export function stopPoliceSiren(): void {
   }
 }
 
-let sirenFallbackTimer: number | null = null;
-
-function stopFallbackSiren(): void {
-  if (sirenFallbackTimer !== null && typeof window !== 'undefined') {
-    window.clearInterval(sirenFallbackTimer);
-    sirenFallbackTimer = null;
-  }
-}
-
-function playFallbackSiren(): void {
-  if (isSoundMuted()) return;
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    stopFallbackSiren();
-    let cycles = 0;
-    const triggerWail = () => {
-      if (isSoundMuted() || cycles >= 4) {
-        stopFallbackSiren();
-        return;
-      }
-      cycles += 1;
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sawtooth';
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 1800;
-      osc.frequency.setValueAtTime(620, now);
-      osc.frequency.exponentialRampToValueAtTime(1180, now + 0.55);
-      osc.frequency.exponentialRampToValueAtTime(620, now + 1.1);
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.028, now + 0.08);
-      gain.gain.setValueAtTime(0.028, now + 0.98);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.12);
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 1.15);
-    };
-    triggerWail();
-    sirenFallbackTimer = window.setInterval(triggerWail, 1180);
-  } catch {
-    // Ignore audio errors
-  }
-}
-
-/** Plays the attached police siren MP3 strictly when the player is arrested (at a comfortable volume) */
+/** Sirene policial real, só quando o jogador é preso cometendo crime. */
 export function playPoliceSiren(): void {
   if (isSoundMuted() || typeof window === 'undefined') return;
   stopPoliceSiren();
-  stopFallbackSiren();
-
-  if (typeof Audio === 'undefined') {
-    playFallbackSiren();
-    return;
-  }
-
-  try {
-    if (!policeSirenAudio) {
-      policeSirenAudio = new Audio(POLICE_SIREN_AUDIO_SRC);
-      policeSirenAudio.preload = 'auto';
-      policeSirenAudio.loop = false;
-    }
-    const audio = policeSirenAudio;
-    let fallbackStarted = false;
-    const startFallbackOnce = () => {
-      if (fallbackStarted) return;
-      fallbackStarted = true;
-      playFallbackSiren();
-    };
-    audio.onerror = startFallbackOnce;
-    try {
-      if (audio.readyState > 0) {
-        audio.currentTime = 0;
-      } else {
-        audio.load();
-      }
-    } catch {
-      // Ignore seek error before metadata loads
-    }
-    audio.volume = 0.16;
-    const playPromise = audio.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {
-        startFallbackOnce();
-      });
-    }
-    // Safety cap so a looping sample never plays endlessly after the arrest alert
-    policeSirenStopTimer = window.setTimeout(() => {
-      stopPoliceSiren();
-      stopFallbackSiren();
-    }, 6500);
-  } catch {
-    playFallbackSiren();
-  }
+  policeSirenAudio = playRealAudioFile(policeSirenAudio, POLICE_SIREN_AUDIO_SRC, 0.5);
+  policeSirenStopTimer = window.setTimeout(stopPoliceSiren, 6500);
 }
 
 /** Dramatic event popup chord (D minor noir sting) */
@@ -633,16 +571,11 @@ export function playBoxingBell(): void {
   }
 }
 
-/** Porta de cela de metal fechando: condenação no Jurídico, sem sirene. */
+/** Porta de cela real fechando: condenação no Jurídico, sem sirene. */
 export function playPrisonCellDoor(): void {
-  if (isSoundMuted()) return;
+  if (isSoundMuted() || typeof window === 'undefined') return;
   stopPoliceSiren();
-  // Deslize pesado das grades e batida metálica final com trava.
-  playNoiseBurst(0, 0.32, 'bandpass', 900, 320, 1.1, 0.055, 'sin');
-  playTone(118, 0.28, { type: 'sawtooth', volume: 0.075, delay: 0.3, endFreq: 46, filterFreq: 620 });
-  playTone(740, 0.16, { type: 'square', volume: 0.028, delay: 0.31, endFreq: 210, filterFreq: 1800 });
-  playTone(1560, 0.1, { type: 'triangle', volume: 0.02, delay: 0.42, endFreq: 980, filterFreq: 2800 });
-  playTone(96, 0.2, { type: 'triangle', volume: 0.06, delay: 0.46, endFreq: 52, filterFreq: 420 });
+  prisonCellDoorAudio = playRealAudioFile(prisonCellDoorAudio, PRISON_CELL_DOOR_AUDIO_SRC, 0.65);
 }
 
 /** Realistic ivory casino die impact on wool felt over mahogany table */

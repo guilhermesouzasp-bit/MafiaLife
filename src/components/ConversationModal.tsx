@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageCircle, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import {
   ConversationChoice,
   ConversationContext,
@@ -123,90 +123,84 @@ export const ConversationModal: React.FC<ConversationModalProps> = ({
     setClosingLine(choice.reply);
   };
 
+  const lastPlayerLine = [...history].reverse().find((line) => line.speaker === 'player')?.text;
+
   const content = (
     <div
       data-testid="conversation-modal"
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-[110] flex items-center justify-center p-3 bg-black/88 backdrop-blur-sm"
+      className="animate-backdrop-in fixed inset-0 z-[110] flex items-center justify-center p-3 bg-black/92 backdrop-blur-sm"
     >
-      <div className="w-full max-w-sm mx-auto max-h-[90dvh] flex flex-col rounded-2xl border border-[#D4AF37]/40 bg-[#101015] shadow-2xl overflow-hidden">
-        <div className="relative shrink-0 px-10 py-3 border-b border-white/10 bg-[#16161D] text-center">
-          <h2 className="font-display text-base font-bold text-[#F4F1EA] leading-tight inline-flex items-center justify-center gap-2">
-            <MessageCircle className="w-4 h-4 text-[#D4AF37] shrink-0" />
-            {title}
-          </h2>
+      <div className="animate-modal-pop relative w-full max-w-[460px] max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-[#D4AF37]/45 bg-[#0D0A09] shadow-2xl flex flex-col">
+        {/* Cena da pessoa, igual ao diálogo com o juiz: retrato grande sob luz radial */}
+        <div className="relative shrink-0 h-[280px] sm:h-[310px] w-full overflow-hidden flex flex-col items-center justify-end bg-[radial-gradient(ellipse_at_50%_22%,rgba(212,175,55,0.22),rgba(42,26,18,0.92)_54%,rgba(10,8,7,0.99)_100%)]">
+          <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-60 h-60 bg-[radial-gradient(circle_at_50%_0%,rgba(255,222,140,0.26),transparent_70%)]" />
+          <div className="pointer-events-none absolute top-3.5 left-1/2 -translate-x-1/2 opacity-90">
+            <span className="text-[9px] uppercase tracking-[0.26em] text-[#D4AF37]/85 font-semibold whitespace-nowrap">
+              {title}
+            </span>
+          </div>
           {!started && !closingLine && (
             <button
               type="button"
               aria-label="Fechar"
               data-testid="conversation-close-btn"
               onClick={onClose}
-              className="absolute right-2.5 top-2.5 w-9 h-9 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#17171E] text-[#C5C0B8] hover:border-[#D4AF37]/60 cursor-pointer"
+              className="absolute right-2.5 top-2.5 z-30 w-9 h-9 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#17171E]/90 text-[#C5C0B8] hover:border-[#D4AF37]/60 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           )}
-        </div>
-
-        <div className="overflow-y-auto overscroll-contain p-3.5 space-y-3.5">
-          <div className="flex flex-col items-center text-center space-y-1.5">
+          <div className="relative z-10 flex flex-col items-center -mb-5 drop-shadow-[0_12px_22px_rgba(0,0,0,0.72)]">
             <AvatarPortrait
               avatar={person.avatar}
               age={person.age}
               gender={person.gender}
-              size={96}
+              size={190}
               transparentBg
-              className="ring-1 ring-[#D4AF37]/35 rounded-2xl bg-[#100E0A]"
             />
-            <p className="font-display text-[clamp(0.95rem,4.6vw,1.125rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
+          </div>
+          {/* Placa com o nome, como a do juiz */}
+          <div className="relative z-20 w-full bg-gradient-to-b from-[#3A2115] to-[#1D100A] border-t-2 border-[#D4AF37]/60 shadow-[0_-14px_26px_rgba(0,0,0,0.72)] px-4 py-2.5 flex flex-col items-center gap-0.5">
+            <p className="font-display text-[clamp(0.95rem,4.6vw,1.125rem)] font-bold text-[#F3D878] leading-tight whitespace-nowrap">
               {person.name}
             </p>
             {person.subtitle && (
-              <p className="text-xs text-[#9C978E] leading-tight break-words">{person.subtitle}</p>
+              <p className="text-[11px] text-[#C8C3BA] leading-tight text-center break-words">{person.subtitle}</p>
             )}
           </div>
+        </div>
 
-          <div className="space-y-2" data-testid="conversation-history">
-            {history.map((line, index) => {
-              const isLatestPersonLine =
-                line.speaker === 'person' && index === history.length - 1;
-              return (
-                <div
-                  key={index}
-                  data-testid={isLatestPersonLine ? 'conversation-typing-line' : undefined}
-                  onClick={isLatestPersonLine && isTyping ? completeTypingNow : undefined}
-                  className={`rounded-xl border px-3 py-2.5 ${
-                    line.speaker === 'person'
-                      ? 'border-white/10 bg-[#17171E] mr-6'
-                      : 'border-[#D4AF37]/35 bg-[#1D1A12] ml-6'
-                  } ${isLatestPersonLine && isTyping ? 'cursor-pointer' : ''}`}
-                >
-                  <p className="text-[11px] font-semibold text-[#9C978E] leading-tight">
-                    {line.speaker === 'person' ? person.name : 'Você'}
-                  </p>
-                  <p
-                    className="text-sm text-[#F4F1EA] leading-relaxed break-words"
-                    aria-label={isLatestPersonLine ? line.text : undefined}
-                  >
-                    {isLatestPersonLine ? line.text.slice(0, typedCount) : line.text}
-                    {isLatestPersonLine && (
-                      <span
-                        aria-hidden="true"
-                        className={`inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-[#D4AF37] ${
-                          isTyping ? 'animate-cursor-blink' : 'opacity-0'
-                        }`}
-                      />
-                    )}
-                  </p>
-                </div>
-              );
-            })}
+        {/* Caixa de diálogo embaixo, fala letra por letra */}
+        <div className="relative w-full text-left bg-[#121013] border-t border-[#D4AF37]/35 p-4 sm:p-5 space-y-3">
+          {lastPlayerLine && (
+            <p className="text-[11px] italic text-[#9C978E] leading-relaxed break-words">
+              Você: {lastPlayerLine}
+            </p>
+          )}
+          <div
+            data-testid="conversation-typing-line"
+            onClick={isTyping ? completeTypingNow : undefined}
+            className={isTyping ? 'cursor-pointer' : undefined}
+          >
+            <p
+              className="min-h-[68px] text-sm text-[#F4F1EA] leading-relaxed font-medium break-words"
+              aria-label={latestPersonLine}
+            >
+              {latestPersonLine.slice(0, typedCount)}
+              <span
+                aria-hidden="true"
+                className={`inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-[#D4AF37] ${
+                  isTyping ? 'animate-cursor-blink' : 'opacity-0'
+                }`}
+              />
+            </p>
           </div>
 
           {!closingLine ? (
-            <div className="space-y-2" data-testid="conversation-choices">
+            <div className="space-y-2 pt-1" data-testid="conversation-choices">
               {step.choices.map((choice) => (
                 <button
                   key={choice.id}

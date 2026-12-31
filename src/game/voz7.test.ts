@@ -205,7 +205,7 @@ test('sétima rodada: julgamento obrigatório força Jurídico e inativa o resto
 test('sétima rodada: conversa de romance e amizade com texto letra por letra igual ao juiz', () => {
   const conversation = read('src/components/ConversationModal.tsx');
   assert.ok(conversation.includes('Animação letra por letra na fala da pessoa, igual à fala do juiz'));
-  assert.ok(conversation.includes('line.text.slice(0, typedCount)'));
+  assert.ok(conversation.includes('latestPersonLine.slice(0, typedCount)'));
   assert.ok(conversation.includes('animate-cursor-blink'));
   assert.ok(conversation.includes('completeTypingNow'));
   assert.ok(conversation.includes('disabled={isTyping}'));

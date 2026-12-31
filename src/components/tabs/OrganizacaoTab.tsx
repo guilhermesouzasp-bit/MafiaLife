@@ -913,7 +913,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                       data-testid={`org-history-panel-${org.id}`}
                       className="rounded-lg border border-[#D4AF37]/30 bg-[#0D0D12] p-4 space-y-2.5 text-xs leading-relaxed"
                     >
-                      <div className="font-display text-sm font-bold text-[#D4AF37]">
+                      <div className="org-history-headline font-display text-sm font-bold text-[#D4AF37] leading-snug">
                         {history.headline}
                       </div>
                       <div className="space-y-1">
