@@ -95,13 +95,6 @@ import {
 } from './minigames';
 import { tickStoryArcs } from './storyArcs';
 import {
-  deriveConsequencesFromEvent,
-  ensureConsequences,
-  scheduleFamilyMurderSuspicion,
-  seedMonthlyConsequences,
-  tickConsequences,
-} from './consequences';
-import {
   calculateLifestyleStatus,
   createInitialDynasty,
   createInitialPoliticalContacts,
@@ -2340,8 +2333,6 @@ export function createNewLife(
   const state: GameState = {
     lifeId: uid('life', rng),
     version: 11,
-    consequences: [],
-    consequencesResolved: 0,
     extortionProtections: [],
     fortnightsElapsed: 0,
     roundNumber: 1,
@@ -2976,7 +2967,6 @@ export function resolveEventChoice(
   const text = (chosenMethod ? `${targetTag}. ${rawText}` : rawText) + eventTributeNote;
 
   applyEffects(state, effAdjusted, rng);
-  deriveConsequencesFromEvent(state, ev, choice, effAdjusted, failed);
 
   // Advance or complete multi-month story arc if this event belongs to an arc
   if (ev.arcId) {
@@ -4498,15 +4488,6 @@ export function advanceOneMonth(
   const sandboxTick = processSandboxMonth(state, rng);
   if (sandboxTick.logs.length > 0) {
     logs.push(...sandboxTick.logs);
-  }
-
-  // 6b. Repercussões: o mundo cobra o que ficou pendente e novas pressões
-  // (calor policial, rival, Família e casa) viram ameaças com prazo.
-  if (state.character.alive) {
-    logs.push(...tickConsequences(state));
-    if (state.character.alive) {
-      logs.push(...seedMonthlyConsequences(state));
-    }
   }
 
   if (!state.character.alive) {
@@ -8384,18 +8365,6 @@ export function performRelationshipAction(
         if (state.membership) {
           addMafiaNotoriety(state, 4);
         }
-        // Matar membro da Família abre repercussão de suspeita em Diplomacia.
-        if (p.mafiaRank || originalRole === 'Membro da Organização') {
-          const rankOrder = ['Associado', 'Soldado', 'Caporegime', 'Subchefe', 'Conselheiro', 'Chefe'];
-          const rankIndex = p.mafiaRank ? rankOrder.indexOf(p.mafiaRank) : 1;
-          scheduleFamilyMurderSuspicion(state, {
-            id: p.id,
-            name: p.name,
-            orgId: p.orgId,
-            rankLabel: p.mafiaRank ? getOrgRankLabel(p.mafiaRank, p.orgId) : undefined,
-            severity: rankIndex >= 2 ? 3 : rankIndex === 1 ? 2 : 1,
-          });
-        }
       }
 
       if (resolved.charge && state.character.age >= 18 && !state.police.fugitive) {
@@ -9998,7 +9967,9 @@ function migrateSaveState(parsed: GameState): GameState {
   }
   ensureOrgReputations(parsed);
   ensureSandboxState(parsed);
-  ensureConsequences(parsed);
+  // Sistema de repercussões removido: saves antigos têm o campo limpo.
+  delete (parsed as unknown as Record<string, unknown>).consequences;
+  delete (parsed as unknown as Record<string, unknown>).consequencesResolved;
   clampAllGameStateBounds(parsed);
   parsed.version = 11;
   return parsed;

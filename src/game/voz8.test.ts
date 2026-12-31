@@ -57,10 +57,9 @@ test('oitava rodada: sirene e porta de cela são gravações reais, sem síntese
   assert.ok(realSounds.length > 100000);
 });
 
-test('oitava rodada: livros simulam texto com glyphs tipo caverna, sem barra cinza', () => {
+test('oitava rodada: livros simulam texto sem barra cinza (letra de mão desde a nona)', () => {
   const livro = read('src/components/minigames/BookReadingModal.tsx');
-  assert.ok(livro.includes('CAVE_GLYPHS'));
-  assert.ok(livro.includes('book-glyph-line'));
+  assert.ok(livro.includes('book-handwriting-line'));
   assert.ok(!livro.includes('h-[4px] rounded-full bg-[#4A3B28]'));
 });
 

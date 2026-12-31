@@ -32,6 +32,14 @@ export interface ConversationScript {
   context: ConversationContext;
   personName: string;
   firstStep: ConversationStep;
+  /** Ambientação da cena casual (amizade/romance): onde se conheceram. */
+  sceneIntro?: string;
+  /** Quem puxou a conversa: a pessoa conhecida ou o jogador. */
+  initiator?: 'person' | 'player';
+  /** Tema casual da conversa. */
+  theme?: string;
+  /** Fala de abertura do jogador, quando é ele quem inicia. */
+  playerOpeningLine?: string;
 }
 
 export interface ConversationOutcome {
@@ -390,6 +398,119 @@ function closingChoices(
   };
 }
 
+
+/**
+ * Cenas casuais de amizade e romance: duas pessoas se conhecendo na vida
+ * real, num lugar comum, conversando sobre temas do dia a dia. Existem dois
+ * tipos de cena — a pessoa conhecida puxa a conversa ou o jogador puxa.
+ */
+interface CasualScene {
+  intro: string;
+  initiator: 'person' | 'player';
+  theme: string;
+  opening: string;
+  playerOpeningLine?: string;
+  warm: string;
+  curious: string;
+  distant: string;
+}
+
+function casualScene(
+  person: Pick<RelationshipPerson, 'name' | 'gender'>,
+  context: 'romance' | 'friendship',
+  rng: () => number
+): CasualScene {
+  const nome = firstName(person.name);
+  const mulher = person.gender === 'F';
+  const venues = [
+    { place: 'um bar do bairro', detail: 'o movimento estava tranquilo e a música, baixa' },
+    { place: 'um café perto da praça', detail: 'o cheiro de café tomava a rua' },
+    { place: 'praça central', detail: 'o fim de tarde estava bonito' },
+    { place: 'uma livraria antiga', detail: 'você folheava um livro sem pressa' },
+    { place: 'um restaurante pequeno', detail: 'quase todas as mesas estavam ocupadas' },
+    { place: 'uma festa de bairro', detail: 'a vizinhança inteira parecia estar lá' },
+  ];
+  const venue = venues[Math.floor(rng() * venues.length)];
+  const intro =
+    context === 'romance'
+      ? `Você foi ${venue.place.startsWith('praça') ? 'à' : 'a'} ${venue.place}, onde ${venue.detail}, e conheceu ${nome}.`
+      : `Você passou ${venue.place.startsWith('praça') ? 'pela' : 'por'} ${venue.place}, onde ${venue.detail}, e conheceu ${nome}.`;
+  const initiator: 'person' | 'player' = rng() < 0.5 ? 'person' : 'player';
+
+  const themes: Array<Omit<CasualScene, 'intro' | 'initiator'>> = [
+    {
+      theme: 'como você está',
+      opening: mulher
+        ? `Oi, eu sou ${nome}. Como você está? Parece que o dia foi longo para todo mundo hoje.`
+        : `E aí, eu sou ${nome}. Como você está? O dia foi puxado, né?`,
+      playerOpeningLine: 'Oi, como você está? Posso sentar aqui um pouco?',
+      warm: 'Estou bem, melhor agora com uma boa conversa. E você?',
+      curious: 'Estou bem. E você, vem sempre aqui?',
+      distant: 'Estou bem. Só passei rapidinho.',
+    },
+    {
+      theme: 'uma bebida',
+      opening: `Boa noite, sou ${nome}. Você quer uma bebida? Eu estava mesmo querendo companhia.`,
+      playerOpeningLine: 'Boa noite. Você quer uma bebida? Pago a primeira.',
+      warm: 'Aceito. E a próxima é por minha conta.',
+      curious: 'Aceito. O que você costuma pedir aqui?',
+      distant: 'Obrigado, mas já estou de saída.',
+    },
+    {
+      theme: 'negócios e trabalho',
+      opening: `Prazer, ${nome}. E você, trabalha com o quê aqui em New Nort?`,
+      playerOpeningLine: 'Prazer. Você trabalha aqui por perto? Tenho alguns negócios na região.',
+      warm: 'Trabalho com um pouco de tudo. Negócio bom é o que se faz com gente de confiança.',
+      curious: 'Trabalho por aqui mesmo. E você, o que faz da vida?',
+      distant: 'Prefiro não falar de trabalho hoje.',
+    },
+    {
+      theme: 'a cidade',
+      opening: `Sou ${nome}. Você é daqui de New Nort mesmo ou chegou há pouco tempo?`,
+      playerOpeningLine: 'Você é daqui de New Nort? Seu rosto não me é estranho.',
+      warm: 'Nasci e fui criado aqui. Conheço cada rua desta cidade.',
+      curious: 'Sou daqui sim. E você, mora em que parte da cidade?',
+      distant: 'Sou daqui. Mas agora preciso ir.',
+    },
+    {
+      theme: 'música',
+      opening: mulher
+        ? `Oi, ${nome}. Essa música que está tocando é das minhas favoritas. Você gosta?`
+        : `E aí, ${nome}. Essa música é boa demais, né? Você conhece quem canta?`,
+      playerOpeningLine: 'Essa música é muito boa. Você vem aqui por causa dela também?',
+      warm: 'Gosto muito. Música boa e conversa boa combinam demais.',
+      curious: 'Conheço sim. Que tipo de música você costuma ouvir?',
+      distant: 'Nem reparei na música, para falar a verdade.',
+    },
+    {
+      theme: 'o fim de semana',
+      opening: `Prazer, ${nome}. E aí, o que você costuma fazer no fim de semana por aqui?`,
+      playerOpeningLine: 'E aí, o que você costuma fazer no fim de semana em New Nort?',
+      warm: 'Gosto de sair, ver gente, aproveitar a cidade. E você?',
+      curious: 'Depende da semana. Você tem algum lugar favorito?',
+      distant: 'Quase nada. Fico mais em casa.',
+    },
+  ];
+  const theme = themes[Math.floor(rng() * themes.length)];
+
+  if (initiator === 'player') {
+    const response = mulher
+      ? `Oi, prazer. Eu sou ${nome}. Senta aqui, estava mesmo querendo conversar com alguém.`
+      : `E aí, prazer. Eu sou ${nome}. Senta aí, boa conversa nunca é demais.`;
+    return {
+      intro,
+      initiator,
+      theme: theme.theme,
+      opening: response,
+      playerOpeningLine: theme.playerOpeningLine,
+      warm: theme.warm,
+      curious: theme.curious,
+      distant: theme.distant,
+    };
+  }
+  return { intro, initiator, ...theme, playerOpeningLine: undefined };
+}
+
 /**
  * Monta a conversa em duas trocas: fala de abertura, três escolhas de
  * resposta, réplica da pessoa e três escolhas finais com o encerramento.
@@ -400,7 +521,15 @@ export function buildConversation(
   rng: () => number = Math.random
 ): ConversationScript {
   const lines = lineSet(person, context);
-  const first = playerChoices(person, context);
+  const kindForScene = conversationPersonKind(person);
+  const scene =
+    (context === 'romance' && kindForScene !== 'partner') ||
+    (context === 'friendship' && kindForScene !== 'friend')
+      ? casualScene(person, context, rng)
+      : null;
+  const first = scene
+    ? { warm: scene.warm, curious: scene.curious, distant: scene.distant }
+    : playerChoices(person, context);
   const last = closingChoices(person, context);
   const kind = conversationPersonKind(person);
   const cupula = Boolean(person.mafiaRank && LEADERSHIP_RANKS.has(person.mafiaRank));
@@ -438,8 +567,12 @@ export function buildConversation(
   return {
     context,
     personName: person.name,
+    sceneIntro: scene?.intro,
+    initiator: scene?.initiator,
+    theme: scene?.theme,
+    playerOpeningLine: scene?.playerOpeningLine,
     firstStep: {
-      line: pick(lines.opening, rng),
+      line: scene ? scene.opening : pick(lines.opening, rng),
       choices: [
         {
           id: 'warm',

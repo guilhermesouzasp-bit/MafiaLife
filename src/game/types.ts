@@ -1106,40 +1106,6 @@ export interface SandboxState {
   lastHabitLogRound: number;
 }
 
-export type ConsequenceKind =
-  | 'investigacao'
-  | 'testemunha'
-  | 'retaliacao'
-  | 'confianca_org'
-  | 'suspeita_morte'
-  | 'familia';
-
-export type ConsequenceActionId = 'pagar' | 'intimidar' | 'sumir' | 'encarar';
-
-/**
- * Repercussão persistente: o mundo lembra de uma ação/pressão e cobra depois.
- * Fica visível ao jogador em Família, na área de Repercussões, com prazo, para ele mitigar antes do golpe.
- */
-export interface PendingConsequence {
-  id: string;
-  kind: ConsequenceKind;
-  title: string;
-  /** Aviso em linguagem de jogador: o que está se formando e por quê. */
-  description: string;
-  /** De onde veio (evento, calor policial, território...). */
-  sourceLabel: string;
-  severity: 1 | 2 | 3;
-  monthsLeft: number;
-  createdRound: number;
-  /** Custo base da mitigação paga (advogado, tributo, acordo, apoio). */
-  mitigationCost: number;
-  orgId?: string;
-  territoryId?: string;
-  relationshipId?: string;
-  /** Quantas vezes o jogador já adiou sumindo (máx. 2). */
-  delayedCount?: number;
-}
-
 /** Personalidade do dono de comércio alvo de extorsão. */
 export type ExtortionOwnerPersonality =
   | 'medroso'
@@ -1237,10 +1203,6 @@ export interface GameState {
   schoolClass?: SchoolClassState;
   currentSituationSummary: string;
   actionsTakenThisYear: number;
-  /** Repercussões ativas que vão cobrar o jogador em rodadas futuras */
-  consequences?: PendingConsequence[];
-  /** Total de repercussões já resolvidas/encaradas nesta vida */
-  consequencesResolved?: number;
   /** Proteções recorrentes de comércios extorquidos (ausente em saves antigos) */
   extortionProtections?: ExtortionProtection[];
 }

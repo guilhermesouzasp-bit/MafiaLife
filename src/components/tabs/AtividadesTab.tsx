@@ -1394,7 +1394,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                 <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#E4E0D8] whitespace-nowrap">Mesa de Dados</span>
-                    <span className="font-mono-num text-xs font-bold text-emerald-400 whitespace-nowrap">
+                    <span className="font-mono-num text-xs font-bold text-[#D4AF37] whitespace-nowrap" data-testid="casino-dice-prize-label">
                       Prêmio em Dobro
                     </span>
                   </div>
@@ -1412,7 +1412,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                 <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#E4E0D8] whitespace-nowrap">Roleta Europeia</span>
-                    <span className="font-mono-num text-xs font-bold text-emerald-400 whitespace-nowrap">
+                    <span className="font-mono-num text-xs font-bold text-[#EF4444] whitespace-nowrap" data-testid="casino-roulette-prize-label">
                       Retorno em Dobro
                     </span>
                   </div>
@@ -1430,7 +1430,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                 <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#E4E0D8] whitespace-nowrap">Caça-Níquel</span>
-                    <span className="font-mono-num text-xs font-bold text-emerald-400 whitespace-nowrap">
+                    <span className="font-mono-num text-xs font-bold text-[#14B8A6] whitespace-nowrap" data-testid="casino-slot-prize-label">
                       Trinca Premiada
                     </span>
                   </div>

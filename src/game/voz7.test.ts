@@ -105,7 +105,7 @@ test('sétima rodada: prazo da fiança curto e bônus de defesa só com símbolo
 
 test('sétima rodada: Diplomacia sem conflitos/confiança/risco, Outras Famílias fora da Hierarquia', () => {
   const organizacao = read('src/components/tabs/OrganizacaoTab.tsx');
-  assert.ok(organizacao.includes("orgSubTab === 'repercussoes'"));
+  assert.ok(organizacao.includes("orgSubTab === 'diplomacia'"));
   assert.ok(!organizacao.includes("orgSubTab === 'hierarquia') && ("));
   assert.ok(organizacao.includes('Outras Famílias de New Nort'));
   assert.ok(!organizacao.includes('Relação:'));
@@ -113,10 +113,6 @@ test('sétima rodada: Diplomacia sem conflitos/confiança/risco, Outras Família
   assert.ok(!organizacao.includes('Hostil'));
   const ficha = read('src/components/CharacterSheetModal.tsx');
   assert.ok(!ficha.includes('Diplomacia</span>'));
-  const consequences = read('src/game/consequences.ts');
-  assert.ok(consequences.includes("if (input.kind === 'confianca_org') return null;"));
-  assert.ok(consequences.includes("c.kind !== 'confianca_org'"));
-  assert.ok(consequences.includes('suspeita_morte'));
 });
 
 test('sétima rodada: ganho verde, perda vermelha e reputação ganha dourada', () => {
@@ -146,7 +142,7 @@ test('sétima rodada: sirene só preso no crime, porta de cela no condenado e si
   assert.ok(app.includes('playPrisonCellDoor()'));
   const sound = read('src/game/sound.ts');
   assert.ok(sound.includes('export function playPrisonCellDoor'));
-  assert.ok(sound.includes('[0, 0.32, 0.64]'));
+  assert.ok(sound.includes('BOXING_BELL_REAL_DATA_URI'));
   const boxing = read('src/components/minigames/BoxingMinigameModal.tsx');
   assert.ok(boxing.includes('playBoxingBell()'));
 });

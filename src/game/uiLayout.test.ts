@@ -177,7 +177,7 @@ test('quinta rodada: fiança, advogados com setas, penitenciária, roleta, caça
 
   const organizacao = read('src/components/tabs/OrganizacaoTab.tsx');
   assert.ok(organizacao.includes("label: 'Diplomacia'"));
-  assert.ok(organizacao.includes('<RepercussionsPanel'));
+  assert.ok(!organizacao.includes('RepercussionsPanel'));
   assert.ok(!organizacao.includes('declare_war'));
   const sandbox = read('src/game/sandbox.ts');
   assert.ok(sandbox.includes('export const DIPLOMACY_ENABLED = false'));

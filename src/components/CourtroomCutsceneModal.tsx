@@ -111,9 +111,10 @@ export const CourtroomCutsceneModal: React.FC<CourtroomCutsceneModalProps> = ({
   const isLastLine = lineIndex >= lines.length - 1;
   const isVerdictLine = data.acquitted ? lineIndex === 2 : lineIndex === 1;
 
-  // Trigger gavel sound + animation on opening and on the verdict line
+  // Martelo real só quando o juiz decreta a pena (linha do veredito),
+  // nunca no clique em Aceitar Sentença, para não misturar com a cela.
   useEffect(() => {
-    if (lineIndex === 0 || isVerdictLine) {
+    if (isVerdictLine) {
       setGavelStrikeKey((k) => k + 1);
       playGavelStrike();
     }
@@ -159,7 +160,6 @@ export const CourtroomCutsceneModal: React.FC<CourtroomCutsceneModalProps> = ({
       setLineIndex((i) => i + 1);
       return;
     }
-    playGavelStrike();
     onFinish();
   };
 

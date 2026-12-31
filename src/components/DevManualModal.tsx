@@ -331,12 +331,17 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   </li>
                   <li>
                     <strong>Sistemas removidos:</strong> Educação, faculdades, carreiras profissionais,
-                    o empréstimo com agiota e a repercussão de cobrança foram removidos do jogo.
+                    o empréstimo com agiota e todo o sistema de repercussões foram removidos do jogo.
                     Também foram removidos a opção de abandonar a família e a opção de extraviar
                     dossiê do Jurídico.
                   </li>
                   <li>
-                    <strong>Diplomacia na Família:</strong> As ameaças com prazo ficam na Diplomacia, no menu Família.
+                    <strong>Créditos de som:</strong> Sino de boxe: "Boxing Bell.wav" por Benboncan
+                    (Freesound), licença Creative Commons Attribution 4.0. Sirene, porta de cela e
+                    martelo do juiz são gravações reais livres.
+                  </li>
+                  <li>
+                    <strong>Diplomacia na Família:</strong> As outras famílias de New Nort ficam na Diplomacia, no menu Família.
                     A diplomacia entre famílias, as guerras de rua, a investigação interna e a segurança pessoal com
                     guarda-costas estão desativadas por enquanto.
                   </li>
@@ -576,7 +581,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     viver uma vida de mafioso dentro da Família.
                   </li>
                   <li>
-                    As ameaças com prazo ficam na <strong>Diplomacia</strong>, no menu Família. A investigação interna, a
+                    As outras famílias ficam na <strong>Diplomacia</strong>, no menu Família. A investigação interna, a
                     diplomacia entre famílias e as guerras de rua estão desativadas por enquanto.
                   </li>
                 </ul>

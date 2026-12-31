@@ -444,7 +444,7 @@ export function summarizeSafeCrack(
       payoutMultiplier: 0,
       suspicionMultiplier: 1.5,
       grade: 'alarme',
-      summaryText: 'O tempo de 6 segundos esgotou! A patrulha cercou o cofre e prendeu você em flagrante.',
+      summaryText: 'A patrulha cercou o cofre e prendeu você em flagrante.',
       caughtByPolice: true,
     };
   }

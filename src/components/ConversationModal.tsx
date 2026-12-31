@@ -57,12 +57,17 @@ export const ConversationModal: React.FC<ConversationModalProps> = ({
     [person, context]
   );
   const [step, setStep] = useState<ConversationStep>(script.firstStep);
-  const [history, setHistory] = useState<Array<{ speaker: 'person' | 'player'; text: string }>>([
-    { speaker: 'person', text: script.firstStep.line },
-  ]);
+  const [history, setHistory] = useState<Array<{ speaker: 'person' | 'player'; text: string }>>(
+    script.playerOpeningLine
+      ? [
+          { speaker: 'player', text: script.playerOpeningLine },
+          { speaker: 'person', text: script.firstStep.line },
+        ]
+      : [{ speaker: 'person', text: script.firstStep.line }]
+  );
   const [deltas, setDeltas] = useState({ relation: 0, trust: 0 });
   const [closingLine, setClosingLine] = useState<string | null>(null);
-  const started = history.length > 1;
+  const started = history.length > (script.playerOpeningLine ? 2 : 1);
 
   // Animação letra por letra na fala da pessoa, igual à fala do juiz.
   const latestPersonLine = [...history].reverse().find((line) => line.speaker === 'person')?.text ?? '';
@@ -175,6 +180,14 @@ export const ConversationModal: React.FC<ConversationModalProps> = ({
 
         {/* Caixa de diálogo embaixo, fala letra por letra */}
         <div className="relative w-full text-left bg-[#121013] border-t border-[#D4AF37]/35 p-4 sm:p-5 space-y-3">
+          {script.sceneIntro && (
+            <p
+              data-testid="conversation-scene-intro"
+              className="text-[11px] italic text-[#C8C3BA] leading-relaxed break-words border-l-2 border-[#D4AF37]/50 pl-2.5"
+            >
+              {script.sceneIntro}
+            </p>
+          )}
           {lastPlayerLine && (
             <p className="text-[11px] italic text-[#9C978E] leading-relaxed break-words">
               Você: {lastPlayerLine}

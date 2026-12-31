@@ -2326,7 +2326,7 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
                   data-testid="boxing-timer"
                   className="font-mono-num text-sm font-black text-[#D4AF37] leading-none"
                 >
-                  {timeLeft} segundos
+                  {timeLeft}s
                 </div>
                 {combo >= 2 && (
                   <div className="text-[9px] font-bold text-amber-300 mt-0.5">

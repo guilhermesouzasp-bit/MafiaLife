@@ -49,8 +49,6 @@ import {
   selectSavedGame,
 } from './game/engine';
 import { BoxingMatchOutcome, getGymStrengthInfo, isNavTabVisibleForAge } from './game/minigames';
-import { performConsequenceAction } from './game/consequences';
-import type { ConsequenceActionId } from './game/types';
 import { performPrisonExtraAction, travelToNewNortDistrict } from './game/sandbox';
 import {
   isSoundMuted,
@@ -206,7 +204,7 @@ export default function App() {
   } | null>(null);
 
   const prevAliveStateRef = useRef<{ id: string; alive: boolean } | null>(null);
-  const prevImprisonedRef = useRef<{ id: string; imprisoned: boolean; prisonDays: number } | null>(null);
+  const prevImprisonedRef = useRef<{ id: string; imprisoned: boolean; prisonDays: number; detained: boolean } | null>(null);
   const attrDeltaTimerRef = useRef<number | null>(null);
   const cashPulseTimerRef = useRef<number | null>(null);
   const activityClockTimerRef = useRef<number | null>(null);
@@ -235,10 +233,15 @@ export default function App() {
     const arrestedCommittingCrime = Boolean(
       activeCase?.detainedAwaitingTrial || activeCase?.mandatoryTrial || activeCase?.caughtInTheAct,
     );
-    if (prevImp && prevImp.id === charKey && !prevImp.imprisoned && isImprisoned) {
-      // Preso cometendo crime: sirene. Condenado/cumprindo pena: porta de cela.
-      if (arrestedCommittingCrime) playPoliceSiren();
-      else playPrisonCellDoor();
+    if (
+      prevImp && prevImp.id === charKey && arrestedCommittingCrime &&
+      !prevImp.detained && (isImprisoned || activeCase?.detainedAwaitingTrial)
+    ) {
+      // Preso cometendo crime (flagrante ou fiança revogada): sirene real.
+      playPoliceSiren();
+    } else if (prevImp && prevImp.id === charKey && !prevImp.imprisoned && isImprisoned) {
+      // Condenado/cumprindo pena: porta de cela.
+      playPrisonCellDoor();
     } else if (
       prevImp && prevImp.id === charKey && prevImp.imprisoned && isImprisoned &&
       prevImp.prisonDays <= 0 && prisonDays > 0
@@ -248,7 +251,7 @@ export default function App() {
     } else if (!isImprisoned && prevImp?.imprisoned) {
       stopPoliceSiren();
     }
-    prevImprisonedRef.current = { id: charKey, imprisoned: isImprisoned, prisonDays };
+    prevImprisonedRef.current = { id: charKey, imprisoned: isImprisoned, prisonDays, detained: arrestedCommittingCrime };
   }, [gameState]);
 
   // Support ?autostart=1 for immediate play entry
@@ -589,18 +592,6 @@ export default function App() {
     }
   }, [gameState, triggerDeltaEffects]);
 
-  const handleConsequenceAction = useCallback(
-    (consequenceId: string, action: ConsequenceActionId) => {
-      if (!gameState) return;
-      const res = performConsequenceAction(gameState, consequenceId, action);
-      setGameState(res.nextState);
-      triggerDeltaEffects(gameState, res.nextState);
-      if (res.success) playUiClick();
-      else playError();
-      notifyForResult(res.nextState, res.message, res.success);
-    },
-    [gameState, notifyForResult, triggerDeltaEffects]
-  );
 
   const handleChooseMafia = useCallback(
     (orgId: string) => {
@@ -1117,7 +1108,6 @@ export default function App() {
                   playModalOpen();
                   setShowProfileModal(true);
                 }}
-                onConsequenceAction={handleConsequenceAction}
                 onInteractMember={(act) => {
                   const res = performRelationshipAction(gameState, act);
                   setGameState(res.nextState);

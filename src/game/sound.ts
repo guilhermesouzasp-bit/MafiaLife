@@ -1,5 +1,10 @@
 import { assetPath } from './assetPath';
-import { POLICE_SIREN_REAL_DATA_URI, PRISON_CELL_DOOR_REAL_DATA_URI } from './realSounds';
+import {
+  BOXING_BELL_REAL_DATA_URI,
+  JUDGE_GAVEL_REAL_DATA_URI,
+  POLICE_SIREN_REAL_DATA_URI,
+  PRISON_CELL_DOOR_REAL_DATA_URI,
+} from './realSounds';
 const SOUND_MUTE_KEY = 'mafia_life_sound_muted_v1';
 const SOUND_AMBIENCE_KEY = 'mafia_life_sound_ambience_v1';
 
@@ -370,37 +375,55 @@ export function playCrimeAction(): void {
 }
 
 // Sons reais da vida real (gravações livres), sem síntese fictícia.
-const POLICE_SIREN_AUDIO_SRC = POLICE_SIREN_REAL_DATA_URI;
-const PRISON_CELL_DOOR_AUDIO_SRC = PRISON_CELL_DOOR_REAL_DATA_URI;
-
-let policeSirenAudio: HTMLAudioElement | null = null;
+// Tocam pelo AudioContext compartilhado, decodificando a gravação embutida:
+// o elemento <audio> com data URI gigante falhava em silêncio no celular
+// (a sirene não tocava), enquanto o contexto já destravado pelos outros
+// sons do jogo reproduz a gravação de verdade.
+const realSoundBuffers = new Map<string, Promise<AudioBuffer | null>>();
+let policeSirenSource: AudioBufferSourceNode | null = null;
 let policeSirenStopTimer: number | null = null;
-let prisonCellDoorAudio: HTMLAudioElement | null = null;
 
-function playRealAudioFile(
-  current: HTMLAudioElement | null,
+function decodeRealSound(src: string): Promise<AudioBuffer | null> {
+  const cached = realSoundBuffers.get(src);
+  if (cached) return cached;
+  const promise = (async (): Promise<AudioBuffer | null> => {
+    const ctx = getAudioContext();
+    if (!ctx) return null;
+    try {
+      const base64 = src.slice(src.indexOf(',') + 1);
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      return await ctx.decodeAudioData(bytes.buffer.slice(0) as ArrayBuffer);
+    } catch {
+      return null;
+    }
+  })();
+  realSoundBuffers.set(src, promise);
+  return promise;
+}
+
+async function playRealSound(
   src: string,
   volume: number
-): HTMLAudioElement | null {
-  if (typeof Audio === 'undefined') return current;
+): Promise<AudioBufferSourceNode | null> {
+  if (isSoundMuted()) return null;
+  const ctx = getAudioContext();
+  if (!ctx) return null;
+  const buffer = await decodeRealSound(src);
+  if (!buffer || isSoundMuted()) return null;
   try {
-    const audio = current ?? new Audio(src);
-    audio.preload = 'auto';
-    audio.loop = false;
-    audio.volume = volume;
-    try {
-      if (audio.readyState > 0) audio.currentTime = 0;
-      else audio.load();
-    } catch {
-      // Ignore seek error before metadata loads
-    }
-    const playPromise = audio.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {});
-    }
-    return audio;
+    if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+    source.connect(gain);
+    gain.connect(ctx.destination);
+    source.start();
+    return source;
   } catch {
-    return current;
+    return null;
   }
 }
 
@@ -410,21 +433,42 @@ export function stopPoliceSiren(): void {
     window.clearTimeout(policeSirenStopTimer);
     policeSirenStopTimer = null;
   }
-  if (!policeSirenAudio) return;
+  if (!policeSirenSource) return;
   try {
-    policeSirenAudio.pause();
-    policeSirenAudio.currentTime = 0;
+    policeSirenSource.stop();
   } catch {
     // Ignore audio teardown errors
   }
+  policeSirenSource = null;
 }
 
 /** Sirene policial real, só quando o jogador é preso cometendo crime. */
 export function playPoliceSiren(): void {
   if (isSoundMuted() || typeof window === 'undefined') return;
   stopPoliceSiren();
-  policeSirenAudio = playRealAudioFile(policeSirenAudio, POLICE_SIREN_AUDIO_SRC, 0.5);
+  void playRealSound(POLICE_SIREN_REAL_DATA_URI, 0.9).then((source) => {
+    policeSirenSource = source;
+  });
   policeSirenStopTimer = window.setTimeout(stopPoliceSiren, 6500);
+}
+
+/** Porta de cela real fechando: condenação no Jurídico, sem sirene. */
+export function playPrisonCellDoor(): void {
+  if (isSoundMuted() || typeof window === 'undefined') return;
+  stopPoliceSiren();
+  void playRealSound(PRISON_CELL_DOOR_REAL_DATA_URI, 0.95);
+}
+
+/** Martelo de juiz real, quando o juiz decreta a pena. */
+export function playJudgeGavel(): void {
+  if (isSoundMuted() || typeof window === 'undefined') return;
+  void playRealSound(JUDGE_GAVEL_REAL_DATA_URI, 0.95);
+}
+
+/** Sino de boxe real de fim de luta, ganhando ou perdendo. */
+export function playBoxingBellReal(): void {
+  if (isSoundMuted() || typeof window === 'undefined') return;
+  void playRealSound(BOXING_BELL_REAL_DATA_URI, 0.95);
 }
 
 /** Dramatic event popup chord (D minor noir sting) */
@@ -560,22 +604,9 @@ export function playBoxingBlock(): void {
   playTone(160, 0.06, { type: 'sine', volume: 0.045, endFreq: 110, filterFreq: 600 });
 }
 
-/** Classic brass boxing ring bell */
+/** Sino de boxe: gravação real de sino de luta de verdade. */
 export function playBoxingBell(): void {
-  if (isSoundMuted()) return;
-  // Sino do ringue: três batidas de ferro, ganhando ou perdendo a luta.
-  for (const delay of [0, 0.32, 0.64]) {
-    playTone(880, 0.45, { type: 'sine', volume: 0.06, delay, endFreq: 872 });
-    playTone(1320, 0.35, { type: 'triangle', volume: 0.036, delay: delay + 0.01, endFreq: 1310, filterFreq: 2600 });
-    playTone(1760, 0.28, { type: 'sine', volume: 0.02, delay: delay + 0.02 });
-  }
-}
-
-/** Porta de cela real fechando: condenação no Jurídico, sem sirene. */
-export function playPrisonCellDoor(): void {
-  if (isSoundMuted() || typeof window === 'undefined') return;
-  stopPoliceSiren();
-  prisonCellDoorAudio = playRealAudioFile(prisonCellDoorAudio, PRISON_CELL_DOOR_AUDIO_SRC, 0.65);
+  playBoxingBellReal();
 }
 
 /** Realistic ivory casino die impact on wool felt over mahogany table */
@@ -1124,9 +1155,7 @@ export function playActivitySound(activityType: string): void {
 }
 
 /** Wooden courtroom gavel strike sound for trials and sentences */
+/** Martelo do juiz: gravação real, ao decretar a pena. */
 export function playGavelStrike(): void {
-  if (isSoundMuted()) return;
-  playTone(170, 0.14, { type: 'triangle', volume: 0.22, endFreq: 52, attack: 0.004 });
-  playTone(620, 0.045, { type: 'square', volume: 0.06, endFreq: 190, attack: 0.002, filterFreq: 1200 });
-  playTone(165, 0.12, { type: 'triangle', volume: 0.16, endFreq: 48, delay: 0.19, attack: 0.004 });
+  playJudgeGavel();
 }

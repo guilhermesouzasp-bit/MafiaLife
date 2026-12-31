@@ -45,7 +45,6 @@ import { playUiClick } from '../../game/sound';
 import {
   AssaultMethodId,
   BodyPartId,
-  ConsequenceActionId,
   GameState,
   KillMethodId,
   MafiaRank,
@@ -59,7 +58,6 @@ import { KillMethodModal } from '../KillMethodModal';
 import { MediaThumb } from '../MediaThumb';
 import { OrgFlag } from '../OrgFlag';
 import { NpcInteractionModal } from '../NpcInteractionModal';
-import { RepercussionsPanel } from '../RepercussionsPanel';
 
 const ORG_SUBTAB_OPTIONS: Array<{
   id: OrgSubTab;
@@ -68,7 +66,7 @@ const ORG_SUBTAB_OPTIONS: Array<{
 }> = [
   { id: 'resumo', label: 'Resumo', icon: Shield },
   { id: 'hierarquia', label: 'Hierarquia', icon: Network },
-  { id: 'repercussoes', label: 'Diplomacia', icon: AlertTriangle },
+  { id: 'diplomacia', label: 'Diplomacia', icon: AlertTriangle },
 ];
 
 interface OrganizacaoTabProps {
@@ -94,7 +92,6 @@ interface OrganizacaoTabProps {
           killMethod?: KillMethodId;
         }
   ) => void;
-  onConsequenceAction?: (consequenceId: string, action: ConsequenceActionId) => void;
   onInteractMember?: (action: {
     type: NpcInteractionAction;
     personId: string;
@@ -108,7 +105,7 @@ interface OrganizacaoTabProps {
   }) => { success: boolean; message: string; feedback?: NpcInteractionFeedback };
 }
 
-type OrgSubTab = 'resumo' | 'hierarquia' | 'repercussoes';
+type OrgSubTab = 'resumo' | 'hierarquia' | 'diplomacia';
 
 export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
   state,
@@ -116,7 +113,6 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
   onSelectMember,
   onOpenPlayerProfile,
   onOrgAction,
-  onConsequenceAction,
   onInteractMember,
 }) => {
   const [orgSubTab, setOrgSubTab] = useState<OrgSubTab>('resumo');
@@ -499,7 +495,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#121216] via-[#121216]/75 to-transparent" />
             <div className="relative z-10 w-full pt-10 sm:pt-12 pb-4 px-4 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
-              <div className="min-w-0">
+                    <div className="min-w-0">
                 <div
                   data-testid="active-affiliation-label"
                   className="text-xs text-[#D4AF37] font-medium"
@@ -540,15 +536,12 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
           </div>
 
           <div className="p-5 sm:p-6 space-y-5">
-            <div
-              data-testid="familia-info-card"
-              className="rounded-lg border border-white/8 bg-[#15151B]/75 px-3.5 py-2.5 space-y-2"
-            >
+            <div data-testid="familia-info-card">
               {(() => {
                 const effLeader = getEffectiveOrgLeader(currentOrg, state);
                 return (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                    <div className="min-w-0">
+                  <div className="grid grid-cols-2 gap-2.5 text-xs" data-testid="familia-info-grid">
+                    <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
                       <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Don</span>
                       <button
                         type="button"
@@ -562,15 +555,15 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                         <span>{effLeader.isPlayer ? `${effLeader.name} (Você)` : effLeader.name}</span>
                       </button>
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
                       <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Sede da Família</span>
                       <span className="mt-0.5 block font-semibold text-[#F4F1EA] break-words">{currentOrg.territory}</span>
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
                       <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Membros</span>
                       <span className="mt-0.5 block font-mono-num font-semibold text-[#F4F1EA]">{currentOrg.membersCount} membros</span>
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
                       <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Tributo da Família</span>
                       <span
                         data-testid="mafia-tribute-badge"
@@ -579,15 +572,15 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                         30%
                       </span>
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
                       <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Cargo</span>
                       <span data-testid="active-org-rank-label" className="mt-0.5 block font-semibold text-[#D4AF37] break-words">{currentRankLabel}</span>
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
                       <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Ganho por Rodada</span>
                       <span className="mt-0.5 block font-mono-num font-semibold text-emerald-400">+{formatCurrency(Math.round(RANK_REQUIREMENTS[membership.rank].stipend / 12))} por rodada</span>
                     </div>
-                    <div className="min-w-0 sm:col-span-2">
+                    <div className="min-w-0 col-span-2 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
                       <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Descrição da Família</span>
                       <span className="mt-0.5 block text-[#C5C0B8] leading-relaxed break-words">{currentOrg.specialty}</span>
                     </div>
@@ -798,13 +791,8 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
         </section>
       )}
 
-      {/* Diplomacia Sub-tab (ameaças com prazo para reagir) */}
-      {currentOrg && membership && orgSubTab === 'repercussoes' && (
-        <RepercussionsPanel state={state} onConsequenceAction={onConsequenceAction} />
-      )}
-
       {/* Outras Famílias ficam em Diplomacia; sem família, o diretório serve para ingressar */}
-      {(!currentOrg || orgSubTab === 'repercussoes') && (
+      {(!currentOrg || orgSubTab === 'diplomacia') && (
       <section className="space-y-3">
         <div className="rounded-xl border border-white/10 bg-[#121216] px-3.5 py-2.5">
           <h3 className="font-display text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold text-[#F4F1EA]">

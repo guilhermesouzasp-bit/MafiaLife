@@ -44,7 +44,7 @@ const TUTORIAL_STEPS: TutorialStepDef[] = [
     selector: '[data-testid="nav-organizacao"]',
     title: 'Menu da Família',
     description:
-      'Use o seletor de menus para alternar entre Resumo (promoções e notoriedade), Hierarquia (gráfico de comando e rivais) e Diplomacia (ameaças com prazo para reagir).',
+      'Use o seletor de menus para alternar entre Resumo (promoções e notoriedade), Hierarquia (gráfico de comando e rivais) e Diplomacia (as outras famílias de New Nort).',
   },
   {
     id: 'menus',

@@ -1715,9 +1715,9 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                   </label>
                   <p className="text-[11px] text-[#9C978E] leading-relaxed">
                     Segurança pessoal e guarda-costas estão desativados por enquanto, assim como
-                    a diplomacia entre famílias, as guerras de rua e a investigação interna. As ameaças com prazo ficam na Diplomacia, na
+                    a diplomacia entre famílias, as guerras de rua e a investigação interna. As outras famílias ficam na Diplomacia, na
                     Família. Não existe opção de abandonar a família, empréstimo com agiota nem
-                    repercussão de cobrança.
+                    sistema de repercussões.
                   </p>
                 </section>
 

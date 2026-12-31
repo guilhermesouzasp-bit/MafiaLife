@@ -20,38 +20,57 @@ const PAGE_LINES_RIGHT = [88, 94, 80, 92, 86, 95, 76, 89, 82, 70];
 const PAGE_LINES_ALT = [84, 92, 79, 95, 88, 74, 90, 86, 80, 62];
 const FLIP_DURATION_MS = 480;
 
-// Símbolos tipo letra de caverna: só simulam o texto da página, sem leitura.
-const CAVE_GLYPHS = ['ᚠ','ᚢ','ᚦ','ᚨ','ᚱ','ᚲ','ᚷ','ᚹ','ᚺ','ᚾ','ᛁ','ᛃ','ᛇ','ᛈ','ᛉ','ᛋ','ᛏ','ᛒ','ᛖ','ᛗ','ᛚ','ᛜ','ᛞ','ᛟ','⌇','⌁','⍜','⎔','⌖','⍾','⎊','⌬'];
-const glyphLine = (seed: number, widthPercent: number): string => {
+// Escrita à mão ilegível: traços cursivos determinísticos que só simulam o
+// texto da página, sem leitura (letra de mão, como Guilherme pediu).
+const handwritingPath = (seed: number, widthPercent: number): string => {
   let state = (seed * 2654435761) % 4294967296;
   const next = () => {
     state = (state * 1664525 + 1013904223) % 4294967296;
     return state / 4294967296;
   };
-  const words: string[] = [];
-  let total = 0;
-  const target = Math.round(widthPercent / 4.2);
-  while (total < target) {
-    const len = 2 + Math.floor(next() * 5);
-    let word = '';
-    for (let i = 0; i < len; i += 1) word += CAVE_GLYPHS[Math.floor(next() * CAVE_GLYPHS.length)];
-    words.push(word);
-    total += len + 1;
+  const baseY = 7.2;
+  let x = 0.6;
+  let d = `M ${x.toFixed(2)} ${baseY.toFixed(2)}`;
+  const limit = Math.max(18, widthPercent - 1.5);
+  while (x < limit) {
+    // palavra: sequência de humps/loops cursivos ligados, com respiro entre palavras
+    const letters = 2 + Math.floor(next() * 5);
+    for (let i = 0; i < letters && x < limit; i += 1) {
+      const w = 1.7 + next() * 1.8;
+      const tall = next() < 0.22;
+      const h = tall ? 4.6 + next() * 1.6 : 2.1 + next() * 1.7;
+      const dip = next() < 0.14 ? 1.5 : 0;
+      d += ` q ${(w * 0.28).toFixed(2)} ${(-h).toFixed(2)} ${(w * 0.55).toFixed(2)} ${(-h * 0.32).toFixed(2)}`;
+      d += ` q ${(w * 0.3).toFixed(2)} ${(h * 0.55 + dip).toFixed(2)} ${(w * 0.45).toFixed(2)} ${(h * 0.32 - dip).toFixed(2)}`;
+      x += w;
+    }
+    const gap = 1.6 + next() * 1.8;
+    x += gap;
+    if (x < limit) d += ` m ${gap.toFixed(2)} 0`;
   }
-  return words.join(' ');
+  return d;
 };
 const GlyphPageLines: React.FC<{ widths: number[]; seedBase: number }> = ({ widths, seedBase }) => (
   <>
     {widths.map((w, idx) => (
-      <div
+      <svg
         key={`${seedBase}-${idx}`}
         aria-hidden="true"
-        data-testid="book-glyph-line"
-        className="text-[7px] leading-[1.35] tracking-[0.14em] text-[#4A3B28]/55 whitespace-nowrap overflow-hidden select-none"
-        style={{ width: `${w}%` }}
+        data-testid="book-handwriting-line"
+        viewBox="0 0 100 10"
+        preserveAspectRatio="none"
+        className="block h-[9px] select-none"
+        style={{ width: '100%' }}
       >
-        {glyphLine(seedBase + idx * 17, w)}
-      </div>
+        <path
+          d={handwritingPath(seedBase + idx * 17, w)}
+          fill="none"
+          stroke="rgba(74,59,40,0.62)"
+          strokeWidth="0.85"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
     ))}
   </>
 );
@@ -250,7 +269,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                 data-testid="book-open-spread-btn"
                 onClick={handleTurnPage}
                 aria-label={`Virar página (${displayedPage} de ${selectedBook.pages})`}
-                className="relative w-full max-w-[360px] h-[206px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded-lg"
+                className="relative w-full max-w-[360px] h-[228px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded-lg"
                 style={{
                   transformStyle: 'preserve-3d',
                   transform: 'rotateX(16deg) rotateZ(-0.5deg)',
@@ -335,7 +354,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
 
                 {/* Página esquerda base (fixa, com curvatura de lombada) */}
                 <div
-                  className="absolute top-[7px] bottom-[9px] left-[9px] rounded-l-md overflow-hidden p-3.5 pr-4 flex flex-col justify-between text-left"
+                  className="absolute top-[7px] bottom-[13px] left-[9px] rounded-l-md overflow-hidden p-3.5 pr-4 flex flex-col justify-between text-left"
                   style={{
                     width: 'calc(50% - 9px)',
                     background:
@@ -350,11 +369,11 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                       {selectedBook.category}
                     </div>
                     <div className="h-[1px] bg-[#9E8255]/30" />
-                    <div className="space-y-1.5 pt-0.5">
+                    <div className="space-y-1 pt-0.5">
                       <GlyphPageLines widths={PAGE_LINES_LEFT} seedBase={11} />
                     </div>
                   </div>
-                  <div className="flex items-center justify-between pt-1">
+                  <div className="flex items-center justify-between pt-1 pb-1 shrink-0" data-testid="book-page-footer-left">
                     <span className="font-mono-num text-[9px] text-[#7B6649]">
                       {displayedPage > 1 ? displayedPage - 1 : ''}
                     </span>
@@ -366,7 +385,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
 
                 {/* Página direita base (próximo conteúdo visível por baixo da folha que vira) */}
                 <div
-                  className="absolute top-[7px] bottom-[9px] right-[9px] rounded-r-md overflow-hidden p-3.5 pl-4 flex flex-col justify-between text-left"
+                  className="absolute top-[7px] bottom-[13px] right-[9px] rounded-r-md overflow-hidden p-3.5 pl-4 flex flex-col justify-between text-left"
                   style={{
                     width: 'calc(50% - 9px)',
                     background:
@@ -381,11 +400,11 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                       {selectedBook.title}
                     </div>
                     <div className="h-[1px] bg-[#9E8255]/30" />
-                    <div className="space-y-1.5 pt-0.5">
+                    <div className="space-y-1 pt-0.5">
                       <GlyphPageLines widths={(displayedPage % 2 === 0 ? PAGE_LINES_RIGHT : PAGE_LINES_ALT)} seedBase={47} />
                     </div>
                   </div>
-                  <div className="flex items-center justify-end pt-1">
+                  <div className="flex items-center justify-end pt-1 pb-1 shrink-0" data-testid="book-page-footer-right">
                     <span className="font-mono-num text-[9px] text-[#7B6649]">
                       {displayedPage}
                     </span>
@@ -420,7 +439,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                   <div
                     key={leaf.id}
                     data-testid="book-turning-leaf"
-                    className="pointer-events-none absolute top-[7px] bottom-[9px] right-[9px]"
+                    className="pointer-events-none absolute top-[7px] bottom-[13px] right-[9px]"
                     style={{
                       width: 'calc(50% - 9px)',
                       transformOrigin: 'left center',
@@ -449,11 +468,11 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                           {selectedBook.title}
                         </div>
                         <div className="h-[1px] bg-[#9E8255]/30" />
-                        <div className="space-y-1.5 pt-0.5">
+                        <div className="space-y-1 pt-0.5">
                           <GlyphPageLines widths={PAGE_LINES_RIGHT} seedBase={83} />
                         </div>
                       </div>
-                      <div className="flex justify-end font-mono-num text-[9px] text-[#7B6649]">
+                      <div className="flex justify-end font-mono-num text-[9px] leading-none text-[#7B6649] pb-1 shrink-0">
                         {leaf.frontPage}
                       </div>
                     </div>
@@ -474,7 +493,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                           {selectedBook.category}
                         </div>
                         <div className="h-[1px] bg-[#9E8255]/30" />
-                        <div className="space-y-1.5 pt-0.5">
+                        <div className="space-y-1 pt-0.5">
                           <GlyphPageLines widths={PAGE_LINES_LEFT} seedBase={131} />
                         </div>
                       </div>
