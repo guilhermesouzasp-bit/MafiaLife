@@ -754,6 +754,12 @@ body:has([data-blocking-overlay="true"]) [data-app-shell="true"] {
   animation: activityClockSpin 2s linear forwards;
 }
 
+/* Ouvir Música: disco de vinil girando na vitrola, no lugar do relógio. */
+.animate-vinyl-spin {
+  transform-origin: 92px 84px;
+  animation: activityClockSpin 1.8s linear infinite;
+}
+
 /* Courtroom Gavel Strike & Typewriter Cursor */
 @keyframes gavelStrike {
   0% {

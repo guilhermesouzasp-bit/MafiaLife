@@ -36,11 +36,12 @@ test('décima primeira rodada: personalização com setas e nenhuma palavra abre
   assert.ok(!creator.includes('Sobr.'));
   assert.ok(!creator.includes('& Orelhas'));
   assert.ok(!creator.includes('& Barba'));
-  // Todas as opções continuam existindo, uma por linha com setas.
+  // Todas as opções continuam existindo; desde a décima quarta rodada,
+  // o tom de pele é a exceção sem setas, com círculos clicáveis avulsos.
+  assert.ok(creator.includes('function SkinTonePicker'));
   for (const label of [
     'Formato do Rosto',
     'Formato das Orelhas',
-    'Tom de Pele',
     'Cicatrizes e Marcas Faciais',
     'Formato dos Olhos',
     'Cor dos Olhos',

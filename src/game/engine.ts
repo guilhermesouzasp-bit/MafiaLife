@@ -62,6 +62,7 @@ import {
   UNIVERSITY_COURSES,
   VEHICLE_CATALOG,
   generateNpcAvatar,
+  normalizeAvatarSkinTone,
   normalizeHairStyleForGender,
   getDoctorProfileById,
   getFoodPlan,
@@ -8563,13 +8564,16 @@ export function performRelationshipAction(
 
       // Conversa com escolhas: os deltas e a fala final vêm das escolhas do
       // jogador na cena de conversa, limitados a uma faixa segura.
-      if (action.type === 'talk' && action.conversation) {
+      if ((action.type === 'talk' || action.type === 'compliment') && action.conversation) {
         const clampDelta = (value: number) =>
           Math.max(-8, Math.min(10, Math.round(value || 0)));
         resolved.relationDelta = clampDelta(action.conversation.relationDelta);
         resolved.trustDelta = clampDelta(action.conversation.trustDelta);
         resolved.dialogue = action.conversation.closingLine;
-        resolved.outcomeText = `Você conversou com ${p.name}.`;
+        resolved.outcomeText =
+          action.type === 'compliment'
+            ? `Você elogiou ${p.name}.`
+            : `Você conversou com ${p.name}.`;
         resolved.tone =
           resolved.relationDelta > 0 ? 'positive' : resolved.relationDelta < 0 ? 'negative' : 'neutral';
       }
@@ -9950,6 +9954,21 @@ function migrateSaveState(parsed: GameState): GameState {
   if (parsed.character.avatar) {
     parsed.character.avatar.gender = 'M';
   }
+  // Tons de pele removidos na décima quarta rodada (3, 4, 5 e 8) viram o
+  // tom mantido mais próximo em qualquer personagem guardado no save.
+  const normalizeSavedSkinTones = (value: unknown): void => {
+    if (!value || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      value.forEach(normalizeSavedSkinTones);
+      return;
+    }
+    const record = value as Record<string, unknown>;
+    if (typeof record.skinTone === 'string') {
+      record.skinTone = normalizeAvatarSkinTone(record.skinTone);
+    }
+    Object.values(record).forEach(normalizeSavedSkinTones);
+  };
+  normalizeSavedSkinTones(parsed);
 
   if (parsed.membership) {
     if (parsed.membership.monthsInOrg === undefined) {

@@ -61,7 +61,7 @@ const ACTIVE_CRIMES_ORDERED = [
     reward: '$1.000–$10.000 por rodada de proteção',
     risk: PETTY_CRIME_CONFIGS.furto.riskLabel,
     repGain: `+${PETTY_CRIME_CONFIGS.furto.orgRepGain} Reputação`,
-    summary: 'Escolha o comércio, defina primeiro o valor entre $1.000 e $10.000 e depois converse, ameace ou agrida até a dona ou o dono aceitar a proteção recorrente. Pagador fixo tem barra de tensão no gerenciamento; tensão alta pode quebrar o acordo e deixar pagamento em atraso.',
+    summary: 'Escolha o comércio, defina primeiro o valor entre $1.000 e $10.000 e depois converse, ameace ou agrida até a dona ou o dono aceitar a proteção recorrente. O comércio que aceita fica fixado na Extorsão, com barra de tensão no gerenciamento; tensão alta pode quebrar o acordo e deixar pagamento em atraso.',
   },
   {
     name: PETTY_CRIME_CONFIGS.fraude.label,

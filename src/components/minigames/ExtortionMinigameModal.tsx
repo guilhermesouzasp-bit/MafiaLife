@@ -768,12 +768,6 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                       <InfoBlock inline label="Pagamento por rodada" value={formatCurrency(amount)}
                         valueClassName="text-emerald-400 font-mono-num"
                         testId="extortion-result-monthly-payment" />
-                      <InfoBlock label="Pagador fixo"
-                        value="O comércio fica fixado na Extorsão, com botão Gerenciar para aumentar, diminuir ou encerrar a cobrança." />
-                      <InfoBlock label="Cuidado"
-                        value={`Valor abusivo gera rancor ${
-                          selected.ownerGender === 'F' ? 'na dona' : 'no dono'
-                        } e pode quebrar o comércio ou terminar em denúncia.`} />
                     </>
                   )}
                   {resultKind === 'police' && (

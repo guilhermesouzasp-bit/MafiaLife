@@ -9,7 +9,12 @@ import {
   AvatarMouthShape,
   AvatarNoseShape,
 } from '../game/types';
-import { AVATAR_OUTFITS_FEMALE, DEFAULT_AVATAR, normalizeHairStyleForGender } from '../game/constants';
+import {
+  AVATAR_OUTFITS_FEMALE,
+  DEFAULT_AVATAR,
+  normalizeAvatarSkinTone,
+  normalizeHairStyleForGender,
+} from '../game/constants';
 import { buildFemaleEyeLashes } from '../game/avatarLashes';
 import { FemaleOutfitSvg } from './FemaleOutfitSvg';
 
@@ -342,7 +347,7 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
     : 'nenhuma';
 
   // 3D PBR + Subsurface Scattering Skin Color Ramp (subtle pallor when sick)
-  const rawSkin = avatar.skinTone || '#E2B493';
+  const rawSkin = normalizeAvatarSkinTone(avatar.skinTone);
   const baseSkin = expression === 'sick' ? mixColors(rawSkin, '#D8DFD2', 0.24) : rawSkin;
   const skinHighlight = shiftColor(baseSkin, 40, 32, 26);
   const skinLit = shiftColor(baseSkin, 18, 13, 9);
@@ -4338,7 +4343,7 @@ export const AvatarPortrait: React.FC<AvatarPortraitProps> = ({
   const bgEdge = shiftColor(bgBase, -12, -12, -14);
 
   // 3D Neck Skin Palette (Matched to Head Skin)
-  const baseSkin = avatar.skinTone || '#E2B493';
+  const baseSkin = normalizeAvatarSkinTone(avatar.skinTone);
   const skinLit = shiftColor(baseSkin, 14, 10, 6);
   const skinSSS = shiftColor(baseSkin, 10, -16, -20);
   const skinSide = shiftColor(baseSkin, -28, -34, -36);

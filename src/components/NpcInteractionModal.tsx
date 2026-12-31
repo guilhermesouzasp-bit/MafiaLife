@@ -72,7 +72,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
   const [showGiftCatalog, setShowGiftCatalog] = useState(false);
   const [moneyMode, setMoneyMode] = useState<'ask_money' | 'give_money' | null>(null);
   const [selectedAmount, setSelectedAmount] = useState<number>(500);
-  const [showConversation, setShowConversation] = useState(false);
+  const [showConversation, setShowConversation] = useState<'talk' | 'compliment' | null>(null);
 
   const { character, police, finances } = state;
 
@@ -325,7 +325,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                     disabled={talkUsed}
                     onClick={() => {
                       closeSubPanels();
-                      setShowConversation(true);
+                      setShowConversation('talk');
                     }}
                     className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-lg border border-white/12 bg-[#18181F] hover:border-[#D4AF37]/50 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold text-[#F4F1EA] cursor-pointer text-center"
                   >
@@ -339,7 +339,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                     disabled={complimentUsed}
                     onClick={() => {
                       closeSubPanels();
-                      onInteract('compliment');
+                      setShowConversation('compliment');
                     }}
                     className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-lg border border-white/12 bg-[#18181F] hover:border-[#D4AF37]/50 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold text-[#F4F1EA] cursor-pointer text-center"
                   >
@@ -420,10 +420,10 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                         closeSubPanels();
                         onProposeMarriage();
                       }}
-                      className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-lg border border-rose-500/45 bg-[#23121A] hover:border-rose-400 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold text-rose-100 cursor-pointer text-center"
+                      className="min-h-[42px] inline-flex items-center justify-center gap-1 px-1.5 py-2.5 rounded-lg border border-rose-500/45 bg-[#23121A] hover:border-rose-400 disabled:opacity-45 disabled:cursor-not-allowed text-[clamp(0.65rem,3vw,0.75rem)] font-semibold text-rose-100 cursor-pointer text-center whitespace-nowrap"
                     >
                       <Heart className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                      <span>Pedir em Casamento</span>
+                      <span className="whitespace-nowrap">Pedir em Casamento</span>
                     </button>
                   )}
 
@@ -727,11 +727,12 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
             avatar: person.avatar,
             subtitle: roleLabel,
           }}
-          context={conversationContextForPerson(person)}
-          onClose={() => setShowConversation(false)}
+          context={showConversation === 'compliment' ? 'compliment' : conversationContextForPerson(person)}
+          onClose={() => setShowConversation(null)}
           onFinish={(outcome) => {
-            setShowConversation(false);
-            onInteract('talk', { conversation: outcome });
+            const mode = showConversation === 'compliment' ? 'compliment' : 'talk';
+            setShowConversation(null);
+            onInteract(mode, { conversation: outcome });
           }}
         />
       )}

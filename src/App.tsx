@@ -196,7 +196,11 @@ export default function App() {
   const [cashPulse, setCashPulse] = useState<{ key: number; dir: 'up' | 'down' } | null>(null);
   const [plusBurstKey, setPlusBurstKey] = useState<number>(0);
   const [calendarTransition, setCalendarTransition] = useState<CalendarTransitionState | null>(null);
-  const [activityClock, setActivityClock] = useState<{ active: boolean; label?: string } | null>(null);
+  const [activityClock, setActivityClock] = useState<{
+    active: boolean;
+    label?: string;
+    variant?: 'clock' | 'vinyl';
+  } | null>(null);
   const [pendingTrial, setPendingTrial] = useState<{
     data: CourtroomTrialCutsceneData;
     nextState: GameState;
@@ -946,6 +950,7 @@ export default function App() {
                     }
                     setActivityClock({
                       active: true,
+                      variant: act.type === 'dev_music' ? 'vinyl' : 'clock',
                       label:
                         act.type === 'dev_music'
                           ? `Ouvindo Música${musicStyleLabel ? ` · ${musicStyleLabel}` : ''}`
@@ -1903,6 +1908,67 @@ export default function App() {
           data-blocking-overlay="true"
           className="animate-backdrop-in fixed inset-0 z-[98] bg-black/35 backdrop-blur-md flex flex-col items-center justify-center gap-3 p-4"
         >
+          {activityClock.variant === 'vinyl' ? (
+            <div
+              data-testid="music-vinyl-turntable"
+              className="animate-modal-pop relative w-52 max-w-[78vw] aspect-[4/3] flex items-center justify-center"
+              role="img"
+              aria-label="Disco de vinil girando na vitrola"
+            >
+              <svg viewBox="0 0 220 165" className="w-full h-full drop-shadow-[0_18px_28px_rgba(0,0,0,0.72)]">
+                <defs>
+                  <linearGradient id="vinyl-wood" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#5A3420" />
+                    <stop offset="48%" stopColor="#38200F" />
+                    <stop offset="100%" stopColor="#211207" />
+                  </linearGradient>
+                  <radialGradient id="vinyl-disc" cx="38%" cy="32%" r="72%">
+                    <stop offset="0%" stopColor="#3A3A40" />
+                    <stop offset="42%" stopColor="#111114" />
+                    <stop offset="78%" stopColor="#050506" />
+                    <stop offset="100%" stopColor="#1B1B20" />
+                  </radialGradient>
+                  <radialGradient id="vinyl-label" cx="38%" cy="30%" r="75%">
+                    <stop offset="0%" stopColor="#F3D878" />
+                    <stop offset="58%" stopColor="#C49A2C" />
+                    <stop offset="100%" stopColor="#7A5510" />
+                  </radialGradient>
+                </defs>
+                <rect x="8" y="18" width="204" height="132" rx="14" fill="url(#vinyl-wood)" stroke="#D4AF37" strokeOpacity="0.45" strokeWidth="2" />
+                <rect x="17" y="27" width="186" height="114" rx="10" fill="none" stroke="#000000" strokeOpacity="0.38" />
+                <path d="M18 48 C62 40, 118 54, 202 43" fill="none" stroke="#8A5A33" strokeOpacity="0.28" strokeWidth="3" />
+                <path d="M18 126 C70 118, 132 132, 202 121" fill="none" stroke="#8A5A33" strokeOpacity="0.22" strokeWidth="3" />
+                <g className="animate-vinyl-spin">
+                  <circle cx="92" cy="84" r="57" fill="url(#vinyl-disc)" stroke="#000000" strokeWidth="2" />
+                  {[51, 45, 39, 33].map((radius) => (
+                    <circle
+                      key={radius}
+                      cx="92"
+                      cy="84"
+                      r={radius}
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeOpacity={radius === 45 ? 0.16 : 0.09}
+                      strokeWidth="1.2"
+                    />
+                  ))}
+                  <path d="M52 55 A49 49 0 0 1 96 35" fill="none" stroke="#FFFFFF" strokeOpacity="0.34" strokeWidth="4" strokeLinecap="round" />
+                  <path d="M132 113 A49 49 0 0 1 90 133" fill="none" stroke="#D4AF37" strokeOpacity="0.2" strokeWidth="3" strokeLinecap="round" />
+                  <circle cx="92" cy="84" r="20" fill="url(#vinyl-label)" stroke="#5C3D08" strokeWidth="1.5" />
+                  <circle cx="92" cy="84" r="14.5" fill="none" stroke="#5C3D08" strokeOpacity="0.45" />
+                  <circle cx="104" cy="74" r="2.4" fill="#3A2115" opacity="0.72" />
+                </g>
+                <circle cx="92" cy="84" r="3.2" fill="#F4F1EA" stroke="#7A5510" strokeWidth="1" />
+                <circle cx="184" cy="43" r="13" fill="#17171E" stroke="#D4AF37" strokeOpacity="0.65" strokeWidth="2" />
+                <circle cx="184" cy="43" r="5" fill="#D4AF37" />
+                <path d="M184 43 L139 94" stroke="#E7D8A8" strokeWidth="5" strokeLinecap="round" />
+                <path d="M184 43 L139 94" stroke="#6B5320" strokeWidth="1.6" strokeLinecap="round" />
+                <path d="M139 94 L128 104" stroke="#F4F1EA" strokeWidth="6" strokeLinecap="round" />
+                <circle cx="34" cy="136" r="4" fill="#D4AF37" opacity="0.85" />
+                <rect x="168" y="126" width="28" height="8" rx="4" fill="#17171E" stroke="#D4AF37" strokeOpacity="0.45" />
+              </svg>
+            </div>
+          ) : (
           <div className="animate-modal-pop relative w-28 h-28 flex items-center justify-center">
             <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-[0_0_24px_rgba(0,0,0,0.65)]">
               <circle
@@ -1965,6 +2031,7 @@ export default function App() {
               <circle cx="50" cy="50" r="4" fill="#D4AF37" />
             </svg>
           </div>
+          )}
           {activityClock.label && (
             <p
               data-testid="activity-clock-label"

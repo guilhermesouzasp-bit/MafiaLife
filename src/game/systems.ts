@@ -29,7 +29,7 @@ export function createInitialPoliticalContacts(): PoliticalContact[] {
       avatar: {
         gender: 'M',
         faceShape: 'quadrado',
-        skinTone: '#D9A782',
+        skinTone: '#D19E78',
         eyeColor: '#2B3A42',
         eyeShape: 'focado',
         eyebrowStyle: 'espessa',
@@ -63,7 +63,7 @@ export function createInitialPoliticalContacts(): PoliticalContact[] {
       avatar: {
         gender: 'M',
         faceShape: 'alongado',
-        skinTone: '#E8C3A4',
+        skinTone: '#EAC0A2',
         eyeColor: '#4A4E54',
         eyeShape: 'profundo',
         eyebrowStyle: 'arqueada',
@@ -97,7 +97,7 @@ export function createInitialPoliticalContacts(): PoliticalContact[] {
       avatar: {
         gender: 'M',
         faceShape: 'oval',
-        skinTone: '#C89268',
+        skinTone: '#D19E78',
         eyeColor: '#3E2723',
         eyeShape: 'amendoado',
         eyebrowStyle: 'natural',

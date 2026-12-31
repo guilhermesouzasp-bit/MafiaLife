@@ -31,7 +31,7 @@ const JUDGE_AVATAR: AvatarConfig = {
   gender: 'M',
   faceShape: 'quadrado',
   earShape: 'natural',
-  skinTone: '#D9B391',
+  skinTone: '#E2B493',
   eyeColor: '#3B2F2F',
   eyeShape: 'focado',
   eyebrowStyle: 'espessa',

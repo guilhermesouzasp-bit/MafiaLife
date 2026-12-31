@@ -8,7 +8,7 @@ import { RelationshipPerson } from './types';
  * é conversa de vida real.
  */
 
-export type ConversationContext = 'romance' | 'friendship' | 'talk';
+export type ConversationContext = 'romance' | 'friendship' | 'talk' | 'compliment';
 
 export interface ConversationChoice {
   id: string;
@@ -85,6 +85,159 @@ function lineSet(
   const nome = firstName(person.name);
   const mulher = person.gender === 'F';
   const cupula = Boolean(person.mafiaRank && LEADERSHIP_RANKS.has(person.mafiaRank));
+
+  if (context === 'compliment') {
+    const agradecimento = mulher ? 'Obrigada' : 'Obrigado';
+    if (kind === 'partner') {
+      return {
+        opening: [
+          'Oi, amor. Você ficou me olhando assim... o que foi?',
+          'Chega mais perto. Adoro quando você vem falar comigo desse jeito.',
+        ],
+        warmReply: [
+          `${agradecimento}, amor. Você sempre sabe me deixar feliz.`,
+          'Assim você me conquista de novo. Fica aqui comigo mais um pouco.',
+        ],
+        curiousReply: [
+          'Você reparou mesmo? Conta mais, adoro ouvir isso de você.',
+          `${agradecimento}. E você, como está se sentindo hoje?`,
+        ],
+        distantReply: [
+          'Só isso? Achei que você fosse falar mais alguma coisa...',
+          'Está bem. Mas eu prefiro quando você fala com o coração.',
+        ],
+        closeWarm: ['Te amo. Obrigada por me fazer sentir tão bem.', 'Você é o melhor presente da minha vida.'],
+        closeNeutral: ['Foi bom ouvir isso. Depois a gente conversa mais.', 'Cuide-se lá fora, amor.'],
+        closeDistant: ['Tudo bem... mas não some de mim.', 'Vou ficar esperando você voltar para conversar direito.'],
+      };
+    }
+    if (kind === 'blood') {
+      return {
+        opening: [
+          'Você veio falar comigo? Senta aqui, quero ouvir.',
+          'Que bom te ver. O que você queria me dizer?',
+        ],
+        warmReply: [
+          mulher
+            ? 'Obrigada. Ouvir isso de você me deixa orgulhosa da nossa família.'
+            : 'Obrigado. Ouvir isso de você me deixa orgulhoso da nossa família.',
+          'Palavra bonita de quem é de casa vale mais que qualquer presente.',
+        ],
+        curiousReply: [
+          'Você reparou nisso? Família de verdade presta atenção um no outro.',
+          `${agradecimento}. E me conta, como você está de verdade?`,
+        ],
+        distantReply: [
+          'Só veio dizer isso e já vai embora? Fica mais um pouco.',
+          'Está bem. Mas aparece mais aqui em casa.',
+        ],
+        closeWarm: ['Isso aí. Família unida ninguém derruba.', 'Aparece mais aqui. A porta está sempre aberta para você.'],
+        closeNeutral: ['Está bem. Não some, ouviu?', 'Cuide-se lá fora. E ligue para casa.'],
+        closeDistant: ['Um dia você entende o valor da família.', 'Vai com Deus, então.'],
+      };
+    }
+    if (kind === 'mafia') {
+      return {
+        opening: cupula
+          ? [
+              'Você pediu para falar comigo. Diga o que tem a dizer.',
+              'Estou escutando. Fale com respeito e sem rodeios.',
+            ]
+          : [
+              'E aí. Veio falar comigo? Pode falar.',
+              'Boa te ver. O que você tem para me dizer?',
+            ],
+        warmReply: cupula
+          ? [
+              'Reconhecimento com respeito é bem-vindo. Continue honrando esta Família.',
+              'Boa postura. Quem reconhece o valor dos outros sabe o seu lugar.',
+            ]
+          : [
+              mulher
+                ? 'Obrigada. Sou uma mulher da Família e valorizo quem fala com respeito.'
+                : 'Obrigado. Respeito entre a nossa gente vale muito.',
+              'Palavra firme de um dos nossos sempre é bem recebida.',
+            ],
+        curiousReply: cupula
+          ? [
+              'Você observou bem. Atenção aos detalhes mantém um homem vivo.',
+              'Interessante. Continue prestando atenção no que importa.',
+            ]
+          : [
+              'Você reparou mesmo? Nossa gente precisa estar sempre atenta.',
+              `${agradecimento}. E nas ruas, como andam as coisas?`,
+            ],
+        distantReply: cupula
+          ? [
+              'Elogio sem convicção não impressiona ninguém. Pense antes de falar.',
+              'Se veio só por obrigação, pode ir. Respeito não se finge.',
+            ]
+          : [
+              'Falou por falar, né? Aqui dentro a gente percebe.',
+              'Se não era de verdade, nem precisava dizer.',
+            ],
+        closeWarm: cupula
+          ? ['Muito bem. Pode ir e continue fazendo por merecer.', 'Conversamos o bastante. Honre o nome desta Família.']
+          : mulher
+            ? ['Fechado. A gente se vê nas ruas.', 'Valeu. Um cuida do outro aqui dentro.']
+            : ['Fechado. A gente se vê nas ruas, irmão.', 'Valeu. Um cuida do outro aqui dentro.'],
+        closeNeutral: cupula
+          ? ['Está dispensado. Não me decepcione.', 'Pode ir. E lembre-se do que foi dito.']
+          : ['Beleza. Qualquer coisa, me procura.', 'Falou. Fica esperto lá fora.'],
+        closeDistant: cupula
+          ? ['Vou lembrar dessa atitude. Pode sair.', 'Saia e pense em como se dirigir a mim.']
+          : ['Sei... fica esperto, então.', 'Cada um sabe de si.'],
+      };
+    }
+    if (kind === 'friend') {
+      return {
+        opening: [
+          mulher ? 'E aí! Que bom te ver. O que você queria me dizer?' : 'E aí, meu amigo! Que bom te ver. Fala aí.',
+          'Boa te ver! Senta aqui e me conta.',
+        ],
+        warmReply: [
+          mulher
+            ? 'Obrigada! Amiga de verdade sabe levantar o astral da gente.'
+            : 'Obrigado! Amigo de verdade sabe levantar o astral da gente.',
+          'Aí sim. É por isso que a nossa amizade vale tanto.',
+        ],
+        curiousReply: [
+          'Você reparou? Conta mais, quero ouvir.',
+          `${agradecimento}. E você, como anda a vida?`,
+        ],
+        distantReply: [
+          'Só isso? Achei que a conversa fosse render mais.',
+          'Beleza. Quando quiser conversar de verdade, me chama.',
+        ],
+        closeWarm: ['Valeu demais. A gente marca alguma coisa essa semana.', 'Amizade assim não tem preço. Até logo.'],
+        closeNeutral: ['Foi bom conversar. A gente se fala.', 'Até mais, se cuida.'],
+        closeDistant: ['Beleza... se cuida.', 'Falou, então.'],
+      };
+    }
+    return {
+      opening: [
+        `Oi, eu sou ${nome}. Posso ajudar em alguma coisa?`,
+        'Boa tarde. Você queria falar comigo?',
+      ],
+      warmReply: [
+        mulher
+          ? 'Obrigada pela gentileza. É raro ouvir uma palavra bonita assim.'
+          : 'Obrigado pela gentileza. É raro ouvir uma palavra bonita assim.',
+        'Que simpático da sua parte. Gostei de conversar com você.',
+      ],
+      curiousReply: [
+        'Você reparou mesmo? Que gentileza a sua.',
+        `${agradecimento}. E você, mora aqui no bairro?`,
+      ],
+      distantReply: [
+        'Entendi. Tenha um bom dia, então.',
+        'Tudo bem, não quero tomar seu tempo.',
+      ],
+      closeWarm: ['Foi um prazer conversar com você. Até a próxima!', 'Apareça mais por aqui.'],
+      closeNeutral: ['Até logo. Cuide-se.', 'Boa tarde para você.'],
+      closeDistant: ['Certo... boa tarde.', 'Até mais, então.'],
+    };
+  }
 
   if (context === 'romance' && kind !== 'partner') {
     return {
@@ -326,6 +479,41 @@ function playerChoices(
   context: ConversationContext
 ): { warm: string; curious: string; distant: string } {
   const kind = conversationPersonKind(person);
+  if (context === 'compliment') {
+    if (kind === 'partner') {
+      return {
+        warm: 'Você está linda hoje. Tenho sorte de ter você comigo.',
+        curious: 'Reparei no seu sorriso. O que te deixou tão feliz hoje?',
+        distant: 'Você está bem hoje. Só queria dizer isso.',
+      };
+    }
+    if (kind === 'blood') {
+      return {
+        warm: 'Tenho orgulho de você e de tudo que fez pela nossa família.',
+        curious: 'Você sempre cuidou de todo mundo. Como você está de verdade?',
+        distant: 'Você está bem. Era só isso que eu queria dizer.',
+      };
+    }
+    if (kind === 'mafia') {
+      return {
+        warm: 'Tenho respeito pelo seu trabalho e pela sua postura.',
+        curious: 'Reparei como você conduz as coisas. Como aprendeu a ter tanta calma?',
+        distant: 'Bom trabalho. Era só isso.',
+      };
+    }
+    if (kind === 'friend') {
+      return {
+        warm: 'Você é uma pessoa incrível. Tenho sorte de ter sua amizade.',
+        curious: 'Você sempre levanta o astral de todo mundo. Como consegue?',
+        distant: 'Você está bem hoje. Só isso.',
+      };
+    }
+    return {
+      warm: 'Você tem um jeito muito gentil. Foi bom te conhecer.',
+      curious: 'Reparei na sua simpatia. Você mora aqui no bairro?',
+      distant: 'Bom dia. Só queria cumprimentar.',
+    };
+  }
   if (context === 'romance' && kind !== 'partner') {
     return {
       warm: 'Você também chamou minha atenção. Posso te acompanhar?',
@@ -379,6 +567,27 @@ function closingChoices(
   context: ConversationContext
 ): { warm: string; neutral: string; distant: string } {
   const kind = conversationPersonKind(person);
+  if (context === 'compliment') {
+    if (kind === 'partner') {
+      return {
+        warm: 'Te amo. Fica mais um pouco comigo.',
+        neutral: 'Depois a gente continua essa conversa.',
+        distant: 'Preciso sair agora.',
+      };
+    }
+    if (kind === 'mafia') {
+      return {
+        warm: 'Conte comigo para o que precisar.',
+        neutral: 'Entendido. Até logo.',
+        distant: 'Vou indo.',
+      };
+    }
+    return {
+      warm: 'Fico feliz de ter falado com você. A gente se vê de novo.',
+      neutral: 'Foi bom conversar. Até logo.',
+      distant: 'Preciso ir agora.',
+    };
+  }
   if (context === 'romance' && kind !== 'partner') {
     return {
       warm: 'Quero te ver de novo. Amanhã, no mesmo lugar?',

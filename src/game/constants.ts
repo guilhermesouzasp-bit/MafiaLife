@@ -272,16 +272,48 @@ export const ACCOUNTANT_BENEFITS: Record<
   3: { label: 'Participação Exclusiva', extraMonthlyCost: 820, loyaltyTargetBonus: 36 },
 };
 
-export const AVATAR_SKIN_TONES = [
-  '#F5D0B5',
-  '#E2B493',
-  '#C68D67',
-  '#9A6444',
-  '#69402B',
-  '#EAC0A2',
-  '#D19E78',
-  '#7D4E32',
-];
+/**
+ * Tons de pele do jogo, na numeração original escolhida por Guilherme:
+ * ficam o tom 1, o tom 2, o tom 6 e o tom 7. Os tons 3, 4, 5 e 8 foram
+ * removidos na décima quarta rodada e saves antigos migram para o tom
+ * mantido mais próximo.
+ */
+export const AVATAR_SKIN_TONE_OPTIONS = [
+  { number: 1, color: '#F5D0B5' },
+  { number: 2, color: '#E2B493' },
+  { number: 6, color: '#EAC0A2' },
+  { number: 7, color: '#D19E78' },
+] as const;
+
+export const AVATAR_SKIN_TONES: string[] = AVATAR_SKIN_TONE_OPTIONS.map((tone) => tone.color);
+
+function skinToneChannels(color: string): [number, number, number] | null {
+  const match = /^#([0-9a-f]{6})$/i.exec(color.trim());
+  if (!match) return null;
+  const value = Number.parseInt(match[1], 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+/** Converte qualquer tom removido ou antigo para o tom mantido mais próximo. */
+export function normalizeAvatarSkinTone(color: string | undefined): string {
+  if (color && AVATAR_SKIN_TONES.includes(color)) return color;
+  const channels = color ? skinToneChannels(color) : null;
+  if (!channels) return AVATAR_SKIN_TONES[1];
+  let nearest = AVATAR_SKIN_TONES[1];
+  let nearestDistance = Number.POSITIVE_INFINITY;
+  for (const tone of AVATAR_SKIN_TONES) {
+    const candidate = skinToneChannels(tone)!;
+    const distance =
+      (channels[0] - candidate[0]) ** 2 +
+      (channels[1] - candidate[1]) ** 2 +
+      (channels[2] - candidate[2]) ** 2;
+    if (distance < nearestDistance) {
+      nearest = tone;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
 
 export const AVATAR_HAIR_COLORS = [
   '#18181B',
@@ -851,7 +883,7 @@ export const INITIAL_ORGANIZATIONS: Organization[] = [
     leaderAvatar: {
       gender: 'M',
       faceShape: 'angular',
-      skinTone: '#D6A481',
+      skinTone: '#D19E78',
       eyeColor: '#1E3A5F',
       eyeShape: 'focado',
       eyebrowStyle: 'intensa',
@@ -1982,7 +2014,7 @@ export const LAWYER_PROFILES: LawyerProfile[] = [
     retainer: 1500,
     defenseBonus: 14,
     description: 'Organizada e firme nas audiências. Conhece bem os juízes das varas criminais e prepara a defesa sem deixar pontas soltas.',
-    avatar: lawyerAvatar({ gender: 'F', skinTone: AVATAR_SKIN_TONES[5], hairStyle: 'liso', hairColor: AVATAR_HAIR_COLORS[0], outfit: 'tailleur_vinho', bgTone: AVATAR_BG_TONES[1] }),
+    avatar: lawyerAvatar({ gender: 'F', skinTone: AVATAR_SKIN_TONES[2], hairStyle: 'liso', hairColor: AVATAR_HAIR_COLORS[0], outfit: 'tailleur_vinho', bgTone: AVATAR_BG_TONES[1] }),
   },
   {
     id: 'adv_tomas_ribeiro',
@@ -1995,7 +2027,7 @@ export const LAWYER_PROFILES: LawyerProfile[] = [
     retainer: 2800,
     defenseBonus: 20,
     description: 'Especialista em desmontar provas frágeis e escutas mal conduzidas. Já tirou muitos associados de acusações pesadas.',
-    avatar: lawyerAvatar({ gender: 'M', skinTone: AVATAR_SKIN_TONES[2], hairStyle: 'executivo', hairColor: AVATAR_HAIR_COLORS[0], facialHair: 'barba_curta', outfit: 'terno', bgTone: AVATAR_BG_TONES[0] }),
+    avatar: lawyerAvatar({ gender: 'M', skinTone: AVATAR_SKIN_TONES[3], hairStyle: 'executivo', hairColor: AVATAR_HAIR_COLORS[0], facialHair: 'barba_curta', outfit: 'terno', bgTone: AVATAR_BG_TONES[0] }),
   },
   {
     id: 'adv_helena_vasconcellos',
@@ -2021,7 +2053,7 @@ export const LAWYER_PROFILES: LawyerProfile[] = [
     retainer: 6800,
     defenseBonus: 31,
     description: 'Advogado das cúpulas. Protege o cliente, a família e o patrimônio com estratégias montadas antes mesmo da acusação.',
-    avatar: lawyerAvatar({ gender: 'M', skinTone: AVATAR_SKIN_TONES[6], hairStyle: 'slicked', hairColor: AVATAR_HAIR_COLORS[4], facialHair: 'bigode', outfit: 'sobretudo', bgTone: AVATAR_BG_TONES[2] }),
+    avatar: lawyerAvatar({ gender: 'M', skinTone: AVATAR_SKIN_TONES[3], hairStyle: 'slicked', hairColor: AVATAR_HAIR_COLORS[4], facialHair: 'bigode', outfit: 'sobretudo', bgTone: AVATAR_BG_TONES[2] }),
   },
   {
     id: 'adv_valentina_moretti',
@@ -2034,7 +2066,7 @@ export const LAWYER_PROFILES: LawyerProfile[] = [
     retainer: 9500,
     defenseBonus: 38,
     description: 'A defesa mais respeitada de New Nort. Conhece cada lei, cada juiz e cada brecha; promotores pensam duas vezes antes de enfrentá-la.',
-    avatar: lawyerAvatar({ gender: 'F', skinTone: AVATAR_SKIN_TONES[3], hairStyle: 'cacheado', hairColor: AVATAR_HAIR_COLORS[6], outfit: 'vestido_preto_veludo', bgTone: AVATAR_BG_TONES[1] }),
+    avatar: lawyerAvatar({ gender: 'F', skinTone: AVATAR_SKIN_TONES[1], hairStyle: 'cacheado', hairColor: AVATAR_HAIR_COLORS[6], outfit: 'vestido_preto_veludo', bgTone: AVATAR_BG_TONES[1] }),
   },
 ];
 
@@ -2630,7 +2662,7 @@ export const DOCTOR_PROFILES: DoctorProfileDef[] = [
     bio: 'Médico de bairro experiente em triagem rápida e consultas acessíveis.',
     avatar: {
       gender: 'M',
-      skinTone: '#D6A47E',
+      skinTone: '#D19E78',
       hairStyle: 'calvo',
       hairColor: '#52525B',
       eyeColor: '#4A3525',
@@ -2661,7 +2693,7 @@ export const DOCTOR_PROFILES: DoctorProfileDef[] = [
     bio: 'Clínica renomada com diagnóstico preciso para quadros leves e prevenção.',
     avatar: {
       gender: 'F',
-      skinTone: '#E8BE9E',
+      skinTone: '#EAC0A2',
       hairStyle: 'coque',
       hairColor: '#3B2314',
       eyeColor: '#2E5E4E',
@@ -2692,7 +2724,7 @@ export const DOCTOR_PROFILES: DoctorProfileDef[] = [
     bio: 'Especialista em vias respiratórias, bronquite aguda e pneumonias.',
     avatar: {
       gender: 'M',
-      skinTone: '#C8926A',
+      skinTone: '#D19E78',
       hairStyle: 'executivo',
       hairColor: '#27272A',
       eyeColor: '#334155',
@@ -2723,7 +2755,7 @@ export const DOCTOR_PROFILES: DoctorProfileDef[] = [
     bio: 'Referência hospitalar em coração, hipertensão e arritmias graves.',
     avatar: {
       gender: 'F',
-      skinTone: '#DFB08C',
+      skinTone: '#E2B493',
       hairStyle: 'chanel',
       hairColor: '#1C1917',
       eyeColor: '#3D2B1F',
@@ -2754,7 +2786,7 @@ export const DOCTOR_PROFILES: DoctorProfileDef[] = [
     bio: 'Especialista em gastrite, úlcera e complicações hepáticas.',
     avatar: {
       gender: 'M',
-      skinTone: '#B57B54',
+      skinTone: '#D19E78',
       hairStyle: 'ondulado',
       hairColor: '#1E1B18',
       eyeColor: '#4A3222',
@@ -2785,7 +2817,7 @@ export const DOCTOR_PROFILES: DoctorProfileDef[] = [
     bio: 'Pesquisadora de doenças infecciosas com altíssima taxa de cura.',
     avatar: {
       gender: 'F',
-      skinTone: '#F1CBB0',
+      skinTone: '#F5D0B5',
       hairStyle: 'longo',
       hairColor: '#6D3B1E',
       eyeColor: '#2563EB',
@@ -2816,7 +2848,7 @@ export const DOCTOR_PROFILES: DoctorProfileDef[] = [
     bio: 'Cuidados especializados para pele, alergias e dermatites urbanas.',
     avatar: {
       gender: 'M',
-      skinTone: '#E0B28F',
+      skinTone: '#E2B493',
       hairStyle: 'topete',
       hairColor: '#292524',
       eyeColor: '#15803D',
@@ -2850,7 +2882,7 @@ export const PSYCHOLOGIST_PROFILES: PsychologistProfileDef[] = [
     bio: 'Escuta acolhedora para aliviar estresse cotidiano e recuperar o equilíbrio.',
     avatar: {
       gender: 'F',
-      skinTone: '#D49E7A',
+      skinTone: '#D19E78',
       hairStyle: 'ondulado',
       hairColor: '#4A2B18',
       eyeColor: '#5C3A21',
@@ -2881,7 +2913,7 @@ export const PSYCHOLOGIST_PROFILES: PsychologistProfileDef[] = [
     bio: 'Sessões estruturadas que reduzem ansiedade, pressão e desgaste emocional.',
     avatar: {
       gender: 'M',
-      skinTone: '#9C6644',
+      skinTone: '#D19E78',
       hairStyle: 'curto',
       hairColor: '#18181B',
       eyeColor: '#2E231C',
@@ -2912,7 +2944,7 @@ export const PSYCHOLOGIST_PROFILES: PsychologistProfileDef[] = [
     bio: 'Consultório reservado de referência para lidar com traumas e grandes decisões.',
     avatar: {
       gender: 'F',
-      skinTone: '#E8C0A2',
+      skinTone: '#EAC0A2',
       hairStyle: 'chanel',
       hairColor: '#71717A',
       eyeColor: '#334155',

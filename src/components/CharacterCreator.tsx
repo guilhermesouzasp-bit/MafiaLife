@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
   ChevronLeft,
   ChevronRight,
   Dices,
@@ -28,6 +29,7 @@ import {
   AVATAR_HAIR_STYLES_MALE,
   AVATAR_MOUTH_SHAPES,
   AVATAR_NOSE_SHAPES,
+  AVATAR_SKIN_TONE_OPTIONS,
   AVATAR_SKIN_TONES,
   DEFAULT_AVATAR,
   LAST_NAMES,
@@ -184,6 +186,69 @@ function ColorStepper({ label, colors, value, onChange, testId, swatchBackground
         >
           <ChevronRight className="w-5 h-5" />
         </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Tom de pele sem setas: os quatro tons mantidos ficam avulsos e clicáveis,
+ * em círculos grandes com luz, sombra e anel dourado no tom escolhido.
+ */
+function SkinTonePicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (color: string) => void;
+}) {
+  return (
+    <div data-testid="opcao-tom-pele" className="rounded-xl border border-white/10 bg-[#1A1B23] px-3 py-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs font-medium text-[#C5C0B8]">Tom de Pele</span>
+        <span className="text-[11px] text-[#9C978E] whitespace-nowrap">
+          Tom {AVATAR_SKIN_TONE_OPTIONS.find((tone) => tone.color === value)?.number ?? 2} de pele
+        </span>
+      </div>
+      <div className="mt-3 flex items-start justify-center gap-3 sm:gap-4">
+        {AVATAR_SKIN_TONE_OPTIONS.map((tone) => {
+          const selected = value === tone.color;
+          return (
+            <button
+              key={tone.number}
+              type="button"
+              data-testid={`opcao-tom-pele-${tone.number}`}
+              aria-label={`Tom de pele ${tone.number}`}
+              aria-pressed={selected}
+              onClick={() => onChange(tone.color)}
+              className="group flex w-14 flex-col items-center gap-1.5 cursor-pointer"
+            >
+              <span
+                className={`relative flex h-12 w-12 items-center justify-center rounded-full border transition-transform duration-150 group-hover:scale-105 ${
+                  selected
+                    ? 'border-[#F3D878] ring-2 ring-[#D4AF37] ring-offset-2 ring-offset-[#1A1B23] scale-105'
+                    : 'border-white/25'
+                }`}
+                style={{
+                  background: `radial-gradient(circle at 32% 26%, rgba(255,255,255,0.62) 0%, rgba(255,255,255,0.16) 24%, ${tone.color} 55%, rgba(0,0,0,0.28) 100%)`,
+                  boxShadow:
+                    'inset 0 -7px 12px rgba(0,0,0,0.28), inset 0 5px 9px rgba(255,255,255,0.28), 0 5px 12px rgba(0,0,0,0.42)',
+                }}
+              >
+                {selected && (
+                  <Check className="h-5 w-5 text-[#3A2115] drop-shadow-[0_1px_1px_rgba(255,255,255,0.65)]" strokeWidth={3} />
+                )}
+              </span>
+              <span
+                className={`text-[11px] leading-none whitespace-nowrap ${
+                  selected ? 'font-bold text-[#F3D878]' : 'font-medium text-[#9C978E]'
+                }`}
+              >
+                Tom {tone.number}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -473,13 +538,9 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
                         value={avatar.earShape || 'natural'}
                         onChange={(id) => setAvatar((p) => ({ ...p, earShape: id }))}
                       />
-                      <ColorStepper
-                        label="Tom de Pele"
-                        testId="opcao-tom-pele"
-                        colors={AVATAR_SKIN_TONES}
+                      <SkinTonePicker
                         value={avatar.skinTone}
                         onChange={(color) => setAvatar((p) => ({ ...p, skinTone: color }))}
-                        swatchBackground={(tone) => `radial-gradient(circle at 35% 30%, #ffffff44, ${tone} 65%, #00000055 100%)`}
                       />
                       <OptionStepper
                         label="Cicatrizes e Marcas Faciais"
@@ -697,7 +758,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
               className="w-full inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F1EA] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
             >
               <UserCheck className="w-4 h-4" />
-              Iniciar Trajetória (Rodada 1)
+              Iniciar
             </button>
           </div>
         </form>
