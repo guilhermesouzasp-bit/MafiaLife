@@ -62,6 +62,7 @@ export function ensureConsequences(state: GameState): PendingConsequence[] {
       c &&
       typeof c.kind === 'string' &&
       c.kind !== ('cobranca' as ConsequenceKind) &&
+      c.kind !== 'confianca_org' &&
       typeof c.monthsLeft === 'number'
   );
   if (state.consequencesResolved === undefined) state.consequencesResolved = 0;
@@ -109,6 +110,7 @@ export function scheduleConsequence(
       (c.territoryId ?? '') === (input.territoryId ?? '') &&
       (c.relationshipId ?? '') === (input.relationshipId ?? '')
   );
+  if (input.kind === 'confianca_org') return null;
   if (dupe || list.length >= MAX_ACTIVE) return null;
 
   const severity = input.severity ?? 2;

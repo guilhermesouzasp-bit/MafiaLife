@@ -144,7 +144,7 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
                   {formatPersonalityForGender(person.personality, person.gender)}
                 </span>
               </div>
-              <h3 className="font-display text-base sm:text-lg font-bold text-[#F4F1EA] leading-tight break-words">
+              <h3 className="font-display text-[clamp(0.9rem,4.4vw,1.125rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
                 {person.name}
               </h3>
               <div

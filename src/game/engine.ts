@@ -1332,10 +1332,18 @@ export function normalizeLegalCase(c: LegalCase): LegalCase {
   if (c.bailGrantedByJudge && c.bailRoundsLeft === undefined) {
     c.bailRoundsLeft = BAIL_PAYMENT_ROUNDS;
   }
-  if (c.detainedAwaitingTrial && c.trialPrepRoundsLeft === undefined) {
+  if (c.mandatoryTrial) {
+    c.detainedAwaitingTrial = true;
+    c.bailGrantedByJudge = false;
+    c.bailRoundsLeft = undefined;
+    c.trialPrepRoundsLeft = undefined;
+    c.trialRoundsLeft = undefined;
+    c.nonBailable = true;
+  }
+  if (c.detainedAwaitingTrial && !c.mandatoryTrial && c.trialPrepRoundsLeft === undefined) {
     c.trialPrepRoundsLeft = TRIAL_PREP_ROUNDS;
   }
-  if (!c.detainedAwaitingTrial && !c.bailGrantedByJudge && c.trialRoundsLeft === undefined) {
+  if (!c.detainedAwaitingTrial && !c.bailGrantedByJudge && !c.mandatoryTrial && c.trialRoundsLeft === undefined) {
     c.trialRoundsLeft = OPEN_CASE_TRIAL_ROUNDS;
   }
   return c;
@@ -1382,9 +1390,11 @@ function releaseDetentionIfNoSentence(state: GameState): void {
  * Abre o processo ou acumula a nova acusação no processo ativo: gravidade é
  * a máxima, fiança é a soma, força das provas é a maior mais bônus por
  * acusação extra (teto de noventa e sete por cento) e as flags são o OU de
- * todas. Se o processo já tinha fiança concedida, o julgamento reabre para
- * o juiz julgar o conjunto inteiro. Crime em flagrante detém o jogador
- * aguardando julgamento com duas rodadas de preparo.
+ * todas. Se o processo já tinha fiança concedida e ainda não paga, novo
+ * crime nesse período revoga a fiança: o jogador é preso automaticamente e
+ * aguarda iniciar o julgamento do somatório, sem direito à fiança e com o
+ * resto do jogo inativo. Crime em flagrante detém o jogador aguardando
+ * julgamento com duas rodadas de preparo.
  */
 export function addOrAccumulateCase(state: GameState, novoCaso: LegalCase): LegalCase {
   normalizeLegalCase(novoCaso);
@@ -1415,10 +1425,19 @@ export function addOrAccumulateCase(state: GameState, novoCaso: LegalCase): Lega
     existing.sentencedDays = undefined;
     existing.sentencedLife = undefined;
     existing.bailRoundsLeft = undefined;
-    existing.trialRoundsLeft = OPEN_CASE_TRIAL_ROUNDS;
+    existing.trialRoundsLeft = undefined;
+    existing.trialPrepRoundsLeft = undefined;
+    existing.bailRevokedByRecidivism = true;
+    existing.mandatoryTrial = true;
+    existing.nonBailable = true;
   }
   normalizeLegalCase(existing);
-  if (novoCaso.caughtInTheAct) {
+  if (wasBailGranted) {
+    existing.detainedAwaitingTrial = true;
+    const wasImprisoned = state.police.imprisoned;
+    state.police.imprisoned = true;
+    applyImprisonmentHappinessShock(state, wasImprisoned);
+  } else if (novoCaso.caughtInTheAct) {
     existing.trialRoundsLeft = undefined;
     startDetentionAwaitingTrial(state, existing);
   }
@@ -1488,7 +1507,7 @@ function resolveTrial(state: GameState, rng: () => number): TrialResolution {
         (chargeCount - 1) * 0.07
     )
   );
-  if (rng() < acquittalChance) {
+  if (!c.mandatoryTrial && !c.bailRevokedByRecidivism && rng() < acquittalChance) {
     const wasDetained = Boolean(c.detainedAwaitingTrial);
     state.police.activeCase = null;
     if (wasDetained) releaseDetentionIfNoSentence(state);
@@ -1536,6 +1555,8 @@ function resolveTrial(state: GameState, rng: () => number): TrialResolution {
     (state.police.prisonDaysLeft || 0) <= 0 &&
     !state.police.isLifeSentence;
   const canGrantBail =
+    !c.mandatoryTrial &&
+    !c.bailRevokedByRecidivism &&
     !sentencedLife &&
     !c.isHomicide &&
     !c.isHeinous &&
@@ -1715,6 +1736,7 @@ function processLegalCaseDeadlines(state: GameState, rng: () => number, logs: st
     (Boolean(c.detainedAwaitingTrial) && c.trialPrepRoundsLeft === undefined) ||
     (!c.bailGrantedByJudge && !c.detainedAwaitingTrial && c.trialRoundsLeft === undefined);
   normalizeLegalCase(c);
+  if (c.mandatoryTrial) return;
   if (deadlineWasUndefined) return;
   if (c.bailGrantedByJudge) {
     c.bailRoundsLeft = (c.bailRoundsLeft ?? BAIL_PAYMENT_ROUNDS) - 1;
@@ -1722,7 +1744,7 @@ function processLegalCaseDeadlines(state: GameState, rng: () => number, logs: st
       logs.push(applyPrisonSentenceFromBail(state, true).message);
     } else {
       logs.push(
-        `Resta uma rodada para pagar a fiança de ${formatCurrency(c.bailAmount)}; depois disso, a pena será cumprida automaticamente.`
+        `Prazo para pagar a fiança: uma rodada.`
       );
     }
     return;

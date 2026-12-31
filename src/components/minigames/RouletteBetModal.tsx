@@ -1016,13 +1016,13 @@ export const RouletteBetModal: React.FC<RouletteBetModalProps> = ({
       bet: { kind: 'paridade', parity: 'par' },
       label: 'Par',
       testId: 'roulette-pick-par',
-      className: 'bg-gradient-to-b from-[#26262E] to-[#141419] text-[#F4F1EA]',
+      className: 'bg-gradient-to-b from-[#14532D] to-[#0B2E1A] text-emerald-100',
     },
     {
       bet: { kind: 'paridade', parity: 'impar' },
       label: 'Ímpar',
       testId: 'roulette-pick-impar',
-      className: 'bg-gradient-to-b from-[#26262E] to-[#141419] text-[#F4F1EA]',
+      className: 'bg-gradient-to-b from-[#7C2D12] to-[#431407] text-orange-100',
     },
   ];
 
@@ -1084,7 +1084,7 @@ export const RouletteBetModal: React.FC<RouletteBetModalProps> = ({
               ? 'A bolinha está girando.'
               : lastOutcome
               ? `Parou no ${describeRouletteDrawnNumber(lastOutcome.drawnNumber)}`
-              : 'Escolha onde apostar e gire a roleta'}
+              : 'Aguardando aposta'}
           </p>
           <p className="font-bold text-[#D4AF37] leading-snug">
             Aposta escolhida: {describeRouletteBet(bet)} · retorno de {payoutMultiplier} vezes
@@ -1184,10 +1184,6 @@ export const RouletteBetModal: React.FC<RouletteBetModalProps> = ({
             })}
           </div>
 
-          <p className="text-[10px] leading-snug text-[#B5B0A8]">
-            Vermelho, Preto, Par e Ímpar retornam duas vezes a aposta. Número exato retorna
-            trinta e seis vezes. O zero verde faz cor e paridade perderem.
-          </p>
         </div>
 
         {/* Valor da aposta, igual ao jogo de dados */}

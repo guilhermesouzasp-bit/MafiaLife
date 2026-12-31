@@ -70,7 +70,7 @@ export const EventModal: React.FC<EventModalProps> = ({ event, age, onChoose }) 
                   <Crosshair className="w-3 h-3 shrink-0" />
                   <span>Alvo Marcado</span>
                 </div>
-                <div className="font-display text-sm sm:text-base font-bold text-[#F4F1EA] leading-tight break-words">
+                <div className="font-display text-[clamp(0.72rem,3.4vw,1rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
                   {event.targetName || 'Alvo Desconhecido'}
                 </div>
                 {event.targetRoleLabel && (
@@ -119,7 +119,7 @@ export const EventModal: React.FC<EventModalProps> = ({ event, age, onChoose }) 
                   type="button"
                   data-testid="event-decide-bar"
                   onClick={() => onChoose(idx)}
-                  className="btn-tactile flex w-full items-center justify-center gap-1 border-t border-[#D4AF37]/45 bg-[#D4AF37] hover:bg-[#E2BE48] px-4 py-2.5 text-xs font-bold text-[#09090B] cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
+                  className="btn-tactile flex w-full items-center justify-center gap-1 border-t border-white/15 bg-[#0B0B10] hover:bg-[#060609] px-4 py-2.5 text-xs font-bold text-[#F5D77A] cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#F5D77A]"
                 >
                   <span>Decidir</span>
                   <ChevronRight className="w-3.5 h-3.5 shrink-0" />

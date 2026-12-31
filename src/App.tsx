@@ -68,6 +68,7 @@ import {
   playHeartChime,
   playModalOpen,
   playPoliceSiren,
+  playPrisonCellDoor,
   playPromotionFanfare,
   playPurchaseChime,
   playSuccess,
@@ -114,6 +115,31 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ 
   { id: 'policia', label: 'Jurídico', icon: ShieldAlert },
   { id: 'estatisticas', label: 'Estatísticas', icon: BarChart3 },
 ];
+
+
+function renderFeedbackText(text: string): React.ReactNode {
+  const pattern =
+    /([+-]\s*\$\s*[\d.]+(?:,\d+)?|[+-]\d+\s+Reputação|\bReputação\s*[+-]\d+|[+-]\d+\s+(?:Saúde|Felicidade|Inteligência|Força|Carisma|Respeito|Confiança)|(?:perdeu|perdidos?|gastou|pagou|custou|multa de|prejuízo de)\s+\$\s*[\d.]+(?:,\d+)?|(?:ganhou|recebeu|lucrou|embolsou|prêmio de|recompensa de)\s+\$\s*[\d.]+(?:,\d+)?)/gi;
+  const parts = text.split(pattern).filter((part) => part !== undefined && part !== '');
+  return parts.map((part, idx) => {
+    const lower = part.toLowerCase();
+    const isReputationGain =
+      /reputação/.test(lower) && (part.includes('+') || /ganhou|recebeu/.test(lower));
+    const isLoss =
+      part.trim().startsWith('-') || /perdeu|perdid|gastou|pagou|custou|multa|prejuízo/.test(lower);
+    const isGain =
+      part.trim().startsWith('+') || /ganhou|recebeu|lucrou|embolsou|prêmio|recompensa/.test(lower);
+    if (!isReputationGain && !isLoss && !isGain) return <React.Fragment key={idx}>{part}</React.Fragment>;
+    return (
+      <span
+        key={idx}
+        className={`font-bold ${isLoss ? 'text-red-400' : isReputationGain ? 'text-[#D4AF37]' : 'text-emerald-400'}`}
+      >
+        {part}
+      </span>
+    );
+  });
+}
 
 const PRISON_LOCKED_TABS: ReadonlySet<NavTab> = new Set([
   'financas',
@@ -180,7 +206,7 @@ export default function App() {
   } | null>(null);
 
   const prevAliveStateRef = useRef<{ id: string; alive: boolean } | null>(null);
-  const prevImprisonedRef = useRef<{ id: string; imprisoned: boolean } | null>(null);
+  const prevImprisonedRef = useRef<{ id: string; imprisoned: boolean; prisonDays: number } | null>(null);
   const attrDeltaTimerRef = useRef<number | null>(null);
   const cashPulseTimerRef = useRef<number | null>(null);
   const activityClockTimerRef = useRef<number | null>(null);
@@ -203,13 +229,26 @@ export default function App() {
     prevAliveStateRef.current = { id: charKey, alive: gameState.character.alive };
 
     const isImprisoned = Boolean(gameState.police?.imprisoned);
+    const prisonDays = gameState.police?.prisonDaysLeft || 0;
     const prevImp = prevImprisonedRef.current;
+    const activeCase = gameState.police?.activeCase;
+    const arrestedCommittingCrime = Boolean(
+      activeCase?.detainedAwaitingTrial || activeCase?.mandatoryTrial || activeCase?.caughtInTheAct,
+    );
     if (prevImp && prevImp.id === charKey && !prevImp.imprisoned && isImprisoned) {
-      playPoliceSiren();
+      // Preso cometendo crime: sirene. Condenado/cumprindo pena: porta de cela.
+      if (arrestedCommittingCrime) playPoliceSiren();
+      else playPrisonCellDoor();
+    } else if (
+      prevImp && prevImp.id === charKey && prevImp.imprisoned && isImprisoned &&
+      prevImp.prisonDays <= 0 && prisonDays > 0
+    ) {
+      // Detido aguardando julgamento foi condenado no Jurídico.
+      playPrisonCellDoor();
     } else if (!isImprisoned && prevImp?.imprisoned) {
       stopPoliceSiren();
     }
-    prevImprisonedRef.current = { id: charKey, imprisoned: isImprisoned };
+    prevImprisonedRef.current = { id: charKey, imprisoned: isImprisoned, prisonDays };
   }, [gameState]);
 
   // Support ?autostart=1 for immediate play entry
@@ -269,6 +308,8 @@ export default function App() {
           (activeTab === 'financas' || activeTab === 'patrimonio' || activeTab === 'negocios')))
     ) {
       setActiveTab('vida');
+    } else if (gameState.police.activeCase?.mandatoryTrial && activeTab !== 'policia') {
+      setActiveTab('policia');
     } else if (gameState.police.imprisoned && PRISON_LOCKED_TABS.has(activeTab)) {
       setActiveTab('policia');
     }
@@ -376,6 +417,9 @@ export default function App() {
 
   const handleSelectTab = useCallback(
     (tab: NavTab) => {
+      if (gameState?.police.activeCase?.mandatoryTrial && tab !== 'policia') {
+        return;
+      }
       if (gameState?.police.imprisoned && PRISON_LOCKED_TABS.has(tab)) {
         return;
       }
@@ -487,7 +531,8 @@ export default function App() {
       !gameState ||
       gameState.pendingEvent ||
       gameState.pendingMafiaChoice ||
-      !gameState.character.alive
+      !gameState.character.alive ||
+      gameState.police.activeCase?.mandatoryTrial
     ) {
       return;
     }
@@ -1366,7 +1411,7 @@ export default function App() {
                     </div>
                   )}
                   <p className="text-xs sm:text-[13px] leading-relaxed break-words">
-                    {feedback.text}
+                    {renderFeedbackText(feedback.text)}
                   </p>
                 </div>
                 <button
@@ -1399,7 +1444,7 @@ export default function App() {
           {/* Left flanking shortcuts */}
           <div className="flex items-center gap-1 flex-1 justify-around">
             {leftShortcuts.map((t) => {
-              const isPrisonLocked = police.imprisoned && PRISON_LOCKED_TABS.has(t.id);
+              const isPrisonLocked = (police.imprisoned && PRISON_LOCKED_TABS.has(t.id)) || (Boolean(police.activeCase?.mandatoryTrial) && t.id !== 'policia');
               const Icon = isPrisonLocked ? Lock : t.icon;
               const active = activeTab === t.id;
               return (
@@ -1454,7 +1499,7 @@ export default function App() {
                 type="button"
                 data-testid="advance-month-btn"
                 onClick={handleAdvanceTime}
-                disabled={!character.alive || Boolean(gameState.pendingMafiaChoice)}
+                disabled={!character.alive || Boolean(gameState.pendingMafiaChoice) || Boolean(police.activeCase?.mandatoryTrial)}
                 aria-label="Avançar 1 rodada"
                 title="Avançar 1 rodada"
                 className="btn-tactile group relative w-14 h-14 rounded-full overflow-hidden bg-gradient-to-b from-[#C42525] via-[#9E1A1A] to-[#6E1010] hover:from-[#D62B2B] hover:to-[#871414] disabled:opacity-50 border-2 border-[#E5C158] shadow-[0_0_24px_rgba(212,175,55,0.28),0_8px_22px_rgba(153,27,27,0.65)] flex items-center justify-center text-[#F4F1EA] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
@@ -1480,7 +1525,7 @@ export default function App() {
           {/* Right flanking shortcuts */}
           <div className="flex items-center gap-1 flex-1 justify-around">
             {rightShortcuts.map((t) => {
-              const isPrisonLocked = police.imprisoned && PRISON_LOCKED_TABS.has(t.id);
+              const isPrisonLocked = (police.imprisoned && PRISON_LOCKED_TABS.has(t.id)) || (Boolean(police.activeCase?.mandatoryTrial) && t.id !== 'policia');
               const isFinanceLocked = t.id === 'financas' && !isAdult;
               const isLocked = isPrisonLocked || isFinanceLocked;
               const Icon = isLocked ? Lock : t.icon;
@@ -1564,7 +1609,7 @@ export default function App() {
               <div className="grid grid-cols-2 gap-2">
                 {visibleNavItems.map((item) => {
                   const isFinanceLocked = item.id === 'financas' && !isAdult;
-                  const isPrisonLocked = police.imprisoned && PRISON_LOCKED_TABS.has(item.id);
+                  const isPrisonLocked = (police.imprisoned && PRISON_LOCKED_TABS.has(item.id)) || (Boolean(police.activeCase?.mandatoryTrial) && item.id !== 'policia');
                   const Icon = isFinanceLocked || isPrisonLocked ? Lock : item.icon;
                   const active = activeTab === item.id;
                   const hasAlert =

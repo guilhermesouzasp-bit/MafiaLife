@@ -157,7 +157,7 @@ export const DiceBetModal: React.FC<DiceBetModalProps> = ({
                 ? 'Rolando no feltro'
                 : lastOutcome
                 ? `Sorteado: número ${lastOutcome.rolledNumber}`
-                : 'Escolha o número e lance'}
+                : 'Aguardando lançamento'}
             </span>
             <span className="px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-xs border border-[#D4AF37]/35 font-mono-num text-[#D4AF37] font-bold">
               Face {selectedNumber}

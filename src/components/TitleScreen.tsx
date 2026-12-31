@@ -396,7 +396,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                             className="shrink-0 ring-1 ring-[#D4AF37]/45"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="text-sm font-display font-bold text-[#F4F1EA] leading-snug break-words">
+                            <div className="text-[clamp(0.78rem,3.8vw,0.875rem)] font-display font-bold text-[#F4F1EA] leading-snug whitespace-nowrap">
                               {save.character.firstName} {save.character.lastName}
                             </div>
                             <div className="text-[11px] text-[#A8A39B] mt-0.5 flex flex-wrap items-center gap-1.5 leading-snug">

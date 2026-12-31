@@ -2,19 +2,16 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   Banknote,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   DoorOpen,
   FileText,
   Flag,
   Gavel,
-  Hammer,
   Landmark,
   Lock,
   Scale,
   ShieldAlert,
-  UtensilsCrossed,
 } from 'lucide-react';
 import { DEFAULT_AVATAR, LAWYER_OPTIONS, LAWYER_PROFILES, getLawyerProfile, migrateLawyerTier } from '../../game/constants';
 import {
@@ -31,8 +28,6 @@ import { playUiClick } from '../../game/sound';
 import { GameState, LawyerTier, PoliticalContact, PoliticalContactRole } from '../../game/types';
 import { AvatarPortrait } from '../AvatarPortrait';
 import { PoliceEscapeModal } from '../minigames/PoliceEscapeModal';
-import { PrisonCafeteriaModal } from '../minigames/PrisonCafeteriaModal';
-import { PrisonWorkshopModal } from '../minigames/PrisonWorkshopModal';
 
 interface PoliciaTabProps {
   state: GameState;
@@ -67,6 +62,8 @@ interface ActiveCaseExtras {
   trialRoundsLeft?: number;
   bailRoundsLeft?: number;
   detainedAwaitingTrial?: boolean;
+  mandatoryTrial?: boolean;
+  bailRevokedByRecidivism?: boolean;
 }
 
 export const PoliciaTab: React.FC<PoliciaTabProps> = ({
@@ -76,8 +73,6 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<LegalSubTab>('defesa');
   const [showPrisonEscape, setShowPrisonEscape] = useState(false);
-  const [showWorkshopModal, setShowWorkshopModal] = useState(false);
-  const [showCafeteriaModal, setShowCafeteriaModal] = useState(false);
   const [lawyerIndex, setLawyerIndex] = useState(0);
 
   const { police } = state;
@@ -107,11 +102,6 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
         LAWYER_PROFILES.length
       : 0;
   const visibleLawyer = LAWYER_PROFILES[visibleLawyerIndex];
-  const donePrisonActivities = police.prisonActivitiesDoneThisMonth || [];
-  const nearRelease =
-    police.imprisoned && !police.isLifeSentence && police.prisonDaysLeft <= 30;
-  const workshopDone = donePrisonActivities.includes('prison_work_program');
-  const cafeteriaDone = donePrisonActivities.includes('prison_serve_food');
 
   return (
     <div className="space-y-3.5" data-testid="juridico-compact-root">
@@ -128,7 +118,11 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             </h2>
             <span className="text-white/25">·</span>
             <span className={`text-xs font-semibold break-words ${isFugitive ? 'text-red-400' : 'text-[#C5C0B8]'}`}>
-              {police.imprisoned
+              {activeCaseExtras.mandatoryTrial
+                ? 'Detido'
+                : police.imprisoned && police.activeCase?.detainedAwaitingTrial && police.prisonDaysLeft <= 0
+                ? 'Detido'
+                : police.imprisoned
                 ? `Preso (${formatPrisonRemaining(police.prisonDaysLeft)})`
                 : isFugitive
                 ? 'Foragido (200%)'
@@ -219,7 +213,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
               Foragido · Pena pendente: {formatPrisonRemaining(Math.max(180, police.fugitiveDaysOwed || 365))}
             </div>
             <p className="text-[11px] text-red-100/85 leading-snug">
-              Direitos civis suspensos até cumprir a pena. Imóveis e empresas exigem Laranja (+12%).
+              Direitos civis suspensos até cumprir a pena.
             </p>
           </div>
           <button
@@ -295,12 +289,15 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
               data-testid="bail-rounds-left"
               className="rounded-lg border border-amber-600/50 bg-[#21170C] px-2.5 py-1.5 text-[11px] text-amber-100 leading-snug"
             >
-              Prazo para pagar a fiança: {Math.max(0, activeCaseExtras.bailRoundsLeft)}{' '}
-              {activeCaseExtras.bailRoundsLeft === 1 ? 'rodada' : 'rodadas'}; depois disso a
-              pena é cumprida automaticamente.
+              Prazo para pagar a fiança: {activeCaseExtras.bailRoundsLeft === 1 ? 'uma rodada' : 'duas rodadas'}
             </p>
           )}
-          {police.activeCase.isHeinous && !police.activeCase.bailGrantedByJudge && (
+          {activeCaseExtras.mandatoryTrial && (
+            <div data-testid="mandatory-trial-no-bail" className="rounded-lg border border-red-700/50 bg-red-950/35 px-2.5 py-1.5 text-[11px] font-semibold text-red-200">
+              Sem direito à fiança
+            </div>
+          )}
+          {police.activeCase.isHeinous && !police.activeCase.bailGrantedByJudge && !activeCaseExtras.mandatoryTrial && (
             <div className="rounded-lg border border-red-700/50 bg-red-950/35 px-2.5 py-1.5 text-[11px] font-semibold text-red-200">
               Crime Hediondo · Sem direito à fiança
             </div>
@@ -410,7 +407,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
       {/* ==================== SUB-TAB: DEFESA & PRESÍDIO ==================== */}
       {activeSubTab === 'defesa' && (
         <div className="space-y-3.5">
-          {/* Penitenciária: informações e trabalho interno, tudo em Jurídico */}
+          {/* Penitenciária: informações da pena em Jurídico; trabalho fica em Atividades */}
           {police.imprisoned && (
             <section
               data-testid="juridico-prison-panel"
@@ -486,58 +483,6 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                 </button>
               </div>
 
-              <div className="space-y-2 border-t border-white/10 pt-3" data-testid="juridico-prison-work">
-                <h4 className="text-xs font-bold text-[#F4F1EA] inline-flex items-center gap-1.5">
-                  <Hammer className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                  Trabalho no Presídio
-                </h4>
-                <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    data-testid="open-prison-workshop-btn"
-                    disabled={workshopDone || nearRelease}
-                    onClick={() => {
-                      playUiClick();
-                      setShowWorkshopModal(true);
-                    }}
-                    className="min-h-10 text-left px-3 py-2.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                  >
-                    <span className="text-xs font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
-                      {workshopDone ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      ) : (
-                        <Hammer className="w-4 h-4 text-emerald-400 shrink-0" />
-                      )}
-                      <span>Oficina da Penitenciária</span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="open-prison-cafeteria-btn"
-                    disabled={cafeteriaDone || nearRelease}
-                    onClick={() => {
-                      playUiClick();
-                      setShowCafeteriaModal(true);
-                    }}
-                    className="min-h-10 text-left px-3 py-2.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                  >
-                    <span className="text-xs font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
-                      {cafeteriaDone ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      ) : (
-                        <UtensilsCrossed className="w-4 h-4 text-emerald-400 shrink-0" />
-                      )}
-                      <span>Refeitório do Presídio</span>
-                    </span>
-                  </button>
-                </div>
-                {nearRelease && (
-                  <p className="text-[11px] text-[#9C978E] leading-snug">
-                    Falta apenas uma rodada para o fim da sua pena. As atividades internas estão
-                    encerradas enquanto você aguarda a liberação.
-                  </p>
-                )}
-              </div>
             </section>
           )}
 
@@ -584,7 +529,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                   </div>
                   <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
                     <span className="block text-[#9C978E]">Bônus de defesa</span>
-                    <strong className="font-mono-num text-emerald-400">Mais {currentLawyer.defenseBonus} pontos</strong>
+                    <strong className="font-mono-num text-emerald-400"> +{currentLawyer.defenseBonus}</strong>
                   </div>
                 </div>
                 <div className="h-2 rounded-full bg-white/10 overflow-hidden" aria-label="Barra de conhecimento">
@@ -652,7 +597,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                             Honorários: {formatCurrency(effectiveCost)} por rodada
                           </p>
                           <p className="font-mono-num font-bold text-emerald-400">
-                            Defesa: mais {lawyer.defenseBonus} pontos
+                            Bônus de defesa: +{lawyer.defenseBonus}
                           </p>
                         </div>
                         <button
@@ -845,31 +790,6 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             </ul>
           )}
         </section>
-      )}
-
-      {showWorkshopModal && police.imprisoned && (
-        <PrisonWorkshopModal
-          onCancel={() => setShowWorkshopModal(false)}
-          onComplete={({ stonesBroken, perfectStrikes }) => {
-            setShowWorkshopModal(false);
-            onPoliceAction({ type: 'prison_work_program', stonesBroken, perfectStrikes });
-          }}
-        />
-      )}
-
-      {showCafeteriaModal && police.imprisoned && (
-        <PrisonCafeteriaModal
-          onCancel={() => setShowCafeteriaModal(false)}
-          onComplete={({ servedPlates, targetPlates, spills }) => {
-            setShowCafeteriaModal(false);
-            onPoliceAction({
-              type: 'prison_serve_food',
-              servedPlates,
-              targetPlates,
-              spills,
-            });
-          }}
-        />
       )}
 
       {showPrisonEscape && (

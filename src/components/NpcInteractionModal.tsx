@@ -176,7 +176,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
               </div>
               <h2
                 id="npc-interaction-title"
-                className="font-display text-lg sm:text-xl font-bold text-[#F4F1EA] leading-tight break-words"
+                className="font-display text-[clamp(0.95rem,4.6vw,1.25rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap"
               >
                 {formatRelativeName(person)}
               </h2>

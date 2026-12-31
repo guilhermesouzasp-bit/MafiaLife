@@ -624,9 +624,25 @@ export function playBoxingBlock(): void {
 
 /** Classic brass boxing ring bell */
 export function playBoxingBell(): void {
-  playTone(880, 0.45, { type: 'sine', volume: 0.06, endFreq: 872 });
-  playTone(1320, 0.35, { type: 'triangle', volume: 0.036, delay: 0.01, endFreq: 1310, filterFreq: 2600 });
-  playTone(1760, 0.28, { type: 'sine', volume: 0.02, delay: 0.02 });
+  if (isSoundMuted()) return;
+  // Sino do ringue: três batidas de ferro, ganhando ou perdendo a luta.
+  for (const delay of [0, 0.32, 0.64]) {
+    playTone(880, 0.45, { type: 'sine', volume: 0.06, delay, endFreq: 872 });
+    playTone(1320, 0.35, { type: 'triangle', volume: 0.036, delay: delay + 0.01, endFreq: 1310, filterFreq: 2600 });
+    playTone(1760, 0.28, { type: 'sine', volume: 0.02, delay: delay + 0.02 });
+  }
+}
+
+/** Porta de cela de metal fechando: condenação no Jurídico, sem sirene. */
+export function playPrisonCellDoor(): void {
+  if (isSoundMuted()) return;
+  stopPoliceSiren();
+  // Deslize pesado das grades e batida metálica final com trava.
+  playNoiseBurst(0, 0.32, 'bandpass', 900, 320, 1.1, 0.055, 'sin');
+  playTone(118, 0.28, { type: 'sawtooth', volume: 0.075, delay: 0.3, endFreq: 46, filterFreq: 620 });
+  playTone(740, 0.16, { type: 'square', volume: 0.028, delay: 0.31, endFreq: 210, filterFreq: 1800 });
+  playTone(1560, 0.1, { type: 'triangle', volume: 0.02, delay: 0.42, endFreq: 980, filterFreq: 2800 });
+  playTone(96, 0.2, { type: 'triangle', volume: 0.06, delay: 0.46, endFreq: 52, filterFreq: 420 });
 }
 
 /** Realistic ivory casino die impact on wool felt over mahogany table */

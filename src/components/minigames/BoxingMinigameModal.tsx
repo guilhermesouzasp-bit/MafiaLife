@@ -21,7 +21,7 @@ import {
   resolveBoxingTelegraphDefense,
   summarizeBoxingMatch,
 } from '../../game/minigames';
-import { playError, playSuccess, playUiClick } from '../../game/sound';
+import { playBoxingBell, playError, playSuccess, playUiClick } from '../../game/sound';
 import { AvatarConfig } from '../../game/types';
 import { AvatarPortrait, Stylized3DHeadContent } from '../AvatarPortrait';
 
@@ -1283,6 +1283,14 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
   const [specialCharge, setSpecialCharge] = useState(0);
   const [timeLeft, setTimeLeft] = useState(ROUND_DURATION_SEC);
   const [outcome, setOutcome] = useState<BoxingMatchOutcome | null>(null);
+  const bellPlayedRef = useRef(false);
+  useEffect(() => {
+    if (outcome && !bellPlayedRef.current) {
+      bellPlayedRef.current = true;
+      playBoxingBell();
+    }
+    if (!outcome) bellPlayedRef.current = false;
+  }, [outcome]);
   const [telegraphing, setTelegraphing] = useState(false);
   const [guardActive, setGuardActive] = useState(false);
   const [guardCooldownPct, setGuardCooldownPct] = useState(0);

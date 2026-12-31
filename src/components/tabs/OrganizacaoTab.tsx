@@ -803,8 +803,8 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
         <RepercussionsPanel state={state} onConsequenceAction={onConsequenceAction} />
       )}
 
-      {/* Directory of All Organizations (Visible when independent OR inside Hierarquia sub-tab) */}
-      {(!currentOrg || orgSubTab === 'hierarquia') && (
+      {/* Outras Famílias ficam em Diplomacia; sem família, o diretório serve para ingressar */}
+      {(!currentOrg || orgSubTab === 'repercussoes') && (
       <section className="space-y-3">
         <div className="rounded-xl border border-white/10 bg-[#121216] px-3.5 py-2.5">
           <h3 className="font-display text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold text-[#F4F1EA]">
@@ -852,7 +852,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 min-w-0">
                         <OrgFlag orgId={org.id} countryCode={org.countryCode} size="sm" />
-                        <h4 className="font-display text-[15px] sm:text-base font-bold text-[#F4F1EA] leading-tight break-words min-w-0">
+                        <h4 className="font-display text-[clamp(0.82rem,4vw,1rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap min-w-0">
                           {org.name}
                         </h4>
                       </div>
@@ -902,17 +902,8 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                   </div>
                 </div>
 
-                <div className="text-xs text-[#9C978E]">
+                <div className="text-xs text-[#9C978E] whitespace-nowrap">
                   {org.membersCount} membros
-                  {relScore !== null && (
-                    <>
-                      {' · '}
-                      Relação:{' '}
-                      <span className={relScore >= 0 ? 'text-emerald-400' : 'text-red-400'}>
-                        {relScore >= 15 ? 'Aliada' : relScore <= -20 ? 'Hostil' : 'Neutra'} ({relScore})
-                      </span>
-                    </>
-                  )}
                 </div>
 
                 {expandedHistoryIds[org.id] && (() => {

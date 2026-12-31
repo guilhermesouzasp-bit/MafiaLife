@@ -285,7 +285,7 @@ test('matar membro da Família abre suspeita de morte em Diplomacia', async () =
   assert.ok(logs.some((log) => log.includes('apuração interna')));
   assert.ok((state.orgReputations[orgId] ?? 0) < 70);
   assert.ok(state.character.attributes.saude < healthBefore);
-  assert.ok(state.consequences?.some((c) => c.kind === 'confianca_org'));
+  assert.ok(!state.consequences?.some((c) => c.kind === 'confianca_org'));
 });
 
 test('suspeita de morte pode ser resolvida pagando a indenização', async () => {

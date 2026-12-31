@@ -361,7 +361,11 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                     {delta !== undefined && delta !== 0 && (
                       <span
                         className={`text-[10px] font-bold ${
-                          delta > 0 ? 'text-emerald-400' : 'text-red-400'
+                          item.key === 'reputacao' && delta > 0
+                            ? 'text-[#D4AF37]'
+                            : delta > 0
+                            ? 'text-emerald-400'
+                            : 'text-red-400'
                         }`}
                       >
                         {delta > 0 ? `+${delta}` : delta}
@@ -513,16 +517,24 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                         {entry.title}
                       </span>
                       {cleanImpact && (
-                        <span
-                          className={`font-mono-num text-[11px] sm:text-xs shrink-0 ${
-                            cleanImpact.includes('+$')
-                              ? 'text-emerald-400 font-semibold'
-                              : cleanImpact.includes('-$')
-                              ? 'text-red-400 font-semibold'
-                              : 'text-[#D4AF37]'
-                          }`}
-                        >
-                          {cleanImpact}
+                        <span className="font-mono-num text-[11px] sm:text-xs shrink-0 font-semibold">
+                          {cleanImpact.split(/\s*·\s*/).map((part, partIdx, parts) => (
+                            <span
+                              key={partIdx}
+                              className={
+                                part.trim().startsWith('-')
+                                  ? 'text-red-400'
+                                  : /Reputação/i.test(part) && part.trim().startsWith('+')
+                                  ? 'text-[#D4AF37]'
+                                  : part.trim().startsWith('+')
+                                  ? 'text-emerald-400'
+                                  : 'text-[#D4AF37]'
+                              }
+                            >
+                              {part}
+                              {partIdx < parts.length - 1 ? ' · ' : ''}
+                            </span>
+                          ))}
                         </span>
                       )}
                     </div>
@@ -540,12 +552,10 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                           <span
                             key={valueIdx}
                             className={
-                              value.kind === 'tribute'
+                              value.kind === 'tribute' || value.text.startsWith('-')
                                 ? 'text-red-400'
                                 : value.kind === 'reputation'
                                 ? 'text-[#D4AF37]'
-                                : value.text.startsWith('-')
-                                ? 'text-red-400'
                                 : 'text-emerald-400'
                             }
                           >

@@ -15,7 +15,6 @@ import { formatCurrency } from '../../game/engine';
 import {
   CASINO_MINIMUM_STAKE,
   CASINO_PRESET_STAKES,
-  SLOT_SYMBOLS,
   SlotMachineBetResult,
   SlotSymbolId,
   resolveSlotMachineBet,
@@ -452,7 +451,7 @@ export const SlotMachineBetModal: React.FC<SlotMachineBetModalProps> = ({
             ? 'Os cilindros estão girando.'
             : lastOutcome
             ? lastOutcome.symbolLabels.join(' · ')
-            : 'Trinca paga · Par devolve a aposta'}
+            : 'Pronto para girar'}
         </p>
 
         {lastOutcome && !spinning && (
@@ -484,38 +483,6 @@ export const SlotMachineBetModal: React.FC<SlotMachineBetModalProps> = ({
             </span>
           </div>
         )}
-
-        {/* Tabela de prêmios da trinca */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-semibold text-[#E4E0D8]">Tabela de Prêmios da Trinca</span>
-            <span className="text-[#D4AF37] font-semibold">Par devolve a aposta</span>
-          </div>
-          <div className="grid grid-cols-3 gap-1.5" data-testid="slot-machine-paytable">
-            {SLOT_SYMBOLS.map((symbol) => (
-              <div
-                key={symbol.id}
-                className="rounded-lg border border-white/10 bg-[#15151C] px-2 py-1.5 flex items-center gap-1.5"
-              >
-                <span className="flex w-6 h-6 shrink-0 items-center justify-center rounded-md bg-[#EFE5CB]">
-                  <SlotSymbolIcon symbolId={symbol.id} sizeClassName="w-4.5 h-4.5 text-[17px]" />
-                </span>
-                <span className="min-w-0 leading-tight">
-                  <span className="block break-words text-[10px] font-semibold text-[#E4E0D8]">
-                    {symbol.label}
-                  </span>
-                  <span className="block font-mono-num text-[10px] font-bold text-[#D4AF37]">
-                    {symbol.tripleMultiplier} vezes
-                  </span>
-                </span>
-              </div>
-            ))}
-          </div>
-          <p className="text-[10px] leading-snug text-[#B5B0A8]">
-            Três símbolos iguais na linha central retornam o valor da tabela. Qualquer par
-            devolve exatamente o valor apostado. Três símbolos diferentes perdem a aposta.
-          </p>
-        </div>
 
         {/* Valor da aposta, igual ao jogo de dados */}
         <div className="space-y-1">

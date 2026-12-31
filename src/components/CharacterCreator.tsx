@@ -710,7 +710,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
 
                   <div className="flex-1 w-full space-y-3 text-center sm:text-left">
                     <div>
-                      <div className="font-display text-2xl font-bold text-[#F4F1EA] leading-tight break-words">
+                      <div className="font-display text-[clamp(1.1rem,5.6vw,1.5rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
                         {firstName || 'Nome'} {lastName || 'Sobrenome'}
                       </div>
                       <div className="text-xs text-[#A6A199] mt-1">

@@ -61,7 +61,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
                 </div>
                 <h2
                   id="character-sheet-title"
-                  className="font-display text-lg sm:text-xl font-bold text-[#F4F1EA] leading-tight break-words"
+                  className="font-display text-[clamp(0.95rem,4.6vw,1.25rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap"
                 >
                   {profile.name}
                 </h2>
@@ -177,7 +177,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
                 </div>
                 <h2
                   id="character-sheet-title"
-                  className="font-display text-lg sm:text-xl font-bold text-[#F4F1EA] leading-tight break-words"
+                  className="font-display text-[clamp(0.95rem,4.6vw,1.25rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap"
                 >
                   {person.name}
                 </h2>
@@ -293,7 +293,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
                 </div>
                 <h2
                   id="character-sheet-title"
-                  className="font-display text-lg sm:text-xl font-bold text-[#F4F1EA] leading-tight break-words"
+                  className="font-display text-[clamp(0.95rem,4.6vw,1.25rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap"
                 >
                   {contact.name}
                 </h2>
@@ -408,7 +408,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
               </div>
               <h2
                 id="character-sheet-title"
-                className="font-display text-lg sm:text-xl font-bold text-[#F4F1EA] leading-tight break-words"
+                className="font-display text-[clamp(0.95rem,4.6vw,1.25rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap"
               >
                 {org.leader}
               </h2>
@@ -471,22 +471,6 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
               </span>
             </div>
 
-            {playerOrgRelation !== undefined && playerOrgRelation !== null && (
-              <div className="px-3.5 py-2.5 flex items-start justify-between gap-3">
-                <span className="text-[#9C978E] shrink-0">Diplomacia</span>
-                <span
-                  className={`font-semibold text-right ${
-                    playerOrgRelation >= 15
-                      ? 'text-emerald-400'
-                      : playerOrgRelation <= -20
-                      ? 'text-red-400'
-                      : 'text-[#E4E0D8]'
-                  }`}
-                >
-                  {playerOrgRelation >= 15 ? 'Aliada' : playerOrgRelation <= -20 ? 'Hostil' : 'Neutra'} ({playerOrgRelation})
-                </span>
-              </div>
-            )}
           </div>
         </div>
       </div>

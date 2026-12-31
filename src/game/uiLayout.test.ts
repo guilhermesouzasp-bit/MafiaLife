@@ -64,25 +64,25 @@ test('patrimônio: quantidade mantida, sem valor somado ao lado', () => {
   assert.ok(!patrimonio.includes('{formatCurrency(vehiclesTotal)}'));
 });
 
-test('preso: Social invisível, sem categoria Presídio em Atividades e trabalho em Jurídico', () => {
+test('preso: Social invisível e Trabalho no Presídio somente em Atividades', () => {
   const atividades = read('src/components/tabs/AtividadesTab.tsx');
   assert.ok(atividades.includes('{!police.imprisoned && ('));
   assert.ok(!atividades.includes('Inativo no presídio'));
   assert.ok(!atividades.includes("'presidio'"));
   assert.ok(!atividades.includes('label: \'Presídio\''));
   assert.ok(!atividades.includes('atividades-group-presidio-work'));
-  assert.ok(!atividades.includes('PrisonWorkshopModal'));
-  assert.ok(!atividades.includes('PrisonCafeteriaModal'));
-  assert.ok(!atividades.includes('Trabalho no Presídio'));
+  assert.ok(atividades.includes('data-testid="atividades-prison-work"'));
+  assert.ok(atividades.includes('Trabalho no Presídio'));
+  assert.ok(atividades.includes('Oficina da Penitenciária'));
+  assert.ok(atividades.includes('Refeitório do Presídio'));
+  assert.ok(atividades.includes('<PrisonWorkshopModal'));
+  assert.ok(atividades.includes('<PrisonCafeteriaModal'));
 
   const policia = read('src/components/tabs/PoliciaTab.tsx');
   assert.ok(policia.includes('data-testid="juridico-prison-panel"'));
-  assert.ok(policia.includes('data-testid="juridico-prison-work"'));
-  assert.ok(policia.includes('Trabalho no Presídio'));
-  assert.ok(policia.includes('Oficina da Penitenciária'));
-  assert.ok(policia.includes('Refeitório do Presídio'));
-  assert.ok(policia.includes('<PrisonWorkshopModal'));
-  assert.ok(policia.includes('<PrisonCafeteriaModal'));
+  assert.ok(!policia.includes('juridico-prison-work'));
+  assert.ok(!policia.includes('Trabalho no Presídio'));
+  assert.ok(!policia.includes('PrisonWorkshopModal'));
   assert.ok(!policia.includes('estão disponíveis no menu'));
 });
 
@@ -131,7 +131,7 @@ test('quinta rodada: fiança, advogados com setas, penitenciária, roleta, caça
   assert.ok(policia.includes('activeCaseExtras.charges'));
   assert.ok(policia.includes('escolha seu advogado e prepare a defesa'));
   assert.ok(policia.includes('Prazo para pagar a fiança:'));
-  assert.ok(policia.includes('pena é cumprida automaticamente'));
+  assert.ok(!policia.includes('pena é cumprida automaticamente'));
   // Advogados: um por vez, com setas circulares e indicador de posição.
   assert.ok(policia.includes('data-testid="lawyer-carousel"'));
   assert.ok(policia.includes('data-testid="lawyer-previous-btn"'));

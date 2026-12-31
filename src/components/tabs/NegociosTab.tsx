@@ -248,7 +248,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                     <div className="text-[11px] text-[#D4AF37] font-medium leading-tight">
                       {biz.category} · Nível {biz.level} de 5
                     </div>
-                    <h4 className="font-display text-lg font-bold text-[#F4F1EA] leading-tight break-words">
+                    <h4 className="font-display text-[clamp(0.9rem,4.4vw,1.125rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
                       {biz.name}
                     </h4>
                     {bizDescription && (

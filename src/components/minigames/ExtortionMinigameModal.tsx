@@ -134,7 +134,7 @@ const ExtortionOwnerSummary: React.FC<ExtortionOwnerSummaryProps> = ({
   return (
     <div className="w-full space-y-3 text-left" data-testid="extortion-owner-summary">
       <div className="space-y-0.5">
-        <p className="font-display text-lg font-bold text-[#F4F1EA] leading-tight break-words">
+        <p className="font-display text-[clamp(0.9rem,4.4vw,1.125rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
           {target.businessName}
         </p>
         <p className="text-xs text-[#9C978E] leading-tight break-words">{target.businessType}</p>
@@ -576,7 +576,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                     <XCircle className="w-7 h-7 text-[#9C978E] shrink-0" />
                   )}
                 </div>
-                <p className="font-display text-base font-bold text-[#F4F1EA] break-words text-center">
+                <p className="font-display text-[clamp(0.85rem,4.2vw,1rem)] font-bold text-[#F4F1EA] whitespace-nowrap text-center">
                   {resultKind === 'accepted'
                     ? 'Proteção firmada'
                     : resultKind === 'police'

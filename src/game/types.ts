@@ -730,6 +730,10 @@ export interface LegalCase {
   detainedAwaitingTrial?: boolean;
   /** Rodadas restantes para iniciar o julgamento de processo aberto sem prisão. */
   trialRoundsLeft?: number;
+  /** Fiança concedida e não paga foi revogada por novo crime nesse período. */
+  bailRevokedByRecidivism?: boolean;
+  /** Preso aguardando iniciar o julgamento do somatório, sem fiança e sem prazo automático. */
+  mandatoryTrial?: boolean;
 }
 
 /** Cena do julgamento automático aguardando exibição ao jogador. */

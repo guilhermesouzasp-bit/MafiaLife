@@ -18,7 +18,7 @@ export const RepercussionsPanel: React.FC<RepercussionsPanelProps> = ({
   onConsequenceAction,
 }) => {
   const consequences = (state.consequences ?? []).filter(
-    (consequence) => (consequence.kind as string) !== 'cobranca'
+    (consequence) => (consequence.kind as string) !== 'cobranca' && consequence.kind !== 'confianca_org'
   );
 
   return (

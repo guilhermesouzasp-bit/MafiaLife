@@ -96,7 +96,12 @@ export function computeStateDeltas(prev: GameState, next: GameState): StateDelta
     if (floatingItems.length >= 4) break;
     floatingItems.push({
       label: `${change.diff > 0 ? '+' : ''}${change.diff} ${ATTR_SHORT_LABELS[change.key]}`,
-      tone: change.diff > 0 ? 'positive' : 'negative',
+      tone:
+        change.key === 'reputacao' && change.diff > 0
+          ? 'gold'
+          : change.diff > 0
+          ? 'positive'
+          : 'negative',
     });
   }
 

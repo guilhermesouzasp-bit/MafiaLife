@@ -320,7 +320,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                         <div className="text-[11px] text-[#9C978E]">
                           {(p.type || 'Imóvel').replace(/\s*\(Anos\s+\d{4}\)/gi, '')}
                         </div>
-                        <h3 className="font-display text-lg font-bold text-[#F4F1EA] leading-snug break-words">
+                        <h3 className="font-display text-[clamp(0.9rem,4.4vw,1.125rem)] font-bold text-[#F4F1EA] leading-snug whitespace-nowrap">
                           {p.name.replace(/\s*\(?\b(19|20)\d{2}\)?$/, '')}
                         </h3>
                         <p className="text-xs text-[#A6A199] leading-snug">{p.styleDesc}</p>

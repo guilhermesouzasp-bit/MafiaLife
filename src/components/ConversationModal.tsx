@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageCircle, X } from 'lucide-react';
 import {
@@ -64,6 +64,41 @@ export const ConversationModal: React.FC<ConversationModalProps> = ({
   const [closingLine, setClosingLine] = useState<string | null>(null);
   const started = history.length > 1;
 
+  // Animação letra por letra na fala da pessoa, igual à fala do juiz.
+  const latestPersonLine = [...history].reverse().find((line) => line.speaker === 'person')?.text ?? '';
+  const [typedCount, setTypedCount] = useState(0);
+  const typingTimerRef = useRef<number | null>(null);
+  const isTyping = typedCount < latestPersonLine.length;
+
+  useEffect(() => {
+    setTypedCount(0);
+    if (typingTimerRef.current) window.clearInterval(typingTimerRef.current);
+    let idx = 0;
+    const total = latestPersonLine.length;
+    typingTimerRef.current = window.setInterval(() => {
+      idx += 1;
+      setTypedCount(idx);
+      if (idx >= total && typingTimerRef.current) {
+        window.clearInterval(typingTimerRef.current);
+        typingTimerRef.current = null;
+      }
+    }, 24);
+    return () => {
+      if (typingTimerRef.current) {
+        window.clearInterval(typingTimerRef.current);
+        typingTimerRef.current = null;
+      }
+    };
+  }, [latestPersonLine, history.length]);
+
+  const completeTypingNow = () => {
+    if (typingTimerRef.current) {
+      window.clearInterval(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+    setTypedCount(latestPersonLine.length);
+  };
+
   const handleChoice = (choice: ConversationChoice) => {
     playUiClick();
     const nextDeltas = {
@@ -125,7 +160,7 @@ export const ConversationModal: React.FC<ConversationModalProps> = ({
               transparentBg
               className="ring-1 ring-[#D4AF37]/35 rounded-2xl bg-[#100E0A]"
             />
-            <p className="font-display text-lg font-bold text-[#F4F1EA] leading-tight break-words">
+            <p className="font-display text-[clamp(0.95rem,4.6vw,1.125rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
               {person.name}
             </p>
             {person.subtitle && (
@@ -134,21 +169,40 @@ export const ConversationModal: React.FC<ConversationModalProps> = ({
           </div>
 
           <div className="space-y-2" data-testid="conversation-history">
-            {history.map((line, index) => (
-              <div
-                key={index}
-                className={`rounded-xl border px-3 py-2.5 ${
-                  line.speaker === 'person'
-                    ? 'border-white/10 bg-[#17171E] mr-6'
-                    : 'border-[#D4AF37]/35 bg-[#1D1A12] ml-6'
-                }`}
-              >
-                <p className="text-[11px] font-semibold text-[#9C978E] leading-tight">
-                  {line.speaker === 'person' ? person.name : 'Você'}
-                </p>
-                <p className="text-sm text-[#F4F1EA] leading-relaxed break-words">{line.text}</p>
-              </div>
-            ))}
+            {history.map((line, index) => {
+              const isLatestPersonLine =
+                line.speaker === 'person' && index === history.length - 1;
+              return (
+                <div
+                  key={index}
+                  data-testid={isLatestPersonLine ? 'conversation-typing-line' : undefined}
+                  onClick={isLatestPersonLine && isTyping ? completeTypingNow : undefined}
+                  className={`rounded-xl border px-3 py-2.5 ${
+                    line.speaker === 'person'
+                      ? 'border-white/10 bg-[#17171E] mr-6'
+                      : 'border-[#D4AF37]/35 bg-[#1D1A12] ml-6'
+                  } ${isLatestPersonLine && isTyping ? 'cursor-pointer' : ''}`}
+                >
+                  <p className="text-[11px] font-semibold text-[#9C978E] leading-tight">
+                    {line.speaker === 'person' ? person.name : 'Você'}
+                  </p>
+                  <p
+                    className="text-sm text-[#F4F1EA] leading-relaxed break-words"
+                    aria-label={isLatestPersonLine ? line.text : undefined}
+                  >
+                    {isLatestPersonLine ? line.text.slice(0, typedCount) : line.text}
+                    {isLatestPersonLine && (
+                      <span
+                        aria-hidden="true"
+                        className={`inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-[#D4AF37] ${
+                          isTyping ? 'animate-cursor-blink' : 'opacity-0'
+                        }`}
+                      />
+                    )}
+                  </p>
+                </div>
+              );
+            })}
           </div>
 
           {!closingLine ? (
@@ -158,8 +212,9 @@ export const ConversationModal: React.FC<ConversationModalProps> = ({
                   key={choice.id}
                   type="button"
                   data-testid={`conversation-choice-${choice.id}`}
+                  disabled={isTyping}
                   onClick={() => handleChoice(choice)}
-                  className="btn-tactile w-full min-h-[44px] rounded-xl border border-white/12 bg-[#17171E] hover:border-[#D4AF37]/65 text-sm font-semibold text-[#F4F1EA] cursor-pointer transition-colors px-3 py-2.5 text-left break-words"
+                  className="btn-tactile w-full min-h-[44px] rounded-xl border border-white/12 bg-[#17171E] hover:border-[#D4AF37]/65 text-sm font-semibold text-[#F4F1EA] cursor-pointer transition-colors px-3 py-2.5 text-left break-words disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   {choice.label}
                 </button>
@@ -169,6 +224,7 @@ export const ConversationModal: React.FC<ConversationModalProps> = ({
             <button
               type="button"
               data-testid="conversation-finish-btn"
+              disabled={isTyping}
               onClick={() => {
                 playUiClick();
                 onFinish({
@@ -177,7 +233,7 @@ export const ConversationModal: React.FC<ConversationModalProps> = ({
                   closingLine,
                 });
               }}
-              className="btn-tactile w-full min-h-[44px] rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-sm font-bold text-[#D4AF37] cursor-pointer transition-colors px-3 py-2"
+              className="btn-tactile w-full min-h-[44px] rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-sm font-bold text-[#D4AF37] cursor-pointer transition-colors px-3 py-2 disabled:opacity-45 disabled:cursor-not-allowed"
             >
               Encerrar conversa
             </button>

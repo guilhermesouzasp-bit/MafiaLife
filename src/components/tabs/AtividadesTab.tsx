@@ -16,6 +16,7 @@ import {
   Dumbbell,
   Flame,
   Heart,
+  Hammer,
   HeartPulse,
   Lock,
   MessageCircle,
@@ -28,6 +29,7 @@ import {
   Stethoscope,
   Swords,
   UserPlus,
+  UtensilsCrossed,
   Users,
   Wind,
   X,
@@ -95,9 +97,11 @@ import { GymBenchModal } from '../minigames/GymBenchModal';
 import { ExtortionMinigameModal } from '../minigames/ExtortionMinigameModal';
 import { SafeCrackModal } from '../minigames/SafeCrackModal';
 import { OrgFlag } from '../OrgFlag';
+import { PrisonCafeteriaModal } from '../minigames/PrisonCafeteriaModal';
+import { PrisonWorkshopModal } from '../minigames/PrisonWorkshopModal';
 import { RouletteBetModal } from '../minigames/RouletteBetModal';
 import { SlotMachineBetModal } from '../minigames/SlotMachineBetModal';
-import { RouletteBet, SlotSymbolId } from '../../game/casinoGames';
+import { RouletteBet, SLOT_SYMBOLS, SlotSymbolId } from '../../game/casinoGames';
 import { RelacionamentosTab, RelActionPayload } from './RelacionamentosTab';
 
 export type ActivityCategoryId =
@@ -251,6 +255,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   onRelAction,
   onSelectPerson,
   onSelectSpecialist,
+  onPoliceAction,
   onPrisonExtraAction,
 }) => {
   const [activeCategory, setActiveCategoryState] = useState<ActivityCategoryId>(
@@ -281,6 +286,9 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   const [showDocumentFraudModal, setShowDocumentFraudModal] = useState(false);
   const [showCarTheftModal, setShowCarTheftModal] = useState(false);
   const [showCargoModal, setShowCargoModal] = useState(false);
+  const [showPrisonWorkshopModal, setShowPrisonWorkshopModal] = useState(false);
+  const [showPrisonCafeteriaModal, setShowPrisonCafeteriaModal] = useState(false);
+  const [casinoHowToPlay, setCasinoHowToPlay] = useState<'dados' | 'roleta' | 'caca_niquel' | null>(null);
   const [pendingConversation, setPendingConversation] = useState<{
     kind: 'date_new' | 'make_friend';
     person: ConversationPersonView;
@@ -513,6 +521,48 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
       {effectiveCategory === 'desenvolvimento' && (
         <div className="space-y-3.5 sm:space-y-5">
           <section className="rounded-xl border border-white/10 bg-[#121216] p-3.5 sm:p-5 space-y-3">
+            {police.imprisoned && police.prisonDaysLeft > 0 && (
+              <section data-testid="atividades-prison-work" className="space-y-2.5">
+                <div className="flex items-center gap-2.5 pt-0.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shrink-0 whitespace-nowrap">
+                    <Hammer className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>Trabalho no Presídio</span>
+                  </span>
+                  <div className="h-px flex-1 bg-white/10" />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    data-testid="open-prison-workshop-btn"
+                    disabled={(police.prisonActivitiesDoneThisMonth || []).includes('prison_work_program') || police.prisonDaysLeft <= 30}
+                    onClick={() => { playUiClick(); setShowPrisonWorkshopModal(true); }}
+                    className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                  >
+                    <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2 whitespace-nowrap">
+                      <Hammer className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>Oficina da Penitenciária</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="open-prison-cafeteria-btn"
+                    disabled={(police.prisonActivitiesDoneThisMonth || []).includes('prison_serve_food') || police.prisonDaysLeft <= 30}
+                    onClick={() => { playUiClick(); setShowPrisonCafeteriaModal(true); }}
+                    className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                  >
+                    <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2 whitespace-nowrap">
+                      <UtensilsCrossed className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>Refeitório do Presídio</span>
+                    </span>
+                  </button>
+                </div>
+                {police.prisonDaysLeft <= 30 && !police.isLifeSentence && (
+                  <p className="text-[11px] text-[#9C978E] leading-snug">
+                    Falta apenas uma rodada para o fim da sua pena. As atividades internas estão encerradas enquanto você aguarda a liberação.
+                  </p>
+                )}
+              </section>
+            )}
 
             {character.age <= 3 ? (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1314,24 +1364,26 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
           data-testid="cassino-section"
           className="rounded-xl border border-[#D4AF37]/30 bg-gradient-to-b from-[#17140E] to-[#121216] p-4 sm:p-5 space-y-4"
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
               <Dices className="w-5 h-5 text-[#D4AF37] shrink-0" />
-              <div className="min-w-0">
-                <h2 className="font-display text-sm sm:text-base font-bold text-[#F4F1EA]">
-                  Cassino Clandestino
-                </h2>
-                <p className="text-[11px] text-[#A6A199]">
-                  Dados, roleta europeia e caça-níquel tridimensional, com regras e prêmios exibidos em cada mesa.
-                </p>
-              </div>
+              <h2 className="font-display text-sm sm:text-base font-bold text-[#F4F1EA] whitespace-nowrap">
+                Cassino Clandestino
+              </h2>
             </div>
             <div className="text-right shrink-0">
-              <div className="text-[10px] text-[#9C978E]">Em Mãos</div>
-              <div className="font-mono-num text-xs sm:text-sm font-bold text-[#D4AF37]">
+              <div className="text-[10px] text-[#9C978E] whitespace-nowrap">Em Mãos</div>
+              <div className="font-mono-num text-xs sm:text-sm font-bold text-[#D4AF37] whitespace-nowrap">
                 {formatCurrency(finances.cash)}
               </div>
             </div>
+          </div>
+
+          <div className="rounded-xl border border-[#D4AF37]/25 bg-[#141109] px-3.5 py-3 space-y-1.5">
+            <p className="text-xs font-semibold text-[#F5D77A] whitespace-nowrap">Mesas da Casa</p>
+            <p className="text-[11px] leading-relaxed text-[#C8C3BA]">
+              Dados, Roleta Europeia e Caça-Níquel, com regras e prêmios exibidos em cada mesa.
+            </p>
           </div>
 
           {police.imprisoned ? (
@@ -1339,18 +1391,16 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               O acesso ao cassino fica bloqueado enquanto você estiver preso.
             </p>
           ) : (
-            <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#E4E0D8]">
-                  Mesa de Dados · Prêmio em Dobro
-                </span>
-                <span className="font-mono-num text-xs font-bold text-emerald-400">
-                  Retorno: {formatCurrency(betStake * 2)}
-                </span>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="text-[11px] text-[#9C978E]">Escolha o valor da aposta:</div>
+            <>
+              <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#E4E0D8] whitespace-nowrap">
+                    Valor da Aposta
+                  </span>
+                  <span className="font-mono-num text-xs font-bold text-[#D4AF37] whitespace-nowrap">
+                    {formatCurrency(betStake)}
+                  </span>
+                </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {CASINO_STAKE_PRESETS.map((val) => {
                     const selected = betStake === val;
@@ -1362,7 +1412,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                           playUiClick();
                           setBetStake(val);
                         }}
-                        className={`py-2 px-3 rounded-lg border font-mono-num text-xs font-bold transition-colors cursor-pointer ${
+                        className={`py-2 px-3 rounded-lg border font-mono-num text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                           selected
                             ? 'border-[#D4AF37] bg-[#262012] text-[#F5D061]'
                             : 'border-white/10 bg-[#17171E] text-[#C5C0B8] hover:border-white/25'
@@ -1375,57 +1425,143 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                 </div>
               </div>
 
-              <button
-                type="button"
-                data-testid="open-dice-bet-btn"
-                onClick={() => setShowDiceModal(true)}
-                className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-xs sm:text-sm font-bold text-[#09090B] cursor-pointer transition-colors"
-              >
-                <Dices className="w-4 h-4 shrink-0" />
-                <span>Jogar Dados ({formatCurrency(betStake)} → {formatCurrency(betStake * 2)})</span>
-              </button>
-            </div>
-          )}
+              <div className="grid grid-cols-1 gap-3">
+                <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#E4E0D8] whitespace-nowrap">Mesa de Dados</span>
+                    <span className="font-mono-num text-xs font-bold text-emerald-400 whitespace-nowrap">
+                      Prêmio em Dobro
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="open-dice-bet-btn"
+                    onClick={() => setCasinoHowToPlay('dados')}
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-xs sm:text-sm font-bold text-[#09090B] cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    <Dices className="w-4 h-4 shrink-0" />
+                    <span>Jogar Dados</span>
+                  </button>
+                </div>
 
-          {!police.imprisoned && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
-                <div className="space-y-1">
-                  <span className="text-xs font-semibold text-[#E4E0D8]">Roleta Europeia Tridimensional</span>
-                  <p className="text-[11px] leading-relaxed text-[#A6A199]">
-                    Aposte em vermelho, preto, par, ímpar ou em um número exato de zero a trinta e seis. Cor e paridade retornam duas vezes; número exato retorna trinta e seis vezes.
-                  </p>
+                <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#E4E0D8] whitespace-nowrap">Roleta Europeia</span>
+                    <span className="font-mono-num text-xs font-bold text-emerald-400 whitespace-nowrap">
+                      Retorno de {formatCurrency(betStake * 2)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="open-roulette-bet-btn"
+                    onClick={() => setCasinoHowToPlay('roleta')}
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-xs sm:text-sm font-bold text-[#F4F1EA] cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    <Dices className="w-4 h-4 shrink-0" />
+                    <span>Jogar Roleta</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  data-testid="open-roulette-bet-btn"
-                  onClick={() => setShowRouletteModal(true)}
-                  className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-xs sm:text-sm font-bold text-[#F4F1EA] cursor-pointer transition-colors"
-                >
-                  <Dices className="w-4 h-4 shrink-0" />
-                  <span>Jogar Roleta com {formatCurrency(betStake)}</span>
-                </button>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
-                <div className="space-y-1">
-                  <span className="text-xs font-semibold text-[#E4E0D8]">Caça-Níquel Tridimensional</span>
-                  <p className="text-[11px] leading-relaxed text-[#A6A199]">
-                    Três cilindros giram e param nos símbolos. Trinca paga conforme a tabela exibida na máquina; qualquer par devolve exatamente o valor apostado.
-                  </p>
+
+                <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#E4E0D8] whitespace-nowrap">Caça-Níquel</span>
+                    <span className="font-mono-num text-xs font-bold text-emerald-400 whitespace-nowrap">
+                      Trinca Premiada
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="open-slot-machine-bet-btn"
+                    onClick={() => setCasinoHowToPlay('caca_niquel')}
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-xs sm:text-sm font-bold text-[#09090B] cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    <Dices className="w-4 h-4 shrink-0" />
+                    <span>Jogar Caça-Níquel</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  data-testid="open-slot-machine-bet-btn"
-                  onClick={() => setShowSlotMachineModal(true)}
-                  className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-xs sm:text-sm font-bold text-[#09090B] cursor-pointer transition-colors"
-                >
-                  <Dices className="w-4 h-4 shrink-0" />
-                  <span>Jogar Caça-Níquel com {formatCurrency(betStake)}</span>
-                </button>
               </div>
-            </div>
+            </>
           )}
         </section>
+      )}
+
+      {casinoHowToPlay && isAdult && !police.imprisoned && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="casino-how-to-play-title"
+          data-testid="casino-how-to-play"
+          className="fixed inset-0 z-[80] bg-black/90 flex items-center justify-center p-3"
+        >
+          <div className="animate-modal-pop w-full max-w-[min(96vw,450px)] max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-[#D4AF37]/45 noir-surface p-4 shadow-2xl space-y-3.5">
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+              <h3
+                id="casino-how-to-play-title"
+                className="font-display text-sm sm:text-base font-bold text-[#F4F1EA] whitespace-nowrap"
+              >
+                Como jogar
+              </h3>
+              <button
+                type="button"
+                data-testid="casino-how-to-play-close"
+                aria-label="Fechar como jogar"
+                onClick={() => setCasinoHowToPlay(null)}
+                className="p-1.5 rounded-lg text-[#A6A199] hover:text-[#F4F1EA] hover:bg-white/10 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {casinoHowToPlay === 'dados' && (
+              <div className="space-y-2.5 text-xs leading-relaxed text-[#C8C3BA]">
+                <p className="text-sm font-bold text-[#F4F1EA] whitespace-nowrap">Mesa de Dados</p>
+                <p>Escolha um número de um a seis e lance o dado. Se cair exatamente o número escolhido, a mesa paga o prêmio em dobro.</p>
+                <p>Se cair outro número, você perde o valor apostado. O valor da aposta pode ser trocado dentro da mesa.</p>
+              </div>
+            )}
+            {casinoHowToPlay === 'roleta' && (
+              <div className="space-y-2.5 text-xs leading-relaxed text-[#C8C3BA]">
+                <p className="text-sm font-bold text-[#F4F1EA] whitespace-nowrap">Roleta Europeia</p>
+                <p>Aposte em vermelho, preto, par, ímpar ou em um número exato de zero a trinta e seis. Cor e paridade retornam duas vezes; número exato retorna trinta e seis vezes.</p>
+                <p>Vermelho, Preto, Par e Ímpar retornam duas vezes a aposta. Número exato retorna trinta e seis vezes. O zero verde faz cor e paridade perderem.</p>
+              </div>
+            )}
+            {casinoHowToPlay === 'caca_niquel' && (
+              <div className="space-y-2.5 text-xs leading-relaxed text-[#C8C3BA]">
+                <p className="text-sm font-bold text-[#F4F1EA] whitespace-nowrap">Caça-Níquel</p>
+                <p>Três cilindros giram e param nos símbolos. Trinca paga conforme a tabela abaixo; qualquer par devolve exatamente o valor apostado.</p>
+                <p>Três símbolos iguais na linha central retornam o valor da tabela. Qualquer par devolve exatamente o valor apostado. Três símbolos diferentes perdem a aposta.</p>
+                <div className="space-y-1.5 pt-1">
+                  <p className="text-xs font-semibold text-[#E4E0D8] whitespace-nowrap">Tabela de Prêmios da Trinca</p>
+                  <div className="grid grid-cols-2 gap-1.5" data-testid="casino-how-to-play-paytable">
+                    {SLOT_SYMBOLS.map((symbol) => (
+                      <div key={symbol.id} className="rounded-lg border border-white/10 bg-[#15151C] px-2.5 py-1.5 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-[#E4E0D8] whitespace-nowrap">{symbol.label}</span>
+                        <span className="font-mono-num text-[11px] font-bold text-[#D4AF37] whitespace-nowrap">{symbol.tripleMultiplier} vezes</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              data-testid="casino-how-to-play-start"
+              onClick={() => {
+                const game = casinoHowToPlay;
+                setCasinoHowToPlay(null);
+                if (game === 'dados') setShowDiceModal(true);
+                if (game === 'roleta') setShowRouletteModal(true);
+                if (game === 'caca_niquel') setShowSlotMachineModal(true);
+              }}
+              className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-xs sm:text-sm font-bold text-[#09090B] cursor-pointer transition-colors whitespace-nowrap"
+            >
+              <Dices className="w-4 h-4 shrink-0" />
+              <span>Começar</span>
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Mini-game de Leitura 3D (4+ anos) */}
@@ -1687,6 +1823,25 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               suspicionMultiplier,
               minigameSucceeded: true,
             });
+          }}
+        />
+      )}
+
+      {showPrisonWorkshopModal && police.imprisoned && (
+        <PrisonWorkshopModal
+          onCancel={() => setShowPrisonWorkshopModal(false)}
+          onComplete={({ stonesBroken, perfectStrikes }) => {
+            setShowPrisonWorkshopModal(false);
+            onPoliceAction?.({ type: 'prison_work_program', stonesBroken, perfectStrikes });
+          }}
+        />
+      )}
+      {showPrisonCafeteriaModal && police.imprisoned && (
+        <PrisonCafeteriaModal
+          onCancel={() => setShowPrisonCafeteriaModal(false)}
+          onComplete={({ servedPlates, targetPlates, spills }) => {
+            setShowPrisonCafeteriaModal(false);
+            onPoliceAction?.({ type: 'prison_serve_food', servedPlates, targetPlates, spills });
           }}
         />
       )}
