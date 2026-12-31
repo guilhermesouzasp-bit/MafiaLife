@@ -463,7 +463,7 @@ test('crime failure deducts reputacao, roubo_carro applies vehicle reward overri
 
   const caughtRes = performActivity(
     base,
-    { type: 'petty_crime', crimeType: 'furto', caughtByPolice: true },
+    { type: 'petty_crime', crimeType: 'fraude', caughtByPolice: true },
     fixedRng
   );
   assert.equal(caughtRes.success, false);

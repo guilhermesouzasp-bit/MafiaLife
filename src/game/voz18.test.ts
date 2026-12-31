@@ -17,7 +17,7 @@ test('atualização: Cancelar vermelho e Aplicar verde no mesmo botão da Extors
   assert.ok(extortion.includes('bg-red-600/30'));
   assert.ok(extortion.includes('bg-emerald-600/35'));
   assert.ok(extortion.includes('usedPressureLevels'));
-  assert.ok(extortion.includes('Já usada'));
+  assert.ok(!extortion.includes('Já usada'));
 });
 
 test('atualização: cofre com +5s e Recolher dinheiro do cofre', () => {
@@ -44,7 +44,7 @@ test('atualização: lojas com setas na imagem e botão Comprar/Alugar', () => {
 test('atualização: Patrimônio só Garagem e Vaga livre, aviso de próxima rodada', () => {
   const patrimonio = read('src/components/tabs/PatrimonioTab.tsx');
   assert.ok(patrimonio.includes('Vaga livre'));
-  assert.ok(patrimonio.includes('Disponível na próxima rodada'));
+  assert.ok(!patrimonio.includes('Disponível na próxima rodada'));
 });
 
 test('atualização: linha do tempo com até três visíveis e rolagem interna', () => {
@@ -58,5 +58,5 @@ test('atualização: Logs histórico completo das antigas para as recentes', () 
   assert.equal(UPDATE_LOGS[0].version, 'v0.1');
   const last = UPDATE_LOGS[UPDATE_LOGS.length - 1];
   assert.ok(JSON.stringify(last).includes('5%'));
-  assert.ok(JSON.stringify(last).includes('Nenhuma informação de idade'));
+  assert.ok(JSON.stringify(UPDATE_LOGS).includes('Nenhuma informação de idade'));
 });

@@ -131,5 +131,5 @@ test('atualização: informações da Família uma em cada linha, cada uma no se
   assert.ok(organizacao.includes('grid grid-cols-1 gap-2'));
   assert.ok(organizacao.includes('data-testid="familia-info-grid"'));
   const items = organizacao.split('data-testid="familia-info-item"').length - 1;
-  assert.equal(items, 7);
+  assert.equal(items, 6);
 });

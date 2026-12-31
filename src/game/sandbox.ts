@@ -688,7 +688,7 @@ export function performPrisonExtraAction(
       return {
         nextState: state,
         success: false,
-        message: `Revista surpresa! ${item.name} confiscado (+3 rodadas de pena, -16 Boa Conduta).`,
+        message: `Revista surpresa! ${item.name} confiscado (+3 rodadas de pena, conduta piorou).`,
       };
     }
     if (!sb.prisonExtra.contrabandOwned.includes(item.id)) {

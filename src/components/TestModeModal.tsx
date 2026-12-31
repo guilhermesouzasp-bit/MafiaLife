@@ -1821,11 +1821,11 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                 title: 'Crimes',
                 subtitle: 'Todos os mini-games de ações ilegais usando a família e o tributo atual.',
                 games: [
-                  { id: 'extortion', label: 'Extorsão', desc: 'Proteção de comércios do bairro' },
+                  { id: 'extortion', label: 'Extorsão', desc: 'Proteção de comércios do bairro · no jogo, só a partir de Soldado' },
                   { id: 'document_fraud', label: 'Fraude Documental', desc: 'Falsificação e selo de cartório' },
                   { id: 'car_theft', label: 'Roubo de Carros', desc: 'Escolha de alvo e ligação direta' },
                   { id: 'cargo_negotiation', label: 'Desvio de Carga no Cais', desc: 'Negociação clandestina de lote' },
-                  { id: 'safe_crack', label: 'Invasão a Cofre Privado', desc: 'Abertura por disco e resumo financeiro' },
+                  { id: 'safe_crack', label: 'Invasão a Cofre Privado', desc: 'Abertura por disco e resumo financeiro · no jogo, só a partir de Soldado' },
                 ],
               },
               {

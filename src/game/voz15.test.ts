@@ -62,7 +62,7 @@ test('décima quinta rodada: conteúdo do cofre varia, nunca sempre o máximo', 
 
 test('décima quinta rodada: extorsão ativa para gerenciar, comércio novo só na próxima rodada', () => {
   assert.ok(atividades.includes("op.id !== 'furto' && isDoneThisMonth(`petty_crime:${op.id}`)"));
-  assert.ok(atividades.includes("newExtortionBlocked={isDoneThisMonth('petty_crime:furto')}"));
+  assert.ok(atividades.includes("newExtortionBlocked={isDoneThisMonth('petty_crime:furto') || !canPerformPettyCrime(state, 'furto')}"));
   assert.ok(extortionModal.includes('disabled={newExtortionBlocked}'));
   assert.ok(extortionModal.includes('Você já operou nesta rodada. Gerencie as proteções ativas.'));
   // Gerenciar continua sem trava.

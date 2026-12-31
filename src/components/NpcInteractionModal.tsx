@@ -587,7 +587,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                               <span className="text-xs font-semibold text-[#F4F1EA] leading-snug">
                                 {item.name}
                               </span>
-                              <span className="font-mono-num text-xs font-bold text-[#D4AF37] shrink-0">
+                              <span className="font-mono-num text-xs font-bold text-emerald-400 shrink-0">
                                 {formatCurrency(item.price)}
                               </span>
                             </div>

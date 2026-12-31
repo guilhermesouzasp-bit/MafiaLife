@@ -106,6 +106,7 @@ import { OrganizacaoTab } from './components/tabs/OrganizacaoTab';
 import { PoliciaTab } from './components/tabs/PoliciaTab';
 import { TerritoriosTab } from './components/tabs/TerritoriosTab';
 import { VidaTab } from './components/tabs/VidaTab';
+import { splitValueText, VALUE_TONE_CLASS } from './game/timelineFormat';
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'vida', label: 'Vida', icon: User },
@@ -118,27 +119,13 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ 
 
 
 function renderFeedbackText(text: string): React.ReactNode {
-  const pattern =
-    /([+-]\s*\$\s*[\d.]+(?:,\d+)?|[+-]\d+\s+Reputação|\bReputação\s*[+-]\d+|[+-]\d+\s+(?:Saúde|Felicidade|Inteligência|Força|Carisma|Respeito|Confiança|Relação)|\b(?:Saúde|Felicidade|Inteligência|Força|Carisma|Respeito|Confiança|Relação)\s*[+-]\d+|(?:perdeu|perdidos?|gastou|pagou|custou|multa de|prejuízo de|custo de|despesa de)\s+\$\s*[\d.]+(?:,\d+)?|(?:ganhou|recebeu|lucrou|embolsou|prêmio de|recompensa de|vendido por|vendeu por|rendeu|lucro de)\s+\$\s*[\d.]+(?:,\d+)?)/gi;
-  const parts = text.split(pattern).filter((part) => part !== undefined && part !== '');
-  return parts.map((part, idx) => {
-    const lower = part.toLowerCase();
-    const isReputationGain =
-      /reputação/.test(lower) && (part.includes('+') || /ganhou|recebeu/.test(lower));
-    const isLoss =
-      part.trim().startsWith('-') || /-\d/.test(part) || /perdeu|perdid|gastou|pagou|custou|multa|prejuízo|custo|despesa/.test(lower);
-    const isGain =
-      part.trim().startsWith('+') || /\+\d/.test(part) || /ganhou|recebeu|lucrou|embolsou|prêmio|recompensa|vendido|vendeu|rendeu|lucro/.test(lower);
-    if (!isReputationGain && !isLoss && !isGain) return <React.Fragment key={idx}>{part}</React.Fragment>;
-    return (
-      <span
-        key={idx}
-        className={`font-bold ${isLoss ? 'text-red-400' : isReputationGain ? 'text-[#D4AF37]' : 'text-emerald-400'}`}
-      >
-        {part}
-      </span>
-    );
-  });
+  return splitValueText(text).map((part, idx) =>
+    part.tone ? (
+      <span key={idx} className={`font-bold ${VALUE_TONE_CLASS[part.tone]}`}>{part.text}</span>
+    ) : (
+      <React.Fragment key={idx}>{part.text}</React.Fragment>
+    )
+  );
 }
 
 /** Última frase da conversa com relação/confiança, para o card temporário padrão. */
@@ -1476,7 +1463,7 @@ export default function App() {
               className={`pointer-events-auto animate-modal-pop w-full overflow-hidden rounded-2xl border shadow-[0_14px_40px_rgba(0,0,0,0.8)] ${
                 feedback.ok
                   ? 'border-[#D4AF37]/60 bg-[#14120E]/98 text-[#F4F1EA]'
-                  : 'border-[#B91C1C]/85 bg-[#211014]/98 text-red-50'
+                  : 'border-[#B91C1C]/85 bg-[#211014]/98 text-[#F4F1EA]'
               }`}
             >
               <div className="h-px w-full noir-gold-hairline opacity-60" />
@@ -1542,7 +1529,7 @@ export default function App() {
                   {feedback.actor && (
                     <div
                       data-testid="notice-actor-name"
-                      className="font-display text-xs font-bold text-[#D4AF37] leading-tight"
+                      className="font-display text-xs font-bold text-[#F4F1EA] leading-tight"
                     >
                       {feedback.actor.name}
                     </div>

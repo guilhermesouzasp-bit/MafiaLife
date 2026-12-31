@@ -832,6 +832,13 @@ export function canPerformTerritoryActions(state: GameState): boolean {
 }
 
 /** O jogador só passa a tomar decisões internas na Máfia/Família a partir de Caporegime (Capo). */
+export function canPerformPettyCrime(state: GameState, crimeType: PettyCrimeId): boolean {
+  const minRank = PETTY_CRIME_CONFIGS[crimeType].minRank;
+  if (!minRank) return true;
+  if (!state.membership) return false;
+  return MAFIA_RANKS.indexOf(state.membership.rank) >= MAFIA_RANKS.indexOf(minRank);
+}
+
 export function canMakeMafiaDecisions(state: GameState): boolean {
   if (!state.membership) return false;
   return MAFIA_RANKS.indexOf(state.membership.rank) >= MAFIA_RANKS.indexOf('Caporegime');
@@ -6285,6 +6292,9 @@ export function performActivity(
       return { nextState: state, message: `Você pediu demissão de ${title}.`, success: true };
     }
     case 'flee_crime': {
+      if (!canPerformPettyCrime(state, activity.crimeType)) {
+        return { nextState: state, message: 'Esta operação só é liberada a partir de Soldado.', success: false };
+      }
       const crimeMonthKey = `petty_crime:${activity.crimeType}`;
       recordActivityUse(crimeMonthKey);
       return {
@@ -6294,6 +6304,9 @@ export function performActivity(
       };
     }
     case 'petty_crime': {
+      if (!canPerformPettyCrime(state, activity.crimeType)) {
+        return { nextState: state, message: 'Esta operação só é liberada a partir de Soldado.', success: false };
+      }
       if (state.character.age < 12 || state.police.imprisoned) {
         return { nextState: state, message: 'Indisponível no momento.', success: false };
       }
@@ -8242,6 +8255,9 @@ export function performFinanceAction(
       if (state.character.age < 18) return { nextState: state, message: 'Compra de imóveis disponível a partir dos 18 anos.', success: false };
       const tpl = PROPERTY_CATALOG[action.propertyIndex];
       if (!tpl) return { nextState: state, message: 'Imóvel inválido.', success: false };
+      if (state.finances.properties.some((p) => p.variantId === tpl.variantId)) {
+        return { nextState: state, message: `Você já possui ${tpl.name}. Não é possível comprar a mesma casa duas vezes.`, success: false };
+      }
       let totalCost = tpl.value;
       let nomineeName: string | undefined;
       if (state.police.fugitive) {
@@ -8356,6 +8372,9 @@ export function performFinanceAction(
       if (state.character.age < 18) return { nextState: state, message: 'Aluguel de imóveis disponível somente na maioridade.', success: false };
       const tpl = PROPERTY_CATALOG[action.propertyIndex];
       if (!tpl) return { nextState: state, message: 'Imóvel inválido.', success: false };
+      if (state.finances.properties.some((p) => p.variantId === tpl.variantId)) {
+        return { nextState: state, message: `Você já possui ${tpl.name}. Não é possível alugar a mesma casa.`, success: false };
+      }
       const rentCost = rentalCostPerRound(tpl.value);
       if (Math.max(0, state.finances.cash) + Math.max(0, state.finances.bankBalance) < rentCost) {
         return {
@@ -8776,12 +8795,11 @@ export function performFinanceAction(
         state.ownedOutfits = [state.character.avatar.outfit];
       }
       if (state.ownedOutfits.includes(item.outfitId)) {
-        state.character.avatar.outfit = item.outfitId;
         state.clothingUnlocked = true;
         return {
           nextState: state,
-          message: `Você já possui ${item.name} e vestiu o traje!`,
-          success: true,
+          message: `Você já possui ${item.name}. Use o botão Vestir para usar o traje.`,
+          success: false,
         };
       }
       if (!spendFunds(state, item.price)) {
@@ -8793,7 +8811,6 @@ export function performFinanceAction(
       }
       state.clothingUnlocked = true;
       state.ownedOutfits.push(item.outfitId);
-      state.character.avatar.outfit = item.outfitId;
       gainReputation(state, item.repBonus);
       state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + item.happinessBonus);
       markMonthlyActivity(state, 'boostedReputation');
@@ -8806,7 +8823,7 @@ export function performFinanceAction(
       );
       return {
         nextState: state,
-        message: `${item.name} adquirido em ${store?.name || 'Loja de Roupas'} por ${formatCurrency(item.price)} e equipado no personagem!`,
+        message: `${item.name} adquirido em ${store?.name || 'Loja de Roupas'} por ${formatCurrency(item.price)}. Use o botão Vestir para usar o traje.`,
         success: true,
       };
     }
@@ -9970,7 +9987,7 @@ export function performPoliceAction(
         return { nextState: state, message: 'Você já registrou conduta exemplar nesta rodada. Avance 1 rodada.', success: false };
       }
       if (state.police.prisonGoodBehavior >= 100 && (state.police.prisonParoleBonus || 0) >= 35) {
-        return { nextState: state, message: 'Seu bom comportamento e bônus de condicional já estão no máximo.', success: false };
+        return { nextState: state, message: 'Sua conduta já está Excelente e o bônus de condicional está no máximo.', success: false };
       }
       state.police.lastBehaviorActionStep = state.fortnightsElapsed;
       state.police.prisonActivitiesDoneThisMonth = [...done, 'prison_good_behavior'];
@@ -10008,7 +10025,7 @@ export function performPoliceAction(
       markMonthlyActivity(state, 'trainedHealth');
       return {
         nextState: state,
-        message: `Oficina prisional concluída (${summary.ratingLabel}): +${formatCurrency(summary.cashEarned)}, +${summary.goodBehaviorGain}% bom comportamento${
+        message: `Oficina prisional concluída (${summary.ratingLabel}): +${formatCurrency(summary.cashEarned)}, conduta ${prisonConductLabel(state.police.prisonGoodBehavior ?? 20)}${
           reducedMonths > 0 ? ` e -${reducedMonths} ${reducedMonths === 1 ? 'rodada' : 'rodadas'} de pena` : ''
         }.`,
         success: true,
@@ -10040,7 +10057,7 @@ export function performPoliceAction(
       markMonthlyActivity(state, 'boostedLoyalty');
       return {
         nextState: state,
-        message: `Refeitório prisional concluído (${summary.ratingLabel}): +${summary.goodBehaviorGain}% bom comportamento, +${summary.respectGain} respeito${
+        message: `Refeitório prisional concluído (${summary.ratingLabel}): conduta ${prisonConductLabel(state.police.prisonGoodBehavior ?? 20)}, +${summary.respectGain} respeito${
           reducedMonths > 0 ? ` e -${reducedMonths} ${reducedMonths === 1 ? 'rodada' : 'rodadas'} de pena` : ''
         }.`,
         success: true,
@@ -10103,7 +10120,7 @@ export function performPoliceAction(
           missing.push('cumprir 100% da pena, sem nova liberdade condicional após a revogação');
         }
         if (!elig.hasGoodBehavior) {
-          missing.push(`alcançar bom comportamento de ${elig.minGoodBehavior}% (atual: ${elig.goodBehavior}%)`);
+          missing.push(`alcançar conduta Boa (atual: ${prisonConductLabel(elig.goodBehavior)})`);
         }
         return {
           nextState: state,
@@ -10526,7 +10543,7 @@ function migrateSaveState(parsed: GameState): GameState {
     parsed.finances.vehicles.forEach((v) => {
       if (v.monthsOwned === undefined) v.monthsOwned = 0;
       if (v.rentedFromStore === undefined) v.rentedFromStore = false;
-      if (v.rentedFromStore && v.rentalCostPerRound === undefined) {
+      if (v.rentedFromStore) {
         v.rentalCostPerRound = rentalCostPerRound(v.value);
       }
     });
@@ -10534,7 +10551,7 @@ function migrateSaveState(parsed: GameState): GameState {
   if (parsed.finances?.properties) {
     parsed.finances.properties.forEach((prop) => {
       if (prop.rentedFromStore === undefined) prop.rentedFromStore = false;
-      if (prop.rentedFromStore && prop.rentalCostPerRound === undefined) {
+      if (prop.rentedFromStore) {
         prop.rentalCostPerRound = rentalCostPerRound(prop.value);
       }
       const tpl = PROPERTY_CATALOG.find(

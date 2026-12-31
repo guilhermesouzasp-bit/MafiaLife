@@ -64,6 +64,7 @@ export type ExtortionManageOperation = 'increase' | 'decrease' | 'end' | 'threat
 interface ExtortionMinigameModalProps {
   /** Já operou nesta rodada: gerenciar continua liberado. */
   newExtortionBlocked?: boolean;
+  newExtortionBlockedReason?: string;
   orgName?: string;
   tributeRate?: number;
   protections?: ExtortionProtection[];
@@ -173,7 +174,7 @@ const ExtortionOwnerSummary: React.FC<{
 );
 
 export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
-  newExtortionBlocked = false, orgName, tributeRate = 0, protections = [], onManageProtection, onComplete, onClose,
+  newExtortionBlocked = false, newExtortionBlockedReason, orgName, tributeRate = 0, protections = [], onManageProtection, onComplete, onClose,
 }) => {
   const activePayers = protections.filter((p) => !p.broken);
   const endedPayers = protections.filter((p) => p.broken);
@@ -479,7 +480,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
 
               <p className="text-xs text-[#C5C0B8] leading-snug break-words text-center">
                 {newExtortionBlocked
-                  ? 'Você já operou nesta rodada. Gerencie as proteções ativas.'
+                  ? newExtortionBlockedReason ?? 'Você já operou nesta rodada. Gerencie as proteções ativas.'
                   : `Escolha o comércio que vai pagar proteção${orgName ? ` para ${orgName}` : ''}`}
               </p>
               <div className="space-y-2.5">
@@ -752,9 +753,6 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                             <Flame className="w-4 h-4 shrink-0 text-red-400" />
                           )}
                           {step.label}
-                          {alreadyUsed && (
-                            <span className="ml-auto shrink-0 text-[10px] font-bold text-red-300 whitespace-nowrap">Já usada</span>
-                          )}
                         </span>
                         <span className="block mt-0.5 text-[10px] text-[#A6A199] leading-tight break-words">
                           {extortionPlayerChoiceLine(step.level, selected.ownerGender, formatCurrency(amount))}

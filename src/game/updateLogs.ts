@@ -533,4 +533,50 @@ export const UPDATE_LOGS: UpdateLogEntry[] = [
       },
     ],
   },
+  {
+    date: '31 de dezembro de 2026',
+    version: 'v0.3',
+    title: 'Soldado, cores por atributo, Patrimônio e preços verdes',
+    categories: [
+      {
+        name: 'Crimes e Família',
+        items: [
+          'Extorsão liberada somente a partir de Soldado; proteções antigas continuam gerenciáveis.',
+          'Invasão a Cofre Privado liberada somente a partir de Soldado.',
+          'Botão Ler História da família do jogador no lugar da Pirâmide da Cúpula, sem descrição da família no resumo.',
+          'Opção usada da Extorsão fica somente inativa, sem texto de já usada.',
+        ],
+      },
+      {
+        name: 'Cores, Preços e Conduta',
+        items: [
+          'Notificações temporárias e linha do tempo com texto branco e somente o valor colorido.',
+          'Dinheiro ganho verde, dinheiro perdido vermelho, reputação dourada, saúde vermelha, felicidade azul e inteligência amarela.',
+          'Preço informado sempre com o valor em verde.',
+          'Conduta sempre Ruim, Boa ou Excelente, nunca em porcentagem.',
+          'Card da última frase na posição da notificação temporária padrão.',
+        ],
+      },
+      {
+        name: 'Aluguel, Loja e Roupas',
+        items: [
+          'Aluguel de casa em 5% do valor dos dois lados, pagando e recebendo.',
+          'Loja de casas mostra somente o valor para alugar à direita, na mesma linha do valor integral.',
+          'Não é possível comprar ou alugar a mesma casa duas vezes.',
+          'Roupas com botão Comprar e, depois de comprar, botão Vestir.',
+          'Itens alugados da loja podem ser devolvidos na própria loja.',
+        ],
+      },
+      {
+        name: 'Patrimônio',
+        items: [
+          'Alternador Casas, Veículos e Roupas no mesmo modelo do Jurídico, somente com o que pertence ao jogador.',
+          'Card de casas, veículos e roupas com setas esquerda e direita e informações redistribuídas de forma compacta.',
+          'Card de nenhum imóvel no patrimônio centralizado.',
+          'Veículo na garagem com valor e manutenção por rodada em cards separados lado a lado.',
+          'Aviso de disponível na próxima rodada como notificação, não no texto do botão.',
+        ],
+      },
+    ],
+  },
 ];

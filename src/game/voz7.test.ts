@@ -124,15 +124,15 @@ test('sétima rodada: ganho verde, perda vermelha e reputação ganha dourada', 
   after.character.attributes.saude -= 2;
   const deltas = computeStateDeltas(before, after).floatingItems;
   assert.equal(deltas.find((d) => d.label.includes('$'))?.tone, 'positive');
-  assert.equal(deltas.find((d) => d.label.includes('Reputação'))?.tone, 'gold');
-  assert.equal(deltas.find((d) => d.label.includes('Saúde'))?.tone, 'negative');
+  assert.equal(deltas.find((d) => d.label.includes('Reputação'))?.tone, 'reputation');
+  assert.equal(deltas.find((d) => d.label.includes('Saúde'))?.tone, 'health');
 
   const vida = read('src/components/tabs/VidaTab.tsx');
-  assert.ok(vida.includes("value.kind === 'tribute' || value.text.startsWith('-')"));
+  assert.ok(vida.includes('splitValueText'));
   const app = read('src/App.tsx');
   assert.ok(app.includes('renderFeedbackText(feedback.text)'));
-  assert.ok(app.includes("isLoss ? 'text-red-400'"));
-  assert.ok(app.includes("isReputationGain ? 'text-[#D4AF37]'"));
+  assert.ok(app.includes('splitValueText'));
+  assert.ok(app.includes('VALUE_TONE_CLASS'));
 });
 
 test('sétima rodada: sirene só preso no crime, porta de cela no condenado e sino triplo no boxe', () => {

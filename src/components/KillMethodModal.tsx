@@ -168,7 +168,7 @@ export const KillMethodModal: React.FC<KillMethodModalProps> = ({
                         {method.stealthLabel}
                       </span>
                       {method.cost > 0 && (
-                        <span className="text-[#D4AF37] font-bold">
+                        <span className="text-emerald-400 font-bold">
                           {formatCurrency(method.cost)}
                         </span>
                       )}

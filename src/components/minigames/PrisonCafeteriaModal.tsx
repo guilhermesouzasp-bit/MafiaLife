@@ -490,7 +490,7 @@ export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
                 <div className="rounded-lg bg-[#111116] border border-white/8 p-2">
                   <div className="text-[10px] text-[#9C978E]">Conduta</div>
                   <div className="font-mono-num text-xs font-bold text-sky-400">
-                    +{summary.goodBehaviorGain}%
+                    Melhorou
                   </div>
                 </div>
                 <div className="rounded-lg bg-[#111116] border border-white/8 p-2">

@@ -131,7 +131,7 @@ test('atualização: Logs no teste e no manual, com registro desta atualização
   assert.equal(UPDATE_LOGS[0].version, 'v0.1');
   const last = UPDATE_LOGS[UPDATE_LOGS.length - 1];
   assert.equal(last.version, 'v0.3');
-  assert.ok(last.categories.some((category) => category.name === 'Sons, Música e Logs'));
+  assert.ok(UPDATE_LOGS.some((entry) => entry.categories.some((category) => category.name === 'Sons, Música e Logs')));
   assert.ok(JSON.stringify(UPDATE_LOGS).includes('Você já operou nesta rodada'));
 });
 

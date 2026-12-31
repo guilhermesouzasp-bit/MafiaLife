@@ -33,6 +33,8 @@ import {
   parseTimelineValues,
   sanitizeTimelineImpact,
   splitTimelineTextByValue,
+  splitValueText,
+  VALUE_TONE_CLASS,
   stripAttributeLossesFromTimeline,
   stripCharacterAgeFromText,
 } from '../../game/timelineFormat';
@@ -396,11 +398,13 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                     {delta !== undefined && delta !== 0 && (
                       <span
                         className={`text-[10px] font-bold ${
-                          item.key === 'reputacao' && delta > 0
-                            ? 'text-[#D4AF37]'
-                            : delta > 0
-                            ? 'text-emerald-400'
-                            : 'text-red-400'
+                          item.key === 'saude'
+                            ? 'text-red-400'
+                            : item.key === 'felicidade'
+                            ? 'text-sky-400'
+                            : item.key === 'inteligencia'
+                            ? 'text-amber-400'
+                            : 'text-[#D4AF37]'
                         }`}
                       >
                         {delta > 0 ? `+${delta}` : delta}
@@ -539,7 +543,7 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                   </div>
 
                   {/* Round Column */}
-                  <div className="font-mono-num text-[10px] sm:text-[11px] text-[#D4AF37] font-semibold w-14 sm:w-16 shrink-0 pt-0.5 leading-tight">
+                  <div className="font-mono-num text-[10px] sm:text-[11px] text-[#F4F1EA] font-semibold w-14 sm:w-16 shrink-0 pt-0.5 leading-tight">
                     <div>
                       Rodada {entry.round ?? Math.max(1, entry.month || 1)}
                     </div>
@@ -552,44 +556,24 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                         {stripCharacterAgeFromText(entry.title)}
                       </span>
                       {cleanImpact && (
-                        <span className="font-mono-num text-[11px] sm:text-xs shrink-0 font-semibold">
-                          {cleanImpact.split(/\s*·\s*/).map((part, partIdx, parts) => (
-                            <span
-                              key={partIdx}
-                              className={
-                                /suspeita/i.test(part)
-                                  ? part.trim().startsWith('-') || /-\d/.test(part)
-                                    ? 'text-emerald-400'
-                                    : 'text-red-400'
-                                  : part.trim().startsWith('-') || /Reputação\s*-\d/i.test(part)
-                                  ? 'text-red-400'
-                                  : /Reputação/i.test(part) && (part.trim().startsWith('+') || /\+\d/.test(part))
-                                  ? 'text-[#D4AF37]'
-                                  : part.trim().startsWith('+')
-                                  ? 'text-emerald-400'
-                                  : 'text-[#C9C4BC]'
-                              }
-                            >
-                              {part}
-                              {partIdx < parts.length - 1 ? ' · ' : ''}
-                            </span>
-                          ))}
+                        <span className="font-mono-num text-[11px] sm:text-xs shrink-0 font-semibold text-[#F4F1EA]">
+                          {splitValueText(cleanImpact).map((part, partIdx) =>
+                            part.tone ? (
+                              <span key={partIdx} className={VALUE_TONE_CLASS[part.tone]}>{part.text}</span>
+                            ) : (
+                              <span key={partIdx}>{part.text}</span>
+                            )
+                          )}
                         </span>
                       )}
                     </div>
                     {cleanDescription && (
-                      <p className="text-xs text-[#B8B3AB] leading-snug sm:leading-relaxed">
+                      <p className="text-xs text-[#F4F1EA] leading-snug sm:leading-relaxed">
                         {splitTimelineTextByValue(cleanDescription).map((part, partIdx) =>
                           part.tone ? (
                             <span
                               key={partIdx}
-                              className={`font-semibold ${
-                                part.tone === 'loss'
-                                  ? 'text-red-400'
-                                  : part.tone === 'reputation'
-                                  ? 'text-[#D4AF37]'
-                                  : 'text-emerald-400'
-                              }`}
+                              className={`font-semibold ${VALUE_TONE_CLASS[part.tone]}`}
                             >
                               {part.text}
                             </span>
@@ -605,17 +589,14 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                         className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pt-0.5 font-mono-num text-[11px] sm:text-xs font-semibold"
                       >
                         {timelineValues.map((value, valueIdx) => (
-                          <span
-                            key={valueIdx}
-                            className={
-                              value.kind === 'tribute' || value.text.startsWith('-')
-                                ? 'text-red-400'
-                                : value.kind === 'reputation'
-                                ? 'text-[#D4AF37]'
-                                : 'text-emerald-400'
-                            }
-                          >
-                            {value.text}
+                          <span key={valueIdx} className="text-[#F4F1EA]">
+                            {splitValueText(value.text).map((part, partIdx) =>
+                              part.tone ? (
+                                <span key={partIdx} className={VALUE_TONE_CLASS[part.tone]}>{part.text}</span>
+                              ) : (
+                                <span key={partIdx}>{part.text}</span>
+                              )
+                            )}
                           </span>
                         ))}
                       </div>

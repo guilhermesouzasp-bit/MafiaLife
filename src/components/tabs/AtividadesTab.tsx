@@ -47,6 +47,7 @@ import {
   getDoctorConsultationCost,
   getPsychologistConsultationCost,
   getSchoolClassForView,
+  canPerformPettyCrime,
 } from '../../game/engine';
 import { getSchoolPeriodInfo } from '../../game/grammar';
 import {
@@ -1165,7 +1166,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                               >
                                 {psy.name}
                               </button>
-                              <span className="font-mono-num text-[11px] font-bold text-[#D4AF37] shrink-0">
+                              <span className="font-mono-num text-[11px] font-bold text-emerald-400 shrink-0">
                                 {cost === 0 ? '$0' : formatCurrency(cost)}
                               </span>
                             </div>
@@ -1329,12 +1330,16 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                     // inativos, mas mantêm as cores nativas.
                     const extortionUsed =
                       op.id === 'furto' && isDoneThisMonth('petty_crime:furto');
+                    const rankLocked = !canPerformPettyCrime(state, op.id);
+                    const hasProtections = (state.extortionProtections ?? []).some((p) => !p.broken);
+                    const manageOnly = rankLocked && op.id === 'furto' && hasProtections;
+                    const locked = rankLocked && !manageOnly;
                     return (
                       <button
                         key={op.id}
                         type="button"
                         data-testid={`petty-crime-btn-${op.id}`}
-                        disabled={crimeDone}
+                        disabled={crimeDone || locked}
                         onClick={() => handleOpenCrime(op.id)}
                         className="w-full px-4 py-3 bg-[#121216] hover:bg-white/[0.04] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer text-left space-y-1"
                       >
@@ -1357,7 +1362,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-2 text-[11px] whitespace-nowrap">
-                          <span className="text-[#9C978E] break-words">{op.risk}</span>
+                          <span className="text-[#9C978E] break-words">{locked ? 'A partir de Soldado' : manageOnly ? 'Gerenciar proteções ativas' : op.risk}</span>
                           <span
                             data-testid={extortionUsed ? 'extortion-card-reputation-inactive' : undefined}
                             className={`font-semibold shrink-0 ${
@@ -1795,7 +1800,8 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
       {/* Mini-game de Extorsão de comércios (proteção recorrente) */}
       {showExtortionModal && !police.imprisoned && (
         <ExtortionMinigameModal
-          newExtortionBlocked={isDoneThisMonth('petty_crime:furto')}
+          newExtortionBlocked={isDoneThisMonth('petty_crime:furto') || !canPerformPettyCrime(state, 'furto')}
+          newExtortionBlockedReason={!canPerformPettyCrime(state, 'furto') ? 'Extorsão nova só a partir de Soldado. Gerencie as proteções ativas.' : undefined}
           orgName={currentOrg?.name}
           tributeRate={currentOrg ? FAMILY_CRIME_TRIBUTE_RATE : 0}
           protections={state.extortionProtections ?? []}
@@ -1829,7 +1835,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
       )}
 
       {/* Mini-game de Cofre Giratório (Invasão a Cofre Privado) */}
-      {showSafeCrackModal && !police.imprisoned && (
+      {showSafeCrackModal && !police.imprisoned && canPerformPettyCrime(state, 'assalto') && (
         <SafeCrackModal
           title="Invasão a Cofre Privado"
           subtitle={`Gire o disco e trave os 3 códigos antes da polícia chegar (${currentOrg?.name || 'Ruas'}).`}

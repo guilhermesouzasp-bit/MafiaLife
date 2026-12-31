@@ -150,6 +150,25 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
     setExpandedHierarchyIds((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const renderHistoryPanel = (org: Organization) => {
+    if (!expandedHistoryIds[org.id]) return null;
+    const history = getOrganizationHistory(org, character.birthCity);
+    return (
+      <div data-testid={`org-history-panel-${org.id}`} className="rounded-lg border border-[#D4AF37]/30 bg-[#0D0D12] p-4 space-y-2.5 text-xs leading-relaxed">
+        <div className="org-history-headline font-display text-sm font-bold text-[#D4AF37] leading-snug">{history.headline}</div>
+        <div className="space-y-1">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Origem Italiana &amp; Chegada</div>
+          <p className="text-[#D6D2CA]">{history.arrivalBrazil}</p>
+        </div>
+        <div className="space-y-1">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Raízes em {character.birthCity}</div>
+          <p className="text-[#D6D2CA]">{history.cityRoots}</p>
+        </div>
+        <p className="text-[11px] text-[#A6A199] italic border-t border-white/8 pt-2">{history.currentEra}</p>
+      </div>
+    );
+  };
+
   const { character, membership, organizations, police } = state;
   const fatherOrgId = getFatherOrgId(state);
   const currentOrg = membership ? organizations.find((o) => o.id === membership.orgId) : null;
@@ -574,10 +593,6 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                       <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Ganho por Rodada</span>
                       <span className="mt-0.5 block font-mono-num font-semibold text-emerald-400">+{formatCurrency(Math.round(RANK_REQUIREMENTS[membership.rank].stipend / 12))} por rodada</span>
                     </div>
-                    <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
-                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Descrição da Família</span>
-                      <span className="mt-0.5 block text-[#C5C0B8] leading-relaxed break-words">{currentOrg.specialty}</span>
-                    </div>
                   </div>
                 );
               })()}
@@ -746,24 +761,17 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                 </div>
               </div>
             )}
-            {/* Quick shortcut to Hierarquia sub-tab */}
-            <div className="pt-3 border-t border-white/8 flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#E4E0D8] inline-flex items-center gap-1.5">
-                <Crown className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                <span>Pirâmide da Cúpula</span>
-              </span>
+            <div className="pt-3 border-t border-white/8 space-y-3">
               <button
                 type="button"
-                data-testid="toggle-hierarchy-btn"
-                onClick={() => {
-                  playUiClick();
-                  setOrgSubTab('hierarquia');
-                }}
-                className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D4AF37]/45 bg-[#1D1910] hover:bg-[#292214] text-[#F7DC7F] text-xs font-semibold cursor-pointer"
+                data-testid={`toggle-history-${currentOrg.id}`}
+                onClick={() => toggleHistory(currentOrg.id)}
+                className="btn-tactile w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#D4AF37]/45 bg-[#1D1910] hover:bg-[#292214] text-[#F7DC7F] text-xs font-semibold cursor-pointer"
               >
-                <Eye className="w-3.5 h-3.5 shrink-0" />
-                <span>Ver Hierarquia</span>
+                {expandedHistoryIds[currentOrg.id] ? <EyeOff className="w-3.5 h-3.5 shrink-0" /> : <BookOpen className="w-3.5 h-3.5 shrink-0" />}
+                <span>{expandedHistoryIds[currentOrg.id] ? 'Ocultar História' : 'Ler História'}</span>
               </button>
+              {renderHistoryPanel(currentOrg)}
             </div>
 
           </div>
@@ -888,34 +896,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                   {org.membersCount} membros
                 </div>
 
-                {expandedHistoryIds[org.id] && (() => {
-                  const history = getOrganizationHistory(org, character.birthCity);
-                  return (
-                    <div
-                      data-testid={`org-history-panel-${org.id}`}
-                      className="rounded-lg border border-[#D4AF37]/30 bg-[#0D0D12] p-4 space-y-2.5 text-xs leading-relaxed"
-                    >
-                      <div className="org-history-headline font-display text-sm font-bold text-[#D4AF37] leading-snug">
-                        {history.headline}
-                      </div>
-                      <div className="space-y-1">
-                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">
-                          Origem Italiana &amp; Chegada
-                        </div>
-                        <p className="text-[#D6D2CA]">{history.arrivalBrazil}</p>
-                      </div>
-                      <div className="space-y-1">
-                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">
-                          Raízes em {character.birthCity}
-                        </div>
-                        <p className="text-[#D6D2CA]">{history.cityRoots}</p>
-                      </div>
-                      <p className="text-[11px] text-[#A6A199] italic border-t border-white/8 pt-2">
-                        {history.currentEra}
-                      </p>
-                    </div>
-                  );
-                })()}
+                {renderHistoryPanel(org)}
 
                 {expandedHierarchyIds[org.id] && renderFamilyHierarchyPyramid(org, true)}
 

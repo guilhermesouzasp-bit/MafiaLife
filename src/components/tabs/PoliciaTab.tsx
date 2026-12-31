@@ -181,7 +181,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
           </div>
           <div className="rounded-lg border border-white/8 bg-[#17171E] px-3 py-2 flex items-center justify-between gap-2">
             <span className="text-[#8E8A82]">Honorários</span>
-            <span className="font-mono-num font-bold text-[#D4AF37] whitespace-nowrap">
+            <span className="font-mono-num font-bold text-emerald-400 whitespace-nowrap">
               {currentRetainer === 0 ? 'Sem custo por rodada' : `${formatCurrency(currentRetainer)} por rodada`}
             </span>
           </div>
@@ -324,7 +324,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             <div className="space-y-2">
               <div className="rounded-lg border border-[#D4AF37]/40 bg-[#1B170F] px-2.5 py-1.5 text-[11px] text-[#F5D77A]">
                 O juiz concedeu liberdade mediante fiança de{' '}
-                <strong className="font-mono-num">{formatCurrency(police.activeCase.bailAmount)}</strong>.
+                <strong className="font-mono-num text-emerald-400">{formatCurrency(police.activeCase.bailAmount)}</strong>.
               </div>
               <div className="grid grid-cols-2 gap-2" data-testid="bail-action-buttons">
                 <button
@@ -539,7 +539,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                   </div>
                   <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
                     <span className="block text-[#9C978E]">Honorários</span>
-                    <strong className="font-mono-num text-[#D4AF37]">{formatCurrency(currentRetainer)} por rodada</strong>
+                    <strong className="font-mono-num"><span className="text-emerald-400">{formatCurrency(currentRetainer)}</span> por rodada</strong>
                   </div>
                   <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
                     <span className="block text-[#9C978E]">Bônus de defesa</span>
@@ -608,8 +608,8 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                           {lawyer.description}
                         </p>
                         <div className="space-y-1 text-[11px]">
-                          <p className="font-mono-num font-bold text-red-300">
-                            Honorários: {formatCurrency(effectiveCost)} por rodada
+                          <p className="font-mono-num font-bold">
+                            Honorários: <span className="text-emerald-400">{formatCurrency(effectiveCost)}</span> por rodada
                           </p>
                           <p className="font-mono-num font-bold text-emerald-400">
                             Bônus de defesa: +{lawyer.defenseBonus}
@@ -772,7 +772,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                         ? 'Máximo'
                         : cultivatedThisMonth
                         ? 'Cultivado'
-                        : `Cultivar (${formatCurrency(contact.bribeCost)})`}
+                        : <>Cultivar (<span className="text-emerald-400">{formatCurrency(contact.bribeCost)}</span>)</>}
                     </button>
 
                     <button
@@ -783,7 +783,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                       className="w-full px-2.5 py-1.5 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] disabled:opacity-40 text-[11px] font-semibold text-[#F4F1EA] cursor-pointer"
                     >
                       {favorReady
-                        ? `${contact.favorLabel} (${formatCurrency(contact.favorCost)})`
+                        ? <>{contact.favorLabel} (<span className="text-emerald-400">{formatCurrency(contact.favorCost)}</span>)</>
                         : 'Exige 30% de influência'}
                     </button>
                   </div>

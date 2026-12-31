@@ -4,9 +4,12 @@ import {
   Bike,
   Building,
   Car,
+  ChevronLeft,
+  ChevronRight,
   Home,
   Key,
   Lock,
+  Shirt,
   Store,
   Trash2,
   UserCheck,
@@ -14,14 +17,18 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { AVATAR_OUTFITS_FEMALE, AVATAR_OUTFITS_MALE, CLOTHING_CATALOG, DEFAULT_AVATAR } from '../../game/constants';
 import {
   formatCurrency,
   getMonthlyVehicleWear,
   getPropertyGarageOccupancy,
   getTotalGarageStats,
   performFinanceAction,
+  propertyRentIncomePerRound,
 } from '../../game/engine';
-import { GameState, VehicleAsset } from '../../game/types';
+import { playUiClick } from '../../game/sound';
+import { AvatarOutfit, GameState, VehicleAsset } from '../../game/types';
+import { AvatarPortrait } from '../AvatarPortrait';
 import { HouseIllustration } from '../HouseIllustration';
 import { VehicleIllustration } from '../VehicleIllustration';
 
@@ -37,19 +44,43 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
   onGoToLoja,
 }) => {
   const [transferringVehicle, setTransferringVehicle] = useState<VehicleAsset | null>(null);
+  const [subTab, setSubTab] = useState<'casas' | 'veiculos' | 'roupas'>('casas');
+  const [houseIndex, setHouseIndex] = useState(0);
+  const [vehicleIndex, setVehicleIndex] = useState(0);
+  const [clothingIndex, setClothingIndex] = useState(0);
 
-  const { finances, police } = state;
+  const { finances, police, character } = state;
   const imprisoned = police.imprisoned;
   const garageStats = getTotalGarageStats(state);
 
-  const propertiesTotal = finances.properties.reduce((sum, p) => sum + (p.rentedFromStore ? 0 : p.value), 0);
-  const vehiclesTotal = finances.vehicles.reduce((sum, v) => sum + (v.rentedFromStore ? 0 : v.value), 0);
+  const ownedProperties = finances.properties.filter((p) => !p.rentedFromStore);
+  const ownedVehicles = finances.vehicles.filter((v) => !v.rentedFromStore);
+  const propertiesTotal = ownedProperties.reduce((sum, p) => sum + p.value, 0);
+  const vehiclesTotal = ownedVehicles.reduce((sum, v) => sum + v.value, 0);
+  const currentAvatar = character.avatar || DEFAULT_AVATAR;
+  const ownedClothing = Array.from(new Set(
+    state.ownedOutfits?.length ? state.ownedOutfits : [currentAvatar.outfit || 'terno']
+  )).map((outfitId) => {
+    const catalog = CLOTHING_CATALOG.find((item) => item.outfitId === outfitId as AvatarOutfit);
+    const label = [...AVATAR_OUTFITS_MALE, ...AVATAR_OUTFITS_FEMALE].find((o) => o.id === outfitId)?.label;
+    return { outfitId: outfitId as AvatarOutfit, name: catalog?.name ?? label ?? 'Traje do personagem', category: catalog?.category ?? 'Guarda-roupa', price: catalog?.price };
+  });
+  const safeHouseIndex = Math.min(houseIndex, Math.max(0, ownedProperties.length - 1));
+  const safeVehicleIndex = Math.min(vehicleIndex, Math.max(0, ownedVehicles.length - 1));
+  const safeClothingIndex = Math.min(clothingIndex, Math.max(0, ownedClothing.length - 1));
+  const renderArrows = (total: number, index: number, setIndex: (fn: (i: number) => number) => void, testPrefix: string) => {
+    if (total <= 1) return null;
+    const cls = 'btn-tactile absolute top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full border border-[#D4AF37]/60 bg-black/65 backdrop-blur-sm hover:bg-black/85 disabled:opacity-25 disabled:cursor-not-allowed flex items-center justify-center text-[#D4AF37] cursor-pointer shadow-lg';
+    return (<>
+      <button type="button" data-testid={`${testPrefix}-prev`} disabled={index <= 0} aria-label="Anterior" onClick={() => { playUiClick(); setIndex((i) => Math.max(0, i - 1)); }} className={`${cls} left-2`}><ChevronLeft className="w-5 h-5" /></button>
+      <button type="button" data-testid={`${testPrefix}-next`} disabled={index >= total - 1} aria-label="Próximo" onClick={() => { playUiClick(); setIndex((i) => Math.min(total - 1, i + 1)); }} className={`${cls} right-2`}><ChevronRight className="w-5 h-5" /></button>
+      <span className="absolute bottom-2 right-2 z-10 font-mono-num text-[11px] font-bold text-[#D4AF37] px-2 py-0.5 rounded-md border border-[#D4AF37]/30 bg-black/70">{index + 1}/{total}</span>
+    </>);
+  };
   const totalPatrimonio = propertiesTotal + vehiclesTotal;
 
-  const ownedPropIds = new Set(finances.properties.map((p) => p.id));
-  const orphanVehicles = finances.vehicles.filter((v) => !ownedPropIds.has(v.garagePropertyId));
 
-  const renderVehicleCard = (v: VehicleAsset) => {
+  const renderVehicleCard = (v: VehicleAsset, arrows?: React.ReactNode) => {
     const vehicleAge = Math.floor((v.monthsOwned ?? 0) / 12);
     const monthlyWear = getMonthlyVehicleWear(vehicleAge);
     const otherGaragesWithSpace = finances.properties.filter(
@@ -76,6 +107,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
               name={v.name}
               image={v.image}
             />
+            {arrows}
             <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0C0C10]/85 border border-[#D4AF37]/40 text-[#D4AF37] text-[10px] font-semibold">
               {isMoto ? <Bike className="w-3 h-3 shrink-0" /> : <Car className="w-3 h-3 shrink-0" />}
               {isMoto ? 'Motocicleta' : 'Carro'}
@@ -96,6 +128,9 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                 </span>
               </div>
               <h5 className="text-sm font-bold text-[#F4F1EA] leading-snug">{v.name}</h5>
+              {finances.properties.find((p) => p.id === v.garagePropertyId) && (
+                <p className="text-[11px] text-[#9C978E]">Garagem de {finances.properties.find((p) => p.id === v.garagePropertyId)?.name}</p>
+              )}
             </div>
 
             {/* Condition bar */}
@@ -133,14 +168,14 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
             </div>
 
             {/* Symmetric 2-col Vehicle Metrics */}
-            <div className="grid grid-cols-2 gap-2 rounded-lg border border-white/8 bg-[#121216] p-2.5 text-[11px]">
-              <div>
+            <div className="grid grid-cols-2 gap-2 text-[11px]" data-testid="garage-vehicle-metrics">
+              <div className="rounded-lg border border-white/8 bg-[#121216] p-2.5">
                 <div className="text-[10px] text-[#8E8A82]">Valor</div>
-                <div className="font-mono-num font-semibold text-[#D4AF37] whitespace-nowrap">
+                <div className="font-mono-num font-semibold text-emerald-400 whitespace-nowrap">
                   {formatCurrency(v.value)}
                 </div>
               </div>
-              <div className="text-right">
+              <div className="rounded-lg border border-white/8 bg-[#121216] p-2.5 text-right">
                 <div className="text-[10px] text-[#8E8A82] leading-tight">Manutenção por rodada</div>
                 <div
                   className={`font-mono-num font-semibold whitespace-nowrap ${
@@ -214,7 +249,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
               <span>Patrimônio</span>
             </h2>
             <p className="text-xs text-[#A6A199] mt-1">
-              Acompanhe seus imóveis e os veículos estacionados na garagem de cada propriedade.
+              Somente casas, veículos e roupas que pertencem a você.
             </p>
           </div>
           <button
@@ -233,7 +268,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
             <span className="text-xs text-[#9C978E]">Imóveis</span>
             <span className="flex items-baseline gap-2">
               <span className="font-mono-num text-base font-bold text-[#F4F1EA] leading-tight">
-                {finances.properties.length}
+                {ownedProperties.length}
               </span>
             </span>
           </div>
@@ -242,7 +277,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
             <span className="text-xs text-[#9C978E]">Veículos</span>
             <span className="flex items-baseline gap-2">
               <span className="font-mono-num text-base font-bold text-[#D4AF37] leading-tight">
-                {finances.vehicles.length}
+                {ownedVehicles.length}
               </span>
             </span>
           </div>
@@ -268,9 +303,27 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
         </div>
       </section>
 
-      {/* Owned Properties with Nested Garage Showcases */}
-      {finances.properties.length === 0 ? (
-        <section className="rounded-xl border border-white/10 bg-[#121216] p-5 text-center space-y-2.5">
+      <div data-testid="patrimonio-subtabs" className="flex items-center gap-1 p-1 rounded-xl border border-white/10 bg-[#111116] overflow-x-auto">
+        {([
+          { id: 'casas' as const, label: 'Casas', icon: Home },
+          { id: 'veiculos' as const, label: 'Veículos', icon: Car },
+          { id: 'roupas' as const, label: 'Roupas', icon: Shirt },
+        ]).map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <button key={tab.id} type="button" data-testid={`patrimonio-subtab-${tab.id}`}
+              onClick={() => { playUiClick(); setSubTab(tab.id); }}
+              className={`flex-1 min-w-fit inline-flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-3 rounded-lg text-[10px] sm:text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${subTab === tab.id ? 'bg-[#D4AF37] text-[#09090B]' : 'bg-[#17171E] text-[#B5B0A8] hover:text-[#F4F1EA]'}`}>
+              <Icon className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span className="whitespace-nowrap">{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Casas do jogador, uma por vez com setas */}
+      {subTab === 'casas' && (ownedProperties.length === 0 ? (
+        <section data-testid="patrimonio-empty-card" className="mx-auto w-full max-w-md rounded-xl border border-white/10 bg-[#121216] p-5 text-center space-y-2.5">
           <Building className="w-9 h-9 text-[#D4AF37] mx-auto" />
           <h3 className="font-display text-lg font-bold text-[#F4F1EA]">
             Nenhum imóvel no seu patrimônio
@@ -291,10 +344,10 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
         </section>
       ) : (
         <div className="space-y-4">
-          {finances.properties.map((p) => {
-            const parkedVehicles = finances.vehicles.filter((v) => v.garagePropertyId === p.id);
+          {ownedProperties.slice(safeHouseIndex, safeHouseIndex + 1).map((p) => {
+            const parkedVehicles = ownedVehicles.filter((v) => v.garagePropertyId === p.id);
             const cap = p.garageCapacity || 1;
-            const freeSlots = Math.max(0, cap - parkedVehicles.length);
+            const freeSlots = Math.max(0, cap - getPropertyGarageOccupancy(state, p.id));
 
             return (
               <section
@@ -303,7 +356,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                 className="rounded-xl border border-white/12 bg-[#121216] overflow-hidden"
               >
                 {/* Full-bleed Property Showcase */}
-                <div className="relative h-36 sm:h-44 w-full border-b border-white/10 bg-[#23232C] overflow-hidden">
+                <div className="relative h-28 sm:h-32 w-full border-b border-white/10 bg-[#23232C] overflow-hidden">
                   <HouseIllustration
                     variantId={p.variantId}
                     condition={p.condition}
@@ -311,10 +364,11 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                     image={p.image}
                     className="w-full h-full rounded-none border-0"
                   />
+                  {renderArrows(ownedProperties.length, safeHouseIndex, setHouseIndex, 'patrimonio-house')}
                 </div>
 
                 {/* Property Details */}
-                <div className="p-3.5 sm:p-5 flex flex-col justify-between gap-3">
+                <div className="p-3 flex flex-col justify-between gap-2.5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 space-y-1">
                         <div className="text-[11px] text-[#9C978E]">
@@ -323,7 +377,6 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                         <h3 className="font-display text-[clamp(0.9rem,4.4vw,1.125rem)] font-bold text-[#F4F1EA] leading-snug whitespace-nowrap">
                           {p.name.replace(/\s*\(?\b(19|20)\d{2}\)?$/, '')}
                         </h3>
-                        <p className="text-xs text-[#A6A199] leading-snug">{p.styleDesc}</p>
                         {p.nomineeName && (
                           <div className="inline-flex items-center gap-1.5 text-[11px] text-amber-300 pt-0.5">
                             <UserCheck className="w-3.5 h-3.5 shrink-0" />
@@ -344,7 +397,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                     </div>
 
                     {/* Symmetric 4-column Property Metrics */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div className="grid grid-cols-2 gap-2 text-xs">
                       <div className="rounded-lg border border-white/8 bg-[#17171D] px-2.5 py-2">
                         <div className="text-[10px] text-[#8E8A82]">Valor de Mercado</div>
                         <div className="font-mono-num font-bold text-[#D4AF37] mt-0.5 whitespace-nowrap">
@@ -373,7 +426,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                           }`}
                         >
                           {p.forRent
-                            ? `+${formatCurrency(Math.round(p.value * 0.05))}`
+                            ? `+${formatCurrency(propertyRentIncomePerRound(p))}`
                             : `-${formatCurrency(Math.round((p.annualUpkeep ?? 0) / 12))}`}
                         </div>
                       </div>
@@ -381,7 +434,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                       <div className="rounded-lg border border-white/8 bg-[#17171D] px-2.5 py-2">
                         <div className="text-[10px] text-[#8E8A82]">Garagem</div>
                         <div className="font-mono-num font-bold text-[#F4F1EA] mt-0.5 whitespace-nowrap">
-                          {parkedVehicles.length}/{cap} {cap === 1 ? 'vaga' : 'vagas'}
+                          {getPropertyGarageOccupancy(state, p.id)}/{cap} {cap === 1 ? 'vaga' : 'vagas'}
                         </div>
                       </div>
                     </div>
@@ -402,12 +455,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                           <button
                             type="button"
                             data-testid={`toggle-rent-btn-${p.id}`}
-                            disabled={imprisoned || rentToggleLocked}
-                            title={
-                              rentToggleLocked
-                                ? 'Disponível na próxima rodada'
-                                : undefined
-                            }
+                            disabled={imprisoned}
                             onClick={() =>
                               onFinanceAction({ type: 'toggle_property_rent', propertyId: p.id })
                             }
@@ -420,11 +468,6 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                             <Key className="w-3.5 h-3.5 shrink-0" />
                             <span className="flex flex-col items-center leading-tight">
                               <span>{p.forRent ? 'Tirar do Aluguel' : 'Alugar Imóvel'}</span>
-                              {rentToggleLocked && (
-                                <span className="text-[10px] font-medium text-[#A6A199]">
-                                  Disponível na próxima rodada
-                                </span>
-                              )}
                             </span>
                           </button>
 
@@ -446,12 +489,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                           <button
                             type="button"
                             data-testid={`sell-property-btn-${p.id}`}
-                            disabled={imprisoned || rentLockedThisRound}
-                            title={
-                              rentLockedThisRound
-                                ? 'Disponível na próxima rodada'
-                                : undefined
-                            }
+                            disabled={imprisoned}
                             onClick={() =>
                               onFinanceAction({ type: 'sell_property', propertyId: p.id })
                             }
@@ -460,11 +498,6 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                             <Trash2 className="w-3.5 h-3.5 shrink-0" />
                             <span className="flex flex-col items-center leading-tight">
                               <span>Vender Imóvel</span>
-                              {rentLockedThisRound && (
-                                <span className="text-[10px] font-medium text-[#A6A199]">
-                                  Disponível na próxima rodada
-                                </span>
-                              )}
                             </span>
                           </button>
                         </div>
@@ -513,16 +546,39 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
             );
           })}
         </div>
-      )}
+      ))}
 
-      {/* Orphan Vehicles Fallback */}
-      {orphanVehicles.length > 0 && (
-        <section className="rounded-xl border border-amber-700/40 bg-[#121216] p-3.5 space-y-2.5">
-          <h3 className="font-display text-base font-bold text-[#D4AF37]">
-            Veículos sem garagem vinculada ({orphanVehicles.length})
-          </h3>
-          <div className="grid grid-cols-1 gap-3">
-            {orphanVehicles.map((v) => renderVehicleCard(v))}
+      {subTab === 'veiculos' && (ownedVehicles.length === 0 ? (
+        <section data-testid="patrimonio-empty-card" className="mx-auto w-full max-w-md rounded-xl border border-white/10 bg-[#121216] p-5 text-center space-y-2.5">
+          <Car className="w-9 h-9 text-[#D4AF37] mx-auto" />
+          <h3 className="font-display text-lg font-bold text-[#F4F1EA] text-center">Nenhum veículo no seu patrimônio</h3>
+          <p className="text-xs sm:text-sm text-[#A6A199] max-w-md mx-auto leading-relaxed text-center">Visite a aba Loja para adquirir seu primeiro carro ou motocicleta.</p>
+          <button type="button" onClick={onGoToLoja} className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F1EA] text-xs font-semibold cursor-pointer">
+            <Store className="w-4 h-4 shrink-0" /><span>Ir para a Loja</span>
+          </button>
+        </section>
+      ) : renderVehicleCard(ownedVehicles[safeVehicleIndex], renderArrows(ownedVehicles.length, safeVehicleIndex, setVehicleIndex, 'patrimonio-vehicle')))}
+
+      {subTab === 'roupas' && ownedClothing[safeClothingIndex] && (
+        <section data-testid="patrimonio-clothing-card" className="rounded-xl border border-white/12 bg-[#121216] overflow-hidden">
+          <div className="relative flex items-center justify-center bg-[#23232C] border-b border-white/10 py-5">
+            <AvatarPortrait avatar={{ ...currentAvatar, outfit: ownedClothing[safeClothingIndex].outfitId }}
+              age={character.age} gender={currentAvatar.gender || 'M'} alive size={120} className="rounded-full" />
+            {renderArrows(ownedClothing.length, safeClothingIndex, setClothingIndex, 'patrimonio-clothing')}
+          </div>
+          <div className="p-3 space-y-2.5 text-center">
+            <div className="text-[11px] text-[#9C978E]">{ownedClothing[safeClothingIndex].category}</div>
+            <h3 className="font-display text-base font-bold text-[#F4F1EA] leading-snug">{ownedClothing[safeClothingIndex].name}</h3>
+            {ownedClothing[safeClothingIndex].price !== undefined && (
+              <div className="font-mono-num text-sm font-bold text-emerald-400">{formatCurrency(ownedClothing[safeClothingIndex].price as number)}</div>
+            )}
+            <button type="button" data-testid="patrimonio-equip-clothing-btn"
+              disabled={imprisoned || currentAvatar.outfit === ownedClothing[safeClothingIndex].outfitId}
+              onClick={() => onFinanceAction({ type: 'equip_clothing', outfitId: ownedClothing[safeClothingIndex].outfitId })}
+              className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] disabled:opacity-50 text-[#09090B] text-xs font-bold cursor-pointer">
+              <Shirt className="w-4 h-4 shrink-0" />
+              <span>{currentAvatar.outfit === ownedClothing[safeClothingIndex].outfitId ? 'Traje Equipado' : 'Vestir'}</span>
+            </button>
           </div>
         </section>
       )}

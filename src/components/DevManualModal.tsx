@@ -62,7 +62,7 @@ const ACTIVE_CRIMES_ORDERED = [
     reward: '$1.000–$10.000 por rodada de proteção',
     risk: PETTY_CRIME_CONFIGS.furto.riskLabel,
     repGain: `+${PETTY_CRIME_CONFIGS.furto.orgRepGain} Reputação`,
-    summary: 'Escolha o comércio, defina primeiro o valor entre $1.000 e $10.000 e depois converse, ameace ou agrida até a dona ou o dono aceitar a proteção recorrente. O comércio que aceita fica fixado na Extorsão, com barra de tensão no gerenciamento; tensão alta pode quebrar o acordo, deixar pagamento em atraso e gerar denúncia à polícia, com processo e perda de reputação. No gerenciamento, Cancelar e Aplicar dividem o mesmo botão clicado.',
+    summary: 'Liberada só a partir de Soldado. Escolha o comércio, defina primeiro o valor entre $1.000 e $10.000 e depois converse, ameace ou agrida até a dona ou o dono aceitar a proteção recorrente. O comércio que aceita fica fixado na Extorsão, com barra de tensão no gerenciamento; tensão alta pode quebrar o acordo, deixar pagamento em atraso e gerar denúncia à polícia, com processo e perda de reputação. No gerenciamento, Cancelar e Aplicar dividem o mesmo botão clicado.',
   },
   {
     name: PETTY_CRIME_CONFIGS.fraude.label,
@@ -90,7 +90,7 @@ const ACTIVE_CRIMES_ORDERED = [
     reward: `${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.assalto.reward, PETTY_CRIME_CONFIGS.assalto.minMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}–${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.assalto.reward, PETTY_CRIME_CONFIGS.assalto.maxMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}`,
     risk: PETTY_CRIME_CONFIGS.assalto.riskLabel,
     repGain: `+${PETTY_CRIME_CONFIGS.assalto.orgRepGain} Reputação`,
-    summary: `Dial com estetoscópio, ${SAFE_CRACK_DURATION_SEC} segundos iniciais (+${SAFE_CRACK_PIN_BONUS_SEC} segundos por trava). Se o tempo zerar, prisão em flagrante e julgamento; fugir faltando pouco tempo deixa provas e abre processo.`,
+    summary: `Liberada só a partir de Soldado. Dial com estetoscópio, ${SAFE_CRACK_DURATION_SEC} segundos iniciais (+${SAFE_CRACK_PIN_BONUS_SEC} segundos por trava). Se o tempo zerar, prisão em flagrante e julgamento; fugir faltando pouco tempo deixa provas e abre processo.`,
   },
 ];
 
@@ -641,8 +641,8 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     >
                       <div className="flex items-center justify-between gap-2 font-bold text-[#F4F1EA]">
                         <span>{m.label}</span>
-                        <span className="font-mono-num text-[10px] text-[#D4AF37]">
-                          {m.cost > 0 ? formatCurrency(m.cost) : 'Grátis'} · {m.stealthLabel}
+                        <span className="font-mono-num text-[10px]">
+                          <span className="text-emerald-400">{m.cost > 0 ? formatCurrency(m.cost) : 'Grátis'}</span> · {m.stealthLabel}
                         </span>
                       </div>
                       <p className="text-[11px] text-[#A8A39B]">{m.shortDesc}</p>
@@ -789,7 +789,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                         <span className="break-words">
                           {p.name} ({p.garageCapacity} {p.garageCapacity === 1 ? 'vaga' : 'vagas'})
                         </span>
-                        <span className="font-mono-num text-[#D4AF37] shrink-0">
+                        <span className="font-mono-num text-emerald-400 shrink-0">
                           {formatCurrency(p.value)}
                         </span>
                       </div>
@@ -807,7 +807,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                         <span className="break-words">
                           {v.name} ({v.yearBuilt})
                         </span>
-                        <span className="font-mono-num text-[#D4AF37] shrink-0">
+                        <span className="font-mono-num text-emerald-400 shrink-0">
                           {formatCurrency(v.value)}
                         </span>
                       </div>
@@ -849,7 +849,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     {GIFT_CATALOG.map((g) => (
                       <div key={g.id} className="flex justify-between gap-2">
                         <span className="break-words">{g.name}</span>
-                        <span className="font-mono-num text-[#D4AF37] shrink-0">
+                        <span className="font-mono-num text-emerald-400 shrink-0">
                           {formatCurrency(g.price)}
                         </span>
                       </div>

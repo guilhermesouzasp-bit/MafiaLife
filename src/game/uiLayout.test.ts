@@ -58,8 +58,8 @@ test('eventos: decisão centralizada, ganho e êxito lado a lado com barra reta,
 
 test('patrimônio: quantidade mantida, sem valor somado ao lado', () => {
   const patrimonio = read('src/components/tabs/PatrimonioTab.tsx');
-  assert.ok(patrimonio.includes('{finances.properties.length}'));
-  assert.ok(patrimonio.includes('{finances.vehicles.length}'));
+  assert.ok(patrimonio.includes('{ownedProperties.length}'));
+  assert.ok(patrimonio.includes('{ownedVehicles.length}'));
   assert.ok(patrimonio.includes('{garageStats.usedSlots}/{garageStats.totalSlots}'));
   assert.ok(!patrimonio.includes('{formatCurrency(propertiesTotal)}'));
   assert.ok(!patrimonio.includes('{formatCurrency(vehiclesTotal)}'));

@@ -44,6 +44,7 @@ import {
   formatCurrency,
   performBusinessAction,
   performFinanceAction,
+  propertyRentIncomePerRound,
 } from '../../game/engine';
 import {
   amountToCurrencyDigits,
@@ -405,8 +406,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
         const totalAssetsValue = totalInvestments + totalProperties + totalVehicles + totalBusinesses;
         const estPassiveMonthly = Math.round(
           finances.properties
-            .filter((p) => p.forRent)
-            .reduce((s, p) => s + Math.round(p.value * 0.05), 0) +
+            .filter((p) => p.forRent && !p.rentedFromStore)
+            .reduce((s, p) => s + propertyRentIncomePerRound(p), 0) +
             finances.investments.reduce((s, inv) => s + (inv.currentValue * inv.annualYieldRate) / 12, 0) +
             (Math.max(0, finances.bankBalance) * 0.03) / 12
         );
@@ -1026,7 +1027,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
               <div className="text-[11px] text-[#9C978E]">Custo Total por Rodada</div>
               <div
                 data-testid="lifestyle-monthly-total"
-                className="font-mono-num text-base font-bold text-[#D4AF37] whitespace-nowrap"
+                className="font-mono-num text-base font-bold text-emerald-400 whitespace-nowrap"
               >
                 {formatCurrency(totalLifestyleMonthlyCost)}
               </div>
@@ -1172,8 +1173,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="font-mono-num text-[13px] font-bold text-[#D4AF37]">
-                        {formatCurrency(plan.monthlyCost)} por rodada
+                      <div className="font-mono-num text-[13px] font-bold"><span className="text-emerald-400">{formatCurrency(plan.monthlyCost)}</span> por rodada
                       </div>
                       <p className="text-[11px] text-[#A6A199] leading-snug">{plan.tagline}</p>
                     </div>
@@ -1183,7 +1183,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                         <span
                           className={
                             plan.monthlyHealthDelta > 0
-                              ? 'text-emerald-400 font-semibold'
+                              ? 'text-red-400 font-semibold'
                               : plan.monthlyHealthDelta < 0
                               ? 'text-red-400 font-semibold'
                               : 'text-[#A6A199]'
@@ -1269,15 +1269,15 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="font-mono-num text-sm font-bold text-[#D4AF37]">
-                        {plan.monthlyCost === 0 ? 'Grátis ($0)' : `${formatCurrency(plan.monthlyCost)} por rodada`}
+                      <div className="font-mono-num text-sm font-bold">
+                        {plan.monthlyCost === 0 ? 'Grátis ($0)' : <><span className="text-emerald-400">{formatCurrency(plan.monthlyCost)}</span> por rodada</>}
                       </div>
                       <p className="text-[11px] text-[#A6A199] leading-snug">{plan.tagline}</p>
                     </div>
                     <div className="pt-1.5 border-t border-white/8 text-[11px] font-mono-num space-y-0.5 text-[#C5C0B8]">
                       <div>
                         Saúde por rodada:{' '}
-                        <span className={plan.monthlyHealthDelta > 0 ? 'text-emerald-400 font-semibold' : 'text-[#A6A199]'}>
+                        <span className={plan.monthlyHealthDelta > 0 ? 'text-red-400 font-semibold' : 'text-[#A6A199]'}>
                           +{plan.monthlyHealthDelta}
                         </span>
                       </div>
@@ -1348,8 +1348,8 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="font-mono-num text-sm font-bold text-[#D4AF37]">
-                        {plan.monthlyCost === 0 ? 'Sem custo por rodada' : `${formatCurrency(plan.monthlyCost)} por rodada`}
+                      <div className="font-mono-num text-sm font-bold">
+                        {plan.monthlyCost === 0 ? 'Sem custo por rodada' : <><span className="text-emerald-400">{formatCurrency(plan.monthlyCost)}</span> por rodada</>}
                       </div>
                       <p className="text-[11px] text-[#A6A199] leading-snug">{plan.tagline}</p>
                     </div>

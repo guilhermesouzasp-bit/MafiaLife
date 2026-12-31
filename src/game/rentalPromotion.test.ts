@@ -242,5 +242,5 @@ test('idade de personagem some do texto e valores ganham cor pelo sentido', () =
 
   const parts = splitTimelineTextByValue('Vendido por $5.000 e pagou $1.000 de taxa. +3 Reputação.');
   const tones = parts.filter((part) => part.tone).map((part) => part.tone);
-  assert.deepEqual(tones, ['gain', 'loss', 'reputation']);
+  assert.deepEqual(tones, ['moneyGain', 'moneyLoss', 'reputation']);
 });

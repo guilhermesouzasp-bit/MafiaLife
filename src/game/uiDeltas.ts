@@ -14,7 +14,7 @@ const MAFIA_RANK_ORDER: MafiaRank[] = [
 export interface FloatingDelta {
   id: string;
   label: string;
-  tone: 'gold' | 'positive' | 'negative' | 'info';
+  tone: 'gold' | 'positive' | 'negative' | 'info' | 'health' | 'happiness' | 'intelligence' | 'reputation';
 }
 
 export type AttributeDeltaMap = Partial<Record<keyof Attributes, number>>;
@@ -97,11 +97,13 @@ export function computeStateDeltas(prev: GameState, next: GameState): StateDelta
     floatingItems.push({
       label: `${change.diff > 0 ? '+' : ''}${change.diff} ${ATTR_SHORT_LABELS[change.key]}`,
       tone:
-        change.key === 'reputacao' && change.diff > 0
-          ? 'gold'
-          : change.diff > 0
-          ? 'positive'
-          : 'negative',
+        change.key === 'saude'
+          ? 'health'
+          : change.key === 'felicidade'
+          ? 'happiness'
+          : change.key === 'inteligencia'
+          ? 'intelligence'
+          : 'reputation',
     });
   }
 

@@ -1012,7 +1012,7 @@ test('mafia has distinct missions per rank and promotion requires minimum time i
   // requisito de Soldado, então o ganho não acumula além do limite.
   const repBeforeFurto = state.character.attributes.reputacao;
   assert.ok(repBeforeFurto >= RANK_REQUIREMENTS.Soldado.minReputacao);
-  const furtoRes = performActivity(state, { type: 'petty_crime', crimeType: 'furto', minigameSucceeded: true }, () => 0.99);
+  const furtoRes = performActivity(state, { type: 'petty_crime', crimeType: 'fraude', minigameSucceeded: true }, () => 0.99);
   assert.equal(furtoRes.success, true);
   assert.equal(furtoRes.nextState.character.attributes.reputacao, repBeforeFurto);
   assert.equal(getOrgReputation(furtoRes.nextState, targetJoinOrgId), repBeforeFurto);
@@ -2395,6 +2395,7 @@ test('50% org reputation requirement, family origin reputation boost, crimes ear
   civilBorn = chooseCivil.nextState;
   assert.ok(civilBorn.membership !== null);
   const targetOrgId = civilBorn.membership!.orgId;
+  civilBorn.membership!.rank = 'Soldado';
   // Execute successful robberies/crimes across rounds inside the Family until >= 50 reputation
   for (let i = 0; i < 5; i++) {
     const crimeRes = performActivity(
@@ -2597,7 +2598,9 @@ test('minimum reading age 4, age-based attribute deterioration (youth vs adult),
   const luxItem = luxoItems[0];
   const buyClothingRes = performFinanceAction(shopper, { type: 'buy_clothing', clothingId: luxItem.id });
   assert.equal(buyClothingRes.success, true);
-  assert.equal(buyClothingRes.nextState.character.avatar.outfit, luxItem.outfitId);
+  assert.notEqual(buyClothingRes.nextState.character.avatar.outfit, luxItem.outfitId);
+  const equipLuxRes = performFinanceAction(buyClothingRes.nextState, { type: 'equip_clothing', outfitId: luxItem.outfitId });
+  assert.equal(equipLuxRes.nextState.character.avatar.outfit, luxItem.outfitId);
   assert.ok(buyClothingRes.nextState.ownedOutfits?.includes(luxItem.outfitId));
   assert.equal(buyClothingRes.nextState.finances.cash, 50000 - luxItem.price);
 
@@ -3526,7 +3529,7 @@ test('new tactile minigames compute accurate multipliers and integrate with crim
   const rng = deterministicRng(0.42);
   let state = createTestLife(rng);
   state.character.age = 24;
-  state.membership = null; // allow petty_crime
+  state.membership = { orgId: state.organizations[0].id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 };
   state.character.attributes.inteligencia = 90;
   state.finances.cash = 10000;
   const crimeHigh = performActivity(
@@ -4565,6 +4568,7 @@ test('6s safe crack strict peak lock, police arrest on timeout, and balanced fat
   const rng = deterministicRng(0.55);
   let adult = createTestLife(rng);
   adult.character.age = 24;
+  adult.membership = { orgId: adult.organizations[0].id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 };
   adult.police.imprisoned = false;
   const adultArrest = performActivity(
     adult,
@@ -4582,7 +4586,7 @@ test('6s safe crack strict peak lock, police arrest on timeout, and balanced fat
   minor.police.imprisoned = false;
   const minorCaught = performActivity(
     minor,
-    { type: 'petty_crime', crimeType: 'furto', caughtByPolice: true },
+    { type: 'petty_crime', crimeType: 'fraude', caughtByPolice: true },
     rng
   );
   assert.equal(minorCaught.success, false);
@@ -4669,6 +4673,7 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
   state.police.fugitive = false;
   state.police.imprisoned = false;
   state.character.attributes.felicidade = 70;
+  if (state.membership) state.membership.rank = 'Soldado'; else state.membership = { orgId: state.organizations[0].id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 };
   const flagrante = performActivity(
     state,
     {
@@ -4682,6 +4687,7 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
   assert.equal(flagrante.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(flagrante.nextState.police.activeCase, 'Flagrante crime must go to trial first');
   assert.equal(flagrante.nextState.police.activeCase!.caughtInTheAct, true);
+  if (state.membership) state.membership.rank = 'Associado';
 
   // 3) Kill methods catalog & relationship kill with chosen method
   assert.ok(KILL_METHODS.length >= 6);
@@ -4980,6 +4986,7 @@ test('fugitive re-arrest accumulates owed prison sentence, monthly financial dat
   // 1a) Fugitive caught in flagrante during petty_crime accumulates fugitiveDaysOwed + new crime sentence
   const fugitiveFlagrante = {
     ...base,
+    membership: base.membership ? { ...base.membership, rank: 'Soldado' as const } : { orgId: base.organizations[0].id, rank: 'Soldado' as const, alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 },
     police: {
       ...base.police,
       imprisoned: false,
@@ -5205,11 +5212,11 @@ test('calendar month names, age-12 crimes, 30% flat crime tribute, classmate rel
 
   // 2) Crimes unlock at age 12 (blocked at 11, allowed at 12)
   state.character.age = 11;
-  const crime11 = performActivity(state, { type: 'petty_crime', crimeType: 'furto' }, () => 0.95);
+  const crime11 = performActivity(state, { type: 'petty_crime', crimeType: 'fraude' }, () => 0.95);
   assert.equal(crime11.success, false);
 
   state.character.age = 12;
-  const crime12 = performActivity(state, { type: 'petty_crime', crimeType: 'furto' }, () => 0.95);
+  const crime12 = performActivity(state, { type: 'petty_crime', crimeType: 'fraude' }, () => 0.95);
   assert.equal(crime12.success, true);
 
   // 3) Classmate interaction & relation gate (< 45 blocked, >= 45 succeeds)
@@ -5756,7 +5763,7 @@ test('renting requires empty garage, moving into rented house is blocked, and al
   const buyProp1 = performFinanceAction(state, { type: 'buy_property', propertyIndex: 0 });
   assert.equal(buyProp1.success, true, buyProp1.message);
   state = buyProp1.nextState;
-  const buyProp2 = performFinanceAction(state, { type: 'buy_property', propertyIndex: 0 });
+  const buyProp2 = performFinanceAction(state, { type: 'buy_property', propertyIndex: 1 });
   assert.equal(buyProp2.success, true, buyProp2.message);
   state = buyProp2.nextState;
   const prop1 = state.finances.properties[0];
@@ -5937,6 +5944,7 @@ test('document fraud caughtByPolice and all petty_crime penalties format sentenc
   assert.equal(fraudCaught.nextState.police.activeCase!.severity, 2);
   assert.ok(!/\bdias?\b/i.test(fraudCaught.message), `Unexpected dias in: ${fraudCaught.message}`);
 
+  if (state.membership) state.membership.rank = 'Soldado'; else state.membership = { orgId: state.organizations[0].id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 };
   const vaultCaught = performActivity(
     state,
     {
@@ -6222,8 +6230,10 @@ test('computeCrimePayout matches exact performActivity net cash, 30% tribute, an
     const soloState = createTestLife(() => 0.9);
     soloState.character.age = 24;
     soloState.finances.cash = 1000;
-    soloState.membership = null;
-    const expectedSolo = computeCrimePayout(base, c.mult, 0);
+    soloState.membership = (c.id === 'furto' || c.id === 'assalto')
+      ? { orgId: soloState.organizations[0].id, rank: 'Soldado' as const, alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 }
+      : null;
+    const expectedSolo = computeCrimePayout(base, c.mult, soloState.membership ? FAMILY_CRIME_TRIBUTE_RATE : 0);
     const soloRes = performActivity(
       soloState,
       {
@@ -6411,6 +6421,7 @@ test('hierarchy has zero duplicate names across ranks, bail requires judge grant
   assert.ok(PETTY_CRIME_CONFIGS.furto.orgRepGain < PETTY_CRIME_CONFIGS.assalto.orgRepGain);
 
   // 3) Pre-trial bail is blocked until the judge grants it in sentence
+  if (state.membership) state.membership.rank = 'Soldado'; else state.membership = { orgId: state.organizations[0].id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 };
   const arrestRes = performActivity(
     state,
     { type: 'petty_crime', crimeType: 'furto', caughtByPolice: true },
@@ -6700,7 +6711,7 @@ test('julgamento do conjunto: duas acusações somam pena e fiança maiores que 
 test('flagrante detém com duas rodadas de preparo e julgamento automático ao zerar', () => {
   const state = createTestLife(() => 0.5);
   state.character.age = 30;
-  state.membership = null;
+  state.membership = { orgId: state.organizations[0].id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 };
   state.businesses = [];
   state.finances.cash = 500000;
   state.finances.bankBalance = 500000;

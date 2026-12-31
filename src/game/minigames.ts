@@ -1976,6 +1976,7 @@ export const PETTY_CRIME_CONFIGS: Record<
     failRepLoss: number;
     minMult: number;
     maxMult: number;
+    minRank?: 'Soldado';
   }
 > = {
   // A chave interna continua 'furto' para preservar saves e histórico antigos;
@@ -1994,6 +1995,7 @@ export const PETTY_CRIME_CONFIGS: Record<
     failRepLoss: 4,
     minMult: 0.65,
     maxMult: 1.75,
+    minRank: 'Soldado',
   },
   fraude: {
     label: 'Fraude Documental',
@@ -2042,6 +2044,7 @@ export const PETTY_CRIME_CONFIGS: Record<
     failRepLoss: 8,
     minMult: 0.75,
     maxMult: 1.55,
+    minRank: 'Soldado',
   },
 };
 

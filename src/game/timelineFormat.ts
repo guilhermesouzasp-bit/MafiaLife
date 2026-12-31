@@ -129,37 +129,105 @@ export function parseTimelineValues(description: string): {
   return { text, values };
 }
 
+export type ValueTone =
+  | 'moneyGain'
+  | 'moneyLoss'
+  | 'reputation'
+  | 'health'
+  | 'happiness'
+  | 'intelligence'
+  | 'price';
+
 export interface TimelineTextPart {
   text: string;
-  tone?: 'gain' | 'loss' | 'reputation';
+  tone?: ValueTone;
 }
 
-const TIMELINE_INLINE_VALUE_RE =
-  /((?:vendido por|recebeu|ganhou|lucrou|embolsou|prêmio de|recompensa de|rendeu|lucro de)\s+\$\d+(?:\.\d{3})*)|((?:pagou|gastou|custou|perdeu|multa de|prejuízo de|custo de|despesa de)\s+\$\d+(?:\.\d{3})*)|([+-]\$\d+(?:\.\d{3})*)|(\+\d+\s+Reputação\b|Reputação\s*\+\d+)|(-\d+\s+Reputação\b|Reputação\s*-\d+)|([+-]\d+\s+(?:Saúde|Felicidade|Inteligência|Força|Carisma|Respeito|Confiança)\b)/gi;
+export const VALUE_TONE_CLASS: Record<ValueTone, string> = {
+  moneyGain: 'text-emerald-400',
+  moneyLoss: 'text-red-400',
+  reputation: 'text-[#D4AF37]',
+  health: 'text-red-400',
+  happiness: 'text-sky-400',
+  intelligence: 'text-amber-400',
+  price: 'text-emerald-400',
+};
+
+const ATTR_TONE: Record<string, ValueTone> = {
+  'saúde': 'health', saude: 'health',
+  felicidade: 'happiness',
+  'inteligência': 'intelligence', inteligencia: 'intelligence',
+  'reputação': 'reputation', reputacao: 'reputation', rep: 'reputation',
+};
+const ATTR_NAMES = 'Saúde|Saude|Felicidade|Inteligência|Inteligencia|Reputação|Reputacao|Rep';
+const MONEY = '\\$\\d+(?:\\.\\d{3})*(?:,\\d+)?';
+const VALUE_RE = new RegExp(
+  [
+    // Negação / ganho de terceiro: valor sem cor de perda
+    `(?<neg>(?:não|nao)\\s+(?:pagou|perdeu|gastou)\\s+)(?<negMoney>${MONEY})`,
+    `(?<thirdGain>(?:dono|dona|comércio|comercio)\\s+pagou\\s+)(?<thirdMoney>${MONEY})`,
+    // Atributo: só o valor colorido, rótulo branco
+    `(?<attrValue>[+-]\\d+)(?<attrSep>\\s+(?:de\\s+)?)(?<attrName>${ATTR_NAMES})\\b`,
+    `(?<attrNameFirst>${ATTR_NAMES})(?<attrSepFirst>\\s*(?:de\\s+)?)(?<attrValueFirst>[+-]\\d+)\\b`,
+    // Dinheiro com sinal
+    `(?<signedMoney>[+-]${MONEY})`,
+    // Dinheiro com verbo de ganho
+    `(?<gainVerb>(?:ganhou|recebeu|recebendo|lucrou|embolsou|prêmio de|premio de|recompensa de|vendido por|vendeu por|rendeu|lucro de|herdou|levantou|resgatou|resgatado|depositou|depositado|enviou|enviara)\\s+)(?<gainMoney>${MONEY})`,
+    // Dinheiro com verbo de perda realizada
+    `(?<lossVerb>(?:pagou|gastou|custou|perdeu|perdidos?|multa de|prejuízo de|prejuizo de|despesa de|sacou|sacado|aplicou|aplicado)\\s+)(?<lossMoney>${MONEY})`,
+    // Preço informado: valor verde
+    `(?<priceVerb>(?:custa|custo de|preço de|preco de|fiança de|fianca de|honorários de|honorarios de|aluguel de|saldo insuficiente\\s*\\(|adquirido por|comprado por|aceitou pagar|por)\\s*)(?<priceMoney>${MONEY})`,
+    // Qualquer outro valor informado é preço
+    `(?<bareMoney>${MONEY})`,
+  ].join('|'),
+  'gi'
+);
 
 /**
- * Separa valores que restaram no texto narrativo da linha do tempo para
- * colorir na tela: ganho em verde, perda em vermelho e ganho de reputação
- * em dourado. Inclui valores sem sinal quando o verbo indica ganho ou perda
- * (ex.: "Vendido por $5.000", "pagou $1.000").
+ * Parser único de valores para notificação temporária e linha do tempo.
+ * Só o valor muda de cor: dinheiro ganho verde, perdido vermelho,
+ * reputação dourada, saúde vermelha, felicidade azul, inteligência
+ * amarela e preço verde. Todo o resto do texto fica branco.
  */
-export function splitTimelineTextByValue(text: string): TimelineTextPart[] {
+export function splitValueText(text: string): TimelineTextPart[] {
   if (!text) return [];
   const parts: TimelineTextPart[] = [];
-  let lastIndex = 0;
-  for (const match of text.matchAll(TIMELINE_INLINE_VALUE_RE)) {
-    const index = match.index ?? 0;
-    if (index > lastIndex) parts.push({ text: text.slice(lastIndex, index) });
-    const [whole, contextualGain, contextualLoss, signedMoney, reputationGain, reputationLoss, attribute] =
-      match;
-    let tone: TimelineTextPart['tone'];
-    if (contextualGain || reputationGain) tone = reputationGain ? 'reputation' : 'gain';
-    else if (contextualLoss || reputationLoss) tone = 'loss';
-    else if (signedMoney) tone = signedMoney.startsWith('-') ? 'loss' : 'gain';
-    else if (attribute) tone = attribute.startsWith('-') ? 'loss' : 'gain';
-    parts.push({ text: whole, tone });
-    lastIndex = index + whole.length;
+  let last = 0;
+  for (const m of text.matchAll(VALUE_RE)) {
+    const g = m.groups ?? {};
+    const idx = m.index ?? 0;
+    if (idx > last) parts.push({ text: text.slice(last, idx) });
+    if (g.neg) {
+      parts.push({ text: g.neg }, { text: g.negMoney });
+    } else if (g.thirdGain) {
+      parts.push({ text: g.thirdGain }, { text: g.thirdMoney, tone: 'moneyGain' });
+    } else if (g.attrValue) {
+      parts.push(
+        { text: g.attrValue, tone: ATTR_TONE[g.attrName.toLowerCase()] },
+        { text: g.attrSep + g.attrName }
+      );
+    } else if (g.attrNameFirst) {
+      parts.push(
+        { text: g.attrNameFirst + g.attrSepFirst },
+        { text: g.attrValueFirst, tone: ATTR_TONE[g.attrNameFirst.toLowerCase()] }
+      );
+    } else if (g.signedMoney) {
+      parts.push({ text: g.signedMoney, tone: g.signedMoney.startsWith('-') ? 'moneyLoss' : 'moneyGain' });
+    } else if (g.gainVerb) {
+      parts.push({ text: g.gainVerb }, { text: g.gainMoney, tone: 'moneyGain' });
+    } else if (g.lossVerb) {
+      parts.push({ text: g.lossVerb }, { text: g.lossMoney, tone: 'moneyLoss' });
+    } else if (g.priceVerb) {
+      parts.push({ text: g.priceVerb }, { text: g.priceMoney, tone: 'price' });
+    } else if (g.bareMoney) {
+      parts.push({ text: g.bareMoney, tone: 'price' });
+    }
+    last = idx + m[0].length;
   }
-  if (lastIndex < text.length) parts.push({ text: text.slice(lastIndex) });
-  return parts.length > 0 ? parts : [{ text }];
+  if (last < text.length) parts.push({ text: text.slice(last) });
+  return parts.length ? parts : [{ text }];
+}
+
+export function splitTimelineTextByValue(text: string): TimelineTextPart[] {
+  return splitValueText(text);
 }

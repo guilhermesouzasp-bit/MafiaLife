@@ -385,12 +385,12 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                                       <UserPlus className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
                                       <span>{def.label}</span>
                                     </span>
-                                    <span className="font-mono-num text-[11px] text-[#D4AF37] whitespace-nowrap">
-                                      Taxa de contratação {formatCurrency(def.hiringFee)}
+                                    <span className="font-mono-num text-[11px] whitespace-nowrap">
+                                      Taxa de contratação <span className="text-emerald-400">{formatCurrency(def.hiringFee)}</span>
                                     </span>
                                   </div>
                                   <div className="font-mono-num text-[11px] text-[#A6A199] mt-0.5">
-                                    Salário de {formatCurrency(def.monthlySalary)} por rodada · Competência {def.competence}%
+                                    Salário de <span className="text-emerald-400">{formatCurrency(def.monthlySalary)}</span> por rodada · Competência {def.competence}%
                                   </div>
                                 </button>
                               );
@@ -415,7 +415,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                                   </span>
                                 </div>
                                 <div className="font-mono-num text-[11px] text-[#A6A199]">
-                                  Custo total de {formatCurrency(getAccountantMonthlyTotalCost(acc))} por rodada · Competência {acc.competence}%
+                                  Custo total de <span className="text-emerald-400">{formatCurrency(getAccountantMonthlyTotalCost(acc))}</span> por rodada · Competência {acc.competence}%
                                 </div>
                               </div>
                             </div>
@@ -481,7 +481,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                                       <span>{ben.label}</span>
                                     </div>
                                     <div className="font-mono-num text-[#9C978E] mt-0.5">
-                                      +{formatCurrency(ben.extraMonthlyCost)} por rodada
+                                      +<span className="text-emerald-400">{formatCurrency(ben.extraMonthlyCost)}</span> por rodada
                                     </div>
                                   </button>
                                 );
@@ -511,7 +511,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                               className="inline-flex items-center justify-center gap-1 px-1.5 py-2 rounded-md border border-emerald-700/50 text-center leading-tight bg-emerald-950/30 hover:bg-emerald-900/40 disabled:opacity-45 text-[11px] font-medium text-emerald-300 cursor-pointer"
                             >
                               <Gift className="w-3.5 h-3.5 shrink-0" />
-                              <span>Bônus ({formatCurrency(Math.round(acc.monthlySalary * 1.5))})</span>
+                              <span>Bônus (<span className="text-emerald-400">{formatCurrency(Math.round(acc.monthlySalary * 1.5))}</span>)</span>
                             </button>
                             <button
                               type="button"
@@ -538,7 +538,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                         className="inline-flex items-center justify-center gap-1 px-1.5 py-2 rounded-lg bg-[#1D1A12] border border-[#D4AF37]/40 hover:bg-[#2A2416] disabled:opacity-40 text-[11px] leading-tight text-center font-medium text-[#D4AF37] cursor-pointer"
                       >
                         <TrendingUp className="w-3.5 h-3.5 shrink-0" />
-                        <span>{biz.level >= 5 ? 'Nível Máximo' : `Melhorar (${formatCurrency(upgradeCost)})`}</span>
+                        <span>{biz.level >= 5 ? 'Nível Máximo' : <>Melhorar (<span className="text-emerald-400">{formatCurrency(upgradeCost)}</span>)</>}</span>
                       </button>
 
                       <button
@@ -558,7 +558,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                         className="inline-flex items-center justify-center gap-1 px-1.5 py-2 rounded-lg border border-red-800/70 bg-red-950/40 hover:bg-red-900/60 disabled:opacity-45 text-[11px] leading-tight text-center font-semibold text-red-100 cursor-pointer"
                       >
                         <DollarSign className="w-3.5 h-3.5 shrink-0" />
-                        <span>Vender ({formatCurrency(biz.value)})</span>
+                        <span>Vender (<span className="text-emerald-400">{formatCurrency(biz.value)}</span>)</span>
                       </button>
                     </div>
                   </div>
@@ -626,7 +626,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                         <div className="p-3 space-y-1.5">
                           <div className="font-display text-base font-bold text-[#F4F1EA]">{tpl.category}</div>
                           <p className="text-xs text-[#A6A199] leading-relaxed">{tpl.description}</p>
-                          <div className="font-mono-num text-sm text-[#D4AF37] font-semibold">
+                          <div className="font-mono-num text-sm text-emerald-400 font-semibold">
                             {formatCurrency(displayPrice)}
                             {fugitive && <span className="text-[10px] text-amber-300 ml-1">(com Laranja)</span>}
                           </div>
@@ -711,7 +711,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
               </h3>
               <p className="text-xs text-[#C5C0B8] leading-relaxed">
                 Como foragido, selecione quem assumirá a titularidade de <strong>{laranjaModal.category}</strong>. Taxa de laranja: +12% (Total:{' '}
-                <strong className="font-mono-num text-[#D4AF37]">
+                <strong className="font-mono-num text-emerald-400">
                   {formatCurrency(Math.round(laranjaModal.basePrice * (1 + NOMINEE_FEE_RATE)))}
                 </strong>
                 ).
