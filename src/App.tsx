@@ -52,6 +52,7 @@ import { BoxingMatchOutcome, getGymStrengthInfo, isNavTabVisibleForAge } from '.
 import { performPrisonExtraAction, travelToNewNortDistrict } from './game/sandbox';
 import {
   isSoundMuted,
+  LISTENING_MUSIC_DURATION_MS,
   playActivitySound,
   playAdvanceMonth,
   playBirthdayFanfare,
@@ -910,7 +911,12 @@ export default function App() {
                     if (!res.nextState.police.imprisoned) {
                       playCrimeAction();
                     }
-                  } else {
+                  }
+                  const musicStyleLabel =
+                    res.success && act.type === 'dev_music'
+                      ? playActivitySound(act.type)
+                      : undefined;
+                  if (res.success && act.type !== 'petty_crime' && act.type !== 'dev_music' && !(!gameState.pendingEvent && res.nextState.pendingEvent)) {
                     playActivitySound(act.type);
                   }
 
@@ -920,6 +926,7 @@ export default function App() {
                     act.type === 'boxing_match' ||
                     act.type === 'play_chess' ||
                     act.type === 'youth_boxing' ||
+                    act.type === 'manage_extortion' ||
                     act.type === 'school_pe_sports';
                   const hasPendingEvent = Boolean(res.nextState.pendingEvent);
                   const isDead = !res.nextState.character.alive;
@@ -937,7 +944,13 @@ export default function App() {
                     if (activityClockTimerRef.current) {
                       window.clearTimeout(activityClockTimerRef.current);
                     }
-                    setActivityClock({ active: true });
+                    setActivityClock({
+                      active: true,
+                      label:
+                        act.type === 'dev_music'
+                          ? `Ouvindo Música${musicStyleLabel ? ` · ${musicStyleLabel}` : ''}`
+                          : undefined,
+                    });
                     const savedNextState = res.nextState;
                     const savedMessage = res.message;
                     activityClockTimerRef.current = window.setTimeout(() => {
@@ -946,7 +959,7 @@ export default function App() {
                       triggerDeltaEffects(prevState, savedNextState);
                       notifyForResult(savedNextState, savedMessage, true);
                       activityClockTimerRef.current = null;
-                    }, 2000);
+                    }, act.type === 'dev_music' ? LISTENING_MUSIC_DURATION_MS : 2000);
                   } else {
                     triggerDeltaEffects(prevState, res.nextState);
                     notifyForResult(res.nextState, res.message, res.success);
@@ -1495,6 +1508,35 @@ export default function App() {
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-2 top-0.5 h-3.5 rounded-full bg-gradient-to-b from-white/25 to-transparent"
                 />
+                <svg
+                  aria-hidden="true"
+                  data-testid="advance-month-ocean-waves"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-7 w-full"
+                  viewBox="0 0 112 28"
+                  preserveAspectRatio="none"
+                >
+                  <g className="plus-ocean-wave plus-ocean-wave-back">
+                    <path
+                      d="M-56 12 Q-42 4 -28 12 T0 12 T28 12 T56 12 T84 12 T112 12 T140 12 T168 12 V28 H-56 Z"
+                      fill="rgba(20,184,166,0.34)"
+                    />
+                  </g>
+                  <g className="plus-ocean-wave plus-ocean-wave-front">
+                    <path
+                      d="M-56 18 Q-42 11 -28 18 T0 18 T28 18 T56 18 T84 18 T112 18 T140 18 T168 18 V28 H-56 Z"
+                      fill="rgba(8,145,178,0.42)"
+                    />
+                    <path
+                      d="M-56 18 Q-42 11 -28 18 T0 18 T28 18 T56 18 T84 18 T112 18 T140 18 T168 18"
+                      fill="none"
+                      stroke="rgba(245,215,122,0.75)"
+                      strokeWidth="1.4"
+                    />
+                  </g>
+                  <circle cx="20" cy="23" r="1.6" fill="rgba(255,248,230,0.55)" className="plus-ocean-bubble" />
+                  <circle cx="38" cy="25" r="1.1" fill="rgba(255,248,230,0.45)" className="plus-ocean-bubble plus-ocean-bubble-late" />
+                  <circle cx="86" cy="24" r="1.4" fill="rgba(255,248,230,0.5)" className="plus-ocean-bubble" />
+                </svg>
                 <Plus
                   key={`icon-${plusBurstKey}`}
                   className={`relative z-10 w-8 h-8 text-[#FFF8E6] stroke-[2.85] drop-shadow-[0_1px_3px_rgba(0,0,0,0.55)] transition-transform duration-200 group-hover:scale-110 group-hover:rotate-90 ${

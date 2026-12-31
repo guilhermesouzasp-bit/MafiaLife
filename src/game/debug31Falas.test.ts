@@ -195,7 +195,7 @@ test('extorsão: personalidade, descrição e pressão concordam com a dona', ()
   assert.ok(!modal.includes("'O dono treme"), 'modal não deve fixar "O dono" nas recusas');
   assert.ok(!modal.includes("'O dono faz as contas"));
   assert.ok(!modal.includes("'O dono cruza os braços"));
-  assert.ok(modal.includes("'A dona'"));
+  assert.ok(modal.includes('extortionOwnerNoun'));
   assert.ok(modal.includes('extortionPersonalityLabel'));
   assert.ok(modal.includes('extortionPersonalityDescription'));
   assert.ok(modal.includes('extortionPressureStepForGender'));

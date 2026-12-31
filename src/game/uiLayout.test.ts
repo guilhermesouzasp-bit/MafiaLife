@@ -25,13 +25,14 @@ test('extorsão: Medo em cima, Riqueza embaixo, sem fuga ao fechar no X', () => 
   assert.ok(!extortion.includes('Medo do dono'));
   assert.ok(!extortion.includes('Riqueza do comércio'));
   assert.ok(!extortion.includes('abandonar a operação'));
-  // O conjunto do dono é o mesmo nas três telas (escolha, negociação e
-  // resultado), com Medo antes de Riqueza dentro dele.
-  const summaryUses = [...extortion.matchAll(/<ExtortionOwnerSummary\n/g)];
-  assert.equal(summaryUses.length, 3);
+  // Escolha usa o resumo do dono; negociação virou cena de conversa e o
+  // resultado mostra só nome, categoria e blocos, com Medo antes de Riqueza.
+  const summaryUses = [...extortion.matchAll(/<ExtortionOwnerSummary\s/g)];
+  assert.equal(summaryUses.length, 1);
+  assert.ok(extortion.includes('extortion-conversation-scene'));
   assert.ok(extortion.indexOf('label="Medo"') < extortion.indexOf('label="Riqueza"'));
   // Layout compacto, centralizado e com rolagem interna.
-  assert.ok(extortion.includes('max-w-sm'));
+  assert.ok(extortion.includes('max-w-[460px]'));
   assert.ok(extortion.includes('overflow-y-auto overscroll-contain'));
   // O X só aparece antes de começar a extorsão.
   assert.ok(extortion.includes('canCloseWithoutStarting'));

@@ -1106,6 +1106,12 @@ export interface ExtortionProtection {
   /** Nome do estabelecimento, por exemplo "Padaria do Bairro". */
   businessName: string;
   ownerName: string;
+  /** Gênero de quem é dono do comércio (ausente em saves antigos). */
+  ownerGender?: 'M' | 'F';
+  /** Idade de quem é dono do comércio (ausente em saves antigos). */
+  ownerAge?: number;
+  /** Retrato de quem é dono do comércio (ausente em saves antigos). */
+  ownerAvatar?: AvatarConfig;
   /** Valor cobrado por rodada. */
   monthlyAmount: number;
   /** Medo do dono (0 a 100); arrefece aos poucos a cada rodada. */

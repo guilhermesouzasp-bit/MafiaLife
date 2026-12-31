@@ -378,6 +378,48 @@ export const AVATAR_HAIR_STYLES_MALE: { id: AvatarConfig['hairStyle']; label: st
   { id: 'raspado', label: 'Raspado / Fade' },
 ];
 
+/** Cabelos femininos: personagem feminina nunca usa corte masculino nem careca. */
+export const AVATAR_HAIR_STYLES_FEMALE: AvatarConfig['hairStyle'][] = [
+  'longo',
+  'ondulado',
+  'cacheado',
+  'chanel',
+  'coque',
+  'afro',
+  'liso',
+  'franja',
+  'dreads',
+];
+
+const FEMALE_HAIR_FALLBACK: Partial<Record<AvatarConfig['hairStyle'], AvatarConfig['hairStyle']>> = {
+  coque_masc: 'coque',
+  raspado: 'chanel',
+  calvo: 'chanel',
+  careca: 'chanel',
+  curto: 'chanel',
+  militar: 'chanel',
+  classico: 'longo',
+  pompadour: 'ondulado',
+  executivo: 'liso',
+  slicked: 'liso',
+  topete: 'franja',
+  mullet: 'longo',
+};
+
+/**
+ * Garante cabelo feminino para personagem feminina, inclusive em saves
+ * antigos que tragam corte masculino, raspado, calvo ou careca.
+ */
+export function normalizeHairStyleForGender(
+  gender: 'M' | 'F' | undefined,
+  hairStyle: AvatarConfig['hairStyle'] | undefined
+): AvatarConfig['hairStyle'] {
+  if (!hairStyle) return gender === 'F' ? 'longo' : 'classico';
+  if (gender !== 'F') return hairStyle;
+  if (AVATAR_HAIR_STYLES_FEMALE.includes(hairStyle)) return hairStyle;
+  return FEMALE_HAIR_FALLBACK[hairStyle] ?? 'longo';
+}
+
 export const AVATAR_OUTFITS_MALE: { id: AvatarConfig['outfit']; label: string }[] = [
   { id: 'casual', label: 'Jaqueta Social Casual' },
   { id: 'polo', label: 'Camisa Polo de Bairro' },
@@ -611,17 +653,7 @@ export function generateNpcAvatar(
     'militar',
     'raspado',
   ];
-  const femaleHair: AvatarConfig['hairStyle'][] = [
-    'longo',
-    'ondulado',
-    'cacheado',
-    'chanel',
-    'coque',
-    'afro',
-    'liso',
-    'franja',
-    'dreads',
-  ];
+  const femaleHair = AVATAR_HAIR_STYLES_FEMALE;
   const maleOutfits: AvatarConfig['outfit'][] = [
     'terno',
     'sobretudo',

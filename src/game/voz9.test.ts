@@ -98,7 +98,7 @@ test('nona rodada: falha do cofre sem a frase do tempo esgotado', () => {
 test('nona rodada: sirene real toca pelo AudioContext decodificado, sem elemento de áudio', () => {
   const sound = read('src/game/sound.ts');
   assert.ok(sound.includes('decodeAudioData'));
-  assert.ok(sound.includes('playRealSound(POLICE_SIREN_REAL_DATA_URI, 0.9)'));
+  assert.ok(sound.includes('playRealSound(POLICE_SIREN_REAL_DATA_URI, POLICE_SIREN_VOLUME)'));
   assert.ok(!sound.includes('new Audio(src)'));
   const app = read('src/App.tsx');
   assert.ok(app.includes('!prevImp.detained'));

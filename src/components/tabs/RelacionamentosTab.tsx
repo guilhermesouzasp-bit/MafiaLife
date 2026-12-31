@@ -82,6 +82,57 @@ const FAMILY_ROLES = new Set<RelationshipPerson['role']>([
 const ROMANCE_ROLES = new Set<RelationshipPerson['role']>(['Namorada', 'Esposa']);
 const FRIEND_ROLES = new Set<RelationshipPerson['role']>(['Amigo(a)']);
 
+/** Bolinha colorida e rótulo do vínculo ao lado do nome da pessoa. */
+export function relationshipStatusBadge(person: RelationshipPerson): {
+  label: string;
+  dotClassName: string;
+  textClassName: string;
+} {
+  if (!person.alive) {
+    return { label: 'Falecido', dotClassName: 'bg-zinc-500', textClassName: 'text-zinc-400' };
+  }
+  const female = person.gender === 'F';
+  switch (person.role) {
+    case 'Pai':
+    case 'Mãe':
+    case 'Avô':
+    case 'Avó':
+      return { label: person.role, dotClassName: 'bg-[#D4AF37]', textClassName: 'text-[#D4AF37]' };
+    case 'Irmão':
+      return { label: female ? 'Irmã' : 'Irmão', dotClassName: 'bg-amber-400', textClassName: 'text-amber-300' };
+    case 'Filho(a)':
+      return { label: female ? 'Filha' : 'Filho', dotClassName: 'bg-yellow-300', textClassName: 'text-yellow-200' };
+    case 'Namorada':
+    case 'Esposa':
+      return { label: person.role, dotClassName: 'bg-rose-400', textClassName: 'text-rose-300' };
+    case 'Amigo(a)':
+      return { label: female ? 'Amiga' : 'Amigo', dotClassName: 'bg-sky-400', textClassName: 'text-sky-300' };
+    case 'Rival':
+      return { label: female ? 'Inimiga' : 'Inimigo', dotClassName: 'bg-red-500', textClassName: 'text-red-400' };
+    case 'Aliado':
+      return { label: female ? 'Aliada' : 'Aliado', dotClassName: 'bg-emerald-400', textClassName: 'text-emerald-300' };
+    default:
+      return { label: 'Contato', dotClassName: 'bg-teal-300', textClassName: 'text-teal-200' };
+  }
+}
+
+const RelationshipStatusBadge: React.FC<{ person: RelationshipPerson }> = ({ person }) => {
+  const badge = relationshipStatusBadge(person);
+  return (
+    <span
+      data-testid={`npc-status-badge-${person.id}`}
+      className="inline-flex items-center gap-1.5 shrink-0"
+      aria-label={`Vínculo: ${badge.label}`}
+    >
+      <span aria-hidden="true" className={`w-2.5 h-2.5 rounded-full shrink-0 ring-2 ring-white/10 ${badge.dotClassName}`} />
+      <span className={`text-[11px] font-semibold leading-tight whitespace-nowrap ${badge.textClassName}`}>
+        {badge.label}
+      </span>
+    </span>
+  );
+};
+
+
 export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
   state,
   onSelectPerson,
@@ -144,8 +195,9 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
                   {formatPersonalityForGender(person.personality, person.gender)}
                 </span>
               </div>
-              <h3 className="font-display text-[clamp(0.9rem,4.4vw,1.125rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
-                {person.name}
+              <h3 className="font-display text-[clamp(0.9rem,4.4vw,1.125rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap flex items-center gap-2">
+                <span className="min-w-0">{person.name}</span>
+                <RelationshipStatusBadge person={person} />
               </h3>
               <div
                 data-testid={`npc-profession-${person.id}`}
@@ -330,9 +382,8 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/8 bg-[#16161C] hover:border-[#D4AF37]/40 hover:text-[#F4F1EA] transition-colors cursor-pointer"
               >
                 <User className="w-3.5 h-3.5 text-[#D4AF37]/70 shrink-0" />
-                <span>
-                  {p.name}
-                </span>
+                <span>{p.name}</span>
+                <RelationshipStatusBadge person={p} />
               </button>
             ))}
           </div>

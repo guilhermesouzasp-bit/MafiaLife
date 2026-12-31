@@ -57,6 +57,7 @@ import {
   UNIVERSITY_COURSES,
   VEHICLE_CATALOG,
   generateNpcAvatar,
+  normalizeHairStyleForGender,
   getDoctorProfileById,
   getFoodPlan,
   getGiftById,
@@ -4756,6 +4757,11 @@ export function performActivity(
       }
     | { type: 'dev_hobby' }
     | { type: 'dev_music' }
+    | {
+        type: 'manage_extortion';
+        protectionId: string;
+        operation: 'increase' | 'decrease' | 'end';
+      }
     | { type: 'dev_meditate' }
     | { type: 'school_talk_teacher' }
     | { type: 'school_interact_student'; studentId: string; interaction: 'talk' | 'study' | 'hangout' }
@@ -6286,6 +6292,59 @@ export function performActivity(
       return {
         nextState: state,
         message: `${hobbyScene}${getWearFeedbackSuffix(usesBefore)}`,
+        success: true,
+      };
+    }
+    case 'manage_extortion': {
+      const protections = state.extortionProtections ?? [];
+      const protection = protections.find((entry) => entry.id === activity.protectionId && !entry.broken);
+      if (!protection) {
+        return { nextState: state, message: 'Esse comércio não está pagando proteção.', success: false };
+      }
+      if (activity.operation === 'end') {
+        state.extortionProtections = protections.filter((entry) => entry.id !== protection.id);
+        addTimeline(
+          state,
+          'crime',
+          `Proteção Encerrada · ${protection.businessName}`,
+          `Você encerrou a cobrança de proteção do comércio ${protection.businessName}. ${protection.ownerName} não paga mais.`
+        );
+        return {
+          nextState: state,
+          message: `Cobrança encerrada: ${protection.businessName} não paga mais proteção.`,
+          success: true,
+        };
+      }
+      const delta = activity.operation === 'increase' ? 500 : -500;
+      const nextAmount = clampExtortionDemand(protection.monthlyAmount + delta);
+      if (nextAmount === protection.monthlyAmount) {
+        return {
+          nextState: state,
+          message:
+            activity.operation === 'increase'
+              ? `A cobrança de ${protection.businessName} já está no valor máximo.`
+              : `A cobrança de ${protection.businessName} já está no valor mínimo.`,
+          success: false,
+        };
+      }
+      protection.monthlyAmount = nextAmount;
+      if (activity.operation === 'increase') {
+        protection.resentment = clamp(protection.resentment + 6);
+        protection.fear = clamp(protection.fear + 2);
+      } else {
+        protection.resentment = clamp(protection.resentment - 8);
+        protection.fear = clamp(protection.fear - 2);
+      }
+      state.extortionProtections = protections;
+      addTimeline(
+        state,
+        'crime',
+        `Proteção Ajustada · ${protection.businessName}`,
+        `${protection.ownerName} agora paga ${formatCurrency(nextAmount)} por rodada pela proteção do comércio ${protection.businessName}.`
+      );
+      return {
+        nextState: state,
+        message: `${protection.businessName} agora paga ${formatCurrency(nextAmount)} por rodada.`,
         success: true,
       };
     }
@@ -10013,9 +10072,46 @@ function migrateSaveState(parsed: GameState): GameState {
         orgId,
         mafiaRank,
         profession,
-        avatar: r.avatar || generateNpcAvatar(gender),
+        avatar: (() => {
+          const avatar = r.avatar || generateNpcAvatar(gender);
+          return {
+            ...avatar,
+            gender,
+            hairStyle: normalizeHairStyleForGender(gender, avatar.hairStyle),
+            facialHair: gender === 'F' ? ('nenhum' as const) : avatar.facialHair,
+          };
+        })(),
       };
     });
+  }
+
+  // Proteções de extorsão de saves antigos viram pagadores fixos gerenciáveis:
+  // valores saneados e comércio repetido consolidado em um pagador só.
+  if (Array.isArray(parsed.extortionProtections)) {
+    const byBusiness = new Map<string, ExtortionProtection>();
+    for (const raw of parsed.extortionProtections) {
+      if (!raw || typeof raw.businessName !== 'string' || !raw.businessName) continue;
+      const protection: ExtortionProtection = {
+        ...raw,
+        id: typeof raw.id === 'string' && raw.id ? raw.id : `protecao_${byBusiness.size}`,
+        businessType: typeof raw.businessType === 'string' && raw.businessType ? raw.businessType : 'Comércio',
+        ownerName: typeof raw.ownerName === 'string' && raw.ownerName ? raw.ownerName : 'Dono do comércio',
+        monthlyAmount: clampExtortionDemand(Number(raw.monthlyAmount) || 1000),
+        fear: clamp(Math.round(Number(raw.fear) || 0)),
+        resentment: clamp(Math.round(Number(raw.resentment) || 0)),
+        wealth: clamp(Math.round(Number(raw.wealth) || 0)),
+        personality: raw.personality || 'pragmatico',
+        broken: Boolean(raw.broken),
+        monthsPaid: Math.max(0, Math.round(Number(raw.monthsPaid) || 0)),
+      };
+      const existing = byBusiness.get(protection.businessName);
+      if (!existing || (existing.broken && !protection.broken)) {
+        byBusiness.set(protection.businessName, protection);
+      }
+    }
+    parsed.extortionProtections = [...byBusiness.values()];
+  } else {
+    parsed.extortionProtections = [];
   }
 
   if (Array.isArray(parsed.businesses)) {

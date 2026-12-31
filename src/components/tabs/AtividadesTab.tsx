@@ -199,6 +199,11 @@ interface AtividadesTabProps {
           slotSymbols?: [SlotSymbolId, SlotSymbolId, SlotSymbolId];
         }
       | { type: 'flee_crime'; crimeType: 'furto' | 'fraude' | 'roubo_carro' | 'contrabando' | 'assalto' }
+      | {
+          type: 'manage_extortion';
+          protectionId: string;
+          operation: 'increase' | 'decrease' | 'end';
+        }
   ) => void;
   onOrgAction: (
     action:
@@ -1765,6 +1770,10 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
         <ExtortionMinigameModal
           orgName={currentOrg?.name}
           tributeRate={currentOrg ? FAMILY_CRIME_TRIBUTE_RATE : 0}
+          protections={state.extortionProtections ?? []}
+          onManageProtection={(protectionId, operation) =>
+            onAction({ type: 'manage_extortion', protectionId, operation })
+          }
           onClose={() => {
             // Fechar no X é só não iniciar a extorsão: sem fuga e sem consequência.
             setShowExtortionModal(false);

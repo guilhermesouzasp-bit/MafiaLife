@@ -442,11 +442,16 @@ export function stopPoliceSiren(): void {
   policeSirenSource = null;
 }
 
+/** Volume da sirene real: presente, sem estourar no celular. */
+export const POLICE_SIREN_VOLUME = 0.45;
+/** Volume da porta de cela real: presente, sem estourar no celular. */
+export const PRISON_CELL_DOOR_VOLUME = 0.5;
+
 /** Sirene policial real, só quando o jogador é preso cometendo crime. */
 export function playPoliceSiren(): void {
   if (isSoundMuted() || typeof window === 'undefined') return;
   stopPoliceSiren();
-  void playRealSound(POLICE_SIREN_REAL_DATA_URI, 0.9).then((source) => {
+  void playRealSound(POLICE_SIREN_REAL_DATA_URI, POLICE_SIREN_VOLUME).then((source) => {
     policeSirenSource = source;
   });
   policeSirenStopTimer = window.setTimeout(stopPoliceSiren, 6500);
@@ -456,7 +461,7 @@ export function playPoliceSiren(): void {
 export function playPrisonCellDoor(): void {
   if (isSoundMuted() || typeof window === 'undefined') return;
   stopPoliceSiren();
-  void playRealSound(PRISON_CELL_DOOR_REAL_DATA_URI, 0.95);
+  void playRealSound(PRISON_CELL_DOOR_REAL_DATA_URI, PRISON_CELL_DOOR_VOLUME);
 }
 
 /** Martelo de juiz real, quando o juiz decreta a pena. */
@@ -949,21 +954,135 @@ export function playSoccerKick(): void {
   playNoiseBurst(0.42, 0.032, 'bandpass', 640, 260, 1.6, 0.03);
 }
 
-/** Ouvir música: chiado suave de agulha no vinil + acorde quente de jazz */
-export function playVinylMusic(): void {
-  if (isSoundMuted()) return;
-  playNoiseBurst(0, 0.35, 'highpass', 3200, 2400, 0.7, 0.016, 'sin');
-  // Acorde Dm9 suave estilo piano elétrico vintage
-  const chord = [293.66, 349.23, 440.0, 523.25, 659.25];
-  chord.forEach((f, idx) => {
-    playTone(f, 0.52, {
-      type: idx === 0 ? 'triangle' : 'sine',
-      volume: 0.024,
-      delay: 0.06 + idx * 0.045,
-      attack: 0.03,
-      filterFreq: 1650,
+/** Duração da música de fundo enquanto o relógio da atividade gira. */
+export const LISTENING_MUSIC_DURATION_MS = 9000;
+
+/**
+ * Estilos instrumentais do século XX tocados em Ouvir Música.
+ * Frases originais compostas para o jogo, sem voz e sem gravação protegida:
+ * piano, contrabaixo e vassourinha sintetizados na hora pelo navegador.
+ */
+export const LISTENING_MUSIC_STYLES = [
+  { id: 'jazz', label: 'Jazz de salão' },
+  { id: 'blues', label: 'Blues de bar' },
+  { id: 'ragtime', label: 'Ragtime de piano' },
+  { id: 'tango', label: 'Tango de cabaré' },
+] as const;
+
+export type ListeningMusicStyleId = (typeof LISTENING_MUSIC_STYLES)[number]['id'];
+
+interface MusicBar {
+  bass: number[];
+  chord: number[];
+  melody: Array<[number, number, number]>;
+}
+
+interface MusicArrangement {
+  bpm: number;
+  swing: number;
+  bars: MusicBar[];
+}
+
+const MUSIC_ARRANGEMENTS: Record<ListeningMusicStyleId, MusicArrangement> = {
+  jazz: {
+    bpm: 112,
+    swing: 0.62,
+    bars: [
+      { bass: [43, 47, 50, 53], chord: [58, 62, 65], melody: [[0, 70, 0.7], [1, 74, 0.7], [2, 72, 0.7], [3, 69, 0.9]] },
+      { bass: [48, 52, 55, 58], chord: [64, 67, 70], melody: [[0, 72, 0.7], [1, 76, 0.7], [2, 74, 0.7], [3, 72, 0.9]] },
+      { bass: [41, 45, 48, 52], chord: [57, 60, 64], melody: [[0, 69, 0.7], [1, 72, 0.7], [2, 76, 0.7], [3, 74, 0.9]] },
+      { bass: [43, 47, 50, 55], chord: [58, 62, 65], melody: [[0, 70, 0.7], [1, 69, 0.7], [2, 65, 1.6]] },
+    ],
+  },
+  blues: {
+    bpm: 92,
+    swing: 0.6,
+    bars: [
+      { bass: [38, 45, 42, 45], chord: [54, 57, 60], melody: [[0, 62, 0.8], [1, 65, 0.8], [2, 63, 0.8], [3, 62, 1]] },
+      { bass: [43, 50, 47, 50], chord: [59, 62, 65], melody: [[0, 67, 0.8], [1, 65, 0.8], [2, 62, 0.8], [3, 60, 1]] },
+      { bass: [38, 45, 42, 45], chord: [54, 57, 60], melody: [[0, 62, 0.8], [1, 69, 0.8], [2, 67, 0.8], [3, 65, 1]] },
+      { bass: [45, 43, 42, 38], chord: [57, 61, 64], melody: [[0, 63, 0.8], [1, 62, 0.8], [2, 57, 1.8]] },
+    ],
+  },
+  ragtime: {
+    bpm: 132,
+    swing: 0.5,
+    bars: [
+      { bass: [36, 48, 43, 48], chord: [60, 64, 67], melody: [[0, 72, 0.45], [0.5, 76, 0.45], [1, 79, 0.45], [1.5, 76, 0.45], [2, 72, 0.45], [3, 74, 0.9]] },
+      { bass: [41, 53, 48, 53], chord: [65, 69, 72], melody: [[0, 77, 0.45], [0.5, 76, 0.45], [1, 72, 0.45], [1.5, 74, 0.45], [2, 76, 0.45], [3, 72, 0.9]] },
+      { bass: [43, 55, 50, 55], chord: [67, 71, 74], melody: [[0, 79, 0.45], [0.5, 76, 0.45], [1, 74, 0.45], [1.5, 71, 0.45], [2, 74, 0.45], [3, 79, 0.9]] },
+      { bass: [36, 48, 43, 48], chord: [60, 64, 67], melody: [[0, 76, 0.45], [0.5, 74, 0.45], [1, 72, 0.45], [1.5, 69, 0.45], [2, 67, 0.45], [3, 72, 1.4]] },
+    ],
+  },
+  tango: {
+    bpm: 104,
+    swing: 0.5,
+    bars: [
+      { bass: [38, 38, 45, 38], chord: [57, 62, 65], melody: [[0, 74, 0.7], [1, 72, 0.7], [2, 69, 0.7], [3, 65, 0.9]] },
+      { bass: [41, 41, 48, 41], chord: [60, 65, 69], melody: [[0, 72, 0.7], [1, 74, 0.7], [2, 72, 0.7], [3, 69, 0.9]] },
+      { bass: [45, 45, 52, 45], chord: [61, 64, 69], melody: [[0, 76, 0.7], [1, 73, 0.7], [2, 69, 0.7], [3, 64, 0.9]] },
+      { bass: [38, 38, 45, 50], chord: [57, 62, 65], melody: [[0, 69, 0.7], [1, 65, 0.7], [2, 62, 1.8]] },
+    ],
+  },
+};
+
+function midiToFrequency(midi: number): number {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+let lastListeningMusicStyle: ListeningMusicStyleId | null = null;
+
+/**
+ * Ouvir Música: música instrumental de fundo, sem voz, tocando enquanto o
+ * relógio da atividade gira. Cada vez toca um estilo do século XX diferente
+ * do anterior. Retorna o rótulo do estilo para mostrar na tela do relógio.
+ */
+export function playVinylMusic(): string {
+  const candidates = LISTENING_MUSIC_STYLES.filter((style) => style.id !== lastListeningMusicStyle);
+  const chosen = candidates[Math.floor(Math.random() * candidates.length)] ?? LISTENING_MUSIC_STYLES[0];
+  lastListeningMusicStyle = chosen.id;
+  if (isSoundMuted()) return chosen.label;
+
+  const arrangement = MUSIC_ARRANGEMENTS[chosen.id];
+  const beatSeconds = 60 / arrangement.bpm;
+  const swingOffset = (beat: number) =>
+    Number.isInteger(beat) ? 0 : (arrangement.swing - 0.5) * beatSeconds;
+
+  playNoiseBurst(0, 0.4, 'highpass', 3200, 2400, 0.7, 0.012, 'sin');
+  arrangement.bars.forEach((bar, barIndex) => {
+    const barStart = barIndex * 4 * beatSeconds;
+    bar.bass.forEach((midi, beatIndex) => {
+      playTone(midiToFrequency(midi), beatSeconds * 0.92, {
+        type: 'sine',
+        volume: 0.062,
+        delay: barStart + beatIndex * beatSeconds,
+        attack: 0.008,
+        filterFreq: 720,
+      });
+      playNoiseBurst(barStart + beatIndex * beatSeconds, 0.05, 'highpass', 5200, 4200, 0.7, 0.008, 'sin');
+    });
+    [0.5, 2.5].forEach((beat) => {
+      bar.chord.forEach((midi) => {
+        playTone(midiToFrequency(midi), beatSeconds * 0.85, {
+          type: 'triangle',
+          volume: 0.02,
+          delay: barStart + beat * beatSeconds + swingOffset(beat),
+          attack: 0.01,
+          filterFreq: 1650,
+        });
+      });
+    });
+    bar.melody.forEach(([beat, midi, lengthBeats]) => {
+      playTone(midiToFrequency(midi), beatSeconds * lengthBeats, {
+        type: 'triangle',
+        volume: 0.042,
+        delay: barStart + beat * beatSeconds + swingOffset(beat),
+        attack: 0.012,
+        filterFreq: 2100,
+      });
     });
   });
+  return chosen.label;
 }
 
 /** Meditação: tigela tibetana ressonante com harmônicos lentos e respiração suave */
@@ -1059,8 +1178,8 @@ export function playBoxingWorkout(): void {
 }
 
 /** Seleciona automaticamente o efeito sonoro realista conforme a atividade executada */
-export function playActivitySound(activityType: string): void {
-  if (isSoundMuted()) return;
+export function playActivitySound(activityType: string): string | undefined {
+  if (isSoundMuted() && activityType !== 'dev_music') return undefined;
   switch (activityType) {
     case 'baby_play_blocks':
     case 'baby_storytime':
@@ -1075,8 +1194,7 @@ export function playActivitySound(activityType: string): void {
       playSoccerKick();
       return;
     case 'dev_music':
-      playVinylMusic();
-      return;
+      return playVinylMusic();
     case 'dev_meditate':
       playMeditationBowl();
       return;

@@ -1,4 +1,4 @@
-import { ExtortionOwnerPersonality, ExtortionProtection } from './types';
+import { AvatarConfig, ExtortionOwnerPersonality, ExtortionProtection } from './types';
 
 /**
  * Lógica pura do mini-game de Extorsão de comércios.
@@ -511,6 +511,7 @@ export function createExtortionProtection(params: {
   fear: number;
   resentment: number;
   wealth: number;
+  ownerAvatar?: AvatarConfig;
   rng?: () => number;
 }): ExtortionProtection {
   const rng = params.rng ?? Math.random;
@@ -519,6 +520,9 @@ export function createExtortionProtection(params: {
     businessType: params.target.businessType,
     businessName: params.target.businessName,
     ownerName: params.target.ownerName,
+    ownerGender: params.target.ownerGender,
+    ownerAge: params.target.ownerAge,
+    ownerAvatar: params.ownerAvatar,
     monthlyAmount: clampExtortionDemand(params.amount),
     fear: clamp(Math.round(params.fear), 0, 100),
     resentment: clamp(Math.round(params.resentment), 0, 100),
@@ -614,4 +618,67 @@ export function advanceExtortionProtections(
     brokenNow,
     denouncedNow,
   };
+}
+
+/** Fala de abertura do jogador na cena de conversa da extorsão. */
+export function extortionOpeningLine(businessName: string, amountLabel: string): string {
+  return `Seu comércio pode estar em perigo no bairro. Com a proteção da Família, ninguém mexe com o ${businessName}. São ${amountLabel} por rodada e você dorme tranquilo.`;
+}
+
+/** Primeira resposta de quem é dono, conforme a personalidade. */
+export function extortionOwnerOpeningReply(
+  personality: ExtortionOwnerPersonality,
+  ownerGender: 'M' | 'F'
+): string {
+  const dono = ownerGender === 'F' ? 'a dona' : 'o dono';
+  const lines: Record<ExtortionOwnerPersonality, string> = {
+    medroso: 'Proteção? Eu... eu não quero problema com ninguém. Quanto você disse mesmo?',
+    pragmatico: 'Proteção tem custo, eu sei. Me mostra se esse valor fecha para o comércio.',
+    teimoso: 'Eu construí esse comércio sem dever nada para ninguém. Não vou pagar para viver em paz.',
+    orgulhoso: 'Ninguém entra aqui me dizendo como cuidar do que é meu. Nem você, nem a Família.',
+    protegido_por_outra_familia:
+      'Você chegou tarde. Já tem gente cuidando daqui, e trocar de lado custa caro.',
+    parente_de_policial:
+      'Cuidado com o que você está propondo. Minha família tem gente na polícia.',
+  };
+  void dono;
+  return lines[personality];
+}
+
+/** Resposta de quem é dono quando recusa um degrau de pressão. */
+export function extortionOwnerRefusalReply(
+  personality: ExtortionOwnerPersonality,
+  pressureLevel: number
+): string {
+  if (pressureLevel >= 3) {
+    return 'Pode bater. Eu não vou pagar. Sai do meu comércio.';
+  }
+  if (pressureLevel === 2) {
+    return 'Você quebrou minha vitrine! Isso não vai ficar assim... mas eu ainda não aceito.';
+  }
+  const lines: Record<ExtortionOwnerPersonality, string> = {
+    medroso: 'Eu não tenho como pagar esse valor. Por favor, entende o meu lado.',
+    pragmatico: 'Fiz as contas de cabeça: esse valor não fecha para o comércio.',
+    teimoso: 'Não vou pagar nada para ninguém. Pode ir embora.',
+    orgulhoso: 'Não me curvo para ameaça nenhuma.',
+    protegido_por_outra_familia: 'Já pago proteção para outra Família. Não posso trocar de lado.',
+    parente_de_policial: 'Tenho parente na polícia e não tenho medo de chamar ajuda.',
+  };
+  return lines[personality];
+}
+
+/** Fala do jogador em cada tom de conversa que ele pode escolher. */
+export function extortionPlayerChoiceLine(
+  pressureLevel: number,
+  ownerGender: 'M' | 'F',
+  amountLabel: string
+): string {
+  const vocativo = ownerGender === 'F' ? 'minha senhora' : 'meu amigo';
+  const lines = [
+    `Vamos conversar com calma, ${vocativo}. ${amountLabel} por rodada e ninguém incomoda o comércio.`,
+    `O bairro anda perigoso para quem está sem proteção. Eu não queria ver nada acontecer aqui.`,
+    'Quebrar a vitrine para mostrar o que acontece com quem fica sem proteção.',
+    `Agredir ${ownerGender === 'F' ? 'a dona' : 'o dono'} dentro do próprio comércio.`,
+  ];
+  return lines[clamp(Math.round(pressureLevel), 0, lines.length - 1)];
 }

@@ -1426,7 +1426,8 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
 
   const startFight = useCallback(
     (opp: BoxingOpponent) => {
-      playUiClick();
+      // Sino real no início da luta, e de novo no final ganhando ou perdendo.
+      playBoxingBell();
       const maxPlayerHp = 100 + Math.max(0, playerStrengthLevel - 1) * 12;
       const now = performance.now();
       const e = engineRef.current;

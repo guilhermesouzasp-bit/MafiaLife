@@ -9,7 +9,7 @@ import {
   AvatarMouthShape,
   AvatarNoseShape,
 } from '../game/types';
-import { AVATAR_OUTFITS_FEMALE, DEFAULT_AVATAR } from '../game/constants';
+import { AVATAR_OUTFITS_FEMALE, DEFAULT_AVATAR, normalizeHairStyleForGender } from '../game/constants';
 import { buildFemaleEyeLashes } from '../game/avatarLashes';
 import { FemaleOutfitSvg } from './FemaleOutfitSvg';
 
@@ -313,6 +313,10 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
   const isVeryHappy = expression === 'happy' && typeof happiness === 'number' && happiness >= 85;
   const effectiveGender = gender || avatar.gender || 'M';
   const isFemale = effectiveGender === 'F';
+  // Personagem feminina só com cabelo feminino, nunca masculino nem careca,
+  // inclusive quando o save antigo traz um corte masculino.
+  avatar.hairStyle = normalizeHairStyleForGender(effectiveGender, avatar.hairStyle);
+  if (isFemale) avatar.facialHair = 'nenhum';
 
   const ageTier = getEffectiveAgeTier(age, avatar.agingLevel || 'auto');
   const isBaby = ageTier === 'baby';

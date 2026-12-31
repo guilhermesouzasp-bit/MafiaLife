@@ -1,19 +1,18 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlertTriangle,
   Banknote,
-  CheckCircle2,
+  ChevronLeft,
   Flame,
   Hammer,
   HandCoins,
   LogOut,
   MessageCircle,
+  Minus,
+  Plus,
   ShieldAlert,
-  Siren,
   Store,
   X,
-  XCircle,
 } from 'lucide-react';
 import { generateNpcAvatar } from '../../game/constants';
 import { formatCurrency } from '../../game/engine';
@@ -28,9 +27,13 @@ import {
   clampExtortionDemand,
   createExtortionProtection,
   extortionAcceptanceChance,
+  extortionOpeningLine,
   extortionOwnerNoun,
+  extortionOwnerOpeningReply,
+  extortionOwnerRefusalReply,
   extortionPersonalityDescription,
   extortionPersonalityLabel,
+  extortionPlayerChoiceLine,
   extortionPressureStepForGender,
   extortionPoliceChance,
   generateExtortionTargets,
@@ -48,38 +51,36 @@ export interface ExtortionOutcome {
   caughtByPolice: boolean;
   payoutMultiplier: number;
   suspicionMultiplier: number;
-  /** Pagamento inicial extorquido (valor exigido), usado como baseRewardOverride. */
   baseReward: number;
-  /** Rótulo do crime para o histórico, usado como crimeLabelOverride. */
   crimeLabel: string;
-  /** Proteção recorrente firmada, presente somente quando quem é dono aceita. */
   protection?: ExtortionProtection;
   summaryText: string;
 }
 
+export type ExtortionManageOperation = 'increase' | 'decrease' | 'end';
+
 interface ExtortionMinigameModalProps {
   orgName?: string;
   tributeRate?: number;
+  protections?: ExtortionProtection[];
+  onManageProtection?: (protectionId: string, operation: ExtortionManageOperation) => void;
   onComplete: (outcome: ExtortionOutcome) => void;
   onClose: () => void;
 }
 
-type ExtortionStage = 'choose' | 'negotiate' | 'result';
+type ExtortionStage = 'choose' | 'manage' | 'negotiate' | 'result';
 type ExtortionResultKind = 'accepted' | 'refused' | 'police' | 'gave_up';
 
 const AMOUNT_PRESETS = [1000, 2500, 5000, 7500, 10000];
+const MAX_APPROACHES = 4;
+const FEMALE_OWNER_FIRST_NAMES = new Set([
+  'Maria', 'Ana', 'Francisca', 'Josefa', 'Lurdes', 'Aparecida', 'Rosa', 'Cleusa',
+  'Marlene', 'Sônia', 'Vera', 'Nair', 'Odete', 'Zilda', 'Ivone',
+]);
 
-function refusalLine(personality: string, ownerGender: 'M' | 'F'): string {
-  const dono = ownerGender === 'F' ? 'A dona' : 'O dono';
-  const lines: Record<string, string> = {
-    medroso: `${dono} treme, mas balança a cabeça: diz que não tem como pagar esse valor.`,
-    pragmatico: `${dono} faz as contas de cabeça e responde que esse valor não fecha para o comércio.`,
-    teimoso: `${dono} cruza os braços e diz que não vai pagar nada para ninguém.`,
-    orgulhoso: `${dono} levanta o queixo e diz que não se curva para ameaça nenhuma.`,
-    protegido_por_outra_familia: `${dono} avisa que já paga proteção para outra Família e que não pode trocar de lado.`,
-    parente_de_policial: `${dono} avisa que tem parente na polícia e que não tem medo de chamar ajuda.`,
-  };
-  return lines[personality] || lines.pragmatico;
+function protectionGender(protection: ExtortionProtection): 'M' | 'F' {
+  if (protection.ownerGender) return protection.ownerGender;
+  return FEMALE_OWNER_FIRST_NAMES.has(protection.ownerName.split(' ')[0]) ? 'F' : 'M';
 }
 
 function chanceLabel(chance: number): string {
@@ -97,9 +98,7 @@ function policeRiskLabel(chance: number): string {
 }
 
 const AttributeBar: React.FC<{ label: string; value: number; barClassName: string }> = ({
-  label,
-  value,
-  barClassName,
+  label, value, barClassName,
 }) => (
   <div className="space-y-1">
     <div className="flex items-center justify-between text-[11px]">
@@ -107,114 +106,142 @@ const AttributeBar: React.FC<{ label: string; value: number; barClassName: strin
       <span className="font-mono-num font-bold text-[#F4F1EA]">{Math.round(value)} de 100</span>
     </div>
     <div className="h-2 rounded-full bg-black/60 border border-white/10 overflow-hidden">
-      <div
-        className={`h-full transition-all duration-300 ${barClassName}`}
-        style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
-      />
+      <div className={`h-full transition-all duration-300 ${barClassName}`}
+        style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
     </div>
   </div>
 );
 
-interface ExtortionOwnerSummaryProps {
-  target: ExtortionTarget;
-  avatar: AvatarConfig;
-  fear: number;
-  wealth: number;
-  personalityDescription?: string;
-}
+const InfoBlock: React.FC<{
+  label: string; value: React.ReactNode; valueClassName?: string; testId?: string;
+}> = ({ label, value, valueClassName = 'text-[#F4F1EA]', testId }) => (
+  <div data-testid={testId} className="rounded-lg bg-black/35 border border-white/10 px-3 py-2 space-y-0.5">
+    <p className="text-[11px] text-[#9C978E] leading-tight">{label}</p>
+    <p className={`text-sm font-semibold leading-snug break-words ${valueClassName}`}>{value}</p>
+  </div>
+);
 
-/**
- * Conjunto alinhado e centralizado usado nas três etapas: nome do comércio
- * destacado, foto de quem é dono à esquerda e cada informação em sua linha, à
- * direita da foto e centralizada.
- */
-const ExtortionOwnerSummary: React.FC<ExtortionOwnerSummaryProps> = ({
-  target,
-  avatar,
-  fear,
-  wealth,
-  personalityDescription,
-}) => {
-  const personalityLabel = extortionPersonalityLabel(target.personality, target.ownerGender);
-  return (
-    <div className="w-full space-y-3 text-left" data-testid="extortion-owner-summary">
-      <div className="space-y-0.5">
-        <p className="font-display text-[clamp(0.9rem,4.4vw,1.125rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
-          {target.businessName}
-        </p>
-        <p className="text-xs text-[#9C978E] leading-tight break-words">{target.businessType}</p>
-      </div>
-      <div className="flex items-center gap-3 border-t border-white/8 pt-3">
-        <AvatarPortrait
-          avatar={avatar}
-          age={target.ownerAge}
-          gender={target.ownerGender}
-          size={64}
-          className="shrink-0 ring-1 ring-[#D4AF37]/35"
-        />
-        <div className="min-w-0 flex-1 space-y-1">
-          <p className="text-sm font-bold text-[#F4F1EA] leading-tight break-words">
-            {target.ownerName}
-          </p>
-          <p className="text-xs text-[#9C978E] leading-tight">{target.ownerAge} anos</p>
-          <p className="text-xs font-semibold text-amber-300/90 leading-tight break-words">
-            {personalityLabel}
-          </p>
-        </div>
-      </div>
-      <div className="space-y-2.5 border-t border-white/8 pt-3">
-        <AttributeBar label="Medo" value={fear} barClassName="bg-red-500" />
-        <AttributeBar label="Riqueza" value={wealth} barClassName="bg-[#D4AF37]" />
-      </div>
-      {personalityDescription && (
-        <p className="text-xs text-[#A6A199] leading-relaxed break-words border-t border-white/8 pt-3">
-          {personalityDescription}
-        </p>
-      )}
+const ExtortionOwnerSummary: React.FC<{
+  target: ExtortionTarget; avatar: AvatarConfig; fear: number; wealth: number;
+}> = ({ target, avatar, fear, wealth }) => (
+  <div className="w-full space-y-3 text-left" data-testid="extortion-owner-summary">
+    <div className="space-y-0.5">
+      <p className="font-display text-[clamp(0.9rem,4.4vw,1.125rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
+        {target.businessName}
+      </p>
+      <p className="text-xs text-[#9C978E] leading-tight break-words">{target.businessType}</p>
     </div>
-  );
-};
+    <div className="flex items-center gap-3 border-t border-white/8 pt-3">
+      <AvatarPortrait avatar={avatar} age={target.ownerAge} gender={target.ownerGender}
+        size={64} className="shrink-0 ring-1 ring-[#D4AF37]/35" />
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="text-sm font-bold text-[#F4F1EA] leading-tight break-words">{target.ownerName}</p>
+        <p className="text-xs text-[#9C978E] leading-tight">{target.ownerAge} anos</p>
+        <p className="text-xs font-semibold text-amber-300/90 leading-tight break-words">
+          {extortionPersonalityLabel(target.personality, target.ownerGender)}
+        </p>
+      </div>
+    </div>
+    <div className="space-y-2.5 border-t border-white/8 pt-3">
+      <AttributeBar label="Medo" value={fear} barClassName="bg-red-500" />
+      <AttributeBar label="Riqueza" value={wealth} barClassName="bg-[#D4AF37]" />
+    </div>
+  </div>
+);
 
 export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
-  orgName,
-  tributeRate = 0,
-  onComplete,
-  onClose,
+  orgName, tributeRate = 0, protections = [], onManageProtection, onComplete, onClose,
 }) => {
-  const targets = useMemo(() => generateExtortionTargets(6), []);
+  const activePayers = protections.filter((p) => !p.broken);
+  const endedPayers = protections.filter((p) => p.broken);
+  const targets = useMemo(
+    () => generateExtortionTargets(10)
+      .filter((t) => !activePayers.some((p) => p.businessName === t.businessName))
+      .slice(0, 6),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
   const avatars = useMemo(() => {
     const map: Record<string, AvatarConfig> = {};
-    for (const target of targets) {
-      map[target.id] = generateNpcAvatar(target.ownerGender);
-    }
+    for (const target of targets) map[target.id] = generateNpcAvatar(target.ownerGender);
     return map;
   }, [targets]);
+  const payerAvatars = useMemo(() => {
+    const map: Record<string, AvatarConfig> = {};
+    for (const protection of protections) {
+      map[protection.id] = protection.ownerAvatar ?? generateNpcAvatar(protectionGender(protection));
+    }
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [protections.map((p) => p.id).join(',')]);
 
   const [stage, setStage] = useState<ExtortionStage>('choose');
   const [selected, setSelected] = useState<ExtortionTarget | null>(null);
+  const [manageId, setManageId] = useState<string | null>(null);
+  const [manageFeedback, setManageFeedback] = useState('');
   const [amount, setAmount] = useState(2500);
   const [fear, setFear] = useState(0);
   const [resentment, setResentment] = useState(0);
   const [wealth, setWealth] = useState(0);
-  const [nextPressureLevel, setNextPressureLevel] = useState(0);
+  const [approaches, setApproaches] = useState(0);
   const [lastSuspicionMultiplier, setLastSuspicionMultiplier] = useState(
     EXTORTION_PRESSURE_STEPS[0].suspicionMultiplier
   );
-  const [logLines, setLogLines] = useState<string[]>([]);
+  const [playerLine, setPlayerLine] = useState('');
+  const [ownerLine, setOwnerLine] = useState('');
   const [resultKind, setResultKind] = useState<ExtortionResultKind | null>(null);
   const [resultSummary, setResultSummary] = useState('');
   const [protection, setProtection] = useState<ExtortionProtection | undefined>(undefined);
   const completedRef = useRef(false);
 
+  const [typedCount, setTypedCount] = useState(0);
+  const typingTimerRef = useRef<number | null>(null);
+  const isTyping = stage === 'negotiate' && typedCount < ownerLine.length;
+  useEffect(() => {
+    if (stage !== 'negotiate') return;
+    setTypedCount(0);
+    if (typingTimerRef.current) window.clearInterval(typingTimerRef.current);
+    let idx = 0;
+    const total = ownerLine.length;
+    typingTimerRef.current = window.setInterval(() => {
+      idx += 1;
+      setTypedCount(idx);
+      if (idx >= total && typingTimerRef.current) {
+        window.clearInterval(typingTimerRef.current);
+        typingTimerRef.current = null;
+      }
+    }, 24);
+    return () => {
+      if (typingTimerRef.current) {
+        window.clearInterval(typingTimerRef.current);
+        typingTimerRef.current = null;
+      }
+    };
+  }, [ownerLine, stage]);
+
+  const completeTypingNow = () => {
+    if (typingTimerRef.current) {
+      window.clearInterval(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+    setTypedCount(ownerLine.length);
+  };
+
+  const managedProtection = manageId
+    ? protections.find((entry) => entry.id === manageId) ?? null
+    : null;
+
   const handleChooseTarget = (target: ExtortionTarget) => {
     playUiClick();
+    const openingAmount = clampExtortionDemand(sustainableMonthlyAmount(target.wealth));
     setSelected(target);
     setFear(target.fear);
     setResentment(0);
     setWealth(target.wealth);
-    setAmount(clampExtortionDemand(sustainableMonthlyAmount(target.wealth)));
-    setNextPressureLevel(0);
-    setLogLines([]);
+    setAmount(openingAmount);
+    setApproaches(0);
+    setPlayerLine(extortionOpeningLine(target.businessName, formatCurrency(openingAmount)));
+    setOwnerLine(extortionOwnerOpeningReply(target.personality, target.ownerGender));
     setStage('negotiate');
   };
 
@@ -222,79 +249,57 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
     setResultKind(kind);
     setResultSummary(summary);
     setStage('result');
-    if (kind === 'accepted') {
-      playCashGain();
-    } else {
-      playError();
-    }
+    if (kind === 'accepted') playCashGain();
+    else playError();
   };
 
-  const handlePressure = () => {
-    if (!selected || stage !== 'negotiate') return;
-    const step = getExtortionPressureStep(nextPressureLevel);
+  const handlePressure = (pressureLevel: number) => {
+    if (!selected || stage !== 'negotiate' || isTyping) return;
+    const step = getExtortionPressureStep(pressureLevel);
     playUiClick();
+    setPlayerLine(extortionPlayerChoiceLine(step.level, selected.ownerGender, formatCurrency(amount)));
     const attempt = resolveExtortionAttempt({
       target: { fear, wealth, personality: selected.personality },
       amount,
       pressureLevel: step.level,
       currentResentment: resentment,
     });
+    const nextApproaches = approaches + 1;
+    setApproaches(nextApproaches);
     setFear(attempt.fearAfter);
     setResentment(attempt.resentmentAfter);
     setWealth(attempt.wealthAfter);
     setLastSuspicionMultiplier(attempt.suspicionMultiplier);
 
     if (attempt.outcome === 'police') {
-      finishWith(
-        'police',
-        `A polícia apareceu durante a etapa de ${step.label.toLowerCase()} no comércio ${selected.businessName} e interrompeu a extorsão.`
-      );
+      finishWith('police',
+        `A polícia apareceu durante a etapa de ${step.label.toLowerCase()} no comércio ${selected.businessName} e interrompeu a extorsão.`);
       return;
     }
     if (attempt.outcome === 'accepted') {
       const signed = createExtortionProtection({
-        target: selected,
-        amount,
-        fear: attempt.fearAfter,
-        resentment: attempt.resentmentAfter,
-        wealth: attempt.wealthAfter,
+        target: selected, amount,
+        fear: attempt.fearAfter, resentment: attempt.resentmentAfter, wealth: attempt.wealthAfter,
+        ownerAvatar: avatars[selected.id],
       });
       setProtection(signed);
-      finishWith(
-        'accepted',
-        `${selected.ownerName} aceitou a proteção: pagou ${formatCurrency(amount)} agora e vai pagar ${formatCurrency(amount)} por rodada pelo comércio ${selected.businessName}.`
-      );
+      finishWith('accepted', `${selected.ownerName} aceitou a proteção do comércio ${selected.businessName}.`);
       return;
     }
-    if (step.level >= EXTORTION_PRESSURE_STEPS.length - 1) {
-      finishWith(
-        'refused',
-        `${selected.ownerName} recusou até o fim, mesmo depois da agressão. Você saiu do comércio ${selected.businessName} sem receber nada.`
-      );
+    if (step.level >= EXTORTION_PRESSURE_STEPS.length - 1 || nextApproaches >= MAX_APPROACHES) {
+      finishWith('refused',
+        `${selected.ownerName} recusou até o fim. Você saiu do comércio ${selected.businessName} sem receber nada.`);
       return;
     }
-    setLogLines((lines) => [
-      ...lines,
-      `${extortionPressureStepForGender(step, selected.ownerGender).label}: ${refusalLine(selected.personality, selected.ownerGender)}`,
-    ]);
-    setNextPressureLevel(step.level + 1);
+    setOwnerLine(extortionOwnerRefusalReply(selected.personality, step.level));
   };
 
   const handleGiveUp = () => {
-    if (!selected) {
-      onClose();
-      return;
-    }
+    if (!selected) { onClose(); return; }
     playUiClick();
-    if (nextPressureLevel === 0 && logLines.length === 0) {
-      // Desistiu antes de abordar quem é dono do comércio: apenas abandona a operação.
-      onClose();
-      return;
-    }
-    finishWith(
-      'gave_up',
-      `Você desistiu da extorsão ao comércio ${selected.businessName} e foi embora sem receber nada.`
-    );
+    if (approaches === 0) { onClose(); return; }
+    finishWith('gave_up',
+      `Você desistiu da extorsão ao comércio ${selected.businessName} e foi embora sem receber nada.`);
   };
 
   const handleConfirmResult = () => {
@@ -313,96 +318,127 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
     });
   };
 
-  const demandClass = selected ? classifyExtortionDemand(amount, wealth) : 'sustentavel';
-  const demandClassColor =
-    demandClass === 'sustentavel'
-      ? 'text-emerald-400'
-      : demandClass === 'pesado'
-      ? 'text-amber-300'
-      : 'text-red-400';
-  const nextStep = selected
-    ? extortionPressureStepForGender(getExtortionPressureStep(nextPressureLevel), selected.ownerGender)
-    : getExtortionPressureStep(nextPressureLevel);
-  const previewAcceptance = selected
-    ? extortionAcceptanceChance({
-        fear: Math.min(100, fear + nextStep.fearGain),
-        wealth,
-        personality: selected.personality,
-        amount,
-        pressureLevel: nextStep.level,
-      })
-    : 0;
-  const previewPolice = selected
-    ? extortionPoliceChance({ personality: selected.personality, pressureLevel: nextStep.level })
-    : 0;
-  const payout = computeCrimePayout(amount, 1, tributeRate);
+  const handleManage = (operation: ExtortionManageOperation) => {
+    if (!managedProtection || !onManageProtection) return;
+    playUiClick();
+    onManageProtection(managedProtection.id, operation);
+    if (operation === 'end') {
+      setManageFeedback(`Cobrança encerrada: ${managedProtection.businessName} não paga mais proteção.`);
+    } else if (operation === 'increase') {
+      setManageFeedback(`Cobrança aumentada para ${formatCurrency(
+        clampExtortionDemand(managedProtection.monthlyAmount + EXTORTION_DEMAND_STEP))} por rodada.`);
+    } else {
+      setManageFeedback(`Cobrança diminuída para ${formatCurrency(
+        clampExtortionDemand(managedProtection.monthlyAmount - EXTORTION_DEMAND_STEP))} por rodada.`);
+    }
+  };
 
-  // O X só existe antes de começar: clicar nele é só não iniciar a extorsão,
-  // sem texto de fuga e sem nenhuma consequência.
-  const canCloseWithoutStarting =
-    stage === 'choose' || (stage === 'negotiate' && nextPressureLevel === 0 && logLines.length === 0);
+  const demandClass = selected ? classifyExtortionDemand(amount, wealth) : 'sustentavel';
+  const demandClassColor = demandClass === 'sustentavel'
+    ? 'text-emerald-400' : demandClass === 'pesado' ? 'text-amber-300' : 'text-red-400';
+  const payout = computeCrimePayout(amount, 1, tributeRate);
+  const canCloseWithoutStarting = stage === 'choose' || (stage === 'negotiate' && approaches === 0);
 
   return createPortal(
-    <div
-      data-testid="extortion-modal"
-      className="fixed inset-0 z-[92] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3"
-    >
-      <div className="w-full max-w-sm mx-auto max-h-[88dvh] flex flex-col rounded-2xl border border-[#D4AF37]/40 bg-[#101015] shadow-2xl overflow-hidden">
-        {/* Cabeçalho compacto e centralizado */}
-        <div className="relative shrink-0 px-10 py-3 border-b border-white/10 bg-[#16161D] text-center">
-          <h2 className="font-display text-base font-bold text-[#F4F1EA] leading-tight inline-flex items-center justify-center gap-2">
-            <HandCoins className="w-4 h-4 text-[#D4AF37] shrink-0" />
-            Extorsão
-          </h2>
-          {stage !== 'choose' && (
-            <p className="text-[11px] text-[#A6A199] leading-tight mt-0.5 break-words">
-              {stage === 'negotiate'
-                ? `Negociação com ${extortionOwnerNoun(selected?.ownerGender ?? 'M')} do comércio`
-                : 'Resultado da extorsão'}
-            </p>
-          )}
-          {canCloseWithoutStarting && (
-            <button
-              type="button"
-              aria-label="Fechar"
-              data-testid="extortion-close-btn"
-              onClick={onClose}
-              className="absolute right-2.5 top-2.5 w-9 h-9 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#17171E] text-[#C5C0B8] hover:border-[#D4AF37]/60 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+    <div data-testid="extortion-modal"
+      className="fixed inset-0 z-[92] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3">
+      <div className="w-full max-w-[460px] mx-auto max-h-[92dvh] flex flex-col rounded-2xl border border-[#D4AF37]/40 bg-[#101015] shadow-2xl overflow-hidden">
+        {stage !== 'negotiate' && (
+          <div className="relative shrink-0 px-10 py-3 border-b border-white/10 bg-[#16161D] text-center">
+            <h2 className="font-display text-base font-bold text-[#F4F1EA] leading-tight inline-flex items-center justify-center gap-2">
+              <HandCoins className="w-4 h-4 text-[#D4AF37] shrink-0" />
+              Extorsão
+            </h2>
+            {stage === 'manage' && (
+              <p className="text-[11px] text-[#A6A199] leading-tight mt-0.5">Gerenciar proteção recorrente</p>
+            )}
+            {stage === 'manage' && (
+              <button type="button" aria-label="Voltar" data-testid="extortion-manage-back-btn"
+                onClick={() => { playUiClick(); setManageId(null); setManageFeedback(''); setStage('choose'); }}
+                className="absolute left-2.5 top-2.5 w-9 h-9 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#17171E] text-[#C5C0B8] hover:border-[#D4AF37]/60 cursor-pointer">
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            )}
+            {canCloseWithoutStarting && (
+              <button type="button" aria-label="Fechar" data-testid="extortion-close-btn" onClick={onClose}
+                className="absolute right-2.5 top-2.5 w-9 h-9 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#17171E] text-[#C5C0B8] hover:border-[#D4AF37]/60 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
 
-        {/* Corpo com rolagem interna */}
         <div className="overflow-y-auto overscroll-contain">
-          {/* Etapa de escolha do comércio */}
           {stage === 'choose' && (
             <div className="p-3.5 space-y-3">
+              {activePayers.length > 0 && (
+                <div className="space-y-2.5" data-testid="extortion-payers">
+                  <p className="text-xs font-semibold text-emerald-300 leading-snug">
+                    Comércios que pagam proteção
+                  </p>
+                  {activePayers.map((payer) => (
+                    <div key={payer.id} data-testid={`extortion-payer-${payer.id}`}
+                      className="rounded-xl border border-emerald-500/45 bg-emerald-500/[0.09] overflow-hidden">
+                      <div className="p-3.5 space-y-3">
+                        <div className="flex items-center gap-3">
+                          <AvatarPortrait avatar={payerAvatars[payer.id]} age={payer.ownerAge ?? 45}
+                            gender={protectionGender(payer)} size={56}
+                            className="shrink-0 ring-1 ring-emerald-400/40" />
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <p className="font-display text-[clamp(0.9rem,4.4vw,1.125rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
+                              {payer.businessName}
+                            </p>
+                            <p className="text-xs text-[#9C978E] leading-tight">
+                              {payer.businessType} · {payer.ownerName}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <InfoBlock label="Pagamento por rodada" value={formatCurrency(payer.monthlyAmount)}
+                            valueClassName="text-emerald-400 font-mono-num" />
+                          <InfoBlock label="Rodadas pagas" value={String(payer.monthsPaid ?? 0)}
+                            valueClassName="font-mono-num" />
+                        </div>
+                      </div>
+                      <button type="button" data-testid={`extortion-manage-btn-${payer.id}`}
+                        onClick={() => { playUiClick(); setManageId(payer.id); setManageFeedback(''); setStage('manage'); }}
+                        className="btn-tactile w-full min-h-[44px] bg-emerald-600/25 hover:bg-emerald-600/35 border-t border-emerald-500/45 text-sm font-bold text-emerald-300 cursor-pointer transition-colors px-3 py-2.5">
+                        Gerenciar
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {endedPayers.length > 0 && (
+                <div className="space-y-2">
+                  {endedPayers.map((payer) => (
+                    <div key={payer.id}
+                      className="rounded-xl border border-red-500/35 bg-red-500/[0.06] px-3.5 py-2.5 space-y-0.5">
+                      <p className="text-sm font-bold text-[#F4F1EA] leading-tight">{payer.businessName}</p>
+                      <p className="text-[11px] text-red-300 leading-tight">
+                        Proteção encerrada · {payer.businessType}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <p className="text-xs text-[#C5C0B8] leading-snug break-words text-center">
                 Escolha o comércio que vai pagar proteção{orgName ? ` para ${orgName}` : ''}
               </p>
               <div className="space-y-2.5">
                 {targets.map((target) => (
-                  <button
-                    key={target.id}
-                    type="button"
-                    data-testid={`extortion-target-${target.id}`}
+                  <button key={target.id} type="button" data-testid={`extortion-target-${target.id}`}
                     onClick={() => handleChooseTarget(target)}
-                    className="btn-tactile w-full text-left rounded-xl border border-white/10 bg-[#17171E] hover:border-[#D4AF37]/65 p-3.5 cursor-pointer transition-colors space-y-3"
-                  >
-                    <ExtortionOwnerSummary
-                      target={target}
-                      avatar={avatars[target.id]}
-                      fear={target.fear}
-                      wealth={target.wealth}
-                    />
+                    className="btn-tactile w-full text-left rounded-xl border border-white/10 bg-[#17171E] hover:border-[#D4AF37]/65 p-3.5 cursor-pointer transition-colors space-y-3">
+                    <ExtortionOwnerSummary target={target} avatar={avatars[target.id]}
+                      fear={target.fear} wealth={target.wealth} />
                     <p className="border-t border-white/8 pt-2.5 text-xs text-[#A6A199] leading-snug">
                       Sustenta cerca de{' '}
                       <span className="font-mono-num font-bold text-emerald-400">
                         {formatCurrency(sustainableMonthlyAmount(target.wealth))}
-                      </span>{' '}
-                      por rodada sem sufocar
+                      </span>{' '}por rodada sem sufocar
                     </p>
                   </button>
                 ))}
@@ -410,235 +446,289 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
             </div>
           )}
 
-          {/* Etapa de negociação e pressão */}
-          {stage === 'negotiate' && selected && (
-            <div className="p-3.5 space-y-4">
-              <div>
-                <ExtortionOwnerSummary
-                  target={selected}
-                  avatar={avatars[selected.id]}
-                  fear={fear}
-                  wealth={wealth}
-                  personalityDescription={extortionPersonalityDescription(
-                    selected.personality,
-                    selected.ownerGender
+          {stage === 'manage' && (
+            <div className="p-3.5 space-y-3" data-testid="extortion-manage-panel">
+              {managedProtection && !managedProtection.broken ? (
+                <>
+                  <div className="rounded-xl border border-emerald-500/45 bg-emerald-500/[0.09] p-3.5 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <AvatarPortrait avatar={payerAvatars[managedProtection.id]}
+                        age={managedProtection.ownerAge ?? 45}
+                        gender={protectionGender(managedProtection)} size={64}
+                        className="shrink-0 ring-1 ring-emerald-400/40" />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="font-display text-[clamp(0.9rem,4.4vw,1.125rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
+                          {managedProtection.businessName}
+                        </p>
+                        <p className="text-xs text-[#9C978E] leading-tight">
+                          {managedProtection.businessType} · {managedProtection.ownerName}
+                        </p>
+                        <p className="text-xs font-semibold text-amber-300/90 leading-tight">
+                          {extortionPersonalityLabel(managedProtection.personality, protectionGender(managedProtection))}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <InfoBlock label="Pagamento por rodada" value={formatCurrency(managedProtection.monthlyAmount)}
+                        valueClassName="text-emerald-400 font-mono-num" testId="extortion-manage-amount" />
+                      <InfoBlock label="Rodadas pagas" value={String(managedProtection.monthsPaid ?? 0)}
+                        valueClassName="font-mono-num" />
+                      <InfoBlock label="Medo" value={`${Math.round(managedProtection.fear)} de 100`}
+                        valueClassName="font-mono-num" />
+                      <InfoBlock label="Riqueza" value={`${Math.round(managedProtection.wealth)} de 100`}
+                        valueClassName="font-mono-num" />
+                    </div>
+                    <p className="text-[11px] text-[#A6A199] leading-snug">
+                      Aumentar a cobrança rende mais por rodada, mas gera rancor em{' '}
+                      {extortionOwnerNoun(protectionGender(managedProtection))}. Diminuir alivia o
+                      comércio e reduz o rancor.
+                    </p>
+                  </div>
+                  {manageFeedback && (
+                    <p className="rounded-lg bg-black/35 border border-emerald-500/35 px-3 py-2 text-xs text-emerald-300 leading-snug">
+                      {manageFeedback}
+                    </p>
                   )}
-                />
-              </div>
-
-              {/* Valor exigido */}
-              <div className="border-t border-white/10 pt-3.5 space-y-2.5">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-[#F4F1EA]">
-                  <Banknote className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  Valor exigido por rodada
-                </p>
-                <p className="font-mono-num text-2xl font-bold text-[#D4AF37] leading-tight">
-                  {formatCurrency(amount)}
-                </p>
-                <input
-                  type="range"
-                  data-testid="extortion-amount-slider"
-                  min={EXTORTION_MIN_DEMAND}
-                  max={EXTORTION_MAX_DEMAND}
-                  step={EXTORTION_DEMAND_STEP}
-                  value={amount}
-                  disabled={nextPressureLevel > 0}
-                  onChange={(event) => setAmount(clampExtortionDemand(Number(event.target.value)))}
-                  className="w-full accent-[#D4AF37] disabled:opacity-40"
-                />
-                <div className="grid grid-cols-5 gap-1.5">
-                  {AMOUNT_PRESETS.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      disabled={nextPressureLevel > 0}
-                      onClick={() => {
-                        playUiClick();
-                        setAmount(preset);
-                      }}
-                      className={`h-10 rounded-lg border px-0.5 text-[10px] font-mono-num font-bold cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                        amount === preset
-                          ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]'
-                          : 'border-white/10 bg-[#121216] text-[#C5C0B8] hover:border-[#D4AF37]/60'
-                      }`}
-                    >
-                      {formatCurrency(preset)}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" data-testid="extortion-manage-decrease-btn"
+                      disabled={managedProtection.monthlyAmount <= EXTORTION_MIN_DEMAND}
+                      onClick={() => handleManage('decrease')}
+                      className="btn-tactile min-h-[44px] rounded-xl border border-white/12 bg-[#17171E] hover:border-emerald-400/60 text-sm font-bold text-[#F4F1EA] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors px-3 py-2 disabled:opacity-40 disabled:cursor-not-allowed">
+                      <Minus className="w-4 h-4 shrink-0" />
+                      Diminuir cobrança
                     </button>
-                  ))}
-                </div>
-                <div className="space-y-1.5 border-t border-white/8 pt-2.5 text-xs leading-snug">
-                  <p className={demandClassColor}>{EXTORTION_DEMAND_CLASS_LABELS[demandClass]}</p>
-                  <p className="text-[#A6A199]">
-                    O comércio sustenta cerca de {formatCurrency(sustainableMonthlyAmount(wealth))} por
-                    rodada
+                    <button type="button" data-testid="extortion-manage-increase-btn"
+                      disabled={managedProtection.monthlyAmount >= EXTORTION_MAX_DEMAND}
+                      onClick={() => handleManage('increase')}
+                      className="btn-tactile min-h-[44px] rounded-xl border border-emerald-500/50 bg-emerald-600/20 hover:bg-emerald-600/30 text-sm font-bold text-emerald-300 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors px-3 py-2 disabled:opacity-40 disabled:cursor-not-allowed">
+                      <Plus className="w-4 h-4 shrink-0" />
+                      Aumentar cobrança
+                    </button>
+                  </div>
+                  <button type="button" data-testid="extortion-manage-end-btn"
+                    onClick={() => handleManage('end')}
+                    className="btn-tactile w-full min-h-[44px] rounded-xl border border-red-500/45 bg-red-500/10 hover:bg-red-500/20 text-sm font-bold text-red-300 cursor-pointer transition-colors px-3 py-2">
+                    Encerrar cobrança
+                  </button>
+                </>
+              ) : (
+                <div className="space-y-3">
+                  <p className="rounded-lg bg-black/35 border border-white/10 px-3 py-2.5 text-sm text-[#C5C0B8] leading-snug">
+                    {manageFeedback || 'Esse comércio não está mais pagando proteção.'}
                   </p>
-                  <p className="text-[#A6A199]">
-                    Se aceitar, {extortionOwnerNoun(selected.ownerGender)} paga {formatCurrency(amount)} agora
-                  </p>
-                  {tributeRate > 0 && (
-                    <p className="text-[#A6A199]">
-                      {formatCurrency(payout.netProfit)} líquidos depois do tributo da Família
-                    </p>
-                  )}
-                  <p className="text-[#A6A199]">
-                    E continua pagando {formatCurrency(amount)} a cada rodada
-                  </p>
-                </div>
-              </div>
-
-              {/* Registro da conversa */}
-              {logLines.length > 0 && (
-                <div className="rounded-xl border border-red-500/25 bg-red-500/[0.06] p-3 space-y-1.5">
-                  {logLines.map((line, index) => (
-                    <p key={index} className="text-[11px] text-[#E8D9D9] leading-snug break-words">
-                      {line}
-                    </p>
-                  ))}
+                  <button type="button"
+                    onClick={() => { playUiClick(); setManageId(null); setManageFeedback(''); setStage('choose'); }}
+                    className="btn-tactile w-full min-h-[44px] rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-sm font-bold text-[#D4AF37] cursor-pointer transition-colors px-3 py-2">
+                    Voltar aos comércios
+                  </button>
                 </div>
               )}
+            </div>
+          )}
 
-              {/* Escada de pressão */}
-              <div className="space-y-2.5">
-                <div className="space-y-1.5">
+          {stage === 'negotiate' && selected && (
+            <div data-testid="extortion-conversation-scene">
+              <div className="relative shrink-0 h-[270px] w-full overflow-hidden flex flex-col items-center justify-end bg-[radial-gradient(ellipse_at_50%_22%,rgba(212,175,55,0.22),rgba(42,26,18,0.92)_54%,rgba(10,8,7,0.99)_100%)]">
+                <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-60 h-60 bg-[radial-gradient(circle_at_50%_0%,rgba(255,222,140,0.26),transparent_70%)]" />
+                {canCloseWithoutStarting && (
+                  <button type="button" aria-label="Fechar" data-testid="extortion-close-btn" onClick={onClose}
+                    className="absolute right-2.5 top-2.5 z-30 w-9 h-9 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#17171E]/90 text-[#C5C0B8] hover:border-[#D4AF37]/60 cursor-pointer">
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+                <div className="relative z-10 flex flex-col items-center -mb-5 drop-shadow-[0_12px_22px_rgba(0,0,0,0.72)]">
+                  <AvatarPortrait avatar={avatars[selected.id]} age={selected.ownerAge}
+                    gender={selected.ownerGender} size={180} transparentBg />
+                </div>
+                <div className="relative z-20 w-full bg-gradient-to-b from-[#3A2115] to-[#1D100A] border-t-2 border-[#D4AF37]/60 shadow-[0_-14px_26px_rgba(0,0,0,0.72)] px-4 py-2.5 flex flex-col items-center gap-0.5">
+                  <p className="font-display text-[clamp(0.95rem,4.6vw,1.125rem)] font-bold text-[#F3D878] leading-tight whitespace-nowrap">
+                    {selected.ownerName}
+                  </p>
+                  <p className="text-[11px] text-[#C8C3BA] leading-tight text-center break-words">
+                    {selected.businessName} · {selected.businessType} ·{' '}
+                    {extortionPersonalityLabel(selected.personality, selected.ownerGender)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="relative w-full text-left bg-[#121013] border-t border-[#D4AF37]/35 p-4 space-y-3">
+                <p className="text-[11px] italic text-[#C8C3BA] leading-relaxed break-words border-l-2 border-[#D4AF37]/50 pl-2.5">
+                  Você entrou no {selected.businessName} e chamou{' '}
+                  {extortionOwnerNoun(selected.ownerGender)} para uma conversa reservada.
+                </p>
+                {playerLine && (
+                  <p className="text-[11px] italic text-[#9C978E] leading-relaxed break-words">
+                    Você: {playerLine}
+                  </p>
+                )}
+                <div data-testid="extortion-typing-line"
+                  onClick={isTyping ? completeTypingNow : undefined}
+                  className={isTyping ? 'cursor-pointer' : undefined}>
+                  <p className="min-h-[52px] text-sm text-[#F4F1EA] leading-relaxed font-medium break-words"
+                    aria-label={ownerLine}>
+                    {ownerLine.slice(0, typedCount)}
+                    <span aria-hidden="true"
+                      className={`inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-[#D4AF37] ${
+                        isTyping ? 'animate-cursor-blink' : 'opacity-0'}`} />
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-lg bg-black/35 border border-white/10 px-3 py-2">
+                    <AttributeBar label="Medo" value={fear} barClassName="bg-red-500" />
+                  </div>
+                  <div className="rounded-lg bg-black/35 border border-white/10 px-3 py-2">
+                    <AttributeBar label="Riqueza" value={wealth} barClassName="bg-[#D4AF37]" />
+                  </div>
+                </div>
+
+                <div className="rounded-lg bg-black/35 border border-white/10 px-3 py-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F4F1EA]">
+                      <Banknote className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      Valor por rodada
+                    </p>
+                    <p className="font-mono-num text-lg font-bold text-emerald-400 leading-tight">
+                      {formatCurrency(amount)}
+                    </p>
+                  </div>
+                  <input type="range" data-testid="extortion-amount-slider"
+                    min={EXTORTION_MIN_DEMAND} max={EXTORTION_MAX_DEMAND} step={EXTORTION_DEMAND_STEP}
+                    value={amount}
+                    onChange={(event) => setAmount(clampExtortionDemand(Number(event.target.value)))}
+                    className="w-full accent-[#D4AF37]" />
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {AMOUNT_PRESETS.map((preset) => (
+                      <button key={preset} type="button"
+                        onClick={() => { playUiClick(); setAmount(preset); }}
+                        className={`h-9 rounded-lg border px-0.5 text-[10px] font-mono-num font-bold cursor-pointer transition-colors ${
+                          amount === preset
+                            ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]'
+                            : 'border-white/10 bg-[#121216] text-[#C5C0B8] hover:border-[#D4AF37]/60'}`}>
+                        {formatCurrency(preset)}
+                      </button>
+                    ))}
+                  </div>
+                  <p className={`text-[11px] leading-snug ${demandClassColor}`}>
+                    {EXTORTION_DEMAND_CLASS_LABELS[demandClass]} · sustenta cerca de{' '}
+                    {formatCurrency(sustainableMonthlyAmount(wealth))} por rodada
+                  </p>
+                </div>
+
+                <div className="space-y-2 pt-1" data-testid="extortion-choices">
                   {EXTORTION_PRESSURE_STEPS.map((rawStep) => {
                     const step = extortionPressureStepForGender(rawStep, selected.ownerGender);
+                    const acceptance = extortionAcceptanceChance({
+                      fear: Math.min(100, fear + step.fearGain), wealth,
+                      personality: selected.personality, amount, pressureLevel: step.level,
+                    });
+                    const police = extortionPoliceChance({
+                      personality: selected.personality, pressureLevel: step.level,
+                    });
                     return (
-                    <div
-                      key={step.level}
-                      className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs leading-tight ${
-                        step.level < nextPressureLevel
-                          ? 'border-red-500/40 bg-red-500/10 text-red-300'
-                          : step.level === nextPressureLevel
-                          ? 'border-[#D4AF37] bg-[#D4AF37]/12 text-[#D4AF37] font-bold'
-                          : 'border-white/10 bg-[#121216] text-[#9C978E]'
-                      }`}
-                    >
-                      <span className="break-words">{step.label}</span>
-                      <span className="shrink-0 text-[11px]">
-                        {step.level < nextPressureLevel
-                          ? 'Feito'
-                          : step.level === nextPressureLevel
-                          ? 'Agora'
-                          : 'Depois'}
-                      </span>
-                    </div>
+                      <button key={step.level} type="button"
+                        data-testid={`extortion-pressure-btn-${step.level}`}
+                        disabled={isTyping}
+                        onClick={() => handlePressure(step.level)}
+                        className="btn-tactile w-full min-h-[44px] rounded-xl border border-white/12 bg-[#17171E] hover:border-[#D4AF37]/65 text-left cursor-pointer transition-colors px-3 py-2.5 disabled:opacity-45 disabled:cursor-not-allowed">
+                        <span className="flex items-center gap-2 text-sm font-bold text-[#F4F1EA]">
+                          {step.level === 0 ? (
+                            <MessageCircle className="w-4 h-4 shrink-0 text-[#D4AF37]" />
+                          ) : step.level === 1 ? (
+                            <ShieldAlert className="w-4 h-4 shrink-0 text-amber-300" />
+                          ) : step.level === 2 ? (
+                            <Hammer className="w-4 h-4 shrink-0 text-orange-400" />
+                          ) : (
+                            <Flame className="w-4 h-4 shrink-0 text-red-400" />
+                          )}
+                          {step.label}
+                        </span>
+                        <span className="block mt-0.5 text-[11px] text-[#A6A199] leading-snug break-words">
+                          {extortionPlayerChoiceLine(step.level, selected.ownerGender, formatCurrency(amount))}
+                        </span>
+                        <span className="block mt-1 text-[11px] text-[#9C978E] leading-snug">
+                          Aceitação {chanceLabel(acceptance)} · {policeRiskLabel(police)}
+                        </span>
+                      </button>
                     );
                   })}
+                  <button type="button" data-testid="extortion-give-up-btn" disabled={isTyping}
+                    onClick={handleGiveUp}
+                    className="btn-tactile w-full min-h-[44px] rounded-xl border border-white/10 bg-[#17171E] hover:border-white/30 text-sm font-semibold text-[#C5C0B8] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors px-3 py-2 disabled:opacity-45 disabled:cursor-not-allowed">
+                    <LogOut className="w-4 h-4 shrink-0" />
+                    Desistir e ir embora
+                  </button>
                 </div>
-                <div className="space-y-1.5 text-xs text-[#A6A199] leading-snug border-t border-white/8 pt-3">
-                  <p>
-                    Próxima etapa:{' '}
-                    <span className="text-[#F4F1EA] font-semibold">{nextStep.label}</span>
-                  </p>
-                  <p className="break-words">{nextStep.description}</p>
-                  <p>Aceitação {chanceLabel(previewAcceptance)}</p>
-                  <p>{policeRiskLabel(previewPolice)}</p>
-                </div>
-                <button
-                  type="button"
-                  data-testid="extortion-pressure-btn"
-                  onClick={handlePressure}
-                  className="btn-tactile w-full min-h-[44px] rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-sm font-bold text-[#D4AF37] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors px-3 py-2"
-                >
-                  {nextStep.level === 0 ? (
-                    <MessageCircle className="w-4 h-4 shrink-0" />
-                  ) : nextStep.level === 1 ? (
-                    <ShieldAlert className="w-4 h-4 shrink-0" />
-                  ) : nextStep.level === 2 ? (
-                    <Hammer className="w-4 h-4 shrink-0" />
-                  ) : (
-                    <Flame className="w-4 h-4 shrink-0" />
-                  )}
-                  <span className="break-words">
-                    {nextStep.level === 0
-                      ? `Fazer a proposta de ${formatCurrency(amount)} por rodada`
-                      : nextStep.label}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="extortion-give-up-btn"
-                  onClick={handleGiveUp}
-                  className="btn-tactile w-full min-h-[44px] rounded-xl border border-white/10 bg-[#17171E] hover:border-white/30 text-sm font-semibold text-[#C5C0B8] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors px-3 py-2"
-                >
-                  <LogOut className="w-4 h-4 shrink-0" />
-                  Desistir e ir embora
-                </button>
               </div>
             </div>
           )}
 
-          {/* Resultado: proteção firmada ou falha */}
           {stage === 'result' && selected && resultKind && (
             <div className="p-3.5 space-y-3">
-              <div
+              <div data-testid="extortion-result-card"
                 className={`rounded-xl border p-3.5 space-y-3 ${
                   resultKind === 'accepted'
-                    ? 'border-emerald-500/35 bg-emerald-500/[0.07]'
-                    : resultKind === 'police'
-                    ? 'border-red-500/40 bg-red-500/[0.08]'
-                    : 'border-white/12 bg-[#17171E]'
-                }`}
-              >
-                <div className="flex justify-center">
-                  {resultKind === 'accepted' ? (
-                    <CheckCircle2 className="w-7 h-7 text-emerald-400 shrink-0" />
-                  ) : resultKind === 'police' ? (
-                    <Siren className="w-7 h-7 text-red-400 shrink-0" />
-                  ) : (
-                    <XCircle className="w-7 h-7 text-[#9C978E] shrink-0" />
-                  )}
+                    ? 'border-emerald-500/50 bg-emerald-500/[0.09]'
+                    : 'border-red-500/50 bg-red-500/[0.09]'}`}>
+                <div className="space-y-0.5">
+                  <p className="font-display text-[clamp(0.95rem,4.6vw,1.125rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
+                    {selected.businessName}
+                  </p>
+                  <p className="text-xs text-[#9C978E] leading-tight">{selected.businessType}</p>
                 </div>
-                <p className="font-display text-[clamp(0.85rem,4.2vw,1rem)] font-bold text-[#F4F1EA] whitespace-nowrap text-center">
-                  {resultKind === 'accepted'
-                    ? 'Proteção firmada'
-                    : resultKind === 'police'
-                    ? 'A polícia apareceu'
-                    : resultKind === 'refused'
-                    ? 'Recusa até o fim'
-                    : 'Extorsão abandonada'}
-                </p>
-                <ExtortionOwnerSummary
-                  target={selected}
-                  avatar={avatars[selected.id]}
-                  fear={fear}
-                  wealth={wealth}
-                />
-                <p className="text-xs text-[#C5C0B8] leading-snug break-words border-t border-white/8 pt-2.5">
-                  {resultSummary}
-                </p>
-                {resultKind === 'accepted' && (
-                  <div className="space-y-1 border-t border-white/8 pt-2.5 text-[11px] text-[#A6A199] leading-snug">
-                    <p className="inline-flex items-center justify-center gap-1.5">
-                      <Store className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                      Pagamento inicial: {formatCurrency(payout.netProfit)} líquidos
-                    </p>
-                    {payout.tribute > 0 && (
-                      <p>Tributo da Família de {formatCurrency(payout.tribute)}</p>
-                    )}
-                    <p>
-                      A cada rodada, {selected.businessName} paga {formatCurrency(amount)} de proteção
-                    </p>
-                    <p>Valor abusivo gera rancor {selected.ownerGender === 'F' ? 'na dona' : 'no dono'}</p>
-                    <p>Pode quebrar o comércio ou terminar em denúncia</p>
+                <div className="space-y-2">
+                  <InfoBlock
+                    label={resultKind === 'accepted' ? 'Acordo fechado na conversa' : 'Resultado'}
+                    value={resultSummary} />
+                  {resultKind === 'accepted' && (
+                    <>
+                      <InfoBlock label="Pagamento inicial"
+                        value={`${formatCurrency(payout.netProfit)} líquidos`}
+                        valueClassName="text-emerald-400 font-mono-num"
+                        testId="extortion-result-initial-payment" />
+                      {payout.tribute > 0 && (
+                        <InfoBlock label="Tributo da Família" value={formatCurrency(payout.tribute)}
+                          valueClassName="text-red-400 font-mono-num" />
+                      )}
+                      <InfoBlock label="Pagamento por rodada" value={formatCurrency(amount)}
+                        valueClassName="text-emerald-400 font-mono-num"
+                        testId="extortion-result-monthly-payment" />
+                      <InfoBlock label="Pagador fixo"
+                        value="O comércio fica fixado na Extorsão, com botão Gerenciar para aumentar, diminuir ou encerrar a cobrança." />
+                      <InfoBlock label="Cuidado"
+                        value={`Valor abusivo gera rancor ${
+                          selected.ownerGender === 'F' ? 'na dona' : 'no dono'
+                        } e pode quebrar o comércio ou terminar em denúncia.`} />
+                    </>
+                  )}
+                  {resultKind === 'police' && (
+                    <InfoBlock label="Consequência"
+                      value="Um processo criminal será aberto e você responderá perante a Justiça."
+                      valueClassName="text-red-300" />
+                  )}
+                  {resultKind !== 'accepted' && resultKind !== 'police' && (
+                    <InfoBlock label="Pagamento por rodada"
+                      value="Nenhum valor foi fechado nesta conversa."
+                      valueClassName="text-red-300" />
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-lg bg-black/35 border border-white/10 px-3 py-2">
+                      <AttributeBar label="Medo" value={fear} barClassName="bg-red-500" />
+                    </div>
+                    <div className="rounded-lg bg-black/35 border border-white/10 px-3 py-2">
+                      <AttributeBar label="Riqueza" value={wealth} barClassName="bg-[#D4AF37]" />
+                    </div>
                   </div>
-                )}
-                {resultKind === 'police' && (
-                  <div className="space-y-1 border-t border-white/8 pt-2.5 text-[11px] text-red-300 leading-snug">
-                    <p className="inline-flex items-center justify-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      Um processo criminal será aberto
-                    </p>
-                    <p>Você responderá perante a Justiça</p>
-                  </div>
-                )}
+                  <p className="inline-flex items-center gap-1.5 text-[11px] text-[#A6A199] leading-snug">
+                    <Store className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                    {selected.ownerName} ·{' '}
+                    {extortionPersonalityLabel(selected.personality, selected.ownerGender)} ·{' '}
+                    {extortionPersonalityDescription(selected.personality, selected.ownerGender)}
+                  </p>
+                </div>
               </div>
-              <button
-                type="button"
-                data-testid="extortion-confirm-btn"
-                onClick={handleConfirmResult}
-                className="btn-tactile w-full min-h-[44px] rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-sm font-bold text-[#D4AF37] cursor-pointer transition-colors px-3 py-2"
-              >
+              <button type="button" data-testid="extortion-confirm-btn" onClick={handleConfirmResult}
+                className="btn-tactile w-full min-h-[44px] rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-sm font-bold text-[#D4AF37] cursor-pointer transition-colors px-3 py-2">
                 Confirmar
               </button>
             </div>
