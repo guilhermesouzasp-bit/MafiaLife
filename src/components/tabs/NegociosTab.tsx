@@ -338,12 +338,12 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
 
                     <p className="text-[11px] text-[#8E8A82]">{biz.illicitOperationName}</p>
 
-                    {/* Contabilidade & Receita Federal Sub-Panel */}
+                    {/* Contabilidade e fisco de New Nort */}
                     <div className="rounded-lg border border-white/10 bg-[#16161C] p-3 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D4AF37]">
                           <Calculator className="w-4 h-4 shrink-0" />
-                          <span>Contabilidade e Receita Federal</span>
+                          <span>Contabilidade e Fisco de New Nort</span>
                         </div>
                         {biz.illicitFront && (
                           <span
@@ -357,7 +357,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                             }`}
                           >
                             <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-                            Risco na Receita Federal: {receitaRiskPct}% por rodada
+                            Risco no fisco de New Nort: {receitaRiskPct}% por rodada
                           </span>
                         )}
                       </div>
@@ -365,7 +365,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                       {!acc ? (
                         <div className="space-y-2.5">
                           <p className="text-[11px] text-[#A6A199] leading-relaxed">
-                            Para <strong>Lavar Dinheiro</strong> e justificar a renda maior, contrate um contador. Um contador mal remunerado ou desleal eleva drasticamente a chance de denúncia à Receita Federal e fechamento definitivo do negócio.
+                            Para <strong>Lavar Dinheiro</strong> e justificar a renda maior, contrate um contador. Um contador mal remunerado ou desleal eleva drasticamente a chance de denúncia ao fisco de New Nort e fechamento definitivo do negócio.
                           </p>
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             {(['junior', 'senior', 'especialista'] as AccountantTier[]).map((tier) => {

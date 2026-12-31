@@ -190,31 +190,6 @@ export function formatRelativeName(person: {
   return `${person.name} ${suffix}`;
 }
 
-export function getGenderedPronoun(gender: 'M' | 'F'): {
-  subject: string;
-  object: string;
-  article: string;
-  possessive: string;
-  partner: string;
-} {
-  if (gender === 'F') {
-    return {
-      subject: 'ela',
-      object: 'a',
-      article: 'a',
-      possessive: 'sua',
-      partner: 'parceira',
-    };
-  }
-  return {
-    subject: 'ele',
-    object: 'o',
-    article: 'o',
-    possessive: 'seu',
-    partner: 'parceiro',
-  };
-}
-
 /**
  * Concorda o estado vital (Vivo/Viva, Falecido/Falecida) com o gênero do personagem.
  */

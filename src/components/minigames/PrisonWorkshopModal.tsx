@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Hammer, Hand, Sparkles, X } from 'lucide-react';
+import { Hammer, Hand, Sparkles } from 'lucide-react';
 import {
   PRISON_WORKSHOP_ROCK_HP,
   PRISON_WORKSHOP_TARGET_ROCKS,

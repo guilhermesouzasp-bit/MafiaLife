@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Briefcase, Handshake, Scale, ShieldAlert, X } from 'lucide-react';
+import { Briefcase, Handshake, Scale, ShieldAlert } from 'lucide-react';
 import { formatCurrency } from '../../game/engine';
 import {
   PETTY_CRIME_CONFIGS,

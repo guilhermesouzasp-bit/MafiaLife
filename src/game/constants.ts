@@ -30,7 +30,7 @@ import {
 } from './types';
 
 /** Versão atual do jogo (fonte única para exibição na interface) */
-export const GAME_VERSION = '0.2';
+export const GAME_VERSION = '0.3';
 export const GAME_VERSION_LABEL = `v${GAME_VERSION}`;
 
 export const SAVE_STORAGE_KEY = 'mafia_life_imperio_save_v1';
@@ -48,7 +48,7 @@ export const BIRTH_ERAS: BirthEraDef[] = [
     label: 'Era Clássica (1942)',
     birthYear: 1942,
     adultYear: 1960,
-    subtitle: '18 anos em 1960 · Pós-Guerra e Porto Velho',
+    subtitle: '18 anos em 1960 · Pós-Guerra em New Nort',
     description: 'Cresça na transição industrial do Brasil e entre para a Família no estilo clássico dos anos 60.',
   },
   {
@@ -65,7 +65,7 @@ export const BIRTH_ERAS: BirthEraDef[] = [
     birthYear: 1962,
     adultYear: 1980,
     subtitle: '18 anos em 1980 · Guerras de Território',
-    description: 'Anos 80 turbulentos com disputas ferozes de bairros, inflação e títulos do Tesouro.',
+    description: 'Anos 80 turbulentos com disputas ferozes de bairros, inflação e títulos da cidade.',
   },
   {
     id: 'era_1972',
@@ -85,11 +85,6 @@ export const LARANJA_EXTERNAL_NAMES = [
   'Cláudia Peixoto',
   'Mário "Cartório" Siqueira',
   'Nélson Bastos',
-];
-
-export const MONTH_NAMES_SHORT = [
-  'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
-  'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
 ];
 
 export const MONTH_NAMES_FULL = [
@@ -263,7 +258,7 @@ export const ACCOUNTANT_TIERS: Record<
     monthlySalary: 1500,
     competence: 94,
     initialLoyalty: 75,
-    description: 'Mestre em contabilidade paralela com baixíssimo risco à Receita Federal.',
+    description: 'Mestre em contabilidade paralela com baixíssimo risco ao fisco de New Nort.',
   },
 };
 
@@ -571,14 +566,6 @@ export const AVATAR_FACIAL_MARKS: { id: NonNullable<AvatarConfig['facialMark']>;
   { id: 'sinais', label: 'Sinais / Pintas' },
   { id: 'sardas', label: 'Sardas Suaves' },
   { id: 'olheiras', label: 'Olheiras Marcadas' },
-];
-
-export const AVATAR_AGING_LEVELS: { id: NonNullable<AvatarConfig['agingLevel']>; label: string; desc: string }[] = [
-  { id: 'auto', label: 'Dinâmico pela Idade', desc: 'Evolui naturalmente dos 1 aos 100 anos' },
-  { id: 'jovem', label: 'Traços Jovens', desc: 'Pele firme e contornos suaves' },
-  { id: 'adulto', label: 'Adulto Definido', desc: 'Maxilar e maçãs do rosto marcados' },
-  { id: 'maduro', label: 'Maduro Experiente', desc: 'Linhas de expressão sutis e olhar vivido' },
-  { id: 'veterano', label: 'Veterano Marcado', desc: 'Sulcos profundos e têmporas grisalhas' },
 ];
 
 export const DEFAULT_AVATAR: AvatarConfig = {
@@ -891,131 +878,83 @@ export const INITIAL_ORGANIZATIONS: Organization[] = [
   },
 ];
 
+// Distritos atuais de New Nort (os mesmos do mapa). Territórios antigos de
+// versões anteriores (Cais do Norte, Centro Financeiro etc.) são convertidos
+// para estes distritos na migração de save.
 export const INITIAL_TERRITORIES: Territory[] = [
   {
-    id: 'cais_norte',
-    name: 'Cais do Norte',
-    description: 'Docas de carga pesada e armazéns alfandegários com fluxo intenso.',
-    wealth: 72,
-    influence: 68,
-    dominantOrgId: 'ndrangheta',
-    disputeLevel: 35,
-    potentialIncome: 48000,
-    playerControl: 0,
-    svgPath: 'M 20 20 L 200 20 L 220 115 L 35 125 Z',
-    labelX: 118,
-    labelY: 72,
-  },
-  {
-    id: 'centro_financeiro',
-    name: 'Centro Financeiro',
-    description: 'Arranha-céus, bancos privados e escritórios de fachada corporativa.',
+    id: 'corino',
+    name: 'Corino',
+    description: 'O coração financeiro de arranha-céus, bancos centrais, cassinos e tribunais de New Nort.',
     wealth: 95,
     influence: 84,
     dominantOrgId: 'camorra',
-    disputeLevel: 25,
-    potentialIncome: 75000,
+    disputeLevel: 32,
+    potentialIncome: 110000,
     playerControl: 0,
-    svgPath: 'M 210 20 L 410 20 L 395 130 L 230 120 Z',
-    labelX: 310,
-    labelY: 75,
+    svgPath: '',
+    labelX: 0,
+    labelY: 0,
   },
   {
-    id: 'colina_real',
-    name: 'Colina Real',
-    description: 'Mansões muradas, clubes exclusivos e residências de autoridades.',
-    wealth: 90,
-    influence: 76,
-    dominantOrgId: 'belladonna',
-    disputeLevel: 20,
-    potentialIncome: 62000,
-    playerControl: 0,
-    svgPath: 'M 420 20 L 580 25 L 570 140 L 405 132 Z',
-    labelX: 495,
-    labelY: 80,
-  },
-  {
-    id: 'porto_velho',
-    name: 'Porto Velho',
-    description: 'Estaleiros antigos, tabernas de marinheiros e mercados noturnos.',
-    wealth: 58,
-    influence: 74,
-    dominantOrgId: 'belladonna',
-    disputeLevel: 42,
-    potentialIncome: 38000,
-    playerControl: 0,
-    svgPath: 'M 20 135 L 185 130 L 175 245 L 25 250 Z',
-    labelX: 102,
-    labelY: 192,
-  },
-  {
-    id: 'bairro_dourado',
-    name: 'Bairro Dourado',
-    description: 'Avenida dos cassinos, joalherias, hotéis e boates de alto padrão.',
-    wealth: 88,
-    influence: 82,
-    dominantOrgId: 'camorra',
-    disputeLevel: 48,
-    potentialIncome: 68000,
-    playerControl: 0,
-    svgPath: 'M 195 130 L 392 140 L 385 252 L 185 246 Z',
-    labelX: 290,
-    labelY: 192,
-  },
-  {
-    id: 'vila_antiga',
-    name: 'Vila Antiga',
-    description: 'Ruas de pedra, cantinas tradicionais e lealdade comunitária forte.',
-    wealth: 64,
-    influence: 79,
-    dominantOrgId: 'belladonna',
-    disputeLevel: 22,
-    potentialIncome: 42000,
-    playerControl: 0,
-    svgPath: 'M 402 142 L 575 150 L 568 258 L 395 252 Z',
-    labelX: 485,
-    labelY: 200,
-  },
-  {
-    id: 'zona_industrial',
-    name: 'Zona Industrial',
-    description: 'Galpões metalúrgicos, transportadoras e oficinas mecânicas.',
+    id: 'sabar',
+    name: 'Nort Dange',
+    description: 'Zona norte de depósitos, pátios ferroviários e disputas intensas de rua.',
     wealth: 60,
     influence: 70,
-    dominantOrgId: 'ndrangheta',
-    disputeLevel: 55,
-    potentialIncome: 46000,
+    dominantOrgId: 'camorra',
+    disputeLevel: 58,
+    potentialIncome: 65000,
     playerControl: 0,
-    svgPath: 'M 25 260 L 295 258 L 285 375 L 30 370 Z',
-    labelX: 160,
-    labelY: 318,
+    svgPath: '',
+    labelX: 0,
+    labelY: 0,
   },
   {
-    id: 'distrito_sul',
-    name: 'Distrito Sul',
-    description: 'Bairro populoso e vibrante com comércio popular e disputas intensas.',
-    wealth: 52,
-    influence: 77,
-    dominantOrgId: 'camorra',
-    disputeLevel: 64,
-    potentialIncome: 44000,
+    id: 'orkle',
+    name: 'Orkle',
+    description: 'Bairros costeiros, cais, ilhas da baía e rotas discretas de contrabando.',
+    wealth: 72,
+    influence: 72,
+    dominantOrgId: 'ndrangheta',
+    disputeLevel: 42,
+    potentialIncome: 80000,
     playerControl: 0,
-    svgPath: 'M 305 260 L 570 268 L 562 375 L 295 375 Z',
-    labelX: 432,
-    labelY: 320,
+    svgPath: '',
+    labelX: 0,
+    labelY: 0,
+  },
+  {
+    id: 'bronx',
+    name: 'Bronx',
+    description: 'Distrito populoso de oficinas, cantinas tradicionais e fortalezas de família.',
+    wealth: 78,
+    influence: 80,
+    dominantOrgId: 'belladonna',
+    disputeLevel: 38,
+    potentialIncome: 85000,
+    playerControl: 0,
+    svgPath: '',
+    labelX: 0,
+    labelY: 0,
+  },
+  {
+    id: 'atlantic',
+    name: 'Atlantic',
+    description: 'Ilha costeira reservada, cais de balsas, propriedades tranquilas e esconderijos seguros.',
+    wealth: 82,
+    influence: 68,
+    dominantOrgId: 'belladonna',
+    disputeLevel: 24,
+    potentialIncome: 68000,
+    playerControl: 0,
+    svgPath: '',
+    labelX: 0,
+    labelY: 0,
   },
 ];
 
 export const ENVIRONMENT_IMAGES = {
-  restaurantBar: assetPath('/src/assets/images/env_restaurant_bar_1795385765743.jpg'),
-  barLounge: assetPath('/src/assets/images/env_bar_lounge_1795389969435.jpg'),
-  nightclubCasino: assetPath('/src/assets/images/env_nightclub_casino_1795385765134.jpg'),
-  casinoRoyale: assetPath('/src/assets/images/env_casino_royale_1795389969012.jpg'),
-  garageLogistics: assetPath('/src/assets/images/env_garage_logistics_1795385764569.jpg'),
-  transportFleet: assetPath('/src/assets/images/env_transport_fleet_1795389969145.jpg'),
-  officeSecurity: assetPath('/src/assets/images/env_office_security_1795385765532.jpg'),
-  realEstateAgency: assetPath('/src/assets/images/env_realestate_agency_1795389969268.jpg'),
-  prisonCourt: assetPath('/src/assets/images/env_prison_court_1795385983263.jpg'),
   titleOffice: assetPath('/src/assets/images/title_bg_1795378994135.jpg'),
 };
 
@@ -1606,7 +1545,7 @@ export const INVESTMENT_CATALOG: InvestmentCatalogItem[] = [
     annualYieldRate: 0.068,
     volatility: 0.02,
     minYear: 1900,
-    description: 'Obrigações reajustáveis do Tesouro Nacional negociadas nas mesas bancárias.',
+    description: 'Obrigações reajustáveis do tesouro de New Nort negociadas nas mesas bancárias.',
   },
   {
     id: 'commodities',
@@ -2066,8 +2005,6 @@ export const LAWYER_PROFILES: LawyerProfile[] = [
     avatar: lawyerAvatar({ gender: 'F', skinTone: AVATAR_SKIN_TONES[3], hairStyle: 'cacheado', hairColor: AVATAR_HAIR_COLORS[6], outfit: 'vestido_preto_veludo', bgTone: AVATAR_BG_TONES[1] }),
   },
 ];
-
-export const SELECTABLE_LAWYER_TIERS: LawyerTier[] = LAWYER_PROFILES.map((lawyer) => lawyer.id);
 
 export function getLawyerProfile(tier: LawyerTier): LawyerProfile | null {
   return LAWYER_PROFILES.find((lawyer) => lawyer.id === tier) ?? null;

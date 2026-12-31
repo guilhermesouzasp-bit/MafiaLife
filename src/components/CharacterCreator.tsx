@@ -398,7 +398,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
                       {/* 3. Tom de Pele */}
                       <div>
                         <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          3. Tom de Pele (Textura 3D Suave)
+                          3. Tom de Pele (Textura Tridimensional Suave)
                         </span>
                         <div className="flex gap-2.5 flex-wrap">
                           {AVATAR_SKIN_TONES.map((tone) => (
@@ -489,7 +489,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
 
                       <div>
                         <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          Cor da Íris 3D
+                          Cor da Íris Tridimensional
                         </span>
                         <div className="flex gap-2.5 flex-wrap">
                           {AVATAR_EYE_COLORS.map((color) => (
@@ -623,7 +623,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
 
                       <div>
                         <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          Cabelo & Penteado 3D ({AVATAR_HAIR_STYLES_MALE.length} estilos)
+                          Cabelo e Penteado Tridimensional ({AVATAR_HAIR_STYLES_MALE.length} estilos)
                         </span>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                           {AVATAR_HAIR_STYLES_MALE.map((h) => {

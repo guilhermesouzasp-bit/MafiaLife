@@ -302,7 +302,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
             <div className="space-y-4">
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37]">
-                  1. Início Solo, Rodadas e Estrutura Atual
+                  1. Início Solo e Rodadas
                 </h3>
                 <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
                   <li>
@@ -330,8 +330,9 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     interativo reinicia do passo 1.
                   </li>
                   <li>
-                    <strong>Sistemas removidos:</strong> Educação, faculdades, carreiras profissionais,
+                    <strong>Sistemas removidos:</strong> Faculdades, carreiras profissionais,
                     o empréstimo com agiota e todo o sistema de repercussões foram removidos do jogo.
+                    O período escolar aparece somente na ficha do personagem menor de idade.
                     Também foram removidos a opção de abandonar a família e a opção de extraviar
                     dossiê do Jurídico.
                   </li>
@@ -397,7 +398,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
 
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37]">
-                  3. Atributos, Atividades e Relacionamentos
+                  3. Atributos e Relacionamentos
                 </h3>
                 <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
                   <li>
@@ -420,8 +421,9 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   <li>
                     <strong>Relacionamentos:</strong> Cada personagem exibe os atributos um abaixo do
                     outro, incluindo o atributo <strong>Riqueza</strong>. Deixar contatos sem interação por
-                    várias rodadas reduz o vínculo progressivamente. Conflitos e Riscos ficam lado a
-                    lado, com <em>Romper Vínculo</em> separado abaixo. O botão{' '}
+                    várias rodadas reduz o vínculo progressivamente. A seção <em>Conflito e Risco</em>{' '}
+                    reúne as ações de conflito em botões lado a lado, com <em>Romper Vínculo</em>{' '}
+                    separado abaixo, em largura total. O botão{' '}
                     <strong>Pedir em Casamento</strong> fica em Interações Sociais, no mesmo tamanho
                     dos outros botões, e só aparece para a namorada do jogador.
                   </li>
@@ -435,7 +437,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37] inline-flex items-center gap-1.5">
                   <Shield className="w-4 h-4" />
-                  <span>4. Segurança Pessoal e Guarda-Costas (Desativados por Enquanto)</span>
+                  <span>4. Segurança Pessoal Desativada</span>
                 </h3>
                 <p className="leading-relaxed">
                   A segurança pessoal e os guarda-costas estão desativados por enquanto e não
@@ -446,7 +448,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37] inline-flex items-center gap-1.5">
                   <Scale className="w-4 h-4" />
-                  <span>5. Sistema Jurídico e Prisão por Rodadas</span>
+                  <span>5. Jurídico e Prisão por Rodadas</span>
                 </h3>
                 <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
                   <li>
@@ -614,7 +616,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
               <section className="rounded-xl border border-red-900/50 bg-[#1B1114] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-red-300 inline-flex items-center gap-1.5">
                   <Skull className="w-4 h-4 text-red-400" />
-                  <span>Eliminação Interna e Métodos de Execução</span>
+                  <span>Eliminação e Execuções</span>
                 </h3>
                 <p className="text-xs text-red-100/90 leading-relaxed">
                   Eliminar membros da própria Família tem risco elevado (chance base de 14% contra o
@@ -760,8 +762,8 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     evoluir <strong>Inteligência</strong>.
                   </li>
                   <li>
-                    <strong>Cassino e Prisão:</strong> O cassino reúne dados, roleta e
-                    caça-níquel tridimensional, com apostas 100% isentas de tributo da Máfia,
+                    <strong>Cassino e Prisão:</strong> O cassino reúne dados e roleta
+                    tridimensionais e o caça-níquel bidimensional, com apostas 100% isentas de tributo da Máfia,
                     além da oficina e do refeitório dentro da prisão. Nenhum mini-game utiliza
                     botão de fechar no canto superior direito.
                   </li>
@@ -807,8 +809,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
 
                 <section className="rounded-xl border border-white/10 bg-[#16161E] p-3.5 space-y-2">
                   <h4 className="font-bold text-[#D4AF37]">
-                    Saúde e Bem-estar ({DOCTOR_PROFILES.length} Médicos ·{' '}
-                    {PSYCHOLOGIST_PROFILES.length} Psicólogos)
+                    Saúde e Bem-estar
                   </h4>
                   <div className="space-y-1 text-[11px] max-h-48 overflow-y-auto pr-1">
                     {DOCTOR_PROFILES.map((d) => (

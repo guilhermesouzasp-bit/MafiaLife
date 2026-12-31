@@ -1072,7 +1072,7 @@ export function performDiplomacyAction(
  */
 export function processSandboxMonth(
   state: GameState,
-  rng: () => number = Math.random
+  _rng: () => number = Math.random
 ): { logs: string[]; netCashDelta: number } {
   const sb = ensureSandboxState(state);
   const logs: string[] = [];

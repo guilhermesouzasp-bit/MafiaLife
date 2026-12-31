@@ -185,7 +185,9 @@ function lineSet(
         ],
         warmReply: [
           'Assim que eu gosto de ver. Família é para isso, um cuidar do outro.',
-          'Você me deixa orgulhoso quando fala assim. Continua nesse caminho.',
+          mulher
+            ? 'Você me deixa orgulhosa quando fala assim. Continua nesse caminho.'
+            : 'Você me deixa orgulhoso quando fala assim. Continua nesse caminho.',
         ],
         curiousReply: [
           'Pergunta, que eu respondo. Nessa casa a gente não esconde nada um do outro.',
@@ -244,7 +246,9 @@ function lineSet(
             ],
         closeWarm: cupula
           ? ['Muito bem. Pode ir, e continue honrando o nome desta Família.', 'Conversamos o bastante. Faça o que tem que ser feito.']
-          : ['Fechado. A gente se vê nas ruas, irmão.', 'Valeu a conversa. Um cuida do outro aqui dentro.'],
+          : mulher
+            ? ['Fechado. A gente se vê nas ruas.', 'Valeu a conversa. Um cuida do outro aqui dentro.']
+            : ['Fechado. A gente se vê nas ruas, irmão.', 'Valeu a conversa. Um cuida do outro aqui dentro.'],
         closeNeutral: cupula
           ? ['Está dispensado. Não me decepcione.', 'Pode ir. E lembre-se do que foi dito aqui.']
           : ['Beleza. Qualquer coisa, me procura.', 'Falou. Fica esperto lá fora.'],
@@ -254,21 +258,33 @@ function lineSet(
       };
     case 'friend':
       return {
-        opening: [
-          'E aí, meu amigo. Senta aqui e me conta as novidades.',
-          'Boa te ver! Estava mesmo querendo conversar com você.',
-        ],
-        warmReply: [
-          'É por isso que você é meu amigo. Sempre presente quando importa.',
-          'Conversa boa assim só com quem a gente confia.',
-        ],
+        opening: mulher
+          ? [
+              'E aí. Senta aqui e me conta as novidades.',
+              'Boa te ver! Estava mesmo querendo conversar com você.',
+            ]
+          : [
+              'E aí, meu amigo. Senta aqui e me conta as novidades.',
+              'Boa te ver! Estava mesmo querendo conversar com você.',
+            ],
+        warmReply: mulher
+          ? [
+              'É por isso que a nossa amizade vale tanto. Sempre presente quando importa.',
+              'Conversa boa assim só com quem a gente confia.',
+            ]
+          : [
+              'É por isso que você é meu amigo. Sempre presente quando importa.',
+              'Conversa boa assim só com quem a gente confia.',
+            ],
         curiousReply: [
           'Quer saber de tudo, né? Então escuta essa história...',
           'Pergunta que eu respondo, sem segredo entre a gente.',
         ],
         distantReply: [
           'Você está meio longe hoje. Aconteceu alguma coisa?',
-          'Amigo de verdade percebe quando o outro não está bem. Fala comigo.',
+          mulher
+            ? 'Amiga de verdade percebe quando o outro não está bem. Fala comigo.'
+            : 'Amigo de verdade percebe quando o outro não está bem. Fala comigo.',
         ],
         closeWarm: ['Valeu demais. A gente marca alguma coisa essa semana.', 'Amizade assim não tem preço. Até logo.'],
         closeNeutral: ['Foi bom conversar. A gente se fala.', 'Até mais, se cuida.'],
@@ -454,7 +470,7 @@ function casualScene(
       playerOpeningLine: 'Boa noite. Você quer uma bebida? Pago a primeira.',
       warm: 'Aceito. E a próxima é por minha conta.',
       curious: 'Aceito. O que você costuma pedir aqui?',
-      distant: 'Obrigado, mas já estou de saída.',
+      distant: mulher ? 'Obrigada, mas já estou de saída.' : 'Obrigado, mas já estou de saída.',
     },
     {
       theme: 'negócios e trabalho',
@@ -468,7 +484,9 @@ function casualScene(
       theme: 'a cidade',
       opening: `Sou ${nome}. Você é daqui de New Nort mesmo ou chegou há pouco tempo?`,
       playerOpeningLine: 'Você é daqui de New Nort? Seu rosto não me é estranho.',
-      warm: 'Nasci e fui criado aqui. Conheço cada rua desta cidade.',
+      warm: mulher
+        ? 'Nasci e fui criada aqui. Conheço cada rua desta cidade.'
+        : 'Nasci e fui criado aqui. Conheço cada rua desta cidade.',
       curious: 'Sou daqui sim. E você, mora em que parte da cidade?',
       distant: 'Sou daqui. Mas agora preciso ir.',
     },

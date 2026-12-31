@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Dices, ShieldAlert, Trophy, Wallet, X } from 'lucide-react';
+import { Dices, ShieldAlert, Trophy, Wallet } from 'lucide-react';
 import { formatCurrency } from '../../game/engine';
 import { DiceBetResult, resolveDiceBet } from '../../game/minigames';
 import {

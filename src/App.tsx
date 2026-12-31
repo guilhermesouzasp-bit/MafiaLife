@@ -493,7 +493,7 @@ export default function App() {
     setScreenPhase('playing');
     setShowTestEditor(false);
     setFeedback(null);
-    showNotice('Modo RPG TESTE ativo! Abra Configurações no topo para acessar o Editor RPG TESTE.', true);
+    showNotice('Modo de Teste ativo! Abra Configurações no topo para acessar o Editor de Teste.', true);
   }, [showNotice]);
 
   const handleImportJson = useCallback((rawText: string): boolean => {
@@ -541,8 +541,6 @@ export default function App() {
     }
     setFeedback(null);
     setPlusBurstKey((k) => k + 1);
-    const prevImprisoned = gameState.police.imprisoned;
-    const prevFugitive = gameState.police.fugitive;
     const fromRound = gameState.roundNumber ?? gameState.sandbox?.roundNumber ?? Math.max(1, (gameState.fortnightsElapsed || 0) + 1);
     const { nextState } = advanceOneMonth(gameState);
     const toRound = nextState.roundNumber ?? nextState.sandbox?.roundNumber ?? fromRound + 1;
@@ -612,7 +610,6 @@ export default function App() {
       const ev = gameState.pendingEvent;
       const wasBirthday17 = ev?.id === 'aniversario_17_loja_roupas';
       const prevCash = gameState.finances.cash;
-      const prevImprisoned = gameState.police.imprisoned;
       const { nextState, outcomeText } = resolveEventChoice(gameState, choiceIdx, Math.random, killMethod);
       setGameState(nextState);
       triggerDeltaEffects(gameState, nextState);
@@ -1274,16 +1271,12 @@ export default function App() {
                 }}
                 onDistrictAction={(action, district) => {
                   const normName = district.name.toLowerCase();
-                  const matchedTerritory =
-                    gameState.territories.find(
-                      (t) =>
-                        t.id === district.id ||
-                        t.name.toLowerCase() === normName ||
-                        t.dominantOrgId === district.ownerOrgId
-                    ) || gameState.territories[0];
+                  const matchedTerritory = gameState.territories.find(
+                    (t) => t.id === district.id || t.name.toLowerCase() === normName
+                  );
                   if (!matchedTerritory) {
                     playError();
-                    showNotice('Nenhum território disponível para esta operação.', false);
+                    showNotice('Distrito indisponível para esta operação.', false);
                     return;
                   }
                   const res = performTerritoryAction(gameState, {

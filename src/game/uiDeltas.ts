@@ -133,7 +133,7 @@ export interface LifeStageMeta {
  * Pure helper computing structured dossier ribbon metadata for VidaTab.
  */
 export function computeLifeStageMeta(state: GameState): LifeStageMeta {
-  const { character, police, organizations, membership } = state;
+  const { character, police } = state;
   const age = character.age;
   let stageLabel = 'Jovem Adulto';
   if (age >= 60) stageLabel = 'Veterano';

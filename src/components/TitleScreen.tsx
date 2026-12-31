@@ -305,7 +305,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </h1>
 
               <p className="text-xs sm:text-sm text-[#B8B3AA] leading-relaxed max-w-sm mx-auto">
-                Comece em New Nort como Associado de Rua ou Herdeiro e construa seu império rodada após rodada entre Orkle, Nort Dange, Corino, Bronx e Atlantic.
+                Comece em New Nort como Associado e construa seu império rodada após rodada entre Orkle, Nort Dange, Corino, Bronx e Atlantic.
               </p>
             </div>
           </div>

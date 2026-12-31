@@ -23,14 +23,14 @@ const TUTORIAL_STEPS: TutorialStepDef[] = [
     selector: '[data-testid="nav-vida"]',
     title: 'Vida e Linha do Tempo',
     description:
-      'Acompanhe toda a sua trajetória desde a chegada a New Nort: distrito natal, situação familiar, decisões, eventos e progresso dos seus 4 atributos.',
+      'Acompanhe toda a sua trajetória desde que nasceu e foi criado em New Nort: distrito natal, situação familiar, decisões, eventos e progresso dos seus 4 atributos.',
   },
   {
     id: 'atividades',
     selector: '[data-testid="nav-atividades"]',
     title: 'Atividades e Ações',
     description:
-      'Use o seletor de categorias para acessar Social, Lazer e Mente, Corpo e Combate (Academia e Boxe), Educação, Bem-estar, Relacionamentos, Carreira, Crimes e Cassino.',
+      'Use o seletor de categorias para acessar Atividades, Bem-estar, Relacionamentos, Crimes e Cassino.',
   },
   {
     id: 'avancar',

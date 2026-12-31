@@ -349,24 +349,6 @@ export type BodyPartId =
   | 'bracos'
   | 'pernas';
 
-export interface AssaultMethodDef {
-  id: AssaultMethodId;
-  label: string;
-  pastVerb: string;
-  damage: number;
-  suspicion: number;
-  policeCallBonus: number;
-  shortDesc: string;
-}
-
-export interface BodyPartDef {
-  id: BodyPartId;
-  label: string;
-  prepLabel: string;
-  damageMult: number;
-  severityBonus: number;
-}
-
 export interface KillMethodDef {
   id: KillMethodId;
   label: string;
@@ -636,6 +618,7 @@ export interface DebtItem {
   principal: number;
   interestRate: number;
   yearsLeft: number;
+  monthsLeft?: number;
   createdYear?: number;
   createdMonth?: number;
 }

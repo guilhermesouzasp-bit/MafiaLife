@@ -1,7 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
-  Award,
   Biohazard,
   BookOpen,
   Brain,
@@ -9,20 +7,14 @@ import {
   Car,
   Check,
   ChevronDown,
-  Clock,
   Crosshair,
-  Crown,
   Dices,
   Dumbbell,
-  Flame,
   Heart,
   Hammer,
   HeartPulse,
   Lock,
-  MessageCircle,
   Music,
-  ShieldAlert,
-  ShieldCheck,
   Skull,
   Smile,
   Sparkles,
@@ -33,7 +25,6 @@ import {
   Users,
   Wind,
   X,
-  XCircle,
 } from 'lucide-react';
 import {
   DOCTOR_PROFILES,
@@ -42,7 +33,6 @@ import {
   MALE_NAMES,
   PERSONALITIES,
   PSYCHOLOGIST_PROFILES,
-  RANK_OPERATION_PROFILE,
   getHealthPlan,
   getMedicalSpecialist,
   generateNpcAvatar,
@@ -81,7 +71,6 @@ import {
   PrisonContrabandId,
   PrisonFactionId,
   RelationshipPerson,
-  SecurityTierId,
 } from '../../game/types';
 import { AvatarPortrait } from '../AvatarPortrait';
 import { ConversationModal, ConversationPersonView } from '../ConversationModal';

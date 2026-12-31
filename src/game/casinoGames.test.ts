@@ -17,13 +17,9 @@ import {
   getRoulettePayoutMultiplier,
   getRoulettePocketCenterAngleRadians,
   getRoulettePocketIndex,
-  getSlotPaylineHalfHeight,
-  getSlotReelFaceAngleRadians,
-  getSlotReelFaceIndexAtRotation,
   isValidCasinoStake,
   normalizeAngleRadians,
   planRouletteSpin,
-  planSlotReelRotation,
   resolveRouletteBet,
   resolveSlotMachineBet,
 } from './casinoGames';
@@ -345,41 +341,6 @@ describe('Roleta europeia: coerência entre ângulo final e casa indicada', () =
       rotorAngle = plan.rotorEndAngleRadians;
       ballAngle = plan.ballEndAngleRadians;
     }
-  });
-});
-
-describe('Caça-níquel: geometria dos cilindros e da linha de pagamento', () => {
-  it('toda face para exatamente de frente ao fim da rotação planejada', () => {
-    const facesPerReel = 12;
-    for (let faceIndex = 0; faceIndex < facesPerReel; faceIndex += 1) {
-      for (const currentRotation of [0, 1.3, -8.9, 250.75]) {
-        const endRotation = planSlotReelRotation({
-          faceIndex,
-          facesPerReel,
-          currentRotationRadians: currentRotation,
-          fullTurns: 4,
-        });
-        assert.equal(getSlotReelFaceIndexAtRotation(endRotation, facesPerReel), faceIndex);
-        assert.ok(endRotation - currentRotation >= 4 * Math.PI * 2);
-        assert.ok(endRotation - currentRotation < 5 * Math.PI * 2);
-        const targetAngle = getSlotReelFaceAngleRadians(faceIndex, facesPerReel);
-        assert.ok(
-          Math.abs(normalizeAngleRadians(endRotation - targetAngle + Math.PI) - Math.PI) < 1e-9,
-          `face ${faceIndex}: rotação final fora do centro`
-        );
-      }
-    }
-  });
-
-  it('a meia-altura da linha de pagamento é o raio vezes o seno de meio passo', () => {
-    assert.ok(Math.abs(getSlotPaylineHalfHeight(1, 12) - Math.sin(Math.PI / 12)) < 1e-12);
-    assert.ok(Math.abs(getSlotPaylineHalfHeight(0.95, 12) - 0.95 * Math.sin(Math.PI / 12)) < 1e-12);
-    // Com doze faces, a faixa central ocupa exatamente um doze avos da volta:
-    // a linha dourada encosta na borda entre a face central e a vizinha.
-    const halfHeight = getSlotPaylineHalfHeight(2, 12);
-    assert.ok(Math.abs(Math.asin(halfHeight / 2) - Math.PI / 12) < 1e-12);
-    assert.throws(() => getSlotPaylineHalfHeight(0, 12), RangeError);
-    assert.throws(() => getSlotPaylineHalfHeight(1, 0), RangeError);
   });
 });
 

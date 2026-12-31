@@ -36,7 +36,7 @@ export function formatCurrencyDigits(rawDigits: string): string {
 }
 
 /**
- * Converte dígitos brutos (centavos) para o valor numérico em reais/dólares do jogo.
+ * Converte dígitos brutos (centavos) para o valor numérico em cifrões ($) do jogo.
  * Ex: "100000" -> 1000, "25050" -> 250.5
  */
 export function parseCurrencyDigits(rawDigits: string): number {
@@ -105,6 +105,24 @@ const UNDERWORLD_PROFESSIONS = [
   'Logística Clandestina',
 ];
 
+const UNDERWORLD_PROFESSIONS_FEMALE = [
+  'Cobradora da Máfia',
+  'Operadora de Contrabando',
+  'Operadora de Jogos',
+  'Intermediária de Cargas',
+  'Agiota de Bairro',
+  'Logística Clandestina',
+];
+
+const ALLY_PROFESSIONS_FEMALE = [
+  'Despachante Aduaneira',
+  'Advogada Criminalista',
+  'Corretora de Imóveis',
+  'Contadora de Negócios',
+  'Gerente de Cassino',
+  'Comerciante Influente',
+];
+
 export function assignNpcProfession(
   role: RelationshipRole,
   age: number,
@@ -129,20 +147,24 @@ export function assignNpcProfession(
 
   if (role === 'Membro da Organização') {
     const rankLabel = getOrgRankLabel(mafiaRank || 'Soldado', orgId);
-    return orgName ? `${rankLabel} · ${orgName}` : pick(UNDERWORLD_PROFESSIONS);
+    return orgName
+      ? `${rankLabel} · ${orgName}`
+      : pick(gender === 'F' ? UNDERWORLD_PROFESSIONS_FEMALE : UNDERWORLD_PROFESSIONS);
   }
   if (role === 'Rival') {
-    return pick(UNDERWORLD_PROFESSIONS);
+    return pick(gender === 'F' ? UNDERWORLD_PROFESSIONS_FEMALE : UNDERWORLD_PROFESSIONS);
   }
   if (role === 'Aliado') {
-    return pick([
-      'Despachante Aduaneiro',
-      'Advogado Criminalista',
-      'Corretor de Imóveis',
-      'Contador de Negócios',
-      'Gerente de Cassino',
-      'Comerciante Influente',
-    ]);
+    return gender === 'F'
+      ? pick(ALLY_PROFESSIONS_FEMALE)
+      : pick([
+          'Despachante Aduaneiro',
+          'Advogado Criminalista',
+          'Corretor de Imóveis',
+          'Contador de Negócios',
+          'Gerente de Cassino',
+          'Comerciante Influente',
+        ]);
   }
   if (role === 'Avô') {
     return pick([
@@ -275,7 +297,9 @@ export function getProfessionMoneyRange(
     prof.includes('designer') ||
     prof.includes('farmacêutica') ||
     prof.includes('operador de jogos') ||
+    prof.includes('operadora de jogos') ||
     prof.includes('intermediário') ||
+    prof.includes('intermediária') ||
     prof.includes('logística clandestina')
   ) {
     return { min: 480, max: 1800 };
@@ -473,7 +497,7 @@ const PERSONALITY_MAP: Record<string, PersonalityProfile> = {
       '“Um gesto estratégico bem medido. Reconheço o valor e registro o saldo a seu favor.”',
     ],
     intimidateSuccessLines: [
-      '“Analisando o risco agora, ceder é a decisão racional. Você ganhou esta rodada.”',
+      '“Analisando o risco agora, ceder é a decisão racional. Você ganhou essa.”',
     ],
     intimidateFailLines: [
       '“Você está blefando e os números não estão do seu lado. Poupe seu fôlego.”',
@@ -896,10 +920,21 @@ export function resolveNpcInteraction(params: {
   const adaptLineForGender = (line: string): string =>
     isFemale
       ? line
+          .replace(/entre cavalheiros/g, 'entre gente séria')
+          .replace(/aprender a usar terno/g, 'aprender a me vestir com classe')
+          .replace(/\bmeu caro\b/g, 'minha cara')
+          .replace(/\bum aliado sincero\b/g, 'uma aliada sincera')
           .replace(/\bObrigado\b/g, 'Obrigada')
           .replace(/\bobrigado\b/g, 'obrigada')
           .replace(/\bhonrado\b/g, 'honrada')
           .replace(/\bsozinho\b/g, 'sozinha')
+          .replace(/\bencurralado\b/g, 'encurralada')
+          .replace(/\btranquilo\b/g, 'tranquila')
+          .replace(/\bdesesperado\b/g, 'desesperada')
+          .replace(/\bdesprevenido\b/g, 'desprevenida')
+          .replace(/\bbondoso\b/g, 'bondosa')
+          .replace(/\bhumilhado\b/g, 'humilhada')
+          .replace(/\bprovocado\b/g, 'provocada')
       : line;
   const pickLine = (lines: string[]): string => adaptLineForGender(pick(lines));
 
@@ -915,7 +950,7 @@ export function resolveNpcInteraction(params: {
       case 'Mãe':
         return [
           '“Ai, que bom te ver! Comeu direito hoje? Tá mais magro, não me engana.”',
-          '“Senta aqui um pouquinho, filho. Quero saber de tudo que aconteceu nessa rodada.”',
+          '“Senta aqui um pouquinho, filho. Quero saber de tudo que aconteceu ultimamente.”',
           '“Você some e deixa sua mãe preocupada! Mas vem cá, me conta as novidades.”',
           '“Passei horas fazendo comida boa. Fica mais um pouco pra gente conversar.”',
         ];
@@ -1229,19 +1264,19 @@ export function resolveNpcInteraction(params: {
     if (!accepted) {
       const refuseLines = isRomanticPartner
         ? [
-            '“Amor, nesta rodada meu orçamento está muito apertado. Queria poder ajudar, mas não consigo agora.”',
+            '“Amor, neste mês meu orçamento está muito apertado. Queria poder ajudar, mas não consigo agora.”',
             '“Eu gosto muito de você, mas prefiro não misturar nosso relacionamento com dívidas neste momento.”',
           ]
         : isGrandparents
           ? [
-              '“Minha aposentadoria nesta rodada foi toda para os remédios, meu neto. Na próxima eu ajudo.”',
+              '“Minha aposentadoria deste mês foi toda para os remédios, meu neto. No mês que vem eu ajudo.”',
               person.role === 'Avó'
               ? '“Guarde bem o que ganha, querido. Hoje a caixinha dos avós está vazia.”'
               : '“Guarde bem o que ganha, meu neto. Hoje a caixinha dos avós está vazia.”',
             ]
         : isParents
           ? [
-              '“Hoje não dá, meu filho. As contas desta rodada estão apertadas e precisamos segurar os gastos.”',
+              '“Hoje não dá, meu filho. As contas deste mês estão apertadas e precisamos segurar os gastos.”',
               '“Você precisa aprender a controlar melhor o que tem. Desta vez não vou ajudar.”',
             ]
           : [
@@ -1284,7 +1319,7 @@ export function resolveNpcInteraction(params: {
     const acceptLines = isRomanticPartner
       ? [
           `“Aqui estão ${formatted}, amor. Estamos juntos nessa, use com cuidado.”`,
-          `“Separei ${formatted} para te ajudar nesta rodada. Sei que você vai dar a volta por cima.”`,
+          `“Separei ${formatted} para te ajudar agora. Sei que você vai dar a volta por cima.”`,
         ]
       : isGrandparents
         ? [

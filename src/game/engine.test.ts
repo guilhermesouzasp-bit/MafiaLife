@@ -177,19 +177,16 @@ import {
   isNavTabVisibleForAge,
   isReadingUnlockedForAge,
   resolveDiceBet,
-  PICKPOCKET_DURATION_SEC,
   SAFE_CRACK_DURATION_SEC,
   SAFE_CRACK_PIN_BONUS_SEC,
   DOCUMENT_FRAUD_DURATION_SEC,
   DOCUMENT_FRAUD_MAX_MISTAKES,
   evaluateDocumentFraudStamp,
-  evaluatePickpocketStep,
   generateDocumentFraudSession,
   summarizeBossCommand,
   summarizeConsigliereLedger,
   summarizeCrewDispatch,
   summarizeDocumentFraud,
-  summarizePickpocketAttempt,
   summarizePrisonCafeteria,
   summarizePrisonWorkshop,
   summarizeSafeCrack,
@@ -3034,6 +3031,15 @@ test('36) Legal defense monthly billing, silent 17th birthday single choice, and
   assert.equal(getLawyerRetainer('adv_valentina_moretti', false), 9500);
   assert.equal(getLawyerRetainer('adv_valentina_moretti', true), 19000);
 
+  // A contratação já debitou a primeira rodada: o avanço seguinte não cobra
+  // de novo; a cobrança mensal aparece a partir do segundo avanço.
+  const firstMonthRes = advanceOneMonth(state, rng);
+  state = firstMonthRes.nextState;
+  assert.equal(
+    firstMonthRes.summary.items.find((i) => i.id === 'legal_defense'),
+    undefined,
+    'First advance after hiring must not double-charge the retainer'
+  );
   const monthRes = advanceOneMonth(state, rng);
   state = monthRes.nextState;
   const legalItem = monthRes.summary.items.find((i) => i.id === 'legal_defense');
@@ -4537,9 +4543,9 @@ test('36-feature upgrade: rotating safe dial, boxing match, wellness doctors/psy
 });
 
 // =============================================================================
-// Test 57 — 6s Safe Crack & Strict Peak Lock, First-Person Pickpocket, Balanced Father Family
+// Test 57 — 6s Safe Crack & Strict Peak Lock, Balanced Father Family
 // =============================================================================
-test('6s safe crack strict peak lock, police arrest on timeout, first-person pickpocket, and balanced father org distribution', () => {
+test('6s safe crack strict peak lock, police arrest on timeout, and balanced father org distribution', () => {
   // 1) Safe crack timer is 6s and strict peak lock rejects green bar (dist >= 1)
   assert.equal(SAFE_CRACK_DURATION_SEC, 6);
   assert.equal(isSafeDialHit(42, 42), true, 'Exact alignment must lock');
@@ -4580,57 +4586,7 @@ test('6s safe crack strict peak lock, police arrest on timeout, first-person pic
   assert.equal(minorCaught.nextState.police.imprisoned, false);
   assert.ok(minorCaught.nextState.police.criminalRecord.some((r) => r.includes('Ocorrência Juvenil')));
 
-  // 3) First-person pickpocket simulation: pulling calmly extracts, pulling while NPC looks spikes awareness
-  assert.ok(PICKPOCKET_DURATION_SEC >= 8);
-  const calmPull = evaluatePickpocketStep({
-    progress: 20,
-    awareness: 10,
-    pullVelocity: 0.55,
-    npcPhase: 'calm',
-    dtSec: 0.1,
-  });
-  assert.ok(calmPull.nextProgress > 20, 'Pulling during calm should advance extraction');
-  assert.equal(calmPull.spiked, false);
-
-  const riskyPull = evaluatePickpocketStep({
-    progress: 40,
-    awareness: 92,
-    pullVelocity: 0.7,
-    npcPhase: 'looking',
-    dtSec: 0.1,
-  });
-  assert.ok(riskyPull.nextAwareness > 92, 'Pulling while NPC looks back must spike awareness');
-  assert.equal(riskyPull.spiked, true, 'Pulling while NPC looks back must flag spiked');
-
-  const safeFreeze = evaluatePickpocketStep({
-    progress: 40,
-    awareness: 40,
-    pullVelocity: 0,
-    npcPhase: 'looking',
-    dtSec: 0.1,
-  });
-  assert.ok(safeFreeze.nextAwareness < 40, 'Staying still cools awareness even when NPC glances back');
-  assert.equal(safeFreeze.spiked, false);
-
-  const pickWin = summarizePickpocketAttempt({
-    progressPct: 100,
-    awarenessPct: 15,
-    timedOut: false,
-    spotted: false,
-  });
-  assert.equal(pickWin.success, true);
-  assert.ok(pickWin.payoutMultiplier >= 1.25);
-
-  const pickCaught = summarizePickpocketAttempt({
-    progressPct: 45,
-    awarenessPct: 100,
-    timedOut: false,
-    spotted: true,
-  });
-  assert.equal(pickCaught.success, false);
-  assert.equal(pickCaught.caughtByPolice, true);
-
-  // 4) Balanced Vínculo Familiar distribution across all 3 Italian families (not standardized to Cosa Nostra)
+  // 3) Balanced Vínculo Familiar distribution across all 3 Italian families (not standardized to Cosa Nostra)
   const seenOrgs = new Set<string>();
   const sampleSeeds = [0.05, 0.38, 0.72, 0.15, 0.52, 0.88];
   for (let i = 0; i < sampleSeeds.length; i++) {

@@ -9,8 +9,26 @@ import { createTestLife, importGameJson } from './engine';
 const read = (relative: string) => fs.readFileSync(path.join(process.cwd(), relative), 'utf8');
 
 test('nona rodada: sistema de repercussões removido por inteiro, outras famílias ficam em Diplomacia', () => {
-  assert.ok(!read('src/game/consequences.ts').includes('PendingConsequence'));
-  assert.ok(!read('src/components/RepercussionsPanel.tsx').includes('onConsequenceAction'));
+  // Arquivos mortos esvaziados: trava a ausência de import/uso, sem exigir os arquivos.
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      return entry.isDirectory() ? walk(full) : [full];
+    });
+  const sources = walk(path.join(process.cwd(), 'src')).filter(
+    (file) =>
+      /\.(ts|tsx)$/.test(file) &&
+      !file.endsWith('.test.ts') &&
+      !file.endsWith(path.join('game', 'consequences.ts')) &&
+      !file.endsWith('RepercussionsPanel.tsx')
+  );
+  for (const file of sources) {
+    const content = fs.readFileSync(file, 'utf8');
+    assert.ok(!/from\s+['"][^'"]*consequences['"]/.test(content), file);
+    assert.ok(!/from\s+['"][^'"]*RepercussionsPanel['"]/.test(content), file);
+    assert.ok(!content.includes('PendingConsequence'), file);
+    assert.ok(!content.includes('onConsequenceAction'), file);
+  }
   const engine = read('src/game/engine.ts');
   assert.ok(!engine.includes('tickConsequences'));
   assert.ok(!engine.includes('seedMonthlyConsequences'));

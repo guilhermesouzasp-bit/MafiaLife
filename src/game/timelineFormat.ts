@@ -84,7 +84,7 @@ export function parseTimelineValues(description: string): {
   if (!description) return { text: description, values: [] };
   const values: TimelineValuePart[] = [];
   const text = description
-    .replace(TIMELINE_VALUE_RE, (match, tributeParen, tributePlain, moneyParen, moneyPlain, reputation) => {
+    .replace(TIMELINE_VALUE_RE, (_match, tributeParen, tributePlain, moneyParen, moneyPlain, reputation) => {
       if (tributeParen || tributePlain) {
         values.push({ kind: 'tribute', text: `30% Tributo: ${tributeParen || tributePlain}` });
       } else if (moneyParen || moneyPlain) {

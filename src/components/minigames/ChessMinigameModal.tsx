@@ -167,7 +167,7 @@ export const ChessMinigameModal: React.FC<ChessMinigameModalProps> = ({
               </h2>
               <p className="text-[11px] text-[#A6A199] leading-tight break-words">
                 {diffMeta
-                  ? `ELO ${diffMeta.elo} · Treino de Inteligência`
+                  ? `Pontuação ${diffMeta.elo} · Treino de Inteligência`
                   : 'Escolha um adversário para exercitar a mente'}
               </p>
             </div>
@@ -196,7 +196,7 @@ export const ChessMinigameModal: React.FC<ChessMinigameModalProps> = ({
                   </span>
                   <span className="text-[#6F6B64]">·</span>
                   <span className="font-mono-num text-xs font-semibold text-[#A6A199]">
-                    ELO {opt.elo}
+                    Pontuação {opt.elo}
                   </span>
                 </div>
                 <div className="font-mono-num text-xs font-bold text-[#D4AF37] whitespace-nowrap">

@@ -4,7 +4,6 @@ import { Car, Clock, DoorOpen, KeyRound, ShieldAlert, X, Zap } from 'lucide-reac
 import { formatCurrency } from '../../game/engine';
 import {
   CAR_THEFT_TARGETS,
-  PETTY_CRIME_CONFIGS,
   computeCrimePayout,
   type CarTheftTarget,
 } from '../../game/minigames';

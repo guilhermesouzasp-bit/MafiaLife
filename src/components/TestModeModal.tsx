@@ -1800,7 +1800,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
               {
                 title: 'Cassino',
                 subtitle:
-                  'Dados, roleta e caça-níquel tridimensional fazem parte do cassino. Neste laboratório, o teste direto disponível sem alterar seu saldo real é o de dados.',
+                  'Dados e roleta tridimensionais e o caça-níquel bidimensional fazem parte do cassino. Neste laboratório, o teste direto disponível sem alterar seu saldo real é o de dados.',
                 games: [
                   { id: 'dice_bet', label: 'Dados do Cassino', desc: 'Escolha o número de 1 a 6' },
                 ],

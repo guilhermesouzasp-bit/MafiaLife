@@ -164,6 +164,38 @@ export const EXTORTION_PERSONALITIES: Record<ExtortionOwnerPersonality, Extortio
   },
 };
 
+const FEMININE_PERSONALITY_LABELS: Partial<Record<ExtortionOwnerPersonality, string>> = {
+  medroso: 'Medrosa',
+  pragmatico: 'Pragmática',
+  teimoso: 'Teimosa',
+  orgulhoso: 'Orgulhosa',
+};
+
+/** Rótulo da personalidade concordando com o gênero de quem é dono do comércio. */
+export function extortionPersonalityLabel(
+  personality: ExtortionOwnerPersonality,
+  ownerGender: 'M' | 'F'
+): string {
+  if (ownerGender === 'F' && FEMININE_PERSONALITY_LABELS[personality]) {
+    return FEMININE_PERSONALITY_LABELS[personality] as string;
+  }
+  return EXTORTION_PERSONALITIES[personality].label;
+}
+
+/** Descrição da personalidade concordando com o gênero de quem é dono do comércio. */
+export function extortionPersonalityDescription(
+  personality: ExtortionOwnerPersonality,
+  ownerGender: 'M' | 'F'
+): string {
+  const description = EXTORTION_PERSONALITIES[personality].description;
+  return ownerGender === 'F' ? description.replace(/proteção dele/g, 'proteção dela') : description;
+}
+
+/** Artigo e substantivo de quem é dono do comércio, concordando com o gênero. */
+export function extortionOwnerNoun(ownerGender: 'M' | 'F'): string {
+  return ownerGender === 'F' ? 'a dona' : 'o dono';
+}
+
 const PERSONALITY_WEIGHTS: Array<{ personality: ExtortionOwnerPersonality; weight: number }> = [
   { personality: 'medroso', weight: 24 },
   { personality: 'pragmatico', weight: 24 },
@@ -353,6 +385,22 @@ export const EXTORTION_PRESSURE_STEPS: ExtortionPressureStep[] = [
 export function getExtortionPressureStep(level: number): ExtortionPressureStep {
   const index = clamp(Math.round(level), 0, EXTORTION_PRESSURE_STEPS.length - 1);
   return EXTORTION_PRESSURE_STEPS[index];
+}
+
+/**
+ * Degrau de pressão com rótulo e descrição concordando com o gênero de quem
+ * é dono do comércio ("cumprimenta a dona", "Agressão à dona").
+ */
+export function extortionPressureStepForGender(
+  step: ExtortionPressureStep,
+  ownerGender: 'M' | 'F'
+): ExtortionPressureStep {
+  if (ownerGender !== 'F') return step;
+  return {
+    ...step,
+    label: step.label.replace(/ao dono/g, 'à dona'),
+    description: step.description.replace(/\bo dono\b/g, 'a dona'),
+  };
 }
 
 /**

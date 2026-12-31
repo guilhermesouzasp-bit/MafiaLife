@@ -46,18 +46,6 @@ export const EXCLUSIVE_GAME_MAPS: StateMapShape[] = [
   },
 ];
 
-export const STATE_MAP_SHAPES: Record<string, StateMapShape> = Object.fromEntries(
-  EXCLUSIVE_GAME_MAPS.map((m) => [m.key, m])
-);
-
-export function getRandomGameMap(_rng: () => number = Math.random): StateMapShape {
-  return EXCLUSIVE_GAME_MAPS[0];
-}
-
-export function getGameMapInfoByCity(_city?: string): StateMapShape {
-  return EXCLUSIVE_GAME_MAPS[0];
-}
-
 export function getStateMapShape(_city?: string, _country?: string): StateMapShape {
   return EXCLUSIVE_GAME_MAPS[0];
 }

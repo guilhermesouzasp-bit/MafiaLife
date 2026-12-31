@@ -12,7 +12,6 @@ import {
   Navigation,
   RotateCcw,
   Shield,
-  Swords,
   TrendingUp,
   X,
 } from 'lucide-react';

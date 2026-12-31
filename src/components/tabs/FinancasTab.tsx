@@ -855,7 +855,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                     <div>
                       <div className="font-semibold text-[#F4F1EA]">{d.creditor}</div>
                       <div className="text-[#A6A199] font-mono-num">
-                        Saldo: {formatCurrency(d.principal)} · {d.yearsLeft * 12} rodadas restantes
+                        Saldo: {formatCurrency(d.principal)} · {d.monthsLeft ?? d.yearsLeft * 12} rodadas restantes
                       </div>
                     </div>
                     <button

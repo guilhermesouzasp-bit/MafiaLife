@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Dumbbell, MousePointerClick, Trophy, X } from 'lucide-react';
+import { CheckCircle2, Dumbbell, MousePointerClick, Trophy } from 'lucide-react';
 import { DEFAULT_AVATAR } from '../../game/constants';
 import {
   BenchPressHitResult,

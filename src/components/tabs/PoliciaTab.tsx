@@ -195,7 +195,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
           <div className="flex items-center gap-2 rounded-lg border border-emerald-700/40 bg-[#101C16] px-3 py-2 text-[11px] text-emerald-200">
             <Scale className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <span className="break-words">
-              Fachada ativa ({state.character.job.title}): -{state.character.job.coverPower} suspeita/rodada
+              Fachada ativa ({state.character.job.title}): -{state.character.job.coverPower} suspeita por rodada
             </span>
           </div>
         )}
@@ -668,7 +668,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             </span>
             <div className="text-[11px] font-mono-num text-[#B5B0A8]">
               {monthlyPoliticalRelief > 0 && (
-                <span className="text-emerald-400">-{monthlyPoliticalRelief} Suspeita/rodada</span>
+                <span className="text-emerald-400">-{monthlyPoliticalRelief} Suspeita por rodada</span>
               )}
               {judgeTrialBonus > 0 && (
                 <span className="text-[#D4AF37]">

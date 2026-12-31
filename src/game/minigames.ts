@@ -931,18 +931,6 @@ export function summarizeTacticalStrike(
 // 6C) Caporegime — Comando de Equipe 2D (3 especialistas x 3 frentes)
 export type CrewSpecialty = 'forca' | 'furtividade' | 'logistica';
 
-export interface CrewSpecialistDef {
-  id: CrewSpecialty;
-  codename: string;
-  roleLabel: string;
-}
-
-export const CREW_SPECIALISTS: CrewSpecialistDef[] = [
-  { id: 'forca', codename: 'Bruto', roleLabel: 'Força & Choque' },
-  { id: 'furtividade', codename: 'Sombra', roleLabel: 'Furtividade' },
-  { id: 'logistica', codename: 'Operador', roleLabel: 'Logística & Carga' },
-];
-
 export interface CrewSectorTask {
   id: string;
   label: string;
@@ -1266,124 +1254,6 @@ export function getSafeDialProximity(current: number, target: number): number {
  */
 export function isSafeDialHit(current: number, target: number, tolerance = 0): boolean {
   return getSafeDialDistance(current, target) <= tolerance;
-}
-
-/* ============================================================================
- * MINI-GAME LEGADO DE FURTO EM PRIMEIRA PESSOA (somente modo de teste;
- * o crime jogável da chave 'furto' hoje é a Extorsão, ver extortion.ts)
- * ============================================================================ */
-
-export const PICKPOCKET_DURATION_SEC = 10;
-
-export type PickpocketNpcPhase = 'calm' | 'telegraph' | 'looking';
-
-export interface PickpocketOutcome {
-  success: boolean;
-  caughtByPolice: boolean;
-  progressPct: number;
-  awarenessPct: number;
-  payoutMultiplier: number;
-  suspicionMultiplier: number;
-  summaryText: string;
-}
-
-export function evaluatePickpocketStep(params: {
-  progress: number;
-  awareness: number;
-  pullVelocity: number; // 0..1 (0 = mão parada, 0.35..0.75 = puxada suave, >0.82 = brusco)
-  npcPhase: PickpocketNpcPhase;
-  dtSec: number;
-}): { nextProgress: number; nextAwareness: number; spiked: boolean } {
-  const { progress, awareness, pullVelocity, npcPhase, dtSec } = params;
-  const dt = Math.max(0.005, Math.min(0.1, dtSec));
-  const v = Math.max(0, Math.min(1.5, pullVelocity));
-  const isPulling = v > 0.04;
-
-  let nextProgress = progress;
-  let nextAwareness = awareness;
-  let spiked = false;
-
-  if (isPulling) {
-    // Puxar extrai a carteira proporcionalmente à velocidade
-    nextProgress = Math.min(100, progress + v * 36 * dt);
-    if (npcPhase === 'looking') {
-      // Puxar enquanto o NPC olha para trás dispara alerta imediato
-      nextAwareness = Math.min(100, awareness + (58 + v * 48) * dt);
-      spiked = true;
-    } else if (npcPhase === 'telegraph') {
-      // NPC começando a virar o rosto — alerta moderado se não frear
-      nextAwareness = Math.min(100, awareness + (20 + v * 18) * dt);
-      spiked = v > 0.65;
-    } else if (v > 0.85) {
-      // Puxada brusca demais balança o tecido da calça
-      nextAwareness = Math.min(100, awareness + (24 + (v - 0.85) * 40) * dt);
-      spiked = true;
-    } else {
-      // Puxada suave e firme quase não gera ruído
-      nextAwareness = Math.min(100, awareness + 3.5 * dt);
-    }
-  } else {
-    // Mão parada: carteira escorrega muito pouco e a suspeita do NPC arrefece
-    nextProgress = Math.max(0, progress - 2.5 * dt);
-    const coolRate = npcPhase === 'looking' ? 7 : 18;
-    nextAwareness = Math.max(0, awareness - coolRate * dt);
-  }
-
-  return {
-    nextProgress: Number(nextProgress.toFixed(2)),
-    nextAwareness: Number(nextAwareness.toFixed(2)),
-    spiked,
-  };
-}
-
-export function summarizePickpocketAttempt(params: {
-  progressPct: number;
-  awarenessPct: number;
-  timedOut: boolean;
-  spotted: boolean;
-}): PickpocketOutcome {
-  const progress = Math.max(0, Math.min(100, Math.round(params.progressPct)));
-  const awareness = Math.max(0, Math.min(100, Math.round(params.awarenessPct)));
-
-  if (params.spotted) {
-    return {
-      success: false,
-      caughtByPolice: true,
-      progressPct: progress,
-      awarenessPct: 100,
-      payoutMultiplier: 0,
-      suspicionMultiplier: 1.45,
-      summaryText: 'O alvo virou no momento exato, segurou seu braço e chamou a polícia!',
-    };
-  }
-
-  if (progress >= 100) {
-    const cleanSteal = awareness < 45;
-    return {
-      success: true,
-      caughtByPolice: false,
-      progressPct: 100,
-      awarenessPct: awareness,
-      payoutMultiplier: cleanSteal ? 1.45 : 1.15,
-      suspicionMultiplier: cleanSteal ? 0.6 : 0.9,
-      summaryText: cleanSteal
-        ? 'Mão leve de mestre! Você sacou a carteira do bolso sem o alvo notar nada.'
-        : 'Carteira retirada por um triz antes que o alvo percebesse o movimento.',
-    };
-  }
-
-  return {
-    success: false,
-    caughtByPolice: params.timedOut && awareness >= 55,
-    progressPct: progress,
-    awarenessPct: awareness,
-    payoutMultiplier: 0,
-    suspicionMultiplier: 1.15,
-    summaryText:
-      params.timedOut && awareness >= 55
-        ? 'O tempo acabou enquanto você ainda mexia no bolso — a vítima percebeu e chamou a patrulha!'
-        : 'O alvo atravessou a esquina antes de você concluir o saque.',
-  };
 }
 
 /* ============================================================================
@@ -2043,7 +1913,6 @@ export function computeCrimePayout(
  * Fraude Documental +1 · Roubo de Carros +2 · Desvio de Carga +3 ·
  * Extorsão +4 · Invasão a Cofre Privado +5. Os ganhos em dinheiro seguem
  * a mesma ordem crescente. */
-export const CRIME_REPUTATION_MAX = 5;
 
 export const PETTY_CRIME_CONFIGS: Record<
   PettyCrimeId,

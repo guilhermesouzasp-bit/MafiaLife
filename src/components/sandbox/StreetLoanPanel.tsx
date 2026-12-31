@@ -3,4 +3,4 @@
  * Este arquivo permanece apenas como registro da remoção; nenhum painel é
  * renderizado e nenhuma dívida de rua pode ser criada.
  */
-export const StreetLoanPanel = (): null => null;
+export {};

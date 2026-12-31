@@ -581,29 +581,6 @@ export function playSafeTumblerClick(): void {
   playTone(680, 0.11, { type: 'sine', volume: 0.055, delay: 0.05, endFreq: 880 });
 }
 
-/** Vault bolt sliding open when full combination is cracked */
-export function playSafeUnlock(): void {
-  playTone(220, 0.12, { type: 'triangle', volume: 0.065, endFreq: 165, filterFreq: 900 });
-  playTone(523.25, 0.14, { type: 'sine', volume: 0.055, delay: 0.09 });
-  playTone(659.25, 0.18, { type: 'sine', volume: 0.055, delay: 0.17 });
-  playTone(783.99, 0.25, { type: 'sine', volume: 0.05, delay: 0.25 });
-}
-
-/** Boxing punch impact sound (jab vs heavy cross/hook) */
-export function playBoxingPunch(heavy = false): void {
-  if (heavy) {
-    playTone(135, 0.14, { type: 'sawtooth', volume: 0.072, endFreq: 52, filterFreq: 520 });
-    playTone(260, 0.07, { type: 'triangle', volume: 0.05, endFreq: 95, filterFreq: 900 });
-  } else {
-    playTone(210, 0.075, { type: 'triangle', volume: 0.052, endFreq: 88, filterFreq: 850 });
-  }
-}
-
-/** Boxing glove guard block thud */
-export function playBoxingBlock(): void {
-  playTone(160, 0.06, { type: 'sine', volume: 0.045, endFreq: 110, filterFreq: 600 });
-}
-
 /** Sino de boxe: gravação real de sino de luta de verdade. */
 export function playBoxingBell(): void {
   playBoxingBellReal();

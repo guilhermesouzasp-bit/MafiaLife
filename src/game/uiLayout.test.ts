@@ -6,8 +6,8 @@ import { GAME_VERSION } from './constants';
 
 const read = (relative: string) => fs.readFileSync(path.join(process.cwd(), relative), 'utf8');
 
-test('versão exibida do jogo é 0.2', () => {
-  assert.equal(GAME_VERSION, '0.2');
+test('versão exibida do jogo é 0.3', () => {
+  assert.equal(GAME_VERSION, '0.3');
 });
 
 test('tela de morte: trajetória com cada informação em uma linha', () => {

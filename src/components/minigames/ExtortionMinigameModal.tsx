@@ -22,13 +22,16 @@ import {
   EXTORTION_MAX_DEMAND,
   EXTORTION_MIN_DEMAND,
   EXTORTION_DEMAND_STEP,
-  EXTORTION_PERSONALITIES,
   EXTORTION_PRESSURE_STEPS,
   ExtortionTarget,
   classifyExtortionDemand,
   clampExtortionDemand,
   createExtortionProtection,
   extortionAcceptanceChance,
+  extortionOwnerNoun,
+  extortionPersonalityDescription,
+  extortionPersonalityLabel,
+  extortionPressureStepForGender,
   extortionPoliceChance,
   generateExtortionTargets,
   getExtortionPressureStep,
@@ -49,7 +52,7 @@ export interface ExtortionOutcome {
   baseReward: number;
   /** Rótulo do crime para o histórico, usado como crimeLabelOverride. */
   crimeLabel: string;
-  /** Proteção recorrente firmada, presente somente quando o dono aceita. */
+  /** Proteção recorrente firmada, presente somente quando quem é dono aceita. */
   protection?: ExtortionProtection;
   summaryText: string;
 }
@@ -66,16 +69,18 @@ type ExtortionResultKind = 'accepted' | 'refused' | 'police' | 'gave_up';
 
 const AMOUNT_PRESETS = [1000, 2500, 5000, 7500, 10000];
 
-const REFUSAL_LINES: Record<string, string> = {
-  medroso: 'O dono treme, mas balança a cabeça: diz que não tem como pagar esse valor.',
-  pragmatico: 'O dono faz as contas de cabeça e responde que esse valor não fecha para o comércio.',
-  teimoso: 'O dono cruza os braços e diz que não vai pagar nada para ninguém.',
-  orgulhoso: 'O dono levanta o queixo e diz que não se curva para ameaça nenhuma.',
-  protegido_por_outra_familia:
-    'O dono avisa que já paga proteção para outra Família e que não pode trocar de lado.',
-  parente_de_policial:
-    'O dono avisa que tem parente na polícia e que não tem medo de chamar ajuda.',
-};
+function refusalLine(personality: string, ownerGender: 'M' | 'F'): string {
+  const dono = ownerGender === 'F' ? 'A dona' : 'O dono';
+  const lines: Record<string, string> = {
+    medroso: `${dono} treme, mas balança a cabeça: diz que não tem como pagar esse valor.`,
+    pragmatico: `${dono} faz as contas de cabeça e responde que esse valor não fecha para o comércio.`,
+    teimoso: `${dono} cruza os braços e diz que não vai pagar nada para ninguém.`,
+    orgulhoso: `${dono} levanta o queixo e diz que não se curva para ameaça nenhuma.`,
+    protegido_por_outra_familia: `${dono} avisa que já paga proteção para outra Família e que não pode trocar de lado.`,
+    parente_de_policial: `${dono} avisa que tem parente na polícia e que não tem medo de chamar ajuda.`,
+  };
+  return lines[personality] || lines.pragmatico;
+}
 
 function chanceLabel(chance: number): string {
   if (chance >= 0.7) return 'muito provável';
@@ -120,7 +125,7 @@ interface ExtortionOwnerSummaryProps {
 
 /**
  * Conjunto alinhado e centralizado usado nas três etapas: nome do comércio
- * destacado, foto do dono à esquerda e cada informação em sua linha, à
+ * destacado, foto de quem é dono à esquerda e cada informação em sua linha, à
  * direita da foto e centralizada.
  */
 const ExtortionOwnerSummary: React.FC<ExtortionOwnerSummaryProps> = ({
@@ -130,7 +135,7 @@ const ExtortionOwnerSummary: React.FC<ExtortionOwnerSummaryProps> = ({
   wealth,
   personalityDescription,
 }) => {
-  const personality = EXTORTION_PERSONALITIES[target.personality];
+  const personalityLabel = extortionPersonalityLabel(target.personality, target.ownerGender);
   return (
     <div className="w-full space-y-3 text-left" data-testid="extortion-owner-summary">
       <div className="space-y-0.5">
@@ -153,7 +158,7 @@ const ExtortionOwnerSummary: React.FC<ExtortionOwnerSummaryProps> = ({
           </p>
           <p className="text-xs text-[#9C978E] leading-tight">{target.ownerAge} anos</p>
           <p className="text-xs font-semibold text-amber-300/90 leading-tight break-words">
-            {personality.label}
+            {personalityLabel}
           </p>
         </div>
       </div>
@@ -270,7 +275,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
     }
     setLogLines((lines) => [
       ...lines,
-      `${step.label}: ${REFUSAL_LINES[selected.personality]}`,
+      `${extortionPressureStepForGender(step, selected.ownerGender).label}: ${refusalLine(selected.personality, selected.ownerGender)}`,
     ]);
     setNextPressureLevel(step.level + 1);
   };
@@ -282,7 +287,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
     }
     playUiClick();
     if (nextPressureLevel === 0 && logLines.length === 0) {
-      // Desistiu antes de abordar o dono: apenas abandona a operação.
+      // Desistiu antes de abordar quem é dono do comércio: apenas abandona a operação.
       onClose();
       return;
     }
@@ -315,7 +320,9 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
       : demandClass === 'pesado'
       ? 'text-amber-300'
       : 'text-red-400';
-  const nextStep = getExtortionPressureStep(nextPressureLevel);
+  const nextStep = selected
+    ? extortionPressureStepForGender(getExtortionPressureStep(nextPressureLevel), selected.ownerGender)
+    : getExtortionPressureStep(nextPressureLevel);
   const previewAcceptance = selected
     ? extortionAcceptanceChance({
         fear: Math.min(100, fear + nextStep.fearGain),
@@ -350,7 +357,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
           {stage !== 'choose' && (
             <p className="text-[11px] text-[#A6A199] leading-tight mt-0.5 break-words">
               {stage === 'negotiate'
-                ? 'Negociação com o dono do comércio'
+                ? `Negociação com ${extortionOwnerNoun(selected?.ownerGender ?? 'M')} do comércio`
                 : 'Resultado da extorsão'}
             </p>
           )}
@@ -412,9 +419,10 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                   avatar={avatars[selected.id]}
                   fear={fear}
                   wealth={wealth}
-                  personalityDescription={
-                    EXTORTION_PERSONALITIES[selected.personality].description
-                  }
+                  personalityDescription={extortionPersonalityDescription(
+                    selected.personality,
+                    selected.ownerGender
+                  )}
                 />
               </div>
 
@@ -464,7 +472,9 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                     O comércio sustenta cerca de {formatCurrency(sustainableMonthlyAmount(wealth))} por
                     rodada
                   </p>
-                  <p className="text-[#A6A199]">Se aceitar, o dono paga {formatCurrency(amount)} agora</p>
+                  <p className="text-[#A6A199]">
+                    Se aceitar, {extortionOwnerNoun(selected.ownerGender)} paga {formatCurrency(amount)} agora
+                  </p>
                   {tributeRate > 0 && (
                     <p className="text-[#A6A199]">
                       {formatCurrency(payout.netProfit)} líquidos depois do tributo da Família
@@ -490,7 +500,9 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
               {/* Escada de pressão */}
               <div className="space-y-2.5">
                 <div className="space-y-1.5">
-                  {EXTORTION_PRESSURE_STEPS.map((step) => (
+                  {EXTORTION_PRESSURE_STEPS.map((rawStep) => {
+                    const step = extortionPressureStepForGender(rawStep, selected.ownerGender);
+                    return (
                     <div
                       key={step.level}
                       className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs leading-tight ${
@@ -510,7 +522,8 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                           : 'Depois'}
                       </span>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
                 <div className="space-y-1.5 text-xs text-[#A6A199] leading-snug border-t border-white/8 pt-3">
                   <p>
@@ -606,7 +619,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                     <p>
                       A cada rodada, {selected.businessName} paga {formatCurrency(amount)} de proteção
                     </p>
-                    <p>Valor abusivo gera rancor no dono</p>
+                    <p>Valor abusivo gera rancor {selected.ownerGender === 'F' ? 'na dona' : 'no dono'}</p>
                     <p>Pode quebrar o comércio ou terminar em denúncia</p>
                   </div>
                 )}

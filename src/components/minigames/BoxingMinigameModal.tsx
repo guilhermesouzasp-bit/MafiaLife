@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Award, Flame, Shield, Swords, Trophy, X, Zap } from 'lucide-react';
+import { Award, Flame, Shield, Swords, Trophy, Zap } from 'lucide-react';
 import {
   BOXING_GUARD_COOLDOWN_MS,
   BOXING_GUARD_DRAIN_PER_SEC,

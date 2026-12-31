@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Hand, Sparkles, UtensilsCrossed, X } from 'lucide-react';
+import { CheckCircle2, Hand, Sparkles, UtensilsCrossed } from 'lucide-react';
 import {
   PRISON_CAFETERIA_TARGET_PLATES,
   summarizePrisonCafeteria,

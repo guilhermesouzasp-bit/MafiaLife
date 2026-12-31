@@ -36,7 +36,6 @@ import {
   formatCurrency,
   getEffectiveOrgLeader,
   getFatherOrgId,
-  getMafiaTributeRate,
   getAllOrgHierarchyByRank,
   getOrgReputation,
 } from '../../game/engine';
