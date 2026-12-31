@@ -1,4 +1,4 @@
-import { FEMALE_NAMES, LAST_NAMES, MALE_NAMES } from './constants';
+import { FEMALE_NAMES, LAST_NAMES, MAFIA_RANKS, MALE_NAMES, RANK_REQUIREMENTS } from './constants';
 import { sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from './timelineFormat';
 import {
   FamilyDiplomacyTreaty,
@@ -16,6 +16,18 @@ import {
 
 function clamp(val: number, min = 0, max = 100): number {
   return Math.max(min, Math.min(max, Math.round(val)));
+}
+
+/** Mesmo teto do engine: reputação não acumula além do requisito da próxima promoção. */
+function gainReputationCapped(state: GameState, delta: number): void {
+  const attr = state.character.attributes;
+  let cap = 50;
+  if (state.membership) {
+    const nextRank = MAFIA_RANKS[MAFIA_RANKS.indexOf(state.membership.rank) + 1];
+    cap = nextRank ? RANK_REQUIREMENTS[nextRank].minReputacao : 100;
+  }
+  attr.reputacao = clamp(Math.min(attr.reputacao + delta, Math.max(attr.reputacao, cap)));
+  attr.lealdade = attr.reputacao;
 }
 
 function fmtMoney(amount: number): string {
@@ -543,7 +555,7 @@ export function performMoleAction(
   if (action.type === 'expel_suspect') {
     if (isActual) {
       sb.mole.resolvedCount += 1;
-      state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 6);
+      gainReputationCapped(state, 6);
       state.character.attributes.lealdade = clamp(state.character.attributes.lealdade + 5);
       state.police.suspicion = clamp(state.police.suspicion - 10);
       pushTimeline(
@@ -578,7 +590,7 @@ export function performMoleAction(
   state.careerStats.crimesCommitted += 1;
   if (isActual) {
     sb.mole.resolvedCount += 1;
-    state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 10);
+    gainReputationCapped(state, 10);
     state.police.suspicion = clamp(state.police.suspicion - 8 + (rng() < 0.3 ? 12 : 0));
     pushTimeline(
       state,
@@ -834,7 +846,7 @@ export function performStreetGangAction(
       lastOpRound: 0,
       foundedRound: sb.roundNumber,
     };
-    state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 6);
+    gainReputationCapped(state, 6);
     pushTimeline(
       state,
       'crime',
@@ -896,7 +908,7 @@ export function performStreetGangAction(
     const gain = Math.round(getStreetGangMonthlyIncome(gang) * (0.9 + rng() * 0.7));
     state.finances.cash += gain;
     gang.clout = clamp(gang.clout + 6);
-    state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 3);
+    gainReputationCapped(state, 3);
     state.police.suspicion = clamp(state.police.suspicion + 6);
     state.careerStats.crimesCommitted += 1;
     pushTimeline(
@@ -930,7 +942,7 @@ export function performStreetGangAction(
     return { nextState: prevState, success: false, message: `Evolução custa ${fmtMoney(upgradeCost)}.` };
   }
   gang.tier = (gang.tier + 1) as 2 | 3;
-  state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 8);
+  gainReputationCapped(state, 8);
   const label = getStreetGangTierLabel(gang.tier);
   pushTimeline(
     state,
@@ -1022,7 +1034,7 @@ export function performDiplomacyAction(
     };
     myOrg.relations[targetOrg.id] = clamp(rel + 25, -100, 100);
     targetOrg.relations[myOrg.id] = myOrg.relations[targetOrg.id];
-    state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 5);
+    gainReputationCapped(state, 5);
     pushTimeline(
       state,
       'organizacao',
@@ -1048,7 +1060,7 @@ export function performDiplomacyAction(
   const hitDamage = Math.round(6 + rng() * 8);
   targetOrg.power = Math.max(10, targetOrg.power - hitDamage);
   myOrg.power = Math.min(100, myOrg.power + Math.round(hitDamage * 0.5));
-  state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 7);
+  gainReputationCapped(state, 7);
   state.police.suspicion = clamp(state.police.suspicion + 10);
   pushTimeline(
     state,

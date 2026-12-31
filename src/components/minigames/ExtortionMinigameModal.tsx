@@ -158,7 +158,7 @@ const ExtortionOwnerSummary: React.FC<{
           {target.businessName}
         </p>
         <p className="text-[11px] text-[#9C978E] leading-tight break-words">
-          {target.businessType} · {target.ownerName} · {target.ownerAge} anos
+          {target.businessType} · {target.ownerName}
         </p>
         <p className="text-[11px] font-semibold text-amber-300/90 leading-tight break-words">
           {extortionPersonalityLabel(target.personality, target.ownerGender)}
@@ -210,6 +210,8 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
   const [resentment, setResentment] = useState(0);
   const [wealth, setWealth] = useState(0);
   const [approaches, setApproaches] = useState(0);
+  // Opções da negociação são de uso único: clicou, desativa na hora.
+  const [usedPressureLevels, setUsedPressureLevels] = useState<number[]>([]);
   const [lastSuspicionMultiplier, setLastSuspicionMultiplier] = useState(
     EXTORTION_PRESSURE_STEPS[0].suspicionMultiplier
   );
@@ -266,6 +268,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
     setWealth(target.wealth);
     setAmount(openingAmount);
     setApproaches(0);
+    setUsedPressureLevels([]);
     setPlayerLine('');
     setOwnerLine('');
     setStage('amount');
@@ -289,6 +292,8 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
 
   const handlePressure = (pressureLevel: number) => {
     if (!selected || stage !== 'negotiate' || isTyping) return;
+    if (usedPressureLevels.includes(pressureLevel)) return;
+    setUsedPressureLevels((levels) => [...levels, pressureLevel]);
     const step = getExtortionPressureStep(pressureLevel);
     playUiClick();
     setPlayerLine(extortionPlayerChoiceLine(step.level, selected.ownerGender, formatCurrency(amount)));
@@ -604,9 +609,9 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                       o botão ao lado mantém o nome original. */}
                   <div className="grid grid-cols-2 gap-2">
                     {pendingManageOperation === 'decrease' ? (
-                      <div data-testid="extortion-manage-decrease-split" className="grid grid-cols-2 overflow-hidden rounded-xl border border-white/12 bg-[#17171E]">
-                        <button type="button" data-testid="extortion-manage-cancel-adjustment-btn" onClick={() => { playUiClick(); setPendingManageOperation(null); }} className="btn-tactile min-h-[44px] border-r border-white/12 text-[11px] font-bold text-[#F4F1EA] cursor-pointer px-1 py-2 whitespace-nowrap">Cancelar</button>
-                        <button type="button" data-testid="extortion-manage-apply-adjustment-btn" onClick={() => handleManage('decrease')} className="btn-tactile min-h-[44px] bg-emerald-600/20 text-[11px] font-bold text-emerald-300 cursor-pointer px-1 py-2 whitespace-nowrap">Aplicar</button>
+                      <div data-testid="extortion-manage-decrease-split" className="grid grid-cols-2 overflow-hidden rounded-xl border border-white/15 bg-[#17171E]">
+                        <button type="button" data-testid="extortion-manage-cancel-adjustment-btn" onClick={() => { playUiClick(); setPendingManageOperation(null); }} className="btn-tactile min-h-[44px] border-r border-white/15 bg-red-600/30 hover:bg-red-600/45 text-[11px] font-bold text-red-100 cursor-pointer px-1 py-2 whitespace-nowrap">Cancelar</button>
+                        <button type="button" data-testid="extortion-manage-apply-adjustment-btn" onClick={() => handleManage('decrease')} className="btn-tactile min-h-[44px] bg-emerald-600/35 hover:bg-emerald-600/50 text-[11px] font-bold text-emerald-100 cursor-pointer px-1 py-2 whitespace-nowrap">Aplicar</button>
                       </div>
                     ) : (
                       <button type="button" data-testid="extortion-manage-decrease-btn" disabled={managedProtection.monthlyAmount <= EXTORTION_MIN_DEMAND || pendingManageOperation === 'increase'} onClick={() => { playUiClick(); setPendingManageOperation('decrease'); }} className="btn-tactile min-h-[44px] w-full rounded-xl border border-white/12 bg-[#17171E] hover:border-emerald-400/60 text-xs font-bold text-[#F4F1EA] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors px-1.5 py-2 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed">
@@ -614,9 +619,9 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                       </button>
                     )}
                     {pendingManageOperation === 'increase' ? (
-                      <div data-testid="extortion-manage-increase-split" className="grid grid-cols-2 overflow-hidden rounded-xl border border-emerald-500/50 bg-emerald-600/20">
-                        <button type="button" data-testid="extortion-manage-cancel-adjustment-btn" onClick={() => { playUiClick(); setPendingManageOperation(null); }} className="btn-tactile min-h-[44px] border-r border-emerald-500/40 text-[11px] font-bold text-[#F4F1EA] cursor-pointer px-1 py-2 whitespace-nowrap">Cancelar</button>
-                        <button type="button" data-testid="extortion-manage-apply-adjustment-btn" onClick={() => handleManage('increase')} className="btn-tactile min-h-[44px] text-[11px] font-bold text-emerald-300 cursor-pointer px-1 py-2 whitespace-nowrap">Aplicar</button>
+                      <div data-testid="extortion-manage-increase-split" className="grid grid-cols-2 overflow-hidden rounded-xl border border-white/15 bg-[#17171E]">
+                        <button type="button" data-testid="extortion-manage-cancel-adjustment-btn" onClick={() => { playUiClick(); setPendingManageOperation(null); }} className="btn-tactile min-h-[44px] border-r border-white/15 bg-red-600/30 hover:bg-red-600/45 text-[11px] font-bold text-red-100 cursor-pointer px-1 py-2 whitespace-nowrap">Cancelar</button>
+                        <button type="button" data-testid="extortion-manage-apply-adjustment-btn" onClick={() => handleManage('increase')} className="btn-tactile min-h-[44px] bg-emerald-600/35 hover:bg-emerald-600/50 text-[11px] font-bold text-emerald-100 cursor-pointer px-1 py-2 whitespace-nowrap">Aplicar</button>
                       </div>
                     ) : (
                       <button type="button" data-testid="extortion-manage-increase-btn" disabled={managedProtection.monthlyAmount >= EXTORTION_MAX_DEMAND || pendingManageOperation === 'decrease'} onClick={() => { playUiClick(); setPendingManageOperation('increase'); }} className="btn-tactile min-h-[44px] w-full rounded-xl border border-emerald-500/50 bg-emerald-600/20 hover:bg-emerald-600/30 text-xs font-bold text-emerald-300 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors px-1.5 py-2 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed">
@@ -728,12 +733,14 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                     const police = extortionPoliceChance({
                       personality: selected.personality, pressureLevel: step.level,
                     });
+                    const alreadyUsed = usedPressureLevels.includes(step.level);
                     return (
                       <button key={step.level} type="button"
                         data-testid={`extortion-pressure-btn-${step.level}`}
-                        disabled={isTyping}
+                        data-used={alreadyUsed ? 'true' : 'false'}
+                        disabled={isTyping || alreadyUsed}
                         onClick={() => handlePressure(step.level)}
-                        className="btn-tactile w-full min-h-[44px] rounded-xl border border-white/12 bg-[#17171E] hover:border-[#D4AF37]/65 text-left cursor-pointer transition-colors px-2.5 py-2 disabled:opacity-45 disabled:cursor-not-allowed">
+                        className={`btn-tactile w-full min-h-[44px] rounded-xl border border-white/12 bg-[#17171E] hover:border-[#D4AF37]/65 text-left cursor-pointer transition-colors px-2.5 py-2 disabled:cursor-not-allowed ${alreadyUsed ? 'opacity-40 saturate-50' : 'disabled:opacity-45'}`}>
                         <span className="flex items-center gap-2 text-[13px] font-bold text-[#F4F1EA]">
                           {step.level === 0 ? (
                             <MessageCircle className="w-4 h-4 shrink-0 text-[#D4AF37]" />
@@ -745,6 +752,9 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                             <Flame className="w-4 h-4 shrink-0 text-red-400" />
                           )}
                           {step.label}
+                          {alreadyUsed && (
+                            <span className="ml-auto shrink-0 text-[10px] font-bold text-red-300 whitespace-nowrap">Já usada</span>
+                          )}
                         </span>
                         <span className="block mt-0.5 text-[10px] text-[#A6A199] leading-tight break-words">
                           {extortionPlayerChoiceLine(step.level, selected.ownerGender, formatCurrency(amount))}

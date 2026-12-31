@@ -865,7 +865,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
     events.push(
       {
         id: `proc_tpl_bebe_blocos__${stamp}`,
-        title: `Curiosidade no Berço (${age} ${age === 1 ? 'ano' : 'anos'})`,
+        title: 'Curiosidade no Berço',
         category: 'vida',
         narrative: `Você está em casa, sobre o tapete da sala de estar, sob o olhar atento de ${parentName}, quando encontra blocos de madeira coloridos e um chaveiro antigo.`,
         choices: [
@@ -1420,7 +1420,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
             {
               id: 'jurar_honrar_sangue',
               label: 'Dizer que vai honrar a família quando chegar a sua vez',
-              outcomeText: `${formatRelativeName(father)} apoiou a mão no seu ombro com firmeza e disse que, quando você completar 18 anos, saberá escolher o próprio caminho com maturidade.`,
+              outcomeText: `${formatRelativeName(father)} apoiou a mão no seu ombro com firmeza e disse que, quando você atingir a maioridade, saberá escolher o próprio caminho com maturidade.`,
               effects: {
                 lealdade: 5,
                 reputacao: 3,
@@ -1633,7 +1633,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
             {
               id: 'pedir_vida_civil_pai',
               label: 'Conversar com seu pai e dizer que pensa em fazer faculdade',
-              outcomeText: `${formatRelativeName(father)} ficou em silêncio por alguns segundos antes de responder: "Aos 18 anos a escolha será sua. Apenas nunca se esqueça de onde você veio."`,
+              outcomeText: `${formatRelativeName(father)} ficou em silêncio por alguns segundos antes de responder: "Na maioridade a escolha será sua. Apenas nunca se esqueça de onde você veio."`,
               effects: {
                 inteligencia: 5,
                 relationshipDelta: 3,

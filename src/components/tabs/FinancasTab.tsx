@@ -202,7 +202,7 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
           Menu Financeiro Bloqueado
         </h2>
         <p className="text-sm text-[#A6A199] max-w-md mx-auto leading-relaxed">
-          Conta bancária, empréstimos e investimentos são liberados somente a partir dos 18 anos de idade.
+          Conta bancária, empréstimos e investimentos são liberados somente na maioridade.
         </p>
       </div>
     );
@@ -399,14 +399,14 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
         const lastSummary = finances.lastMonthlySummary ?? null;
         const history = Array.isArray(finances.monthlyHistory) ? finances.monthlyHistory : [];
         const totalInvestments = finances.investments.reduce((s, inv) => s + inv.currentValue, 0);
-        const totalProperties = finances.properties.reduce((s, p) => s + p.value, 0);
-        const totalVehicles = finances.vehicles.reduce((s, v) => s + v.value, 0);
+        const totalProperties = finances.properties.reduce((s, p) => s + (p.rentedFromStore ? 0 : p.value), 0);
+        const totalVehicles = finances.vehicles.reduce((s, v) => s + (v.rentedFromStore ? 0 : v.value), 0);
         const totalBusinesses = state.businesses.reduce((s, b) => s + b.value, 0);
         const totalAssetsValue = totalInvestments + totalProperties + totalVehicles + totalBusinesses;
         const estPassiveMonthly = Math.round(
           finances.properties
             .filter((p) => p.forRent)
-            .reduce((s, p) => s + (p.annualRentIncome || 0) / 12, 0) +
+            .reduce((s, p) => s + Math.round(p.value * 0.05), 0) +
             finances.investments.reduce((s, inv) => s + (inv.currentValue * inv.annualYieldRate) / 12, 0) +
             (Math.max(0, finances.bankBalance) * 0.03) / 12
         );

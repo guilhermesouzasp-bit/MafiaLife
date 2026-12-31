@@ -119,16 +119,16 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ 
 
 function renderFeedbackText(text: string): React.ReactNode {
   const pattern =
-    /([+-]\s*\$\s*[\d.]+(?:,\d+)?|[+-]\d+\s+Reputação|\bReputação\s*[+-]\d+|[+-]\d+\s+(?:Saúde|Felicidade|Inteligência|Força|Carisma|Respeito|Confiança)|(?:perdeu|perdidos?|gastou|pagou|custou|multa de|prejuízo de)\s+\$\s*[\d.]+(?:,\d+)?|(?:ganhou|recebeu|lucrou|embolsou|prêmio de|recompensa de)\s+\$\s*[\d.]+(?:,\d+)?)/gi;
+    /([+-]\s*\$\s*[\d.]+(?:,\d+)?|[+-]\d+\s+Reputação|\bReputação\s*[+-]\d+|[+-]\d+\s+(?:Saúde|Felicidade|Inteligência|Força|Carisma|Respeito|Confiança|Relação)|\b(?:Saúde|Felicidade|Inteligência|Força|Carisma|Respeito|Confiança|Relação)\s*[+-]\d+|(?:perdeu|perdidos?|gastou|pagou|custou|multa de|prejuízo de|custo de|despesa de)\s+\$\s*[\d.]+(?:,\d+)?|(?:ganhou|recebeu|lucrou|embolsou|prêmio de|recompensa de|vendido por|vendeu por|rendeu|lucro de)\s+\$\s*[\d.]+(?:,\d+)?)/gi;
   const parts = text.split(pattern).filter((part) => part !== undefined && part !== '');
   return parts.map((part, idx) => {
     const lower = part.toLowerCase();
     const isReputationGain =
       /reputação/.test(lower) && (part.includes('+') || /ganhou|recebeu/.test(lower));
     const isLoss =
-      part.trim().startsWith('-') || /perdeu|perdid|gastou|pagou|custou|multa|prejuízo/.test(lower);
+      part.trim().startsWith('-') || /-\d/.test(part) || /perdeu|perdid|gastou|pagou|custou|multa|prejuízo|custo|despesa/.test(lower);
     const isGain =
-      part.trim().startsWith('+') || /ganhou|recebeu|lucrou|embolsou|prêmio|recompensa/.test(lower);
+      part.trim().startsWith('+') || /\+\d/.test(part) || /ganhou|recebeu|lucrou|embolsou|prêmio|recompensa|vendido|vendeu|rendeu|lucro/.test(lower);
     if (!isReputationGain && !isLoss && !isGain) return <React.Fragment key={idx}>{part}</React.Fragment>;
     return (
       <span
@@ -139,6 +139,24 @@ function renderFeedbackText(text: string): React.ReactNode {
       </span>
     );
   });
+}
+
+/** Última frase da conversa com relação/confiança, para o card temporário padrão. */
+function buildConversationNoticeText(
+  closingLine: string,
+  relationDelta: number,
+  trustDelta: number,
+  prefix?: string
+): string {
+  const deltas: string[] = [];
+  if (relationDelta !== 0) {
+    deltas.push(`${relationDelta > 0 ? '+' : ''}${relationDelta} Relação`);
+  }
+  if (trustDelta !== 0) {
+    deltas.push(`${trustDelta > 0 ? '+' : ''}${trustDelta} Confiança`);
+  }
+  const deltaText = deltas.length > 0 ? deltas.join(' · ') : 'Relação e confiança sem mudança';
+  return `${prefix ? `${prefix} ` : ''}“${closingLine}” ${deltaText}`;
 }
 
 const PRISON_LOCKED_TABS: ReadonlySet<NavTab> = new Set([
@@ -182,6 +200,7 @@ export default function App() {
     text: string;
     ok: boolean;
     actor?: NoticeActor;
+    aboveModal?: boolean;
   } | null>(null);
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -363,17 +382,20 @@ export default function App() {
     pendingEventBoxingChoice,
   ]);
 
-  const showNotice = useCallback((text: string, ok = true, actor?: NoticeActor) => {
-    setFeedback({ id: Date.now(), text, ok, actor });
-  }, []);
+  const showNotice = useCallback(
+    (text: string, ok = true, actor?: NoticeActor, aboveModal = false) => {
+      setFeedback({ id: Date.now(), text, ok, actor, aboveModal });
+    },
+    []
+  );
 
   const notifyForResult = useCallback(
-    (nextState: GameState, text: string, ok = true, actor?: NoticeActor) => {
+    (nextState: GameState, text: string, ok = true, actor?: NoticeActor, aboveModal = false) => {
       if (!nextState.character.alive || nextState.pendingEvent) {
         setFeedback(null);
         return;
       }
-      showNotice(text, ok, actor);
+      showNotice(text, ok, actor, aboveModal);
     },
     [showNotice]
   );
@@ -548,15 +570,6 @@ export default function App() {
     setFeedback(null);
     setPlusBurstKey((k) => k + 1);
     const fromRound = gameState.roundNumber ?? gameState.sandbox?.roundNumber ?? Math.max(1, (gameState.fortnightsElapsed || 0) + 1);
-    const previousProtections = new Map(
-      (gameState.extortionProtections ?? []).map((protection) => [
-        protection.id,
-        {
-          broken: Boolean(protection.broken),
-          overdueRounds: protection.overdueRounds ?? 0,
-        },
-      ])
-    );
     const { nextState } = advanceOneMonth(gameState);
     const toRound = nextState.roundNumber ?? nextState.sandbox?.roundNumber ?? fromRound + 1;
     setCalendarTransition({
@@ -601,23 +614,9 @@ export default function App() {
         playEventPopup();
       }
     } else {
-      // Comércio que quebrou ou não pagou a proteção na rodada: só a
-      // notificação na Vida, sem tela de resultado.
-      const unpaidNotices = (nextState.extortionProtections ?? [])
-        .flatMap((protection) => {
-          const previous = previousProtections.get(protection.id);
-          if (!previous) return [];
-          if (protection.broken && !previous.broken) {
-            return [`${protection.businessName} parou de pagar proteção.`];
-          }
-          if ((protection.overdueRounds ?? 0) > previous.overdueRounds) {
-            return [`${protection.businessName} não pagou a proteção nesta rodada.`];
-          }
-          return [];
-        });
-      if (unpaidNotices.length > 0 && !nextState.pendingTrialCutscene) {
-        showNotice(unpaidNotices.join(' '), false);
-      }
+      // Comércio que não pagou a proteção: sem notificação temporária.
+      // O atraso vira status permanente acima dos atributos na Vida
+      // enquanto durar (VidaTab), além do registro na linha do tempo.
       if (diff.agedUp) {
         playBirthdayFanfare();
       } else {
@@ -1060,7 +1059,32 @@ export default function App() {
                       };
                     }
                   }
-                  notifyForResult(res.nextState, res.message, res.success, actor);
+                  const conversation =
+                    'conversation' in act ? act.conversation : undefined;
+                  if (conversation && res.success) {
+                    // Fim de conversa: última frase + relação/confiança no
+                    // card temporário padrão (com barrinha), não na ficha.
+                    const prefix =
+                      act.type === 'date_new' && actor
+                        ? `Você começou a namorar ${actor.name}.`
+                        : act.type === 'make_friend' && actor
+                          ? `Você fez amizade com ${actor.name}.`
+                          : undefined;
+                    notifyForResult(
+                      res.nextState,
+                      buildConversationNoticeText(
+                        conversation.closingLine,
+                        res.feedback?.relationDelta ?? conversation.relationDelta,
+                        res.feedback?.trustDelta ?? conversation.trustDelta,
+                        prefix
+                      ),
+                      conversation.relationDelta + conversation.trustDelta >= 0,
+                      actor,
+                      true
+                    );
+                  } else {
+                    notifyForResult(res.nextState, res.message, res.success, actor);
+                  }
                   return {
                     success: res.success,
                     message: res.message,
@@ -1186,7 +1210,21 @@ export default function App() {
                   const actor = rel
                     ? { name: rel.name, avatar: rel.avatar, gender: rel.gender, age: rel.age, alive: rel.alive }
                     : undefined;
-                  notifyForResult(res.nextState, res.message, res.success, actor);
+                  if (act.conversation && res.success) {
+                    notifyForResult(
+                      res.nextState,
+                      buildConversationNoticeText(
+                        act.conversation.closingLine,
+                        res.feedback?.relationDelta ?? act.conversation.relationDelta,
+                        res.feedback?.trustDelta ?? act.conversation.trustDelta
+                      ),
+                      act.conversation.relationDelta + act.conversation.trustDelta >= 0,
+                      actor,
+                      true
+                    );
+                  } else {
+                    notifyForResult(res.nextState, res.message, res.success, actor);
+                  }
                   return { success: res.success, message: res.message, feedback: res.feedback };
                 }}
               />
@@ -1430,7 +1468,7 @@ export default function App() {
           !pendingEventKillChoice &&
           !pendingEventBoxingChoice &&
           Boolean(gameState?.character.alive) && (
-          <div className="pointer-events-none fixed top-[calc(env(safe-area-inset-top,0px)+72px)] left-1/2 -translate-x-1/2 w-full max-w-[520px] px-3 pt-1 z-[70] flex justify-center">
+          <div className={`pointer-events-none fixed top-[calc(env(safe-area-inset-top,0px)+72px)] left-1/2 -translate-x-1/2 w-full max-w-[520px] px-3 pt-1 flex justify-center ${feedback.aboveModal ? 'z-[120]' : 'z-[70]'}`}>
             <div
               key={feedback.id}
               role={feedback.ok ? 'status' : 'alert'}
@@ -1753,7 +1791,7 @@ export default function App() {
                         isPrisonLocked
                           ? 'Indisponível enquanto cumpre pena'
                           : isFinanceLocked
-                          ? 'Disponível a partir dos 18 anos'
+                          ? 'Disponível na maioridade'
                           : undefined
                       }
                       onClick={() => handleSelectTab(item.id)}
@@ -1778,7 +1816,7 @@ export default function App() {
                         <span className="leading-tight break-words">{item.label}</span>
                       </span>
                       {isFinanceLocked && !isPrisonLocked && (
-                        <span className="text-[10px] font-mono-num text-[#8E8A82] shrink-0">18 anos</span>
+                        <span className="text-[10px] font-mono-num text-[#8E8A82] shrink-0">Maioridade</span>
                       )}
                       {!isFinanceLocked && !isPrisonLocked && hasAlert && (
                         <span className="text-[10px] font-mono-num font-bold text-[#F3D878] shrink-0">!</span>

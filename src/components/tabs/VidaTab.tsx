@@ -23,12 +23,19 @@ import {
   SlidersHorizontal,
   Smile,
   Sparkles,
+  Store,
   Swords,
   Wallet,
 } from 'lucide-react';
 import { getMedicalSpecialist } from '../../game/constants';
 import { ensureHealthState } from '../../game/engine';
-import { parseTimelineValues, sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from '../../game/timelineFormat';
+import {
+  parseTimelineValues,
+  sanitizeTimelineImpact,
+  splitTimelineTextByValue,
+  stripAttributeLossesFromTimeline,
+  stripCharacterAgeFromText,
+} from '../../game/timelineFormat';
 import { playUiClick } from '../../game/sound';
 import { AttributeDeltaMap, computeLifeStageMeta } from '../../game/uiDeltas';
 import { GameState, NavTab, TimelineCategory, TimelineEntry } from '../../game/types';
@@ -187,6 +194,11 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
   const activeIllness = healthState.activeIllness;
   const illnessDoctor = activeIllness ? getMedicalSpecialist(activeIllness.specialty) : null;
   const visibleAttrConfig = ATTR_CONFIG.filter((item) => !item.adultOnly || isAdult);
+  // Comércio que não pagou a proteção: status permanente acima dos
+  // atributos enquanto o atraso durar, sem notificação temporária.
+  const unpaidProtections = (state.extortionProtections ?? []).filter(
+    (protection) => !protection.broken && (protection.overdueRounds ?? 0) > 0
+  );
 
   const activeFilter = TIMELINE_FILTERS[filterIndex] || TIMELINE_FILTERS[0];
   const isAllActive = activeFilter.id === 'todos';
@@ -233,12 +245,12 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
   };
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-2.5">
       <div className="space-y-3">
       {/* Urgent Alerts (active illness / urgent alert / sandbox alerts) */}
       {(() => {
         const roundNum = state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1);
-        const showBox = activeIllness || meta.urgentAlert;
+        const showBox = activeIllness || meta.urgentAlert || unpaidProtections.length > 0;
         if (!showBox) return null;
         return (
           <section
@@ -273,6 +285,29 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                 <ChevronRight className="w-4 h-4 shrink-0 text-lime-300" />
               </button>
             )}
+
+            {unpaidProtections.map((protection) => (
+              <button
+                key={protection.id}
+                type="button"
+                data-testid={`vida-unpaid-protection-${protection.id}`}
+                onClick={() => onNavigateTab?.('atividades')}
+                className="btn-tactile w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-red-500/45 bg-red-950/35 hover:bg-red-950/55 text-left text-xs text-red-100 cursor-pointer"
+              >
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                  <Store className="w-3.5 h-3.5 shrink-0 text-red-400" />
+                  <span className="font-semibold shrink-0">
+                    {protection.businessName} não pagou a proteção
+                  </span>
+                  <span className="text-white/30 shrink-0">·</span>
+                  <span className="break-words opacity-85">
+                    Pagamento em atraso · {protection.overdueRounds}{' '}
+                    {protection.overdueRounds === 1 ? 'rodada' : 'rodadas'} em atraso
+                  </span>
+                </span>
+                <ChevronRight className="w-4 h-4 shrink-0 opacity-80" />
+              </button>
+            ))}
 
             {meta.urgentAlert && (
               <button
@@ -408,7 +443,7 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
       </div>
 
       {/* Upgraded Chronological Timeline with Visual Thread */}
-      <section className="noir-surface rounded-2xl border border-white/10 p-3.5 sm:p-5 space-y-3 min-w-0">
+      <section className="noir-surface rounded-2xl border border-white/10 p-3 sm:p-4 space-y-2.5 min-w-0">
         <div className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2 min-w-0">
           <div className="flex items-center gap-1 sm:gap-2 min-w-0">
             <Calendar className="w-4 h-4 text-[#D4AF37] shrink-0" />
@@ -461,7 +496,7 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
         <div
           ref={timelineScrollRef}
           data-testid="timeline-list"
-          className="max-h-[420px] sm:max-h-[480px] overflow-y-auto pr-1 space-y-0.5"
+          className="max-h-[16.5rem] sm:max-h-[17.5rem] overflow-y-auto overscroll-contain pr-1 space-y-0.5"
         >
           {filteredTimeline.length === 0 ? (
             <p className="text-xs sm:text-sm text-[#8E8A82] py-6 text-center">
@@ -484,7 +519,7 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
               return (
                 <div
                   key={entry.id}
-                  className={`relative flex items-start gap-2.5 sm:gap-3.5 py-2.5 sm:py-3 rounded-xl px-2 -mx-1 transition-colors ${
+                  className={`relative flex items-start gap-2.5 sm:gap-3.5 py-2 sm:py-2.5 rounded-xl px-2 -mx-1 transition-colors ${
                     isLatest ? 'animate-timeline-in bg-white/[0.03]' : 'hover:bg-white/[0.02]'
                   }`}
                 >
@@ -514,7 +549,7 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                   <div className="flex-1 min-w-0 space-y-0.5 pt-0.5">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA]">
-                        {entry.title}
+                        {stripCharacterAgeFromText(entry.title)}
                       </span>
                       {cleanImpact && (
                         <span className="font-mono-num text-[11px] sm:text-xs shrink-0 font-semibold">
@@ -522,13 +557,17 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                             <span
                               key={partIdx}
                               className={
-                                part.trim().startsWith('-')
+                                /suspeita/i.test(part)
+                                  ? part.trim().startsWith('-') || /-\d/.test(part)
+                                    ? 'text-emerald-400'
+                                    : 'text-red-400'
+                                  : part.trim().startsWith('-') || /Reputação\s*-\d/i.test(part)
                                   ? 'text-red-400'
-                                  : /Reputação/i.test(part) && part.trim().startsWith('+')
+                                  : /Reputação/i.test(part) && (part.trim().startsWith('+') || /\+\d/.test(part))
                                   ? 'text-[#D4AF37]'
                                   : part.trim().startsWith('+')
                                   ? 'text-emerald-400'
-                                  : 'text-[#D4AF37]'
+                                  : 'text-[#C9C4BC]'
                               }
                             >
                               {part}
@@ -540,7 +579,24 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                     </div>
                     {cleanDescription && (
                       <p className="text-xs text-[#B8B3AB] leading-snug sm:leading-relaxed">
-                        {cleanDescription}
+                        {splitTimelineTextByValue(cleanDescription).map((part, partIdx) =>
+                          part.tone ? (
+                            <span
+                              key={partIdx}
+                              className={`font-semibold ${
+                                part.tone === 'loss'
+                                  ? 'text-red-400'
+                                  : part.tone === 'reputation'
+                                  ? 'text-[#D4AF37]'
+                                  : 'text-emerald-400'
+                              }`}
+                            >
+                              {part.text}
+                            </span>
+                          ) : (
+                            <span key={partIdx}>{part.text}</span>
+                          )
+                        )}
                       </p>
                     )}
                     {timelineValues.length > 0 && (

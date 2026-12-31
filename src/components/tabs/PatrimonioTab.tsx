@@ -42,8 +42,8 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
   const imprisoned = police.imprisoned;
   const garageStats = getTotalGarageStats(state);
 
-  const propertiesTotal = finances.properties.reduce((sum, p) => sum + p.value, 0);
-  const vehiclesTotal = finances.vehicles.reduce((sum, v) => sum + v.value, 0);
+  const propertiesTotal = finances.properties.reduce((sum, p) => sum + (p.rentedFromStore ? 0 : p.value), 0);
+  const vehiclesTotal = finances.vehicles.reduce((sum, v) => sum + (v.rentedFromStore ? 0 : v.value), 0);
   const totalPatrimonio = propertiesTotal + vehiclesTotal;
 
   const ownedPropIds = new Set(finances.properties.map((p) => p.id));
@@ -373,7 +373,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                           }`}
                         >
                           {p.forRent
-                            ? `+${formatCurrency(Math.round((p.annualRentIncome ?? 0) / 12))}`
+                            ? `+${formatCurrency(Math.round(p.value * 0.05))}`
                             : `-${formatCurrency(Math.round((p.annualUpkeep ?? 0) / 12))}`}
                         </div>
                       </div>
@@ -389,6 +389,10 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                     {/* Symmetric Property Action Bar (Reformar Imóvel only appears when condition <= 99%) */}
                     {(() => {
                       const needsRepair = p.condition <= 99;
+                      // Imóvel colocado para aluguel nesta rodada: tirar do
+                      // aluguel e vender só ficam disponíveis na próxima rodada.
+                      const rentLockedThisRound = Boolean(p.forRent && p.rentToggledThisMonth);
+                      const rentToggleLocked = Boolean(p.rentToggledThisMonth);
                       return (
                         <div
                           className={`grid gap-2 ${
@@ -398,10 +402,10 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                           <button
                             type="button"
                             data-testid={`toggle-rent-btn-${p.id}`}
-                            disabled={imprisoned || Boolean(p.rentToggledThisMonth)}
+                            disabled={imprisoned || rentToggleLocked}
                             title={
-                              p.rentToggledThisMonth
-                                ? 'Aluguel já alterado nesta rodada'
+                              rentToggleLocked
+                                ? 'Disponível na próxima rodada'
                                 : undefined
                             }
                             onClick={() =>
@@ -414,7 +418,14 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                             }`}
                           >
                             <Key className="w-3.5 h-3.5 shrink-0" />
-                            <span>{p.forRent ? 'Tirar do Aluguel' : 'Alugar Imóvel'}</span>
+                            <span className="flex flex-col items-center leading-tight">
+                              <span>{p.forRent ? 'Tirar do Aluguel' : 'Alugar Imóvel'}</span>
+                              {rentToggleLocked && (
+                                <span className="text-[10px] font-medium text-[#A6A199]">
+                                  Disponível na próxima rodada
+                                </span>
+                              )}
+                            </span>
                           </button>
 
                           {needsRepair && (
@@ -434,14 +445,27 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
 
                           <button
                             type="button"
-                            disabled={imprisoned}
+                            data-testid={`sell-property-btn-${p.id}`}
+                            disabled={imprisoned || rentLockedThisRound}
+                            title={
+                              rentLockedThisRound
+                                ? 'Disponível na próxima rodada'
+                                : undefined
+                            }
                             onClick={() =>
                               onFinanceAction({ type: 'sell_property', propertyId: p.id })
                             }
-                            className="inline-flex items-center justify-center gap-1 py-2 px-1.5 rounded-lg border border-red-900/60 text-[11px] leading-tight text-center bg-red-950/35 hover:bg-red-900/50 disabled:opacity-45 font-semibold text-red-200 cursor-pointer transition-colors"
+                            className="inline-flex items-center justify-center gap-1 py-2 px-1.5 rounded-lg border border-red-900/60 text-[11px] leading-tight text-center bg-red-950/35 hover:bg-red-900/50 disabled:opacity-45 disabled:cursor-not-allowed font-semibold text-red-200 cursor-pointer transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                            <span>Vender Imóvel</span>
+                            <span className="flex flex-col items-center leading-tight">
+                              <span>Vender Imóvel</span>
+                              {rentLockedThisRound && (
+                                <span className="text-[10px] font-medium text-[#A6A199]">
+                                  Disponível na próxima rodada
+                                </span>
+                              )}
+                            </span>
                           </button>
                         </div>
                       );
@@ -454,7 +478,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                     <div className="flex items-center gap-2 min-w-0">
                       <Warehouse className="w-4 h-4 text-[#D4AF37] shrink-0" />
                       <h4 className="font-display text-sm font-bold text-[#D4AF37] tracking-wide break-words leading-snug">
-                        Garagem de {p.name}
+                        Garagem
                       </h4>
                     </div>
                     <span className="font-mono-num text-xs text-[#C5C0B8] whitespace-nowrap">
@@ -475,7 +499,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                         </div>
                         <div className="min-w-0">
                           <div className="text-xs font-semibold text-[#C5C0B8]">
-                            Vaga Livre Número {parkedVehicles.length + idx + 1}
+                            Vaga livre
                           </div>
                           <p className="text-[11px] text-[#8E8A82] leading-snug">
                             Compre carros ou motocicletas na aba Loja para estacionar nesta garagem.

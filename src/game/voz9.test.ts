@@ -126,9 +126,9 @@ test('nona rodada: livro com letra de mão e numeração com respiro', () => {
   assert.ok(livro.includes('h-[228px]'));
 });
 
-test('nona rodada: informações da Família lado a lado, cada uma no seu card', () => {
+test('atualização: informações da Família uma em cada linha, cada uma no seu card', () => {
   const organizacao = read('src/components/tabs/OrganizacaoTab.tsx');
-  assert.ok(organizacao.includes('grid grid-cols-2 gap-2.5'));
+  assert.ok(organizacao.includes('grid grid-cols-1 gap-2'));
   assert.ok(organizacao.includes('data-testid="familia-info-grid"'));
   const items = organizacao.split('data-testid="familia-info-item"').length - 1;
   assert.equal(items, 7);

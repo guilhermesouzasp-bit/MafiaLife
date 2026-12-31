@@ -43,17 +43,17 @@ test('extorsão: Medo em cima, Riqueza embaixo, sem fuga ao fechar no X', () => 
   assert.ok(!onCloseBlock.includes('flee_crime'));
 });
 
-test('eventos: decisão em cima, ganho e êxito embaixo, Decidir embaixo do card', () => {
+test('eventos: decisão centralizada, ganho e êxito lado a lado com barra reta, Decidir embaixo do card', () => {
   const eventModal = read('src/components/EventModal.tsx');
   const labelIndex = eventModal.indexOf('{choice.label}');
-  const gainIndex = eventModal.indexOf('Ganho de');
+  const gainIndex = eventModal.indexOf("'Ganho' : 'Perda'");
   const successIndex = eventModal.indexOf('de êxito estimado');
   const decideIndex = eventModal.indexOf('<span>Decidir</span>');
   assert.ok(labelIndex >= 0 && labelIndex < gainIndex);
   assert.ok(gainIndex < successIndex);
   assert.ok(successIndex < decideIndex);
-  // Botão proporcional, sem esticar pela largura do card.
-  assert.ok(!eventModal.includes('justify-between gap-3'));
+  assert.ok(eventModal.includes('text-center text-xs sm:text-sm font-medium'));
+  assert.ok(eventModal.includes('h-4 w-px shrink-0 bg-white/30'));
 });
 
 test('patrimônio: quantidade mantida, sem valor somado ao lado', () => {

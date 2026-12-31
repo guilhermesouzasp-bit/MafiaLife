@@ -388,10 +388,10 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
       <div className="rounded-xl border border-white/10 bg-[#121216] p-8 text-center space-y-2">
         <Shield className="w-8 h-8 text-[#D4AF37] mx-auto" />
         <h2 className="font-display text-[clamp(1rem,4vw,1.25rem)] font-bold text-[#F4F1EA] whitespace-nowrap">
-          Famílias da Máfia (A partir de 18 anos)
+          Famílias da Máfia na Maioridade
         </h2>
         <p className="text-sm text-[#A6A199] max-w-md mx-auto">
-          As famílias criminosas apenas recrutam e negociam com adultos a partir de 18 anos. Avance no tempo e fortaleça seus atributos.
+          As famílias criminosas apenas recrutam e negociam com adultos na maioridade. Avance no tempo e fortaleça seus atributos.
         </p>
       </div>
     );
@@ -534,7 +534,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
               {(() => {
                 const effLeader = getEffectiveOrgLeader(currentOrg, state);
                 return (
-                  <div className="grid grid-cols-2 gap-2.5 text-xs" data-testid="familia-info-grid">
+                  <div className="grid grid-cols-1 gap-2 text-xs" data-testid="familia-info-grid">
                     <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
                       <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Don</span>
                       <button
@@ -574,7 +574,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                       <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Ganho por Rodada</span>
                       <span className="mt-0.5 block font-mono-num font-semibold text-emerald-400">+{formatCurrency(Math.round(RANK_REQUIREMENTS[membership.rank].stipend / 12))} por rodada</span>
                     </div>
-                    <div className="min-w-0 col-span-2 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
+                    <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
                       <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Descrição da Família</span>
                       <span className="mt-0.5 block text-[#C5C0B8] leading-relaxed break-words">{currentOrg.specialty}</span>
                     </div>

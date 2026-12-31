@@ -1007,12 +1007,15 @@ test('mafia has distinct missions per rank and promotion requires minimum time i
   assert.equal(state.membership?.rank, 'Associado');
   assert.equal(state.membership?.monthsInOrg, 0);
 
-  // Verify Extorsão (chave interna furto) grants reputation +4 (sexta rodada)
+  // Extorsão (chave interna furto) daria reputação +4, mas o teto da próxima
+  // promoção já foi atingido: Associado ingressa com reputação acima do
+  // requisito de Soldado, então o ganho não acumula além do limite.
   const repBeforeFurto = state.character.attributes.reputacao;
+  assert.ok(repBeforeFurto >= RANK_REQUIREMENTS.Soldado.minReputacao);
   const furtoRes = performActivity(state, { type: 'petty_crime', crimeType: 'furto', minigameSucceeded: true }, () => 0.99);
   assert.equal(furtoRes.success, true);
-  assert.equal(furtoRes.nextState.character.attributes.reputacao, repBeforeFurto + 4);
-  assert.equal(getOrgReputation(furtoRes.nextState, targetJoinOrgId), repBeforeFurto + 4);
+  assert.equal(furtoRes.nextState.character.attributes.reputacao, repBeforeFurto);
+  assert.equal(getOrgReputation(furtoRes.nextState, targetJoinOrgId), repBeforeFurto);
   state = furtoRes.nextState;
 
   // Meet rep, loyalty, notoriety, and mission count for Soldado, but NOT time in org

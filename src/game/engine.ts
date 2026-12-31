@@ -572,7 +572,10 @@ export function applyMonthlyAttributeTrends(
     const rawDelta = deltas[key];
     if (rawDelta === 0) return;
     const before = attr[key];
-    const after = applyDriftWithFloor(before, rawDelta, floor[key]);
+    let after = applyDriftWithFloor(before, rawDelta, floor[key]);
+    if (key === 'reputacao' && rawDelta > 0) {
+      after = cappedReputationValue(state, before, after - before);
+    }
     const actualDelta = after - before;
     attr[key] = after;
     if (actualDelta !== 0) {
@@ -861,10 +864,60 @@ export function getFatherOrgId(state: GameState): string | null {
   return father?.orgId || null;
 }
 
+/**
+ * Teto de reputação e de missões no limite do requisito de promoção atual:
+ * atingiu o requisito da próxima promoção, não acumula além dele. Ao ser
+ * promovido, o teto passa a ser o requisito seguinte. Sem Família, o teto de
+ * reputação é o requisito para ingressar; no cargo máximo, volta a 100.
+ * O teto limita somente ganhos: valor já acima dele (save antigo ou ingresso
+ * na Família com reputação maior que o requisito de Soldado) nunca é reduzido.
+ */
+export function getPromotionCaps(state: GameState): {
+  reputationCap: number;
+  missionsCap: number | null;
+} {
+  if (!state.membership) {
+    return { reputationCap: MIN_ORG_JOIN_REPUTATION, missionsCap: null };
+  }
+  const curIdx = MAFIA_RANKS.indexOf(state.membership.rank);
+  const nextRank = MAFIA_RANKS[curIdx + 1];
+  if (!nextRank) return { reputationCap: 100, missionsCap: null };
+  const req = RANK_REQUIREMENTS[nextRank];
+  return { reputationCap: req.minReputacao, missionsCap: req.minMissions };
+}
+
+/** Aplica um ganho de reputação respeitando o teto da promoção atual. */
+export function cappedReputationValue(state: GameState, current: number, delta: number): number {
+  if (delta <= 0) return clamp(current + delta, 0, 100);
+  const { reputationCap } = getPromotionCaps(state);
+  return clamp(Math.min(current + delta, Math.max(current, reputationCap)), 0, 100);
+}
+
+/** Soma reputação (ganho ou perda) já com o teto e sincroniza lealdade. */
+export function gainReputation(state: GameState, delta: number): number {
+  const attr = state.character.attributes;
+  attr.reputacao = cappedReputationValue(state, attr.reputacao, delta);
+  attr.lealdade = attr.reputacao;
+  return attr.reputacao;
+}
+
+/** Aluguel por rodada: 5% do valor do imóvel, do carro ou da motocicleta. */
+export const RENTAL_RATE_PER_ROUND = 0.05;
+
+export function rentalCostPerRound(value: number): number {
+  return Math.max(0, Math.round((value || 0) * RENTAL_RATE_PER_ROUND));
+}
+
+/** Renda por rodada de imóvel próprio colocado para aluguel: 5% do valor. */
+export function propertyRentIncomePerRound(prop: { value: number }): number {
+  return rentalCostPerRound(prop.value);
+}
+
 export function addOrgReputation(state: GameState, _orgId: string, delta: number): number {
-  const next = clamp((state.character?.attributes?.reputacao ?? 0) + delta, 0, 100);
+  const next = cappedReputationValue(state, state.character?.attributes?.reputacao ?? 0, delta);
   if (state.character?.attributes) {
     state.character.attributes.reputacao = next;
+    state.character.attributes.lealdade = next;
   }
   const map: Record<string, number> = state.orgReputations ? { ...state.orgReputations } : {};
   for (const org of state.organizations || INITIAL_ORGANIZATIONS) {
@@ -922,9 +975,18 @@ export function calculateProjectedMonthlyExpenses(state: GameState): {
       ? UNIVERSITY_COURSES.find((c) => c.id === state.character.enrolledCourseId)
       : null;
   const tuition = enrolledCourse ? enrolledCourse.tuition : 0;
-  const propUpkeep = state.finances.properties.reduce((s, p) => s + p.annualUpkeep / 12, 0);
+  const propUpkeep = state.finances.properties.reduce(
+    (s, p) => s + (p.rentedFromStore ? (p.rentalCostPerRound ?? rentalCostPerRound(p.value)) : p.annualUpkeep / 12),
+    0
+  );
   const vehUpkeep = state.finances.vehicles.reduce(
-    (s, v) => s + (v.irreparable ? 0 : v.annualUpkeep / 12),
+    (s, v) =>
+      s +
+      (v.rentedFromStore
+        ? (v.rentalCostPerRound ?? rentalCostPerRound(v.value))
+        : v.irreparable
+          ? 0
+          : v.annualUpkeep / 12),
     0
   );
   const assetsUpkeep = Math.round(propUpkeep + vehUpkeep);
@@ -1026,7 +1088,7 @@ function rollLethalRisk(
       state,
       'vida',
       'Fim da Jornada',
-      `Aos ${state.character.age} anos, você faleceu. Causa: ${reason}`
+      `Você faleceu. Causa: ${reason}`
     );
     return true;
   }
@@ -1983,8 +2045,14 @@ export function calculateBusinessAnnual(biz: Business): { revenue: number; expen
 }
 
 export function calculateNetWorth(state: GameState): number {
-  const propertiesVal = state.finances.properties.reduce((sum, p) => sum + p.value, 0);
-  const vehiclesVal = state.finances.vehicles.reduce((sum, v) => sum + v.value, 0);
+  const propertiesVal = state.finances.properties.reduce(
+    (sum, p) => sum + (p.rentedFromStore ? 0 : p.value),
+    0
+  );
+  const vehiclesVal = state.finances.vehicles.reduce(
+    (sum, v) => sum + (v.rentedFromStore ? 0 : v.value),
+    0
+  );
   const investmentsVal = state.finances.investments.reduce((sum, i) => sum + i.currentValue, 0);
   const businessVal = state.businesses.reduce((sum, b) => sum + b.value, 0);
   const debtVal = state.finances.debts.reduce((sum, d) => sum + d.principal, 0);
@@ -2954,7 +3022,7 @@ function applyEffects(state: GameState, effects: EventEffects, rng: () => number
         : effects.lealdade
       : 0);
   if (unifiedRepDelta) {
-    attr.reputacao = clamp(attr.reputacao + unifiedRepDelta);
+    gainReputation(state, unifiedRepDelta);
   }
   attr.lealdade = attr.reputacao;
   if (effects.saude) attr.saude = clamp(attr.saude + effects.saude);
@@ -3398,7 +3466,7 @@ export function chooseStartingMafia(
     totalTributePaid: 0,
   };
   org.membersCount += 1;
-  state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 6);
+  gainReputation(state, 6);
   state.character.attributes.lealdade = clamp(state.character.attributes.lealdade + 6);
   state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + 5);
   state.pendingMafiaChoice = false;
@@ -3432,12 +3500,12 @@ export function buildSeventeenthBirthdayClothingEvent(state: GameState): GameEve
 
   const narrative =
     bornWithoutFather && mother && companion?.id === mother.id
-      ? `Ao completar 17 anos em ${city}, ${companionText} juntou economias com esforço para levar você até o centro e escolher um traje novo que marque sua entrada na vida adulta.`
-      : `Ao completar 17 anos em ${city}, ${companionText} convidou você para passear pelo centro e escolher um traje novo que combine com essa nova fase da sua vida.`;
+      ? `Nesta nova fase em ${city}, ${companionText} juntou economias com esforço para levar você até o centro e escolher um traje novo que marque sua entrada na vida adulta.`
+      : `Nesta nova fase em ${city}, ${companionText} convidou você para passear pelo centro e escolher um traje novo que combine com essa nova fase da sua vida.`;
 
   return {
     id: 'aniversario_17_loja_roupas',
-    title: 'Aniversário de 17 Anos',
+    title: 'Aniversário',
     category: 'vida',
     narrative,
     minAge: 17,
@@ -3543,10 +3611,10 @@ export function advanceOneMonth(
       addTimeline(
         state,
         'vida',
-        'Aniversário de 17 Anos',
-        'Você completou 17 anos e recebeu um convite para visitar o comércio tradicional do centro.'
+        'Aniversário',
+        'Você fez aniversário e recebeu um convite para visitar o comércio tradicional do centro.'
       );
-      logs.push('Você completou 17 anos!');
+      logs.push('Você fez aniversário!');
     } else if (age === 18) {
       state.clothingUnlocked = true;
       if (
@@ -3558,8 +3626,8 @@ export function advanceOneMonth(
       ) {
         state.character.educationLevel = 'Ensino Médio';
       }
-      logs.push('Você completou 18 anos! Chegou a hora de escolher qual máfia irá integrar.');
-      addTimeline(state, 'vida', 'Maioridade (18 anos)', 'Você completou 18 anos e agora responde plenamente por seus atos.');
+      logs.push('Você atingiu a maioridade! Chegou a hora de escolher qual máfia irá integrar.');
+      addTimeline(state, 'vida', 'Maioridade', 'Você atingiu a maioridade e agora responde plenamente por seus atos.');
       if (!state.membership && !state.police.imprisoned) {
         state.pendingMafiaChoice = true;
         state.pendingEvent = null;
@@ -3591,9 +3659,9 @@ export function advanceOneMonth(
           state,
           'relacionamentos',
           `Falecimento de ${formattedName}`,
-          `${formattedName} faleceu aos ${person.age} anos.`
+          `${formattedName} faleceu.`
         );
-        logs.push(`${formattedName} faleceu aos ${person.age} anos.`);
+        logs.push(`${formattedName} faleceu.`);
 
         if (
           (person.role === 'Pai' ||
@@ -3777,7 +3845,7 @@ export function advanceOneMonth(
               state.character.attributes.felicidade + (withHonors ? 12 : 8)
             );
             if (withHonors) {
-              state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 4);
+              gainReputation(state, 4);
             }
             addTimeline(
               state,
@@ -4116,10 +4184,19 @@ export function advanceOneMonth(
   let rentMonthTotal = 0;
   let rentedCount = 0;
   let propUpkeepTotal = 0;
+  let rentalsPaidTotal = 0;
+  let rentalsPaidCount = 0;
   for (const prop of state.finances.properties) {
     prop.rentToggledThisMonth = false;
+    if (prop.rentedFromStore) {
+      const rentCost = prop.rentalCostPerRound ?? rentalCostPerRound(prop.value);
+      stepExpense += rentCost;
+      rentalsPaidTotal += rentCost;
+      rentalsPaidCount += 1;
+      continue;
+    }
     if (prop.forRent) {
-      const rMonth = prop.annualRentIncome / STEP_DIV;
+      const rMonth = propertyRentIncomePerRound(prop);
       stepIncome += rMonth;
       rentMonthTotal += rMonth;
       rentedCount += 1;
@@ -4151,7 +4228,7 @@ export function advanceOneMonth(
     if (roundedPropUpkeep > 0) {
       summaryItems.push({
         id: 'properties_upkeep',
-        label: `Manutenção de Imóveis (${state.finances.properties.length})`,
+        label: `Manutenção de Imóveis (${state.finances.properties.filter((p) => !p.rentedFromStore).length})`,
         detail: 'Conservação e taxas prediais',
         amount: -roundedPropUpkeep,
         category: 'despesa',
@@ -4163,6 +4240,13 @@ export function advanceOneMonth(
   let vehUpkeepTotal = 0;
   let activeVehCount = 0;
   for (const veh of state.finances.vehicles) {
+    if (veh.rentedFromStore) {
+      const rentCost = veh.rentalCostPerRound ?? rentalCostPerRound(veh.value);
+      stepExpense += rentCost;
+      rentalsPaidTotal += rentCost;
+      rentalsPaidCount += 1;
+      continue;
+    }
     const vUpkeep = veh.irreparable ? 0 : veh.annualUpkeep / STEP_DIV;
     stepExpense += vUpkeep;
     vehUpkeepTotal += vUpkeep;
@@ -4200,6 +4284,16 @@ export function advanceOneMonth(
         category: 'despesa',
       });
     }
+  }
+
+  if (rentalsPaidCount > 0 && rentalsPaidTotal > 0) {
+    summaryItems.push({
+      id: 'rentals_paid',
+      label: `Aluguéis Pagos (${rentalsPaidCount} ${rentalsPaidCount === 1 ? 'item alugado' : 'itens alugados'})`,
+      detail: 'Imóveis e veículos alugados na loja',
+      amount: -Math.round(rentalsPaidTotal),
+      category: 'despesa',
+    });
   }
 
   let investmentDeltaTotal = 0;
@@ -4837,9 +4931,9 @@ export function advanceOneMonth(
       state,
       'vida',
       'Fim da Jornada',
-      `Aos ${age} anos, você faleceu. Causa: ${state.character.deathReason}`
+      `Você faleceu. Causa: ${state.character.deathReason}`
     );
-    state.currentSituationSummary = `Sua vida terminou aos ${age} anos (${state.character.deathReason}).`;
+    state.currentSituationSummary = `Sua vida terminou (${state.character.deathReason}).`;
     checkAndUnlockAchievements(state);
     return { nextState: state, logs, summary };
   }
@@ -4904,9 +4998,9 @@ export function advanceOneMonth(
       state,
       'vida',
       'Fim da Jornada',
-      `Aos ${age} anos, você faleceu. Causa: ${state.character.deathReason}`
+      `Você faleceu. Causa: ${state.character.deathReason}`
     );
-    state.currentSituationSummary = `Sua vida terminou aos ${age} anos (${state.character.deathReason}).`;
+    state.currentSituationSummary = `Sua vida terminou (${state.character.deathReason}).`;
     checkAndUnlockAchievements(state);
     clampAllGameStateBounds(state);
     return { nextState: state, logs, summary };
@@ -4916,7 +5010,7 @@ export function advanceOneMonth(
   processLegalCaseDeadlines(state, rng, logs);
 
   const dateLabel = formatGameDate(state.character);
-  state.currentSituationSummary = logs.length > 0 ? logs.join(' ') : `${dateLabel} · ${age} ${age === 1 ? 'ano' : 'anos'}.`;
+  state.currentSituationSummary = logs.length > 0 ? logs.join(' ') : `${dateLabel}.`;
 
   checkAndUnlockAchievements(state);
   clampAllGameStateBounds(state);
@@ -5521,7 +5615,7 @@ export function performActivity(
 
       attr.saude = clamp(attr.saude + hDelta);
       attr.felicidade = clamp(attr.felicidade + hapDelta);
-      attr.reputacao = clamp(attr.reputacao + repGain);
+      gainReputation(state, repGain);
       attr.lealdade = attr.reputacao;
       state.character.strengthScore = clamp(
         (state.character.strengthScore || 0) + strGain,
@@ -5968,7 +6062,7 @@ export function performActivity(
       const mult = Math.max(0.2, getActivityWearMultiplier(usesBefore));
       const tip = Math.round((35 + rng() * 55) * mult);
       state.finances.cash += tip;
-      attr.reputacao = clamp(attr.reputacao + scaleGainByWear(2, usesBefore));
+      gainReputation(state, scaleGainByWear(2, usesBefore));
       attr.lealdade = attr.reputacao;
       addTimeline(state, 'vida', 'Recados do Bairro', `Você ajudou comerciantes locais em entregas leves e recebeu ${formatCurrency(tip)}.`);
       return { nextState: state, message: `Recados do bairro concluídos (+${formatCurrency(tip)})${getWearFeedbackSuffix(usesBefore)}.`, success: true };
@@ -5986,7 +6080,7 @@ export function performActivity(
       markMonthlyActivity(state, 'trainedHealth');
       markMonthlyActivity(state, 'boostedReputation');
       attr.saude = clamp(attr.saude + scaleGainByWear(3, usesBefore));
-      attr.reputacao = clamp(attr.reputacao + scaleGainByWear(2, usesBefore));
+      gainReputation(state, scaleGainByWear(2, usesBefore));
       attr.lealdade = attr.reputacao;
       addTimeline(state, 'saude', 'Treino de Boxe Juvenil', 'Você treinou postura, guarda e resistência no ringue comunitário.');
       return { nextState: state, message: `Treino de boxe juvenil concluído!${getWearFeedbackSuffix(usesBefore)}`, success: true };
@@ -6006,7 +6100,7 @@ export function performActivity(
       const wage = Math.round((120 + rng() * 130) * mult);
       state.finances.cash += wage;
       attr.inteligencia = clamp(attr.inteligencia + scaleGainByWear(1, usesBefore));
-      attr.reputacao = clamp(attr.reputacao + scaleGainByWear(1, usesBefore));
+      gainReputation(state, scaleGainByWear(1, usesBefore));
       attr.lealdade = attr.reputacao;
       addTimeline(state, 'financas', 'Trabalho de Aprendiz', `Você atuou como ajudante em oficina e comércio local, recebendo ${formatCurrency(wage)}.`);
       return { nextState: state, message: `Trabalho de aprendiz concluído (+${formatCurrency(wage)})${getWearFeedbackSuffix(usesBefore)}.`, success: true };
@@ -7262,7 +7356,7 @@ export function performOrgAction(
         totalTributePaid: 0,
       };
       org.membersCount += 1;
-      attr.reputacao = clamp(attr.reputacao + 6);
+      gainReputation(state, 6);
       attr.lealdade = attr.reputacao;
       const entryRankLabel = getOrgRankLabel('Associado', org.id);
       addTimeline(
@@ -7350,9 +7444,12 @@ export function performOrgAction(
         rateOverride: 0.3,
       });
       state.finances.cash += cut.netProfit;
-      state.membership.missionsCompleted += 1;
+      const { missionsCap } = getPromotionCaps(state);
+      if (missionsCap === null || state.membership.missionsCompleted < missionsCap) {
+        state.membership.missionsCompleted += 1;
+      }
       state.careerStats.mafiaMissions += 1;
-      attr.reputacao = clamp(attr.reputacao + spec.repGain + Math.round(spec.loyaltyGain * 0.5));
+      gainReputation(state, spec.repGain + Math.round(spec.loyaltyGain * 0.5));
       attr.lealdade = attr.reputacao;
       markMonthlyActivity(state, 'boostedReputation');
       org.power = clamp(org.power + 1);
@@ -7536,7 +7633,7 @@ export function performOrgAction(
             org.leader = `${state.character.firstName} ${state.character.lastName}`.trim();
             org.leaderAvatar = { ...state.character.avatar };
             state.membership.rank = 'Chefe';
-            attr.reputacao = clamp(attr.reputacao + 10);
+            gainReputation(state, 10);
             attr.lealdade = attr.reputacao;
             addTimeline(
               state,
@@ -7570,7 +7667,7 @@ export function performOrgAction(
               }
             }
           }
-          attr.reputacao = clamp(attr.reputacao + 12);
+          gainReputation(state, 12);
           attr.lealdade = attr.reputacao;
           addTimeline(
             state,
@@ -7607,7 +7704,7 @@ export function performOrgAction(
           };
         }
 
-        attr.reputacao = clamp(attr.reputacao + 6);
+        gainReputation(state, 6);
         attr.lealdade = attr.reputacao;
         addTimeline(
           state,
@@ -7991,9 +8088,13 @@ export function performFinanceAction(
     | { type: 'buy_property'; propertyIndex: number; nomineeName?: string }
     | { type: 'sell_property'; propertyId: string }
     | { type: 'toggle_property_rent'; propertyId: string }
+    | { type: 'rent_property'; propertyIndex: number }
+    | { type: 'return_rented_property'; propertyId: string }
     | { type: 'repair_property'; propertyId: string }
     | { type: 'buy_vehicle'; vehicleIndex: number; garagePropertyId?: string }
     | { type: 'sell_vehicle'; vehicleId: string }
+    | { type: 'rent_vehicle'; vehicleIndex: number; garagePropertyId?: string }
+    | { type: 'return_rented_vehicle'; vehicleId: string }
     | { type: 'repair_vehicle'; vehicleId: string }
     | { type: 'move_vehicle_garage'; vehicleId: string; targetPropertyId: string }
     | { type: 'invest'; catalogId: string; amount: number }
@@ -8067,8 +8168,8 @@ export function performFinanceAction(
         return s + (m.revenue - m.expense) / 12;
       }, 0);
       const rentMonthly = state.finances.properties
-        .filter((p) => p.forRent)
-        .reduce((s, p) => s + p.annualRentIncome / 12, 0);
+        .filter((p) => p.forRent && !p.rentedFromStore)
+        .reduce((s, p) => s + propertyRentIncomePerRound(p), 0);
       const territoryMonthly = state.territories
         .filter((t) => t.playerControl >= 50)
         .reduce((s, t) => s + (t.potentialIncome * (t.playerControl / 100) * 0.26) / 12, 0);
@@ -8206,6 +8307,20 @@ export function performFinanceAction(
     case 'toggle_property_rent': {
       const prop = state.finances.properties.find((p) => p.id === action.propertyId);
       if (!prop) return { nextState: state, message: 'Imóvel não encontrado.', success: false };
+      if (prop.rentedFromStore) {
+        return {
+          nextState: state,
+          message: `${prop.name} é um imóvel alugado na loja e não pode ser colocado para aluguel. Devolva o imóvel para encerrar o contrato.`,
+          success: false,
+        };
+      }
+      if (prop.forRent && prop.rentPlacedStep === (state.fortnightsElapsed || 0)) {
+        return {
+          nextState: state,
+          message: `${prop.name} foi colocado para aluguel nesta rodada. Tirar do aluguel ou vender só fica disponível na próxima rodada.`,
+          success: false,
+        };
+      }
       if (prop.rentToggledThisMonth) {
         return {
           nextState: state,
@@ -8225,17 +8340,88 @@ export function performFinanceAction(
       }
       prop.forRent = !prop.forRent;
       prop.rentToggledThisMonth = true;
+      prop.rentPlacedStep = prop.forRent ? state.fortnightsElapsed || 0 : undefined;
       return {
         nextState: state,
         message: prop.forRent
-          ? `${prop.name} colocado para aluguel (+${formatCurrency(Math.round(prop.annualRentIncome / 12))} por rodada).`
+          ? `${prop.name} colocado para aluguel (+${formatCurrency(propertyRentIncomePerRound(prop))} por rodada).`
           : `${prop.name} retirado do aluguel (uso próprio).`,
         success: true,
       };
     }
+    case 'rent_property': {
+      if (state.police.fugitive) {
+        return { nextState: state, message: 'Foragidos têm direitos civis suspensos e não podem assinar contrato de aluguel de imóvel.', success: false };
+      }
+      if (state.character.age < 18) return { nextState: state, message: 'Aluguel de imóveis disponível somente na maioridade.', success: false };
+      const tpl = PROPERTY_CATALOG[action.propertyIndex];
+      if (!tpl) return { nextState: state, message: 'Imóvel inválido.', success: false };
+      const rentCost = rentalCostPerRound(tpl.value);
+      if (Math.max(0, state.finances.cash) + Math.max(0, state.finances.bankBalance) < rentCost) {
+        return {
+          nextState: state,
+          message: `Saldo insuficiente para o aluguel de ${tpl.name} (${formatCurrency(rentCost)} por rodada).`,
+          success: false,
+        };
+      }
+      state.finances.properties.push({
+        id: uid('prop'),
+        variantId: tpl.variantId,
+        agencyId: tpl.agencyId,
+        name: tpl.name,
+        type: tpl.type,
+        yearBuilt: tpl.yearBuilt,
+        eraMinYear: tpl.eraMinYear,
+        condition: 100,
+        forRent: false,
+        rentToggledThisMonth: false,
+        rentedFromStore: true,
+        rentalCostPerRound: rentCost,
+        rentalStartedStep: state.fortnightsElapsed || 0,
+        garageCapacity: tpl.garageCapacity,
+        styleDesc: tpl.styleDesc,
+        value: tpl.value,
+        annualUpkeep: tpl.annualUpkeep,
+        annualRentIncome: tpl.annualRentIncome,
+        image: tpl.image,
+      });
+      addTimeline(
+        state,
+        'financas',
+        `Imóvel Alugado: ${tpl.name}`,
+        `Contrato de aluguel firmado por ${formatCurrency(rentCost)} por rodada, cobrado a cada avanço de rodada.`
+      );
+      return {
+        nextState: state,
+        message: `${tpl.name} alugado por ${formatCurrency(rentCost)} por rodada. A cobrança acontece a cada avanço de rodada e o imóvel pode ser devolvido quando você quiser.`,
+        success: true,
+      };
+    }
+    case 'return_rented_property': {
+      const idx = state.finances.properties.findIndex((p) => p.id === action.propertyId);
+      if (idx === -1) return { nextState: state, message: 'Imóvel não encontrado.', success: false };
+      const prop = state.finances.properties[idx];
+      if (!prop.rentedFromStore) {
+        return { nextState: state, message: `${prop.name} é um imóvel próprio e não pode ser devolvido.`, success: false };
+      }
+      const parked = getPropertyGarageOccupancy(state, prop.id);
+      if (parked > 0) {
+        return {
+          nextState: state,
+          message: `Há ${parked} ${parked === 1 ? 'veículo guardado' : 'veículos guardados'} na garagem de ${prop.name}. Retire ou devolva ${parked === 1 ? 'o veículo' : 'os veículos'} antes de devolver o imóvel.`,
+          success: false,
+        };
+      }
+      state.finances.properties.splice(idx, 1);
+      addTimeline(state, 'financas', `Imóvel Devolvido: ${prop.name}`, 'Contrato de aluguel encerrado e imóvel devolvido à imobiliária.');
+      return { nextState: state, message: `${prop.name} devolvido. O contrato de aluguel foi encerrado.`, success: true };
+    }
     case 'repair_property': {
       const prop = state.finances.properties.find((p) => p.id === action.propertyId);
       if (!prop) return { nextState: state, message: 'Imóvel não encontrado.', success: false };
+      if (prop.rentedFromStore) {
+        return { nextState: state, message: `${prop.name} é um imóvel alugado na loja. A conservação é responsabilidade do proprietário.`, success: false };
+      }
       if (prop.condition >= 100) return { nextState: state, message: 'O imóvel já está com 100% de conservação.', success: false };
       const cost = Math.max(500, Math.round(((100 - prop.condition) / 100) * prop.value * 0.12));
       if (!spendFunds(state, cost)) {
@@ -8249,6 +8435,20 @@ export function performFinanceAction(
       const idx = state.finances.properties.findIndex((p) => p.id === action.propertyId);
       if (idx === -1) return { nextState: state, message: 'Imóvel não encontrado.', success: false };
       const prop = state.finances.properties[idx];
+      if (prop.rentedFromStore) {
+        return {
+          nextState: state,
+          message: `${prop.name} é um imóvel alugado na loja e não pode ser vendido. Devolva o imóvel para encerrar o contrato.`,
+          success: false,
+        };
+      }
+      if (prop.forRent && prop.rentPlacedStep === (state.fortnightsElapsed || 0)) {
+        return {
+          nextState: state,
+          message: `${prop.name} foi colocado para aluguel nesta rodada. Tirar do aluguel ou vender só fica disponível na próxima rodada.`,
+          success: false,
+        };
+      }
       const parked = getPropertyGarageOccupancy(state, prop.id);
       if (parked > 0) {
         return {
@@ -8294,7 +8494,7 @@ export function performFinanceAction(
         return {
           nextState: state,
           message: hasOnlyRentedWithSpace
-            ? 'Casas alugadas não podem receber veículos novos! Retire um imóvel do aluguel ou compre outra casa.'
+            ? 'Imóveis colocados para aluguel não podem receber veículos novos! Retire um imóvel do aluguel ou consiga outra casa.'
             : 'Todas as suas garagens estão lotadas! Compre um imóvel com mais vagas ou venda um veículo.',
           success: false,
         };
@@ -8302,7 +8502,7 @@ export function performFinanceAction(
       if (targetProp.forRent) {
         return {
           nextState: state,
-          message: `${targetProp.name} está alugada e não pode receber veículos novos. Retire do aluguel ou escolha outra casa.`,
+          message: `${targetProp.name} está colocado para aluguel e não pode receber veículos novos. Retire do aluguel ou escolha outra casa.`,
           success: false,
         };
       }
@@ -8357,6 +8557,9 @@ export function performFinanceAction(
     case 'repair_vehicle': {
       const veh = state.finances.vehicles.find((v) => v.id === action.vehicleId);
       if (!veh) return { nextState: state, message: 'Veículo não encontrado.', success: false };
+      if (veh.rentedFromStore) {
+        return { nextState: state, message: `${veh.name} é um veículo alugado na loja. A revisão é responsabilidade da locadora.`, success: false };
+      }
       if (veh.irreparable) {
         return {
           nextState: state,
@@ -8376,6 +8579,13 @@ export function performFinanceAction(
       const idx = state.finances.vehicles.findIndex((v) => v.id === action.vehicleId);
       if (idx === -1) return { nextState: state, message: 'Veículo não encontrado.', success: false };
       const veh = state.finances.vehicles[idx];
+      if (veh.rentedFromStore) {
+        return {
+          nextState: state,
+          message: `${veh.name} é um veículo alugado na loja e não pode ser vendido. Devolva o veículo para encerrar o contrato.`,
+          success: false,
+        };
+      }
       const resaleVal = veh.irreparable
         ? Math.max(400, Math.round(veh.value * 0.5))
         : Math.round(veh.value * (0.5 + 0.5 * (veh.condition / 100)));
@@ -8389,6 +8599,98 @@ export function performFinanceAction(
         success: true,
       };
     }
+    case 'rent_vehicle': {
+      if (state.police.fugitive) {
+        return { nextState: state, message: 'Foragidos têm direitos civis suspensos e não podem assinar contrato de aluguel de veículo.', success: false };
+      }
+      if (state.character.age < 18) return { nextState: state, message: 'Aluguel de veículos disponível somente na maioridade.', success: false };
+      if (state.finances.properties.length === 0) {
+        return {
+          nextState: state,
+          message: 'Sem casa não tem garagem! Compre ou alugue um imóvel primeiro para guardar veículos.',
+          success: false,
+        };
+      }
+      const tpl = VEHICLE_CATALOG[action.vehicleIndex];
+      if (!tpl) return { nextState: state, message: 'Veículo inválido.', success: false };
+      const targetProp = action.garagePropertyId
+        ? state.finances.properties.find((p) => p.id === action.garagePropertyId)
+        : state.finances.properties.find(
+            (p) => !p.forRent && getPropertyGarageOccupancy(state, p.id) < (p.garageCapacity || 1)
+          );
+      if (!targetProp) {
+        return {
+          nextState: state,
+          message: 'Todas as suas garagens estão lotadas ou colocadas para aluguel. Libere uma vaga antes de alugar um veículo.',
+          success: false,
+        };
+      }
+      if (targetProp.forRent) {
+        return {
+          nextState: state,
+          message: `${targetProp.name} está colocado para aluguel e não pode receber veículos. Escolha outra garagem.`,
+          success: false,
+        };
+      }
+      const usedInTarget = getPropertyGarageOccupancy(state, targetProp.id);
+      if (usedInTarget >= (targetProp.garageCapacity || 1)) {
+        return {
+          nextState: state,
+          message: `A garagem de ${targetProp.name} está cheia (${usedInTarget}/${targetProp.garageCapacity} vagas). Escolha outra casa.`,
+          success: false,
+        };
+      }
+      const rentCost = rentalCostPerRound(tpl.value);
+      if (Math.max(0, state.finances.cash) + Math.max(0, state.finances.bankBalance) < rentCost) {
+        return {
+          nextState: state,
+          message: `Saldo insuficiente para o aluguel de ${tpl.name} (${formatCurrency(rentCost)} por rodada).`,
+          success: false,
+        };
+      }
+      state.finances.vehicles.push({
+        id: uid('veh'),
+        variantId: tpl.variantId,
+        dealerId: tpl.dealerId,
+        vehicleKind: tpl.vehicleKind,
+        garagePropertyId: targetProp.id,
+        name: tpl.name,
+        category: tpl.category,
+        yearBuilt: tpl.yearBuilt,
+        eraMinYear: tpl.eraMinYear,
+        monthsOwned: 0,
+        condition: 100,
+        irreparable: false,
+        rentedFromStore: true,
+        rentalCostPerRound: rentCost,
+        rentalStartedStep: state.fortnightsElapsed || 0,
+        value: tpl.value,
+        annualUpkeep: tpl.annualUpkeep,
+        image: tpl.image,
+      });
+      addTimeline(
+        state,
+        'financas',
+        `Veículo Alugado: ${tpl.name}`,
+        `Contrato de aluguel firmado por ${formatCurrency(rentCost)} por rodada, cobrado a cada avanço de rodada. Guardado na garagem de ${targetProp.name}.`
+      );
+      return {
+        nextState: state,
+        message: `${tpl.name} alugado por ${formatCurrency(rentCost)} por rodada e guardado na garagem de ${targetProp.name}.`,
+        success: true,
+      };
+    }
+    case 'return_rented_vehicle': {
+      const idx = state.finances.vehicles.findIndex((v) => v.id === action.vehicleId);
+      if (idx === -1) return { nextState: state, message: 'Veículo não encontrado.', success: false };
+      const veh = state.finances.vehicles[idx];
+      if (!veh.rentedFromStore) {
+        return { nextState: state, message: `${veh.name} é um veículo próprio e não pode ser devolvido.`, success: false };
+      }
+      state.finances.vehicles.splice(idx, 1);
+      addTimeline(state, 'financas', `Veículo Devolvido: ${veh.name}`, 'Contrato de aluguel encerrado e veículo devolvido à locadora.');
+      return { nextState: state, message: `${veh.name} devolvido. O contrato de aluguel foi encerrado e a vaga da garagem foi liberada.`, success: true };
+    }
     case 'move_vehicle_garage': {
       const veh = state.finances.vehicles.find((v) => v.id === action.vehicleId);
       if (!veh) return { nextState: state, message: 'Veículo não encontrado.', success: false };
@@ -8397,7 +8699,7 @@ export function performFinanceAction(
       if (targetProp.forRent) {
         return {
           nextState: state,
-          message: `Não é possível transferir ${veh.name} para ${targetProp.name} porque este imóvel está alugado.`,
+          message: `Não é possível transferir ${veh.name} para ${targetProp.name} porque este imóvel está alugado para outra pessoa.`,
           success: false,
         };
       }
@@ -8492,7 +8794,7 @@ export function performFinanceAction(
       state.clothingUnlocked = true;
       state.ownedOutfits.push(item.outfitId);
       state.character.avatar.outfit = item.outfitId;
-      state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + item.repBonus);
+      gainReputation(state, item.repBonus);
       state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + item.happinessBonus);
       markMonthlyActivity(state, 'boostedReputation');
       markMonthlyActivity(state, 'hadLeisureOrSocial');
@@ -8874,7 +9176,7 @@ export function performRelationshipAction(
             ? Math.round(resolved.loyaltyDelta * 0.5)
             : resolved.loyaltyDelta
           : 0);
-      attr.reputacao = clamp(attr.reputacao + unifiedRelRep);
+      gainReputation(state, unifiedRelRep);
       attr.inteligencia = clamp(attr.inteligencia + resolved.intelligenceDelta);
       attr.lealdade = attr.reputacao;
 
@@ -9312,7 +9614,7 @@ export function performTerritoryAction(
       // Recusar trégua e pressionar
       territory.playerControl = clamp(territory.playerControl + 10);
       territory.disputeLevel = clamp(territory.disputeLevel + 10);
-      state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 3);
+      gainReputation(state, 3);
       state.activeRivalConflict = null;
       const discoveryNote = applyPrisonTerritoryDiscovery(state, 0.34, territory.name, rng);
       const msg = `Você recusou a trégua de ${rival?.name || 'rivais'} em ${territory.name} e avançou suas linhas (+10% controle).${discoveryNote}`;
@@ -9345,7 +9647,7 @@ export function performTerritoryAction(
     if (rng() < defendOdds) {
       territory.playerControl = clamp(territory.playerControl + 14);
       territory.disputeLevel = clamp(territory.disputeLevel - 10);
-      state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 4);
+      gainReputation(state, 4);
       state.police.suspicion = clampSuspicion(state.police.suspicion + 6, state.police.fugitive);
       if (state.dynasty) state.dynasty.streetRespect = clamp(state.dynasty.streetRespect + 3);
       if (territory.playerControl >= 55 && state.membership) {
@@ -9466,7 +9768,7 @@ export function performTerritoryAction(
     }
     case 'truce': {
       territory.disputeLevel = clamp(territory.disputeLevel - 24);
-      state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 2);
+      gainReputation(state, 2);
       markMonthlyActivity(state, 'boostedReputation');
       markMonthlyActivity(state, 'boostedLoyalty');
       const discoveryNote = applyPrisonTerritoryDiscovery(state, 0.24, territory.name, rng);
@@ -10063,7 +10365,7 @@ export function performPoliceAction(
       }
       contact.influence = clamp(contact.influence - 30);
       state.police.politicalBusinessShieldMonths = Math.max(state.police.politicalBusinessShieldMonths || 0, 3);
-      state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 4);
+      gainReputation(state, 4);
       if (!state.police.fugitive) {
         state.police.suspicion = clamp(state.police.suspicion - 6);
       }
@@ -10177,7 +10479,7 @@ export function continueAsHeir(
 
   // Apply inherited street respect & organization reputation to the heir
   const repBoost = Math.round(nextStreetRespect * 0.22);
-  nextState.character.attributes.reputacao = clamp(nextState.character.attributes.reputacao + repBoost);
+  gainReputation(nextState, repBoost);
   if (prevOrg) {
     addOrgReputation(nextState, prevOrg.id, Math.min(55, 20 + Math.round(nextStreetRespect * 0.25)));
   }
@@ -10223,10 +10525,18 @@ function migrateSaveState(parsed: GameState): GameState {
   if (parsed.finances?.vehicles) {
     parsed.finances.vehicles.forEach((v) => {
       if (v.monthsOwned === undefined) v.monthsOwned = 0;
+      if (v.rentedFromStore === undefined) v.rentedFromStore = false;
+      if (v.rentedFromStore && v.rentalCostPerRound === undefined) {
+        v.rentalCostPerRound = rentalCostPerRound(v.value);
+      }
     });
   }
   if (parsed.finances?.properties) {
     parsed.finances.properties.forEach((prop) => {
+      if (prop.rentedFromStore === undefined) prop.rentedFromStore = false;
+      if (prop.rentedFromStore && prop.rentalCostPerRound === undefined) {
+        prop.rentalCostPerRound = rentalCostPerRound(prop.value);
+      }
       const tpl = PROPERTY_CATALOG.find(
         (t) => t.variantId === prop.variantId || (prop.image && t.image === prop.image)
       );

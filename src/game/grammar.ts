@@ -47,7 +47,7 @@ export function getSchoolPeriodInfo(
     const year = age - 3;
     return {
       stageLabel: 'Ensino Infantil',
-      periodLabel: `Jardim ${year} (${age} anos)`,
+      periodLabel: `Jardim ${year}`,
       summary: 'Alfabetização inicial, convivência e coordenação.',
       inSchool: true,
     };

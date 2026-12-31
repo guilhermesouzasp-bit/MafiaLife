@@ -104,17 +104,26 @@ export const EventModal: React.FC<EventModalProps> = ({ event, age, onChoose }) 
                 className="rounded-xl border border-white/12 bg-[#181820]/95 overflow-hidden"
               >
                 <div className="px-3.5 py-3 space-y-2">
-                {/* Decisão escrita em cima */}
-                <p className="text-xs sm:text-sm font-medium text-[#F4F1EA] leading-snug break-words">
+                {/* Decisão escrita em cima, centralizada no card */}
+                <p className="text-center text-xs sm:text-sm font-medium text-[#F4F1EA] leading-snug break-words">
                   {choice.label}
                 </p>
-                {/* Ganho e porcentagem de êxito embaixo, cada um em sua linha */}
+                {/* Ganho e porcentagem de êxito lado a lado, separados por
+                    uma barra reta vertical no meio */}
                 {choice.failChance !== undefined && (
-                  <div className="space-y-0.5 text-[11px]">
-                    {choice.effects.cash !== undefined && choice.effects.cash > 0 && (
-                      <p className="font-mono-num font-semibold text-emerald-400">
-                        Ganho de {formatCurrency(choice.effects.cash)}
-                      </p>
+                  <div className="flex items-center justify-center gap-3 text-[11px] text-center">
+                    {choice.effects.cash !== undefined && choice.effects.cash !== 0 && (
+                      <>
+                        <p
+                          className={`font-mono-num font-semibold ${
+                            choice.effects.cash > 0 ? 'text-emerald-400' : 'text-red-400'
+                          }`}
+                        >
+                          {choice.effects.cash > 0 ? 'Ganho' : 'Perda'} de{' '}
+                          {formatCurrency(Math.abs(choice.effects.cash))}
+                        </p>
+                        <span aria-hidden="true" className="h-4 w-px shrink-0 bg-white/30" />
+                      </>
                     )}
                     <p className="font-semibold text-red-400">
                       {Math.round((1 - choice.failChance) * 100)}% de êxito estimado

@@ -90,7 +90,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
       <div className="rounded-xl border border-white/10 bg-[#121216] p-5 text-center space-y-2">
         <Building2 className="w-8 h-8 text-[#D4AF37] mx-auto" />
         <h2 className="font-display text-[clamp(1rem,4vw,1.25rem)] font-bold text-[#F4F1EA] leading-snug break-words">
-          Gestão Empresarial (A partir de 18 anos)
+          Gestão Empresarial na Maioridade
         </h2>
         <p className="text-sm text-[#A6A199]">
           Você poderá registrar estabelecimentos e administrar empresas assim que atingir a maioridade.

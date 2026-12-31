@@ -449,10 +449,10 @@ export function stopPoliceSiren(): void {
   policeSirenSource = null;
 }
 
-/** Volume da sirene real: metade do anterior, sem estourar no celular. */
-export const POLICE_SIREN_VOLUME = 0.225;
-/** Volume da porta de cela real: presente, sem estourar no celular. */
-export const PRISON_CELL_DOOR_VOLUME = 0.5;
+/** Volume da sirene real: saudável e mais baixo, sem estourar no celular. */
+export const POLICE_SIREN_VOLUME = 0.13;
+/** Volume da porta de cela real: saudável e mais baixo, sem estourar no celular. */
+export const PRISON_CELL_DOOR_VOLUME = 0.3;
 
 /** Sirene policial real, só quando o jogador é preso cometendo crime. */
 export function playPoliceSiren(): void {
@@ -477,8 +477,8 @@ export function playJudgeGavel(): void {
   void playRealSound(JUDGE_GAVEL_REAL_DATA_URI, 0.95);
 }
 
-/** Volume do sino de boxe real: metade do anterior. */
-export const BOXING_BELL_VOLUME = 0.475;
+/** Volume do sino de boxe real: saudável e mais baixo. */
+export const BOXING_BELL_VOLUME = 0.27;
 
 /** Sino de boxe real de fim de luta, ganhando ou perdendo. */
 export function playBoxingBellReal(): void {
@@ -989,8 +989,8 @@ const REAL_MUSIC_BY_STYLE: Record<ListeningMusicStyleId, string> = {
   tango: TANGO_REAL_MUSIC_DATA_URI,
 };
 
-/** Volume da gravação real de Ouvir Música. */
-export const LISTENING_MUSIC_VOLUME = 0.6;
+/** Volume da gravação real de Ouvir Música: fundo saudável, mais baixo. */
+export const LISTENING_MUSIC_VOLUME = 0.34;
 
 let lastListeningMusicStyle: ListeningMusicStyleId | null = null;
 let listeningMusicSource: AudioBufferSourceNode | null = null;

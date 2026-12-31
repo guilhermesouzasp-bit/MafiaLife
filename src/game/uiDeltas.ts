@@ -55,7 +55,7 @@ export function computeStateDeltas(prev: GameState, next: GameState): StateDelta
 
   if (agedUp) {
     floatingItems.push({
-      label: `Aniversário · ${next.character.age} ${next.character.age === 1 ? 'ano' : 'anos'}`,
+      label: 'Aniversário',
       tone: 'gold',
     });
   }

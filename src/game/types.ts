@@ -575,6 +575,14 @@ export interface PropertyAsset {
   condition: number;
   forRent: boolean;
   rentToggledThisMonth?: boolean;
+  /** Rodada (passo interno) em que o imóvel próprio foi colocado para aluguel. */
+  rentPlacedStep?: number;
+  /** Imóvel alugado pelo jogador na loja: não é patrimônio dele. */
+  rentedFromStore?: boolean;
+  /** Aluguel pago por rodada quando rentedFromStore (5% do valor na contratação). */
+  rentalCostPerRound?: number;
+  /** Rodada (passo interno) em que o aluguel da loja foi contratado. */
+  rentalStartedStep?: number;
   garageCapacity: number;
   nomineeName?: string;
   styleDesc: string;
@@ -597,6 +605,12 @@ export interface VehicleAsset {
   monthsOwned?: number;
   condition: number;
   irreparable: boolean;
+  /** Veículo alugado pelo jogador na loja: não é patrimônio dele. */
+  rentedFromStore?: boolean;
+  /** Aluguel pago por rodada quando rentedFromStore (5% do valor na contratação). */
+  rentalCostPerRound?: number;
+  /** Rodada (passo interno) em que o aluguel da loja foi contratado. */
+  rentalStartedStep?: number;
   value: number;
   annualUpkeep: number;
   image: string;

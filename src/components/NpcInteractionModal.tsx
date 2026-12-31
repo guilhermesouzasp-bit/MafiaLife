@@ -114,7 +114,15 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
     (item) => !item.minAge || character.age >= item.minAge
   );
 
-  const activeFeedback = feedback && feedback.personId === person.id ? feedback : null;
+  // Fim de conversa (Conversar/Elogiar) não fica na ficha: vira a
+  // notificação temporária padrão com a última frase e relação/confiança.
+  const activeFeedback =
+    feedback &&
+    feedback.personId === person.id &&
+    feedback.action !== 'talk' &&
+    feedback.action !== 'compliment'
+      ? feedback
+      : null;
   const roleLabel = formatRoleForGender(person.role, person.gender);
   const killLabel = person.gender === 'F' ? 'Apagá-la' : 'Apagá-lo';
   const assaultLabel = person.gender === 'F' ? 'Agredi-la' : 'Agredi-lo';
@@ -178,7 +186,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
                 id="npc-interaction-title"
                 className="font-display text-[clamp(0.95rem,4.6vw,1.25rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap"
               >
-                {formatRelativeName(person)}
+                {person.name.replace(/\s*\([^)]*\)\s*$/, '')}
               </h2>
             </div>
           </div>
@@ -299,7 +307,7 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
             <div className="rounded-lg border border-amber-700/40 bg-[#1B1710] p-4 text-center space-y-1.5">
               <div className="text-sm font-bold text-amber-200 inline-flex items-center gap-1.5">
                 <Lock className="w-4 h-4 text-[#D4AF37]" />
-                <span>Interações indisponíveis nesta idade</span>
+                <span>Interações indisponíveis nesta fase da vida</span>
               </div>
             </div>
           ) : !person.alive ? (

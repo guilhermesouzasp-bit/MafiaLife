@@ -24,9 +24,9 @@ function seqRng(values: number[]): () => number {
   return () => values[Math.min(index++, values.length - 1)];
 }
 
-test('voz16b: sirene e sino de boxe com metade do volume', () => {
-  assert.equal(POLICE_SIREN_VOLUME, 0.225);
-  assert.equal(BOXING_BELL_VOLUME, 0.475);
+test('voz16b: sirene e sino de boxe em volume saudável', () => {
+  assert.equal(POLICE_SIREN_VOLUME, 0.13);
+  assert.equal(BOXING_BELL_VOLUME, 0.27);
   const sound = read('src/game/sound.ts');
   assert.ok(sound.includes('playRealSound(POLICE_SIREN_REAL_DATA_URI, POLICE_SIREN_VOLUME)'));
   assert.ok(sound.includes('playRealSound(BOXING_BELL_REAL_DATA_URI, BOXING_BELL_VOLUME)'));

@@ -6,16 +6,445 @@ export interface UpdateLogEntry {
 }
 
 /**
- * Registro permanente das atualizações do jogo.
- * Em toda nova atualização, acrescente uma entrada no topo desta lista;
- * ela aparece automaticamente nos Logs das configurações de teste e
- * dentro do manual.
+ * Registro permanente das atualizações do jogo, das mais antigas para as
+ * mais recentes. Em toda nova atualização, acrescente uma entrada no fim
+ * desta lista; ela aparece automaticamente nos Logs das configurações de
+ * teste e dentro do manual.
  */
 export const UPDATE_LOGS: UpdateLogEntry[] = [
   {
+    date: '26 de dezembro de 2026',
+    version: 'v0.1',
+    title: 'Primeira atualização: Família, Jurídico, advogados e cassino',
+    categories: [
+      {
+        name: 'Família e Jurídico',
+        items: [
+          'Diplomacia, guerras de rua e investigação interna desativadas por enquanto.',
+          'Servir dossiê removido do Jurídico e opção de abandonar a família removida.',
+          'Card da Família com Don, sede, membros e tributo; hierarquia com menu de interações.',
+          'Sistema de advogados criado, com honorários por rodada e bônus real de defesa.',
+          'Empréstimo com agiota removido do jogo.',
+          'Segurança pessoal e guarda-costas desativados por enquanto.',
+        ],
+      },
+      {
+        name: 'Cassino e Publicação',
+        items: [
+          'Roleta Europeia e Caça-Níquel entraram no Cassino das Atividades.',
+          'Jogo publicado com atualização automática a cada publicação.',
+          'Casas e veículos novos no padrão visual do jogo, sem halo branco de recorte.',
+          'Casas sem carros na garagem.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '26 de dezembro de 2026',
+    version: 'v0.1',
+    title: 'Diplomacia, tributo, Código da Família e advogados',
+    categories: [
+      {
+        name: 'Família',
+        items: [
+          'A seção voltou a se chamar Diplomacia.',
+          'Tributo exibido somente como 30%.',
+          'Card da Família com cargo e ganho por rodada.',
+          'Afrontar a cúpula tem consequência mortal, sem aviso prévio.',
+        ],
+      },
+      {
+        name: 'Jurídico',
+        items: [
+          'Título somente Advogados, com Saldo insuficiente quando falta dinheiro.',
+          'Grau de formação dos advogados e barra de conhecimento sem número.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '26 de dezembro de 2026',
+    version: 'v0.1',
+    title: 'Falas coerentes, casamento, cassino e Extorsão',
+    categories: [
+      {
+        name: 'Personagens',
+        items: [
+          'Personagem da Família nunca se chama de mafioso.',
+          'Pedir em Casamento padronizado e somente para a namorada.',
+          'Morte por afrontar a cúpula vai direto para a tela de morte.',
+        ],
+      },
+      {
+        name: 'Crimes e Cassino',
+        items: [
+          'Batedor de Carteiras substituído pelo mini-game Extorsão.',
+          'Roleta Europeia tridimensional com resultado combinando com a bolinha.',
+          'Patrimônio com uma informação por linha e Supino sem bordas coloridas.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '26 de dezembro de 2026',
+    version: 'v0.2',
+    title: 'Versão v0.2: Extorsão compacta, eventos e cassino',
+    categories: [
+      {
+        name: 'Interface',
+        items: [
+          'Versão exibida atualizada para v0.2.',
+          'Tela de morte com uma informação por linha.',
+          'Extorsão somente com Medo e Riqueza, um embaixo do outro.',
+          'Eventos com botão Decidir junto ao card.',
+          'Patrimônio sem valores somados ao lado de cada item.',
+        ],
+      },
+      {
+        name: 'Cassino e Academia',
+        items: [
+          'Roleta vista de cima sobre fundo escuro.',
+          'Supino alternando o lado inicial do ritmo.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '26 de dezembro de 2026',
+    version: 'v0.2',
+    title: 'Falas por personagem e caça-níquel em duas dimensões',
+    categories: [
+      {
+        name: 'Personagens',
+        items: [
+          'Respostas coerentes com tipo, gênero, papel e relação do personagem.',
+          'Suspeito de morte em Diplomacia ao matar membro da Família.',
+        ],
+      },
+      {
+        name: 'Crimes e Cassino',
+        items: [
+          'Extorsão somente com a descrição de proteção para a Família.',
+          'Roubo de Carros com botão de fechar sem iniciar.',
+          'Caça-Níquel de volta ao modo em duas dimensões; a roleta continua tridimensional.',
+          'Decidir dos eventos em barra larga mesclada ao card.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '27 de dezembro de 2026',
+    version: 'v0.2',
+    title: 'Crimes acumulativos, flagrante e fiança',
+    categories: [
+      {
+        name: 'Jurídico',
+        items: [
+          'Crimes acumulativos julgados em conjunto, com o juiz enumerando as acusações.',
+          'Preso em flagrante detido com duas rodadas para se preparar.',
+          'Fiança com duas rodadas para pagar antes de a pena começar.',
+          'Botões somente Pagar Fiança e Cumprir Pena, em uma linha.',
+        ],
+      },
+      {
+        name: 'Cassino e Advogados',
+        items: [
+          'Roleta sem informações sobrepondo a roda.',
+          'Caça-Níquel sem alavanca.',
+          'Advogados um por vez, com setas para alternar.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '27 de dezembro de 2026',
+    version: 'v0.2',
+    title: 'Vida real nas falas, conversa social e valores dos crimes',
+    categories: [
+      {
+        name: 'Mundo e Falas',
+        items: [
+          'Personagens falam como na vida real, sem mencionar rodadas nem painel.',
+          'Status do jogador detido somente como Detido.',
+          'História inicial de quem nasceu na cidade e entrou pelo dinheiro e pelo poder.',
+          'Conversa social com respostas para o jogador escolher.',
+        ],
+      },
+      {
+        name: 'Crimes',
+        items: [
+          'Roubo de Carros com teto de $10.000 conforme a dificuldade.',
+          'Reputação e dinheiro dos crimes em ordem crescente, da Fraude Documental ao Cofre Privado.',
+          'Falha em mini-game de crime: processo aberto ou prisão em flagrante.',
+          'Negócios sem imagens, somente com a descrição escrita.',
+          'Linha do tempo sem parênteses e com cores de ganho, perda e reputação.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '30 de dezembro de 2026',
+    version: 'v0.2',
+    title: 'Fiança não paga, cores, sons e Cassino com Como jogar',
+    categories: [
+      {
+        name: 'Jurídico',
+        items: [
+          'Fiança concedida e ainda não paga: novo crime leva a prisão automática e julgamento do somatório, sem fiança.',
+          'Prazo mostrado somente como duas rodadas.',
+          'Bônus de defesa do advogado somente com símbolo e número.',
+        ],
+      },
+      {
+        name: 'Família, Sons e Cassino',
+        items: [
+          'Diplomacia sem conflitos, confiança e risco; outras famílias ficam em Diplomacia.',
+          'Ganho verde, perda vermelha e reputação dourada.',
+          'Sirene ao ser preso, porta de cela ao ser condenado e sino de boxe ao fim da luta.',
+          'Trabalho no Presídio somente em Atividades.',
+          'Cassino com tela Como jogar antes de cada jogo e interior limpo.',
+          'Títulos em uma linha só, com a frase inteira.',
+          'Conversa social com a fala aparecendo letra por letra.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '30 de dezembro de 2026',
+    version: 'v0.2',
+    title: 'Como jogar redesenhado, conversa em cena e sons reais',
+    categories: [
+      {
+        name: 'Cassino e Conversa',
+        items: [
+          'Como jogar com layout detalhado e bonito.',
+          'Valor da aposta dentro de cada jogo.',
+          'Cada botão Jogar com cor própria.',
+          'Conversa social na mesma cena do juiz, sem cara de aplicativo de mensagem.',
+        ],
+      },
+      {
+        name: 'Sons e Interface',
+        items: [
+          'Sirene e porta de cela com gravações reais.',
+          'Livros da biblioteca com traços simulando o texto.',
+          'Barra superior um pouco mais para baixo, longe da borda.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '30 de dezembro de 2026',
+    version: 'v0.2',
+    title: 'Repercussões removidas e acabamento geral',
+    categories: [
+      {
+        name: 'Sistemas',
+        items: [
+          'Sistema de repercussões removido por inteiro.',
+          'Conversa de amizade e romance casual e ambientada, como gente se conhecendo.',
+        ],
+      },
+      {
+        name: 'Cassino, Sons e Livros',
+        items: [
+          'Descrições do cassino na cor de cada botão.',
+          'Cronômetro do boxe curto, como 30s e 29s.',
+          'Cofre sem dizer que o tempo de seis segundos esgotou.',
+          'Martelo do juiz real ao decretar a pena e sino de boxe real.',
+          'Livro com letra à mão e numeração das páginas sem corte.',
+          'Família com informações duas por linha, cada uma no seu quadro.',
+        ],
+      },
+    ],
+  },
+  {
     date: '31 de dezembro de 2026',
     version: 'v0.3',
-    title: 'Atualização de conduta, condicional, Extorsão, presídio, teste e Logs',
+    title: 'Mega debug e versão v0.3',
+    categories: [
+      {
+        name: 'Correções',
+        items: [
+          'Versão exibida atualizada para v0.3.',
+          'Territórios e cidades antigas removidos; ficaram Corino, Nort Dange, Orkle, Bronx e Atlantic.',
+          'Condicional não solta detido aguardando julgamento.',
+          'Honorários de advogado sem cobrança duplicada e empréstimo bancário amortizando até zerar.',
+          'Save inválido não derruba os outros saves e código sem uso removido.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '31 de dezembro de 2026',
+    version: 'v0.3',
+    title: 'Família de sangue, atributos iniciais e cenas sem título',
+    categories: [
+      {
+        name: 'Personagem',
+        items: [
+          'Jogador surge com família de sangue: pelo menos um dos pais, irmãos e avós, semelhantes a ele.',
+          'Saúde inicial sempre 100, felicidade mínima de 30 e inteligência mínima de 10.',
+          'Aparência dos personagens com acabamento mais detalhado.',
+        ],
+      },
+      {
+        name: 'Cenas',
+        items: [
+          'Nenhuma cena de interação mostra título dentro do layout.',
+          'Frase da Família: Nossa família não tolera afronta.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '31 de dezembro de 2026',
+    version: 'v0.3',
+    title: 'Sombra, bebê, cabelos e personalização',
+    categories: [
+      {
+        name: 'Aparência',
+        items: [
+          'Sombra proporcional e na posição certa.',
+          'Bebê com rosto de bebê, nariz de botão e cabelo curto e ralinho.',
+          'Cabelo cacheado definido e corte raspado realista.',
+          'Fios somente dentro do corte, sem invadir a testa.',
+        ],
+      },
+      {
+        name: 'Personalização',
+        items: [
+          'Menu limpo, com setas para alternar opções e nenhuma palavra abreviada.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '31 de dezembro de 2026',
+    version: 'v0.3',
+    title: 'Cabelos femininos, Extorsão gerenciável e música',
+    categories: [
+      {
+        name: 'Personagens e Extorsão',
+        items: [
+          'Personagens femininas somente com cabelos femininos.',
+          'Comércio pagador fixado, com Gerenciar para aumentar, diminuir ou encerrar a cobrança.',
+          'Negociação da Extorsão em cena de conversa.',
+          'Resultado da Extorsão sem ícone e sem título, indicado pela cor do card.',
+          'Bolinha de vínculo ao lado do nome em relacionamentos.',
+        ],
+      },
+      {
+        name: 'Sons e Visual',
+        items: [
+          'Sino de boxe no início e no final da luta.',
+          'Ouvir Música com música instrumental tocando durante a atividade.',
+          'Visual geral mais bonito, com efeitos modernos em telas, cards e botões.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '31 de dezembro de 2026',
+    version: 'v0.3',
+    title: 'Extorsão compacta, tensão e atraso de pagamento',
+    categories: [
+      {
+        name: 'Extorsão',
+        items: [
+          'Valor escolhido primeiro e cena de negociação compacta.',
+          'Nome do comércio sem categoria no nome.',
+          'Barra de tensão do pagador e pagamento em atraso quando o acordo quebra.',
+        ],
+      },
+      {
+        name: 'Crimes e Sons',
+        items: [
+          'Desvio de Carga com chance de a polícia interceptar a negociação.',
+          'Cofre: sem fugir é flagrante; fugir no limite abre processo.',
+          'Martelo do juiz com gravação real nova.',
+          'Bolinha de vínculo menor.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '31 de dezembro de 2026',
+    version: 'v0.3',
+    title: 'Elogiar em cena, tons de pele e vitrola',
+    categories: [
+      {
+        name: 'Interações e Personalização',
+        items: [
+          'Elogiar em cena de conversa e Pedir em Casamento em uma linha.',
+          'Tom de pele com opções clicáveis, sem setas.',
+          'Tons de pele mantidos: 1, 2, 6 e 7, com migração dos saves.',
+        ],
+      },
+      {
+        name: 'Extorsão e Música',
+        items: [
+          'Resultado sem as descrições pagador fixo e cuidado.',
+          'Disco de vinil girando na vitrola em Ouvir Música.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '31 de dezembro de 2026',
+    version: 'v0.3',
+    title: 'Cofre variável, reincidência e condicional',
+    categories: [
+      {
+        name: 'Crimes e Jurídico',
+        items: [
+          'Conteúdo do Cofre Privado variável a cada invasão.',
+          'Reincidente com menos chance de fiança e registro formal do juiz.',
+          'Penitenciária com pena cumprida e conduta somente em número e símbolo.',
+          'Advogado contratado aumenta a chance de liberdade condicional.',
+        ],
+      },
+      {
+        name: 'Extorsão e Família',
+        items: [
+          'Depois de operar, Extorsão continua ativa para gerenciar proteções.',
+          'Filiação com nome da família maior e sem missões concluídas repetidas.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '31 de dezembro de 2026',
+    version: 'v0.3',
+    title: 'Condicional com juiz, presídio em primeira pessoa e música real',
+    categories: [
+      {
+        name: 'Jurídico e Presídio',
+        items: [
+          'Pedir liberdade condicional abre a cena do juiz.',
+          'Condicional mantém o restante da pena; crime novo revoga e condenação nova soma.',
+          'Refeitório e Oficina do presídio em primeira pessoa.',
+          'Grau de formação no lugar de grau de faculdade e advogados sem idade no painel.',
+          'Mesmo advogado só pode ser recontratado na próxima rodada.',
+        ],
+      },
+      {
+        name: 'Música, Extorsão e Finanças',
+        items: [
+          'Músicas reais instrumentais em domínio público, de jazz, blues, ragtime e tango antigos.',
+          'Tensão crítica pode levar o dono do comércio a denunciar à polícia.',
+          'Eventos da família mostram o ganho além do tributo.',
+          'Finanças sem citar alimentação; o valor fica no custo de vida.',
+          'Sirene e sino de boxe com metade do volume.',
+          'Conversa de romance e amizade casual, sem chamar de amor ao conhecer.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '31 de dezembro de 2026',
+    version: 'v0.3',
+    title: 'Conduta, condicional, Extorsão, presídio, teste e Logs',
     categories: [
       {
         name: 'Jurídico e Presídio',
@@ -45,6 +474,61 @@ export const UPDATE_LOGS: UpdateLogEntry[] = [
           'Menu de teste atualizado, sem informações antigas e com controles de conduta e condicional.',
           'Novo menu Logs nas configurações de teste e dentro do manual.',
           'Esta atualização foi registrada nos Logs para as próximas também serem registradas.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '31 de dezembro de 2026',
+    version: 'v0.3',
+    title: 'Aluguel, Logs completo, sem idade e acabamento geral',
+    categories: [
+      {
+        name: 'Aluguel e Patrimônio',
+        items: [
+          'Aluguel recebido de imóvel próprio equivalente a 5% do valor do imóvel por rodada.',
+          'Lojas de imóveis, carros e motocicletas com opção de alugar, pagando 5% do valor por rodada.',
+          'Botão das lojas dividido em metade Comprar e metade Alugar, com cores diferentes.',
+          'Imóvel colocado para aluguel: tirar do aluguel ou vender somente na próxima rodada, com aviso no botão inativo.',
+          'Patrimônio mostrando somente Garagem e Vaga livre, sem número.',
+        ],
+      },
+      {
+        name: 'Extorsão e Cofre',
+        items: [
+          'Cancelar em vermelho e Aplicar em verde, cada um em metade do mesmo botão.',
+          'Opções da negociação da Extorsão com uso único: clicou, desativa.',
+          'Comércio que não pagou aparece no status acima dos atributos, sem notificação temporária.',
+          'Pino do cofre acertado mostra +5s.',
+          'Sucesso no cofre mostra somente o card de ganho, tributo e líquido, com Recolher dinheiro do cofre embaixo.',
+        ],
+      },
+      {
+        name: 'Personagens e Conversa',
+        items: [
+          'Nenhuma informação de idade de qualquer personagem no jogo.',
+          'Última frase da conversa vira notificação temporária com barrinha de tempo, fora da ficha.',
+          'Interagir com parentesco em cima e somente o nome embaixo.',
+          'Personagens do presídio em primeira pessoa refinados no padrão da luta de boxe.',
+        ],
+      },
+      {
+        name: 'Interface, Família e Eventos',
+        items: [
+          'Setas das lojas dentro da área da imagem, centralizadas à esquerda e à direita, incluindo roupas.',
+          'Família com Don, sede, membros, tributos, cargo e ganho um em cada linha.',
+          'Reputação e missões param no limite do requisito de promoção, sem acumular além.',
+          'Texto da ação dos eventos centralizado, com ganho e porcentagem de êxito lado a lado e barra reta no meio.',
+          'Linha do tempo com até três notificações visíveis e o resto rolando dentro do card.',
+          'Valor ganho em verde e valor perdido em vermelho na linha do tempo e nas notificações.',
+        ],
+      },
+      {
+        name: 'Sons, Música e Logs',
+        items: [
+          'Sirene, sino de boxe e cela em volume mais saudável.',
+          'Músicas de Ouvir Música em volume menor.',
+          'Logs com o histórico completo das atualizações, das mais antigas para as mais recentes.',
         ],
       },
     ],
