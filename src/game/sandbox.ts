@@ -101,7 +101,7 @@ export const STARTING_ORIGINS: StartingOriginDef[] = [
     startingRespect: 22,
     highlights: [
       'Inicia como Associado no distrito escolhido',
-      'Começa completamente sozinho',
+      'Começa com sua família de sangue',
       'Operações criminosas liberadas desde a Rodada 1',
     ],
   },

@@ -1271,7 +1271,7 @@ test('minor menu visibility hides 18+/Mafia options under 18, assets gate strict
   assert.equal(isAssetLaunchedInYear(1964, 1964), true);
   assert.equal(isAssetLaunchedInYear(1964, 1972), true);
 
-  // RPG TESTE sandbox starts solo in New Nort; saúde/felicidade/inteligência aleatórias, reputação 0
+  // RPG TESTE sandbox surge com família de sangue; saúde 100, felicidade >= 30, inteligência >= 10, reputação 0
   const testState = createTestLife(deterministicRng(0.5));
   assert.equal(testState.isTestMode, true);
   assert.equal(testState.character.age, 24);
@@ -1279,7 +1279,7 @@ test('minor menu visibility hides 18+/Mafia options under 18, assets gate strict
   assert.equal(testState.finances.cash, 250000);
   assert.equal(testState.finances.bankBalance, 100000);
   assert.equal(testState.membership?.rank, 'Associado');
-  assert.equal(testState.relationships.length, 0);
+  assert.ok(testState.relationships.some((r) => r.role === 'Avó'));
   for (const value of [
     testState.character.attributes.saude,
     testState.character.attributes.felicidade,

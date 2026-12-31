@@ -4335,6 +4335,51 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
           );
         })()}
       </g>}
+
+      {/* ACABAMENTO ESCULPIDO: luz direcional, sombras de volume e modelagem
+          fina de rosto, orelhas e cabelo sobre todas as camadas anteriores. */}
+      <g data-testid="avatar-sculpted-finish" pointerEvents="none">
+        {/* Sombra suave das orelhas e brilho na borda externa */}
+        <path d={`M ${L - 6.5} 76 Q ${L - 8.5} 84, ${L - 6} 93`} stroke={skinHighlight} strokeWidth="1.3" strokeOpacity="0.5" fill="none" strokeLinecap="round" />
+        <path d={`M ${R + 6.5} 76 Q ${R + 8.5} 84, ${R + 6} 93`} stroke={skinRimCool} strokeWidth="1.3" strokeOpacity="0.42" fill="none" strokeLinecap="round" />
+
+        <g clipPath={`url(#${uid}-faceClip)`}>
+          {/* Luz principal vinda da esquerda e queda de sombra à direita */}
+          <ellipse cx="57" cy="52" rx="34" ry="42" fill={`url(#${uid}-specGlow)`} opacity="0.55" />
+          <path d={`M ${R - 16} 18 L ${R + 6} 18 L ${R + 6} 150 L ${R - 26} 150 C ${R - 12} 105, ${R - 12} 60, ${R - 16} 18 Z`} fill={skinShadow} fillOpacity="0.16" filter={`url(#${uid}-soft3d)`} />
+          {/* Têmporas e laterais da testa */}
+          <ellipse cx={L + 7} cy="52" rx="9" ry="20" fill={skinShadow} fillOpacity="0.2" filter={`url(#${uid}-soft3d)`} />
+          <ellipse cx={R - 7} cy="52" rx="9" ry="20" fill={skinDeepAO} fillOpacity="0.24" filter={`url(#${uid}-soft3d)`} />
+          {/* Sombra sob a linha do cabelo na testa */}
+          {!isBaby && avatar.hairStyle !== 'careca' && avatar.hairStyle !== 'calvo' && (
+            <path d={`M ${L + 4} 40 Q 80 27, ${R - 4} 40 L ${R - 4} 47 Q 80 34, ${L + 4} 47 Z`} fill={skinShadow} fillOpacity="0.1" filter={`url(#${uid}-micro3d)`} />
+          )}
+          {/* Órbitas: sombra macia sob a sobrancelha e luz na pálpebra inferior */}
+          <ellipse cx="55.5" cy="66" rx="13" ry="5.5" fill={skinShadow} fillOpacity="0.2" filter={`url(#${uid}-micro3d)`} />
+          <ellipse cx="104.5" cy="66" rx="13" ry="5.5" fill={skinShadow} fillOpacity="0.24" filter={`url(#${uid}-micro3d)`} />
+          <path d="M 46 83.5 Q 55.5 87, 65 83.5 M 95 83.5 Q 104.5 87, 114 83.5" stroke={skinHighlight} strokeWidth="1.4" strokeOpacity="0.4" fill="none" strokeLinecap="round" filter={`url(#${uid}-micro3d)`} />
+          {/* Maçãs do rosto: volume, contorno e calor da pele */}
+          <ellipse cx={leftCheekCenter} cy="94" rx="14" ry="10" fill={`url(#${uid}-cheekSSS)`} opacity="0.8" />
+          <ellipse cx={rightCheekCenter} cy="94" rx="14" ry="10" fill={`url(#${uid}-cheekSSS)`} opacity="0.8" />
+          {/* Nariz: sombra lateral macia e ponto de luz na ponta */}
+          <path d="M 86.5 72 Q 89 88, 87.5 99" stroke={skinShadow} strokeWidth="2.6" strokeOpacity="0.2" fill="none" strokeLinecap="round" filter={`url(#${uid}-micro3d)`} />
+          <ellipse cx="77.5" cy="97" rx="3.4" ry="2.2" fill="#FFFFFF" fillOpacity="0.28" filter={`url(#${uid}-micro3d)`} />
+          {/* Mandíbula e queixo: definição do contorno inferior */}
+          <path d={`M ${80 - metrics.jawW - 4} 112 Q 80 ${metrics.chinY + 7}, ${80 + metrics.jawW + 4} 112`} stroke={skinDeepAO} strokeWidth="3" strokeOpacity="0.12" fill="none" strokeLinecap="round" filter={`url(#${uid}-soft3d)`} />
+          <ellipse cx="80" cy={metrics.chinY - 6} rx="10" ry="5" fill={`url(#${uid}-specGlow)`} opacity="0.5" />
+          {/* Lábio inferior: brilho úmido discreto */}
+          <ellipse cx="80" cy="117.5" rx="7.5" ry="1.8" fill="#FFFFFF" fillOpacity={isFemale ? 0.3 : 0.18} filter={`url(#${uid}-micro3d)`} />
+        </g>
+
+        {/* Cabelo: brilho de coroa e fios seguindo a curvatura da cabeça */}
+        {!isBaby && avatar.hairStyle !== 'careca' && avatar.hairStyle !== 'calvo' && avatar.hairStyle !== 'raspado' && (
+          <g>
+            <path d="M 44 34 Q 80 12, 116 34" stroke={hairHighlight} strokeWidth="3.2" strokeOpacity="0.34" fill="none" strokeLinecap="round" filter={`url(#${uid}-micro3d)`} />
+            <path d="M 48 40 Q 80 20, 112 40 M 54 30 Q 80 14, 106 30 M 62 24 Q 80 14, 98 24" stroke={hairStrandLight} strokeWidth="1.05" strokeOpacity="0.4" fill="none" strokeLinecap="round" />
+            <path d="M 42 46 Q 48 30, 62 22 M 118 46 Q 112 30, 98 22" stroke={hairDeepCrevice} strokeWidth="1.1" strokeOpacity="0.35" fill="none" strokeLinecap="round" />
+          </g>
+        )}
+      </g>
     </>
   );
 };
@@ -4579,6 +4624,14 @@ export const AvatarPortrait: React.FC<AvatarPortraitProps> = ({
           <stop offset="52%" stopColor={isFemale ? '#7C3AED' : '#047857'} />
           <stop offset="100%" stopColor={isFemale ? '#4C1D95' : '#064E3B'} />
         </linearGradient>
+        <filter id={`${uid}-bodyBlur`} x="-25%" y="-25%" width="150%" height="150%">
+          <feGaussianBlur stdDeviation="2.4" />
+        </filter>
+        <clipPath id={`${uid}-torsoClip`}><path d="M 8 162 C 12 136, 34 122, 58 118 L 102 118 C 126 122, 148 136, 152 162 Z" /></clipPath>
+        <radialGradient id={`${uid}-vignette`} cx="50%" cy="44%" r="72%">
+          <stop offset="62%" stopColor="#000000" stopOpacity="0" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.34" />
+        </radialGradient>
         <linearGradient id={`${uid}-teenJacket3d`} x1="15%" y1="0%" x2="85%" y2="100%">
           <stop offset="0%" stopColor={isFemale ? '#9D174D' : '#334155'} />
           <stop offset="50%" stopColor={isFemale ? '#6D1237' : '#1E293B'} />
@@ -5420,6 +5473,15 @@ export const AvatarPortrait: React.FC<AvatarPortraitProps> = ({
           />
         </g>
       </g>
+
+      {/* ACABAMENTO DO CORPO: sombra de contato, dobras de tecido, luz nos
+          ombros e vinheta de estúdio sobre roupa e pescoço. */}
+      <g data-testid="avatar-body-finish" pointerEvents="none" clipPath={`url(#${uid}-torsoClip)`}>
+        <path d="M 18 162 C 24 140, 44 128, 64 124 L 64 162 Z" fill="#FFFFFF" fillOpacity="0.05" />
+        <path d="M 142 162 C 136 140, 116 128, 96 124 L 96 162 Z" fill="#000000" fillOpacity="0.16" />
+        <path d="M 34 140 Q 44 150, 42 162 M 126 140 Q 116 150, 118 162 M 52 132 Q 58 146, 56 162 M 108 132 Q 102 146, 104 162" stroke="#000000" strokeWidth="2.4" strokeOpacity="0.13" fill="none" strokeLinecap="round" filter={`url(#${uid}-bodyBlur)`} />
+      </g>
+      {!transparentBg && <rect width="160" height="160" fill={`url(#${uid}-vignette)`} pointerEvents="none" />}
 
       {/* Subtle Prison Bars Overlay when Imprisoned */}
       {imprisoned && (

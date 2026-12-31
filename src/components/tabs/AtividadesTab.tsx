@@ -1867,7 +1867,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
         <ConversationModal
           person={pendingConversation.person}
           context={pendingConversation.kind === 'date_new' ? 'romance' : 'friendship'}
-          title={pendingConversation.kind === 'date_new' ? 'Procurar Romance' : 'Fazer Amizade'}
           onClose={() => setPendingConversation(null)}
           onFinish={(outcome) => {
             const pending = pendingConversation;

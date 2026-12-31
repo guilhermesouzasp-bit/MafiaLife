@@ -311,8 +311,8 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     tela de morte surge na rodada, qualquer notificação ainda aberta é encerrada na hora.
                   </li>
                   <li>
-                    <strong>Começo sem vínculos:</strong> Toda nova vida começa completamente sozinha
-                    (sem esposa, filhos ou pais), com <strong>Saúde, Felicidade e Inteligência em 100</strong>,{' '}
+                    <strong>Família de sangue:</strong> Toda nova vida surge com pais, irmãos e avós
+                    semelhantes ao personagem, com <strong>Saúde em 100</strong>, <strong>Felicidade de pelo menos 30</strong> e <strong>Inteligência de pelo menos 10</strong>,{' '}
                     <strong>Reputação em 0</strong> e <strong>Notoriedade em 0</strong>.
                   </li>
                   <li>

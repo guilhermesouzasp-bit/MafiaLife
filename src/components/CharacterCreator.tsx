@@ -248,7 +248,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
               </div>
 
               <p className="text-[11px] text-[#9C978E] leading-snug">
-                Você inicia sua trajetória como Associado completamente sozinho, sem esposa, filhos ou família.
+                Você inicia sua trajetória como Associado, com sua família de sangue por perto — pais, irmãos e avós — ainda sem esposa ou filhos.
               </p>
 
               {/* 3. Interactive 3D Map of New Nort */}

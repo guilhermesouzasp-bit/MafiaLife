@@ -198,9 +198,6 @@ export const CourtroomCutsceneModal: React.FC<CourtroomCutsceneModalProps> = ({
             <div className="w-10 h-10 rounded-full border border-[#D4AF37]/55 bg-[#1B130E]/92 flex items-center justify-center shadow-lg">
               <Scale className="w-5 h-5 text-[#D4AF37]" />
             </div>
-            <span className="text-[9px] uppercase tracking-[0.26em] text-[#D4AF37]/85 font-semibold whitespace-nowrap">
-              Tribunal de New Nort
-            </span>
           </div>
 
           {/* Warm overhead light beam */}

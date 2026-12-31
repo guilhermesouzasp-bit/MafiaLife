@@ -1601,7 +1601,7 @@ export function resolveNpcInteraction(params: {
           : `“Acha que ${mafiaMemberLabel} abaixa a cabeça para ameaça? Você acabou de assinar a própria sentença.”`,
         outcomeText: isCupula
           ? `Você tentou intimidar ${displayName}, ${mafiaRankLabel} da cúpula${sameFamily ? ' da sua própria Família' : ''}. Na máfia, afrontar a cúpula é inadmissível: a ordem de execução foi dada na hora.`
-          : `Você tentou intimidar ${displayName}, ${mafiaRankLabel}. Nossa gente não tolera intimidação: a retaliação veio pesada e sem aviso.`,
+          : `Você tentou intimidar ${displayName}, ${mafiaRankLabel}. Nossa família não tolera intimidação: a retaliação veio pesada e sem aviso.`,
         tone: 'danger',
         relationDelta: -70,
         trustDelta: -70,
@@ -1679,8 +1679,8 @@ export function resolveNpcInteraction(params: {
           ? `“Você levantou a mão para ${mafiaRankLabel} da Família?! Ninguém faz isso e continua respirando.”`
           : `“Você bateu em ${mafiaMemberLabel} e achou que ia ficar por isso mesmo? A Família cobra com sangue.”`,
         outcomeText: isCupula
-          ? `Você agrediu ${displayName}, ${mafiaRankLabel} da cúpula${sameFamily ? ' da sua própria Família' : ''}. Entre nossa gente isso é inadmissível: os homens da Família executaram você sem julgamento.`
-          : `Você agrediu ${displayName}, ${mafiaRankLabel}. Nossa gente não tolera agressão: a resposta foi uma retaliação brutal, proporcional ao cargo ${isFemale ? 'dela' : 'dele'}.`,
+          ? `Você agrediu ${displayName}, ${mafiaRankLabel} da cúpula${sameFamily ? ' da sua própria Família' : ''}. Na nossa família isso é inadmissível: os homens da Família executaram você sem julgamento.`
+          : `Você agrediu ${displayName}, ${mafiaRankLabel}. Nossa família não tolera agressão: a resposta foi uma retaliação brutal, proporcional ao cargo ${isFemale ? 'dela' : 'dele'}.`,
         tone: 'danger',
         relationDelta: -80,
         trustDelta: -80,

@@ -26,7 +26,6 @@ export interface ConversationPersonView {
 interface ConversationModalProps {
   person: ConversationPersonView;
   context: ConversationContext;
-  title: string;
   onFinish: (outcome: ConversationOutcome) => void;
   onClose: () => void;
 }
@@ -38,7 +37,6 @@ interface ConversationModalProps {
 export const ConversationModal: React.FC<ConversationModalProps> = ({
   person,
   context,
-  title,
   onFinish,
   onClose,
 }) => {
@@ -135,18 +133,13 @@ export const ConversationModal: React.FC<ConversationModalProps> = ({
       data-testid="conversation-modal"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-label={`Conversa com ${person.name}`}
       className="animate-backdrop-in fixed inset-0 z-[110] flex items-center justify-center p-3 bg-black/92 backdrop-blur-sm"
     >
       <div className="animate-modal-pop relative w-full max-w-[460px] max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-[#D4AF37]/45 bg-[#0D0A09] shadow-2xl flex flex-col">
         {/* Cena da pessoa, igual ao diálogo com o juiz: retrato grande sob luz radial */}
         <div className="relative shrink-0 h-[280px] sm:h-[310px] w-full overflow-hidden flex flex-col items-center justify-end bg-[radial-gradient(ellipse_at_50%_22%,rgba(212,175,55,0.22),rgba(42,26,18,0.92)_54%,rgba(10,8,7,0.99)_100%)]">
           <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-60 h-60 bg-[radial-gradient(circle_at_50%_0%,rgba(255,222,140,0.26),transparent_70%)]" />
-          <div className="pointer-events-none absolute top-3.5 left-1/2 -translate-x-1/2 opacity-90">
-            <span className="text-[9px] uppercase tracking-[0.26em] text-[#D4AF37]/85 font-semibold whitespace-nowrap">
-              {title}
-            </span>
-          </div>
           {!started && !closingLine && (
             <button
               type="button"

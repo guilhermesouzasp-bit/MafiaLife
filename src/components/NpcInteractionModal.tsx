@@ -728,7 +728,6 @@ export const NpcInteractionModal: React.FC<NpcInteractionModalProps> = ({
             subtitle: roleLabel,
           }}
           context={conversationContextForPerson(person)}
-          title="Conversar"
           onClose={() => setShowConversation(false)}
           onFinish={(outcome) => {
             setShowConversation(false);

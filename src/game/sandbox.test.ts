@@ -76,7 +76,7 @@ test('2 starting origins initialize distinct cash, rank, suspicion, New Nort cit
   assert.equal(assocSingle.character.birthCity, 'New Nort');
   assert.equal(assocSingle.sandbox?.currentDistrict, 'orkle');
   assert.equal(assocSingle.membership?.rank, 'Associado');
-  assert.equal(assocSingle.relationships.length, 0);
+  assert.ok(assocSingle.relationships.some((r) => r.role === 'Mãe' || r.role === 'Pai'));
   for (const value of [
     assocSingle.character.attributes.saude,
     assocSingle.character.attributes.felicidade,
@@ -88,9 +88,9 @@ test('2 starting origins initialize distinct cash, rank, suspicion, New Nort cit
   assert.ok(assocSingle.police.suspicion > 0);
   assert.equal(assocSingle.clothingUnlocked, true);
 
-  // Players always start completely solo ("sem nada") regardless of legacy associadoFamilyMode flag
+  // Jogador surge com família de sangue, sem esposa/filhos, independente do modo legado
   assert.equal(assocFamily.sandbox?.currentDistrict, 'bronx');
-  assert.equal(assocFamily.relationships.length, 0);
+  assert.ok(assocFamily.relationships.some((r) => r.role === 'Irmão'));
   assert.equal(assocFamily.careerStats.marriages, 0);
   assert.equal(assocFamily.careerStats.childrenCount, 0);
 
@@ -346,8 +346,8 @@ test('elderly parents, district-to-family auto-mapping, Nort Dange rename, flee 
   );
   assert.equal(atlanticLife.membership?.orgId, 'belladonna');
 
-  // 4) Sandbox adult starts completely solo; saúde/felicidade/inteligência aleatórias, reputação 0
-  assert.equal(orkleLife.relationships.length, 0);
+  // 4) Adulto surge com família de sangue; saúde 100, felicidade >= 30, inteligência >= 10, reputação 0
+  assert.ok(orkleLife.relationships.length >= 4);
   for (const value of [
     orkleLife.character.attributes.saude,
     orkleLife.character.attributes.felicidade,

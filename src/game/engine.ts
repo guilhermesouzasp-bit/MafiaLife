@@ -2105,6 +2105,89 @@ export function reconcileFamilyGenetics(
   return { fatherAvatar: fAvatar, motherAvatar: mAvatar, motherJumpedFence };
 }
 
+const BLOOD_FAMILY_ROLES = ['Pai', 'Mãe', 'Avô', 'Avó', 'Irmão'] as const;
+
+/**
+ * Garante a família de sangue de um save antigo que surgiu sem ela (início
+ * adulto de versões anteriores apagava os relacionamentos). Gera pai e/ou
+ * mãe (pelo menos um dos dois), irmãos e avós semelhantes ao personagem
+ * principal — mesmo sobrenome, traços herdados e idades coerentes. Quem já
+ * tem família de sangue não é tocado, então nunca duplica.
+ */
+export function ensureBloodFamily(state: GameState): boolean {
+  if (!Array.isArray(state.relationships)) state.relationships = [];
+  if (state.relationships.some((person) => BLOOD_FAMILY_ROLES.includes(person.role as never))) {
+    return false;
+  }
+  // Semente estável por vida: recarregar o mesmo save antigo gera a mesma família.
+  const seedSource = `${state.lifeId || ''}:${state.character.firstName}:${state.character.lastName}`;
+  let seed = 2166136261;
+  for (let i = 0; i < seedSource.length; i += 1) {
+    seed ^= seedSource.charCodeAt(i);
+    seed = Math.imul(seed, 16777619);
+  }
+  const rng = () => {
+    seed = Math.imul(seed ^ (seed >>> 15), 2246822519);
+    seed = Math.imul(seed ^ (seed >>> 13), 3266489917);
+    seed ^= seed >>> 16;
+    return (seed >>> 0) / 4294967296;
+  };
+
+  const lastName = state.character.lastName || 'Bellini';
+  const playerAge = Math.max(1, state.character.age || 24);
+  const playerAvatar: AvatarConfig = { ...DEFAULT_AVATAR, ...(state.character.avatar || {}) };
+  const pickName = (names: string[]) => `${names[Math.floor(rng() * names.length)]} ${lastName}`;
+  const similarAvatar = (gender: 'M' | 'F', elder: boolean): AvatarConfig => {
+    const raw = generateNpcAvatar(gender, rng);
+    return {
+      ...raw,
+      skinTone: rng() < 0.75 ? playerAvatar.skinTone : raw.skinTone,
+      hairColor: elder ? (rng() < 0.65 ? '#B5B2AC' : '#9CA3AF') : rng() < 0.6 ? playerAvatar.hairColor : raw.hairColor,
+      eyeColor: rng() < 0.6 ? playerAvatar.eyeColor : raw.eyeColor,
+      faceShape: rng() < 0.55 ? playerAvatar.faceShape : raw.faceShape,
+      agingLevel: elder ? 'veterano' : raw.agingLevel,
+    };
+  };
+  const makePerson = (
+    role: RelationshipPerson['role'],
+    gender: 'M' | 'F',
+    age: number,
+    relationBase: number,
+    trust: number,
+    elder = false
+  ): RelationshipPerson => ({
+    id: uid('rel', rng),
+    name: pickName(gender === 'F' ? FEMALE_NAMES : MALE_NAMES),
+    role,
+    gender,
+    age,
+    personality: PERSONALITIES[Math.floor(rng() * PERSONALITIES.length)],
+    profession: assignNpcProfession(role, age, gender, undefined, undefined, rng),
+    relation: relationBase + Math.floor(rng() * 16),
+    trust,
+    alive: true,
+    avatar: similarAvatar(gender, elder),
+  });
+
+  const motherAge = playerAge + 24 + Math.floor(rng() * 10);
+  const family: RelationshipPerson[] = [];
+  // Pelo menos um dos pais: a mãe sempre; o pai na maioria das vidas.
+  if (rng() >= 0.22) {
+    family.push(makePerson('Pai', 'M', playerAge + 26 + Math.floor(rng() * 12), 78, 80));
+  }
+  family.push(makePerson('Mãe', 'F', motherAge, 82, 85));
+  family.push(makePerson('Avô', 'M', motherAge + 24 + Math.floor(rng() * 10), 72, 78, true));
+  family.push(makePerson('Avó', 'F', motherAge + 22 + Math.floor(rng() * 9), 76, 82, true));
+  const siblingCount = rng() < 0.35 ? 2 : 1;
+  for (let i = 0; i < siblingCount; i += 1) {
+    const gender: 'M' | 'F' = rng() > 0.5 ? 'F' : 'M';
+    const age = Math.max(2, playerAge + Math.floor(rng() * 11) - 4);
+    family.push(makePerson('Irmão', gender, age, 65, 70));
+  }
+  state.relationships = [...family, ...state.relationships];
+  return true;
+}
+
 export function createNewLife(
   input: CreateCharacterInput,
   rng: () => number = Math.random,
@@ -2116,12 +2199,13 @@ export function createNewLife(
   const country = 'New Nort';
   const birthCity = 'New Nort';
 
-  // Atributos iniciais aleatórios: saúde, felicidade e inteligência podem
-  // nascer com qualquer valor; a reputação sempre começa em zero.
-  const inteligencia = Math.floor(rng() * 101);
+  // Atributos iniciais: saúde sempre 100 ao surgir; felicidade aleatória
+  // com mínimo de 30 e inteligência aleatória com mínimo de 10. A
+  // reputação sempre começa em zero.
+  const inteligencia = 10 + Math.floor(rng() * 91);
   const reputacao = 0;
-  const saude = Math.floor(rng() * 101);
-  const felicidade = Math.floor(rng() * 101);
+  const saude = 100;
+  const felicidade = 30 + Math.floor(rng() * 71);
 
   const playerAvatar: AvatarConfig = { ...DEFAULT_AVATAR, ...(input.avatar || {}), gender: 'M' };
 
@@ -2293,19 +2377,28 @@ export function createNewLife(
     }
   );
 
-  if (rng() > 0.35) {
-    const sGender: 'M' | 'F' = siblingIsFemale ? 'F' : 'M';
+  // Pelo menos um irmão ou irmã sempre; um segundo em parte das vidas.
+  const siblingCount = rng() < 0.35 ? 2 : 1;
+  for (let siblingIndex = 0; siblingIndex < siblingCount; siblingIndex += 1) {
+    const sGender: 'M' | 'F' =
+      siblingIndex === 0 ? (siblingIsFemale ? 'F' : 'M') : rng() > 0.5 ? 'F' : 'M';
+    const currentSiblingName =
+      siblingIndex === 0
+        ? siblingName
+        : `${(sGender === 'F' ? FEMALE_NAMES : MALE_NAMES)[Math.floor(rng() * (sGender === 'F' ? FEMALE_NAMES : MALE_NAMES).length)]} ${lastName}`;
     const siblingAge = 3 + Math.floor(rng() * 6);
     const rawSiblingAvatar = generateNpcAvatar(sGender, rng);
     const siblingAvatar: AvatarConfig = {
       ...rawSiblingAvatar,
-      skinTone: hasFather && rng() < 0.5 ? fatherAvatar.skinTone : motherAvatar.skinTone,
+      // Irmãos puxam o tom de pele do jogador; o sorteio preserva a sequência do gerador.
+      skinTone: hasFather && rng() < 0.5 ? playerAvatar.skinTone : playerAvatar.skinTone,
       hairColor: hasFather && rng() < 0.5 ? fatherAvatar.hairColor : motherAvatar.hairColor,
       eyeColor: hasFather && rng() < 0.5 ? fatherAvatar.eyeColor : motherAvatar.eyeColor,
+      faceShape: rng() < 0.55 ? playerAvatar.faceShape : rawSiblingAvatar.faceShape,
     };
     relationships.push({
       id: uid('rel', rng),
-      name: siblingName,
+      name: currentSiblingName,
       role: 'Irmão',
       gender: sGender,
       age: siblingAge,
@@ -2492,8 +2585,30 @@ export function createNewLife(
       streetRespect: originDef.startingRespect,
     };
 
-    // Player starts completely alone — no spouse, children, parents, or relatives
-    state.relationships = [];
+    // O jogador adulto surge com a família de sangue (pais, irmãos e avós),
+    // envelhecida junto com ele; sem esposa nem filhos no início.
+    const familyYears = Math.max(0, sandboxStartAge - 1);
+    state.relationships = state.relationships.map((person) => {
+      const agedAge = person.age + familyYears;
+      return {
+        ...person,
+        age: agedAge,
+        profession: assignNpcProfession(
+          person.role,
+          agedAge,
+          person.gender,
+          person.orgId ? state.organizations.find((o) => o.id === person.orgId)?.name : undefined,
+          person.mafiaRank,
+          rng,
+          person.orgId
+        ),
+        avatar: {
+          ...person.avatar,
+          agingLevel:
+            agedAge >= 58 ? 'veterano' : agedAge >= 42 ? 'maduro' : person.avatar.agingLevel,
+        },
+      };
+    });
     state.careerStats.marriages = 0;
     state.careerStats.childrenCount = 0;
 
@@ -8458,7 +8573,7 @@ export function performRelationshipAction(
       const lethalDeathReason = resolved.diedSelfDefense
         ? `Morto em legítima defesa por ${killerSocialStatus}, ${p.name}.`
         : (action.type === 'fight' || action.type === 'intimidate') && p.mafiaRank && originalRole !== 'Pai' && originalRole !== 'Mãe' && originalRole !== 'Irmão' && originalRole !== 'Avô' && originalRole !== 'Avó' && originalRole !== 'Filho(a)' && originalRole !== 'Namorada' && originalRole !== 'Esposa'
-        ? `Executado pela Família após ${action.type === 'fight' ? 'agredir' : 'intimidar'} ${p.name}, ${getOrgRankLabel(p.mafiaRank, p.orgId)} da Família. Nossa gente não tolera afronta.`
+        ? `Executado pela Família após ${action.type === 'fight' ? 'agredir' : 'intimidar'} ${p.name}, ${getOrgRankLabel(p.mafiaRank, p.orgId)} da Família. Nossa família não tolera afronta.`
         : resolved.killed
         ? `Morto em retaliação armada após executar ${killerSocialStatus}, ${p.name}.`
         : `Morto em confronto violento por ${killerSocialStatus}, ${p.name}.`;
@@ -10068,6 +10183,8 @@ function migrateSaveState(parsed: GameState): GameState {
   }
   ensureOrgReputations(parsed);
   ensureSandboxState(parsed);
+  // Save de versão em que o jogador surgia sem família ganha a família de sangue.
+  ensureBloodFamily(parsed);
   // Sistema de repercussões removido: saves antigos têm o campo limpo.
   delete (parsed as unknown as Record<string, unknown>).consequences;
   delete (parsed as unknown as Record<string, unknown>).consequencesResolved;
@@ -10109,7 +10226,7 @@ export function createTestLife(rng: () => number = Math.random): GameState {
     category: 'vida',
     title: 'Modo Teste Sandbox ativado',
     description:
-      'Personagem adulto iniciado sozinho com atributos 100 (Reputação 0), $250.000 em caixa e $100.000 no banco. Use Configurações para editar rodada, notoriedade, força, distrito, dinheiro, máfia, prisão ou relacionamentos.',
+      'Personagem adulto iniciado com sua família de sangue e atributos 100 (Reputação 0), $250.000 em caixa e $100.000 no banco. Use Configurações para editar rodada, notoriedade, força, distrito, dinheiro, máfia, prisão ou relacionamentos.',
     impact: 'Sandbox',
   });
   clampAllGameStateBounds(base);
