@@ -21,6 +21,7 @@ import {
   formatPrisonRemaining,
   getLawyerRetainer,
   getParoleEligibility,
+  getParoleStatus,
   getPoliticalContacts,
   getPoliticalMonthlySuspicionRelief,
   getPoliticalTrialBonus,
@@ -80,6 +81,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
   const { police } = state;
   const isAdult = state.character.age >= 18;
   const paroleElig = getParoleEligibility(state);
+  const paroleStatus = getParoleStatus(state);
   const parolePct = Math.round(calculateParoleChance(state) * 100);
   const lawyerParoleBonusPct = Math.round(getLawyerParoleBonus(state) * 30);
   const isFugitive = Boolean(police.fugitive);
@@ -131,6 +133,8 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                 ? 'Foragido (200%)'
                 : police.activeCase
                 ? 'Processo Ativo'
+                : paroleStatus.active
+                ? `Condicional (${paroleStatus.roundsLeft} ${paroleStatus.roundsLeft === 1 ? 'rodada' : 'rodadas'})`
                 : police.underInvestigation
                 ? 'Sob Investigação'
                 : 'Em Liberdade'}

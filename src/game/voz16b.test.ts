@@ -110,6 +110,8 @@ test('voz16b: romance e amizade casuais sem chamar de amor quem acabou de conhec
   }
   assert.equal(initiators.size, 2, 'a pessoa ou o jogador puxa a conversa');
   assert.equal(themes.size, 6, 'seis temas casuais');
+  const atividades = read('src/components/tabs/AtividadesTab.tsx');
+  assert.equal(atividades.split("role: 'Aliado', subtitle: candidate.profession").length - 1, 2);
 });
 
 test('voz16b: cada pergunta da conversa casual é respondida na fala seguinte', () => {

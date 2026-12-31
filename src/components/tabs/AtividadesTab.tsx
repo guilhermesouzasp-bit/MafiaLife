@@ -321,7 +321,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
     setPendingConversation({
       kind: 'date_new',
       candidate,
-      person: { ...candidate, role: 'Namorada', subtitle: candidate.profession },
+      person: { ...candidate, role: 'Aliado', subtitle: candidate.profession },
     });
   };
   const startFriendshipConversation = () => {
@@ -338,7 +338,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
     setPendingConversation({
       kind: 'make_friend',
       candidate,
-      person: { ...candidate, role: 'Amigo(a)', subtitle: candidate.profession },
+      person: { ...candidate, role: 'Aliado', subtitle: candidate.profession },
     });
   };
   const currentOrg = membership ? organizations.find((o) => o.id === membership.orgId) || null : null;
