@@ -192,9 +192,11 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
             baseReward={PETTY_CRIME_CONFIGS.contrabando.reward}
             tributeRate={tributeRate}
             onClose={() => closeTestGame('Teste encerrado: Desvio de Carga no Cais.')}
-            onComplete={({ payoutMultiplier }) =>
+            onComplete={({ payoutMultiplier, caughtByPolice }) =>
               closeTestGame(
-                `Desvio de Carga finalizado — multiplicador ${payoutMultiplier.toFixed(2)}x.`
+                caughtByPolice
+                  ? 'Desvio de Carga finalizado — polícia interceptou e prendeu em flagrante.'
+                  : `Desvio de Carga finalizado — multiplicador ${payoutMultiplier.toFixed(2)}x.`
               )
             }
           />
@@ -210,7 +212,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
             onClose={() => closeTestGame('Teste encerrado: Invasão a Cofre Privado.')}
             onComplete={(summary) =>
               closeTestGame(
-                `Cofre Privado finalizado — ${summary.pinsUnlocked}/${summary.totalPins} códigos${summary.caughtByPolice ? ' (Polícia chegou)' : ''} · multiplicador ${summary.payoutMultiplier.toFixed(2)}x.`
+                `Cofre Privado finalizado — ${summary.pinsUnlocked}/${summary.totalPins} códigos${summary.fledLate ? ' (fuga no limite, processo aberto)' : summary.caughtByPolice ? ' (preso em flagrante)' : ''} · multiplicador ${summary.payoutMultiplier.toFixed(2)}x.`
               )
             }
           />

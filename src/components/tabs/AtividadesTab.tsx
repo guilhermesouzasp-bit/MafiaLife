@@ -183,6 +183,7 @@ interface AtividadesTabProps {
           minigameMultiplier?: number;
           suspicionMultiplier?: number;
           caughtByPolice?: boolean;
+          policeOutcome?: 'flagrante' | 'processo';
           minigameSucceeded?: boolean;
           baseRewardOverride?: number;
           crimeLabelOverride?: string;
@@ -202,7 +203,7 @@ interface AtividadesTabProps {
       | {
           type: 'manage_extortion';
           protectionId: string;
-          operation: 'increase' | 'decrease' | 'end';
+          operation: 'increase' | 'decrease' | 'end' | 'threaten' | 'assault';
         }
   ) => void;
   onOrgAction: (
@@ -1821,6 +1822,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               minigameMultiplier: summary.payoutMultiplier,
               suspicionMultiplier: summary.suspicionMultiplier,
               caughtByPolice: Boolean(summary.caughtByPolice),
+              policeOutcome: summary.policeOutcome,
               minigameSucceeded: !summary.caughtByPolice && summary.pinsUnlocked >= summary.totalPins,
             });
           }}
@@ -1839,7 +1841,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
             setShowCargoModal(false);
             onAction({ type: 'flee_crime', crimeType: 'contrabando' });
           }}
-          onComplete={({ payoutMultiplier, suspicionMultiplier }) => {
+          onComplete={({ payoutMultiplier, suspicionMultiplier, caughtByPolice, policeOutcome }) => {
             setShowCargoModal(false);
             onAction({
               type: 'petty_crime',
@@ -1847,7 +1849,9 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               targetOrgId: currentOrg?.id,
               minigameMultiplier: payoutMultiplier,
               suspicionMultiplier,
-              minigameSucceeded: true,
+              caughtByPolice,
+              policeOutcome,
+              minigameSucceeded: !caughtByPolice,
             });
           }}
         />

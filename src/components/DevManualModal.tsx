@@ -61,7 +61,7 @@ const ACTIVE_CRIMES_ORDERED = [
     reward: '$1.000–$10.000 por rodada de proteção',
     risk: PETTY_CRIME_CONFIGS.furto.riskLabel,
     repGain: `+${PETTY_CRIME_CONFIGS.furto.orgRepGain} Reputação`,
-    summary: 'Escolha o comércio, defina o valor entre $1.000 e $10.000 e suba a escada de pressão até o dono aceitar a proteção recorrente.',
+    summary: 'Escolha o comércio, defina primeiro o valor entre $1.000 e $10.000 e depois converse, ameace ou agrida até a dona ou o dono aceitar a proteção recorrente. Pagador fixo tem barra de tensão no gerenciamento; tensão alta pode quebrar o acordo e deixar pagamento em atraso.',
   },
   {
     name: PETTY_CRIME_CONFIGS.fraude.label,
@@ -82,14 +82,14 @@ const ACTIVE_CRIMES_ORDERED = [
     reward: `${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.contrabando.reward, PETTY_CRIME_CONFIGS.contrabando.minMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}–${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.contrabando.reward, PETTY_CRIME_CONFIGS.contrabando.maxMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}`,
     risk: PETTY_CRIME_CONFIGS.contrabando.riskLabel,
     repGain: `+${PETTY_CRIME_CONFIGS.contrabando.orgRepGain} Reputação`,
-    summary: 'Negociação tensa de carga clandestina com balança e limite de risco.',
+    summary: 'Negociação tensa de carga clandestina com balança e limite de risco. Há 5% de chance de a polícia interceptar a negociação e prender você em flagrante.',
   },
   {
     name: PETTY_CRIME_CONFIGS.assalto.label,
     reward: `${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.assalto.reward, PETTY_CRIME_CONFIGS.assalto.minMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}–${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.assalto.reward, PETTY_CRIME_CONFIGS.assalto.maxMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}`,
     risk: PETTY_CRIME_CONFIGS.assalto.riskLabel,
     repGain: `+${PETTY_CRIME_CONFIGS.assalto.orgRepGain} Reputação`,
-    summary: `Dial com estetoscópio, ${SAFE_CRACK_DURATION_SEC} segundos iniciais (+${SAFE_CRACK_PIN_BONUS_SEC} segundos por trava) e prisão se zerar.`,
+    summary: `Dial com estetoscópio, ${SAFE_CRACK_DURATION_SEC} segundos iniciais (+${SAFE_CRACK_PIN_BONUS_SEC} segundos por trava). Se o tempo zerar, prisão em flagrante e julgamento; fugir faltando pouco tempo deixa provas e abre processo.`,
   },
 ];
 
@@ -338,8 +338,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   </li>
                   <li>
                     <strong>Créditos de som:</strong> Sino de boxe: "Boxing Bell.wav" por Benboncan
-                    (Freesound), licença Creative Commons Attribution 4.0. Sirene, porta de cela e
-                    martelo do juiz são gravações reais livres.
+                    (Freesound), licença Creative Commons Attribution 4.0. Sirene e porta de cela são gravações reais livres. Martelo do juiz: “Judge Hammer Courtroom”, de Moulaythami (Freesound), domínio público.
                   </li>
                   <li>
                     <strong>Diplomacia na Família:</strong> As outras famílias de New Nort ficam na Diplomacia, no menu Família.

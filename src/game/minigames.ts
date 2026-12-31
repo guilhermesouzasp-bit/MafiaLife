@@ -411,6 +411,8 @@ export interface SafeCrackSummary {
   grade: 'mestre' | 'limpo' | 'arriscado' | 'alarme';
   summaryText: string;
   caughtByPolice?: boolean;
+  policeOutcome?: 'flagrante' | 'processo';
+  fledLate?: boolean;
 }
 
 export function evaluateSafeCrackPin(
@@ -446,6 +448,7 @@ export function summarizeSafeCrack(
       grade: 'alarme',
       summaryText: 'A patrulha cercou o cofre e prendeu você em flagrante.',
       caughtByPolice: true,
+      policeOutcome: 'flagrante',
     };
   }
 
@@ -497,6 +500,26 @@ export function summarizeSafeCrack(
   };
 }
 
+/** Fuga no limite: escapa da prisão, mas a polícia reúne provas e abre processo. */
+export function summarizeSafeCrackLateFlee(
+  pinsUnlocked: number,
+  perfectPins: number,
+  totalPins: number = 3
+): SafeCrackSummary {
+  return {
+    pinsUnlocked: Math.max(0, Math.min(totalPins, Math.round(pinsUnlocked))),
+    perfectPins: Math.max(0, Math.min(pinsUnlocked, Math.round(perfectPins))),
+    totalPins,
+    payoutMultiplier: 0,
+    suspicionMultiplier: 1.35,
+    grade: 'alarme',
+    summaryText: 'Você fugiu no limite, mas a polícia reuniu provas e você responderá ao processo perante a Justiça.',
+    caughtByPolice: true,
+    policeOutcome: 'processo',
+    fledLate: true,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // 2. Minigame "Negociar Carregamento" (4 rodadas difíceis no cais)
 // ---------------------------------------------------------------------------
@@ -508,6 +531,13 @@ export interface NegotiationRoundResult {
   newPatience: number;
   dealBroken: boolean;
   feedback: string;
+}
+
+/** Chance total de a polícia interceptar a negociação do Desvio de Carga. */
+export const CARGO_POLICE_INTERCEPTION_CHANCE = 0.05;
+
+export function rollCargoPoliceInterception(rng: () => number = Math.random): boolean {
+  return rng() < CARGO_POLICE_INTERCEPTION_CHANCE;
 }
 
 export function evaluateNegotiationRound(

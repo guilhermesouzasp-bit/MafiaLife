@@ -6,7 +6,12 @@ import {
   resolveSlotMachineBet,
 } from './casinoGames';
 import { sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from './timelineFormat';
-import { advanceExtortionProtections, clampExtortionDemand } from './extortion';
+import {
+  advanceExtortionProtections,
+  clampExtortionDemand,
+  extortionTension,
+  stripExtortionBusinessCategory,
+} from './extortion';
 import {
   FAMILY_CRIME_TRIBUTE_RATE,
   PETTY_CRIME_CONFIGS,
@@ -3762,6 +3767,15 @@ export function advanceOneMonth(
       );
       logs.push(`O comércio ${broken.businessName} quebrou e parou de pagar proteção.`);
     }
+    for (const overdue of extortionMonth.overdueNow) {
+      addTimeline(
+        state,
+        'crime',
+        `Pagamento em Atraso · ${overdue.businessName}`,
+        `${overdue.ownerName} quebrou o acordo de proteção do comércio ${overdue.businessName} e não pagou ${formatCurrency(overdue.monthlyAmount)} nesta rodada. A tensão do acordo chegou ao limite.`
+      );
+      logs.push(`Pagamento em atraso: ${overdue.businessName} quebrou o acordo de proteção.`);
+    }
     for (const denounced of extortionMonth.denouncedNow) {
       state.police.suspicion = clampSuspicion(state.police.suspicion + 18, state.police.fugitive);
       addTimeline(
@@ -4739,6 +4753,8 @@ export function performActivity(
         minigameMultiplier?: number;
         suspicionMultiplier?: number;
         caughtByPolice?: boolean;
+        /** Flagrante detém aguardando julgamento; processo reúne provas sem prisão imediata. */
+        policeOutcome?: 'flagrante' | 'processo';
         minigameSucceeded?: boolean;
         baseRewardOverride?: number;
         crimeLabelOverride?: string;
@@ -4760,7 +4776,7 @@ export function performActivity(
     | {
         type: 'manage_extortion';
         protectionId: string;
-        operation: 'increase' | 'decrease' | 'end';
+        operation: 'increase' | 'decrease' | 'end' | 'threaten' | 'assault';
       }
     | { type: 'dev_meditate' }
     | { type: 'school_talk_teacher' }
@@ -5970,7 +5986,12 @@ export function performActivity(
         if (state.character.age >= 18) {
           const wasFugitive = Boolean(state.police.fugitive);
           // 90% abre processo sem prisão imediata; 10% é preso em flagrante.
-          const caughtInTheAct = rollMinigameCaughtInTheAct(rng);
+          const caughtInTheAct =
+            activity.policeOutcome === 'flagrante'
+              ? true
+              : activity.policeOutcome === 'processo'
+                ? false
+                : rollMinigameCaughtInTheAct(rng);
           addOrAccumulateCase(state, {
             id: uid('case', rng),
             charge: cfg.label,
@@ -6165,8 +6186,10 @@ export function performActivity(
           fear: clamp(Math.round(incoming.fear)),
           resentment: clamp(Math.round(incoming.resentment)),
           wealth: clamp(Math.round(incoming.wealth)),
+          businessName: stripExtortionBusinessCategory(incoming.businessName, incoming.businessType),
           broken: false,
           monthsPaid: 0,
+          overdueRounds: 0,
         };
         const existing = state.extortionProtections ?? [];
         if (!existing.some((entry) => entry.id === protection.id)) {
@@ -6315,6 +6338,44 @@ export function performActivity(
           success: true,
         };
       }
+      if (activity.operation === 'threaten' || activity.operation === 'assault') {
+        const assault = activity.operation === 'assault';
+        const overdueRounds = protection.overdueRounds ?? 0;
+        protection.fear = clamp(protection.fear + (assault ? 24 : 14));
+        protection.resentment = clamp(protection.resentment + (assault ? 20 : 10));
+        if (assault) protection.wealth = clamp(protection.wealth - 3);
+        const resumeChance = Math.max(
+          0.08,
+          Math.min(0.92, 0.28 + protection.fear / 180 + (assault ? 0.18 : 0) - extortionTension(protection) / 260)
+        );
+        const resumed = overdueRounds > 0 && rng() < resumeChance;
+        if (resumed) protection.overdueRounds = 0;
+        state.extortionProtections = protections;
+        const ownerNoun = protection.ownerGender === 'F' ? 'a dona' : 'o dono';
+        addTimeline(
+          state,
+          'crime',
+          resumed
+            ? `Acordo Retomado · ${protection.businessName}`
+            : overdueRounds > 0
+              ? `Pagamento em Atraso · ${protection.businessName}`
+              : `Pressão na Proteção · ${protection.businessName}`,
+          resumed
+            ? `Depois da ${assault ? 'agressão' : 'ameaça'}, ${protection.ownerName} retomou o acordo e volta a pagar ${formatCurrency(protection.monthlyAmount)} por rodada pelo comércio ${protection.businessName}.`
+            : overdueRounds > 0
+              ? `Você ${assault ? 'agrediu' : 'ameaçou'} ${ownerNoun} do comércio ${protection.businessName}, mas o pagamento continua em atraso.`
+              : `Você ${assault ? 'agrediu' : 'ameaçou'} ${ownerNoun} do comércio ${protection.businessName} para manter o acordo de proteção.`
+        );
+        return {
+          nextState: state,
+          message: resumed
+            ? `${protection.businessName} retomou o acordo e volta a pagar ${formatCurrency(protection.monthlyAmount)} por rodada.`
+            : overdueRounds > 0
+              ? `${protection.businessName} continua com pagamento em atraso.`
+              : `Pressão aplicada em ${protection.businessName}. A tensão do acordo aumentou.`,
+          success: resumed || overdueRounds === 0,
+        };
+      }
       const delta = activity.operation === 'increase' ? 500 : -500;
       const nextAmount = clampExtortionDemand(protection.monthlyAmount + delta);
       if (nextAmount === protection.monthlyAmount) {
@@ -6329,11 +6390,15 @@ export function performActivity(
       }
       protection.monthlyAmount = nextAmount;
       if (activity.operation === 'increase') {
-        protection.resentment = clamp(protection.resentment + 6);
+        protection.resentment = clamp(protection.resentment + 8);
         protection.fear = clamp(protection.fear + 2);
       } else {
-        protection.resentment = clamp(protection.resentment - 8);
+        protection.resentment = clamp(protection.resentment - 10);
         protection.fear = clamp(protection.fear - 2);
+        // Aliviar a cobrança pode fazer quem estava em atraso retomar o acordo.
+        if ((protection.overdueRounds ?? 0) > 0 && extortionTension(protection) < 55) {
+          protection.overdueRounds = 0;
+        }
       }
       state.extortionProtections = protections;
       addTimeline(
@@ -10095,6 +10160,7 @@ function migrateSaveState(parsed: GameState): GameState {
         ...raw,
         id: typeof raw.id === 'string' && raw.id ? raw.id : `protecao_${byBusiness.size}`,
         businessType: typeof raw.businessType === 'string' && raw.businessType ? raw.businessType : 'Comércio',
+        businessName: stripExtortionBusinessCategory(raw.businessName, raw.businessType),
         ownerName: typeof raw.ownerName === 'string' && raw.ownerName ? raw.ownerName : 'Dono do comércio',
         monthlyAmount: clampExtortionDemand(Number(raw.monthlyAmount) || 1000),
         fear: clamp(Math.round(Number(raw.fear) || 0)),
@@ -10103,6 +10169,7 @@ function migrateSaveState(parsed: GameState): GameState {
         personality: raw.personality || 'pragmatico',
         broken: Boolean(raw.broken),
         monthsPaid: Math.max(0, Math.round(Number(raw.monthsPaid) || 0)),
+        overdueRounds: raw.broken ? 0 : Math.max(0, Math.round(Number(raw.overdueRounds) || 0)),
       };
       const existing = byBusiness.get(protection.businessName);
       if (!existing || (existing.broken && !protection.broken)) {

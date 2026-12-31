@@ -31,70 +31,70 @@ export const EXTORTION_BUSINESS_TEMPLATES: ExtortionBusinessTemplate[] = [
   {
     id: 'padaria',
     businessType: 'Padaria',
-    names: ['Padaria do Bairro', 'Padaria Trigo de Ouro', 'Padaria Pão Nosso'],
+    names: ['Forno da Praça', 'Trigo de Ouro', 'Pão Nosso'],
     wealthRange: [18, 46],
     fearRange: [35, 70],
   },
   {
     id: 'acougue',
     businessType: 'Açougue',
-    names: ['Açougue Boi Bravo', 'Açougue do Seu Rubens', 'Açougue Corte Fino'],
+    names: ['Boi Bravo', 'Casa do Rubens', 'Corte Fino'],
     wealthRange: [22, 52],
     fearRange: [25, 60],
   },
   {
     id: 'bar',
     businessType: 'Bar',
-    names: ['Bar do Zé', 'Bar Esquina Viva', 'Bar Copo Cheio'],
+    names: ['Zé da Esquina', 'Esquina Viva', 'Copo Cheio'],
     wealthRange: [20, 55],
     fearRange: [20, 55],
   },
   {
     id: 'oficina',
     businessType: 'Oficina Mecânica',
-    names: ['Oficina do Tonho', 'Oficina Motor Forte', 'Oficina Central'],
+    names: ['Tonho Autopeças', 'Motor Forte', 'Central dos Motores'],
     wealthRange: [28, 62],
     fearRange: [18, 50],
   },
   {
     id: 'loja_roupas',
     businessType: 'Loja de Roupas',
-    names: ['Loja de Roupas Vitrine Chique', 'Loja de Roupas da Praça', 'Loja de Roupas Nova Estação'],
+    names: ['Vitrine Chique', 'Praça Central', 'Nova Estação'],
     wealthRange: [35, 72],
     fearRange: [30, 65],
   },
   {
     id: 'restaurante',
     businessType: 'Restaurante',
-    names: ['Restaurante Sabor da Casa', 'Restaurante Cantina do Porto', 'Restaurante Mesa Farta'],
+    names: ['Sabor da Casa', 'Cantina do Porto', 'Mesa Farta'],
     wealthRange: [45, 85],
     fearRange: [28, 62],
   },
   {
     id: 'farmacia',
     businessType: 'Farmácia',
-    names: ['Farmácia Saúde Total', 'Farmácia do Bairro', 'Farmácia Vida Nova'],
+    names: ['Saúde Total', 'Remédio Certo', 'Vida Nova'],
     wealthRange: [42, 80],
     fearRange: [32, 68],
   },
   {
     id: 'mercado',
     businessType: 'Mercado',
-    names: ['Mercado Bom Preço', 'Mercado da Esquina', 'Mercado Família Unida'],
+    names: ['Bom Preço', 'Esquina do Povo', 'Família Unida'],
     wealthRange: [40, 78],
     fearRange: [30, 64],
   },
   {
     id: 'papelaria',
     businessType: 'Papelaria',
-    names: ['Papelaria Caderno Azul', 'Papelaria da Praça', 'Papelaria Tinta e Papel'],
+    names: ['Caderno Azul', 'Praça Escolar', 'Tinta e Papel'],
     wealthRange: [14, 40],
     fearRange: [38, 72],
   },
   {
     id: 'barbearia',
     businessType: 'Barbearia',
-    names: ['Barbearia Navalha de Ouro', 'Barbearia do Centro', 'Barbearia Corte Clássico'],
+    names: ['Navalha de Ouro', 'Centro Elegante', 'Corte Clássico'],
     wealthRange: [16, 44],
     fearRange: [22, 58],
   },
@@ -253,6 +253,25 @@ export function rollExtortionPersonality(rng: () => number = Math.random): Extor
     if (roll < 0) return entry.personality;
   }
   return 'pragmatico';
+}
+
+/** Remove a categoria repetida do nome salvo, mantendo só o nome próprio. */
+export function stripExtortionBusinessCategory(businessName: string, businessType?: string): string {
+  const prefixes = [
+    businessType,
+    'Loja de Roupas', 'Oficina Mecânica', 'Padaria', 'Açougue', 'Bar', 'Oficina',
+    'Restaurante', 'Farmácia', 'Mercado', 'Papelaria', 'Barbearia',
+  ].filter(Boolean) as string[];
+  let name = businessName.trim();
+  for (const prefix of prefixes) {
+    const pattern = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+(?:do|da|de)?\\s*`, 'i');
+    const stripped = name.replace(pattern, '').trim();
+    if (stripped && stripped !== name) {
+      name = stripped.charAt(0).toUpperCase() + stripped.slice(1);
+      break;
+    }
+  }
+  return name || businessName;
 }
 
 /** Gera comércios alvo distintos para o jogador escolher. */
@@ -530,7 +549,31 @@ export function createExtortionProtection(params: {
     personality: params.target.personality,
     broken: false,
     monthsPaid: 0,
+    overdueRounds: 0,
   };
+}
+
+/** Tensão do acordo (0 a 100): sobe com cobrança pesada e rancor. */
+export function extortionTension(protection: ExtortionProtection): number {
+  const ratio = demandRatio(protection.monthlyAmount, protection.wealth);
+  const ratioPressure = Math.max(0, ratio - 0.65) * 52;
+  const overduePressure = Math.min(24, (protection.overdueRounds ?? 0) * 8);
+  return clamp(Math.round(protection.resentment * 0.58 + ratioPressure + overduePressure), 0, 100);
+}
+
+export function extortionTensionLabel(tension: number): string {
+  if (tension >= 80) return 'Tensão crítica';
+  if (tension >= 60) return 'Tensão alta';
+  if (tension >= 35) return 'Tensão moderada';
+  return 'Tensão baixa';
+}
+
+/** Chance de quem é dono quebrar o acordo e entrar em atraso nesta rodada. */
+export function extortionOverdueChance(protection: ExtortionProtection): number {
+  if (protection.broken || (protection.overdueRounds ?? 0) > 0) return 0;
+  const tension = extortionTension(protection);
+  if (tension < 55) return 0;
+  return clamp(Number((0.04 + (tension - 55) * 0.011).toFixed(4)), 0, 0.55);
 }
 
 /** Chance de o comércio quebrar nesta rodada por não aguentar o valor cobrado. */
@@ -560,6 +603,7 @@ export interface ExtortionMonthlyResult {
   totalPaid: number;
   brokenNow: ExtortionProtection[];
   denouncedNow: ExtortionProtection[];
+  overdueNow: ExtortionProtection[];
 }
 
 /**
@@ -574,6 +618,7 @@ export function advanceExtortionProtections(
   const payments: ExtortionMonthlyResult['payments'] = [];
   const brokenNow: ExtortionProtection[] = [];
   const denouncedNow: ExtortionProtection[] = [];
+  const overdueNow: ExtortionProtection[] = [];
 
   const nextProtections = (protections ?? []).map((original) => {
     if (original.broken) return { ...original };
@@ -595,6 +640,16 @@ export function advanceExtortionProtections(
       protection.wealth = clamp(protection.wealth + 1, 0, 100);
     }
 
+    if ((protection.overdueRounds ?? 0) > 0) {
+      protection.overdueRounds = (protection.overdueRounds ?? 0) + 1;
+      protection.resentment = clamp(protection.resentment + 3, 0, 100);
+      if (rng() < extortionDenounceChance(protection)) {
+        protection.broken = true;
+        denouncedNow.push(protection);
+      }
+      return protection;
+    }
+
     if (rng() < extortionDenounceChance(protection)) {
       protection.broken = true;
       denouncedNow.push(protection);
@@ -603,6 +658,12 @@ export function advanceExtortionProtections(
     if (rng() < extortionBreakChance(protection)) {
       protection.broken = true;
       brokenNow.push(protection);
+      return protection;
+    }
+
+    if (rng() < extortionOverdueChance(protection)) {
+      protection.overdueRounds = 1;
+      overdueNow.push(protection);
       return protection;
     }
 
@@ -617,6 +678,7 @@ export function advanceExtortionProtections(
     totalPaid: payments.reduce((sum, payment) => sum + payment.amount, 0),
     brokenNow,
     denouncedNow,
+    overdueNow,
   };
 }
 

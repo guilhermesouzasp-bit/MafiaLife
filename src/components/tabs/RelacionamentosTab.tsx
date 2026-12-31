@@ -124,7 +124,7 @@ const RelationshipStatusBadge: React.FC<{ person: RelationshipPerson }> = ({ per
       className="inline-flex items-center gap-1.5 shrink-0"
       aria-label={`Vínculo: ${badge.label}`}
     >
-      <span aria-hidden="true" className={`w-2.5 h-2.5 rounded-full shrink-0 ring-2 ring-white/10 ${badge.dotClassName}`} />
+      <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ring-1 ring-white/10 ${badge.dotClassName}`} />
       <span className={`text-[11px] font-semibold leading-tight whitespace-nowrap ${badge.textClassName}`}>
         {badge.label}
       </span>

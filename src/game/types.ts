@@ -1125,6 +1125,8 @@ export interface ExtortionProtection {
   broken?: boolean;
   /** Quantas rodadas de proteção já foram pagas. */
   monthsPaid?: number;
+  /** Rodadas em atraso depois de quebrar o acordo; zero ou ausente quando paga em dia. */
+  overdueRounds?: number;
 }
 
 export interface GameState {

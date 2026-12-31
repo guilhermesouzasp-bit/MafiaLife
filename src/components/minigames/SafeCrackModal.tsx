@@ -22,6 +22,7 @@ import {
   getSafeDialProximity,
   isSafeDialHit,
   summarizeSafeCrack,
+  summarizeSafeCrackLateFlee,
 } from '../../game/minigames';
 import { playError, playSuccess } from '../../game/sound';
 
@@ -94,7 +95,6 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
   const [pinIndex, setPinIndex] = useState(0);
   const [dial, setDial] = useState(0);
   const [isDangerTime, setIsDangerTime] = useState(false);
-  const [fleeLocked, setFleeLocked] = useState(false);
   const [pinResults, setPinResults] = useState<Array<'pending' | 'hit'>>([
     'pending',
     'pending',
@@ -111,7 +111,6 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
   const timerBarRef = useRef<HTMLDivElement | null>(null);
   const timerTextRef = useRef<HTMLSpanElement | null>(null);
   const dangerFlagRef = useRef(false);
-  const fleeLockedRef = useRef(false);
   const deadlineRef = useRef<number>(0);
   const barMaxMsRef = useRef<number>(SAFE_CRACK_DURATION_SEC * 1000);
   const dragAngleRef = useRef<number | null>(null);
@@ -140,9 +139,7 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
     deadlineRef.current = startTs + initialMs;
     barMaxMsRef.current = initialMs;
     dangerFlagRef.current = false;
-    fleeLockedRef.current = false;
     setIsDangerTime(false);
-    setFleeLocked(false);
     let lastTenths = Math.ceil(SAFE_CRACK_DURATION_SEC * 10);
     let rafId = 0;
 
@@ -178,14 +175,6 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
       } else if (dangerFlagRef.current && remaining > 2200) {
         dangerFlagRef.current = false;
         setIsDangerTime(false);
-      }
-
-      if (!fleeLockedRef.current && remaining <= 2000) {
-        fleeLockedRef.current = true;
-        setFleeLocked(true);
-      } else if (fleeLockedRef.current && remaining > 2000) {
-        fleeLockedRef.current = false;
-        setFleeLocked(false);
       }
 
       if (remaining <= 0) {
@@ -352,7 +341,23 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
       onComplete(summary);
       return;
     }
-    if (fleeLockedRef.current) return;
+    handleFlee();
+  };
+
+  const handleFlee = () => {
+    if (summaryRef.current) return;
+    const remaining = Math.max(0, deadlineRef.current - performance.now());
+    if (remaining <= 2200) {
+      const lateSummary = summarizeSafeCrackLateFlee(
+        unlockedRef.current,
+        perfectRef.current,
+        TOTAL_PINS
+      );
+      summaryRef.current = lateSummary;
+      setSummary(lateSummary);
+      playError();
+      return;
+    }
     onClose();
   };
 
@@ -606,7 +611,7 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
                 <>
                   <ShieldAlert className="w-6 h-6 text-red-400 mx-auto" />
                   <div className="font-display text-sm sm:text-base font-bold text-[#F4F1EA]">
-                    Tempo Esgotado — Preso em Flagrante!
+                    {summary.fledLate ? 'Fuga no Limite — Processo Aberto' : 'Tempo Esgotado — Preso em Flagrante!'}
                   </div>
                 </>
               ) : (
@@ -651,7 +656,7 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
                   : 'bg-[#D4AF37] hover:bg-[#E2BE48] text-[#09090B]'
               }`}
             >
-              {summary.caughtByPolice ? 'Enfrentar a Polícia' : 'Recolher Conteúdo do Cofre'}
+              {summary.fledLate ? 'Responder ao Processo' : summary.caughtByPolice ? 'Enfrentar a Polícia' : 'Recolher Conteúdo do Cofre'}
             </button>
           </div>
         ) : (
@@ -669,12 +674,11 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
             <button
               type="button"
               data-testid="safe-crack-flee-btn"
-              disabled={fleeLocked}
-              onClick={onClose}
+              onClick={handleFlee}
               className="btn-tactile w-full py-2 rounded-xl border border-white/15 bg-[#16161D] hover:bg-[#22222C] disabled:opacity-40 disabled:cursor-not-allowed text-[11px] font-semibold text-[#D6D2CA] cursor-pointer inline-flex items-center justify-center gap-1.5"
             >
               <LogOut className="w-3.5 h-3.5 text-amber-400" />
-              <span>Fugir Agora (Evitar Prisão)</span>
+              <span>{isDangerTime ? 'Fugir Agora (Polícia Reúne Provas)' : 'Fugir Agora (Evitar Prisão)'}</span>
             </button>
           </div>
         )}
