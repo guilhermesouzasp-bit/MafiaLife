@@ -905,14 +905,17 @@ export function calculateProjectedMonthlyExpenses(state: GameState): {
     state.police.lawyerTier !== 'publico'
       ? getLawyerRetainer(state.police.lawyerTier, state.police.imprisoned)
       : 0;
-  const livingCost = Math.round(
-    (state.police.imprisoned ? 600 : 2280 + state.finances.properties.length * 1600) / 12
-  );
   const plans = ensureLifestylePlans(state);
+  // Alimentação não aparece como linha própria: o valor do plano entra no
+  // custo de vida. Academia e plano de saúde seguem no estilo de vida.
+  const foodCost = state.police.imprisoned ? 0 : getFoodPlan(plans.foodPlanId).monthlyCost;
+  const livingCost =
+    Math.round(
+      (state.police.imprisoned ? 600 : 2280 + state.finances.properties.length * 1600) / 12
+    ) + foodCost;
   const lifestyleCost = state.police.imprisoned
     ? 0
-    : getFoodPlan(plans.foodPlanId).monthlyCost +
-      getGymPlan(plans.gymPlanId).monthlyCost +
+    : getGymPlan(plans.gymPlanId).monthlyCost +
       getHealthPlan(plans.healthPlanId).monthlyCost;
   const enrolledCourse =
     state.character.enrolledCourseId && !state.police.imprisoned && !state.police.fugitive
@@ -1212,6 +1215,90 @@ export function calculateParoleChance(state: GameState): number {
   return Math.min(0.92, Math.max(0.12, Number(raw.toFixed(3))));
 }
 
+export interface ParoleStatus {
+  active: boolean;
+  daysLeft: number;
+  roundsLeft: number;
+  sentenceTotalDays: number;
+}
+
+/**
+ * Condicional ativa: o jogador está em liberdade, mas a pena restante não
+ * foi zerada — ela segue em `prisonDaysLeft` (e espelhada em
+ * `paroleDaysLeft`/`paroleRoundsLeft`) e diminui a cada rodada. Saves
+ * antigos sem esses campos simplesmente não têm condicional ativa.
+ */
+export function getParoleStatus(state: GameState): ParoleStatus {
+  const daysLeft = Math.max(
+    0,
+    state.police.paroleDaysLeft ?? (state.police.paroleActive ? state.police.prisonDaysLeft || 0 : 0)
+  );
+  const active = Boolean(state.police.paroleActive) && !state.police.imprisoned && daysLeft > 0;
+  return {
+    active,
+    daysLeft: active ? daysLeft : 0,
+    roundsLeft: active ? Math.max(1, Math.ceil(daysLeft / 30)) : 0,
+    sentenceTotalDays: active
+      ? Math.max(daysLeft, state.police.paroleSentenceTotalDays || state.police.prisonSentenceTotalDays || daysLeft)
+      : 0,
+  };
+}
+
+export function isOnParole(state: GameState): boolean {
+  return getParoleStatus(state).active;
+}
+
+/** Limpa os campos da condicional sem mexer na pena restante em prisonDaysLeft. */
+function clearParoleFields(state: GameState): void {
+  state.police.paroleActive = false;
+  state.police.paroleDaysLeft = 0;
+  state.police.paroleRoundsLeft = 0;
+  state.police.paroleSentenceTotalDays = 0;
+}
+
+/**
+ * Revoga a condicional: o jogador volta preso para cumprir a pena restante
+ * (que continua em `prisonDaysLeft`) e o processo novo segue o curso
+ * normal — se for condenado, a pena nova soma ao restante; se for
+ * absolvido, continua preso até terminar o restante.
+ */
+export function revokeParole(state: GameState, reason?: string): boolean {
+  const status = getParoleStatus(state);
+  if (!status.active) return false;
+  const remainingLabel = formatPrisonRemaining(status.daysLeft);
+  clearParoleFields(state);
+  const wasImprisoned = state.police.imprisoned;
+  state.police.imprisoned = true;
+  state.police.prisonDaysLeft = status.daysLeft;
+  // A contagem para uma nova condicional recomeça do restante revogado.
+  state.police.prisonSentenceTotalDays = status.daysLeft;
+  state.police.prisonGoodBehavior = Math.min(state.police.prisonGoodBehavior ?? 20, 35);
+  state.police.prisonParoleBonus = 0;
+  state.police.prisonActivitiesDoneThisMonth = [];
+  applyImprisonmentHappinessShock(state, wasImprisoned);
+  addTimeline(
+    state,
+    'policia',
+    'Condicional Revogada',
+    reason
+      ? `Sua liberdade condicional foi revogada por ${reason}. Você voltou ao presídio para cumprir a pena restante de ${remainingLabel}, e o processo novo segue para julgamento.`
+      : `Sua liberdade condicional foi revogada. Você voltou ao presídio para cumprir a pena restante de ${remainingLabel}.`
+  );
+  return true;
+}
+
+/**
+ * Advogado encerrado nesta rodada só pode ser recontratado na rodada
+ * seguinte; qualquer outro advogado pode ser contratado de imediato.
+ */
+export function isLawyerRehireBlocked(state: GameState, tier: LawyerTier): boolean {
+  if (!tier || tier === 'publico') return false;
+  return (
+    state.police.lawyerRescindedTier === tier &&
+    (state.police.lawyerRescindedStep ?? -99) === (state.fortnightsElapsed || 0)
+  );
+}
+
 export function cloneState(state: GameState): GameState {
   return JSON.parse(JSON.stringify(state)) as GameState;
 }
@@ -1408,6 +1495,9 @@ export function addOrAccumulateCase(
   options?: { committedNewCrime?: boolean }
 ): LegalCase {
   normalizeLegalCase(novoCaso);
+  // Processo novo durante a liberdade condicional revoga o benefício: volta
+  // preso para cumprir a pena restante e o processo novo segue normalmente.
+  revokeParole(state, `novo processo de ${novoCaso.charge}`);
   const existing = state.police.activeCase;
   if (!existing) {
     state.police.activeCase = novoCaso;
@@ -1567,13 +1657,17 @@ function resolveTrial(state: GameState, rng: () => number): TrialResolution {
     if (wasDetained) releaseDetentionIfNoSentence(state);
     state.police.suspicion = clampSuspicion(state.police.suspicion - 25, state.police.fugitive);
     state.careerStats.lawsuitsWon += 1;
+    const remainingAfterAcquittal =
+      state.police.imprisoned && (state.police.prisonDaysLeft || 0) > 0
+        ? ` A absolvição não apaga a pena restante da condicional revogada: restam ${formatPrisonRemaining(state.police.prisonDaysLeft)} para cumprir.`
+        : '';
     addTimeline(
       state,
       'policia',
       'Absolvido no Tribunal',
-      chargeCount > 1
+      (chargeCount > 1
         ? `Sua defesa (${lawyer.name}) derrotou todas as acusações: ${c.charge}.`
-        : `Sua defesa (${lawyer.name}) derrotou a acusação de ${c.charge}.`
+        : `Sua defesa (${lawyer.name}) derrotou a acusação de ${c.charge}.`) + remainingAfterAcquittal
     );
     checkAndUnlockAchievements(state);
     return {
@@ -1632,6 +1726,8 @@ function resolveTrial(state: GameState, rng: () => number): TrialResolution {
     : 0;
   if (canGrantBail && rng() < bailGrantChance) {
     const wasDetained = Boolean(c.detainedAwaitingTrial);
+    // A sentença com fiança já inclui a pena restante da condicional.
+    clearParoleFields(state);
     c.bailGrantedByJudge = true;
     c.sentencedDays = totalDays;
     c.sentencedLife = false;
@@ -1662,6 +1758,8 @@ function resolveTrial(state: GameState, rng: () => number): TrialResolution {
     };
   }
 
+  // Condenação encerra qualquer condicional: a pena nova já somou o restante.
+  clearParoleFields(state);
   state.police.criminalRecord.push(
     sentencedLife
       ? `${c.charge} (Prisão Perpétua)`
@@ -1745,6 +1843,7 @@ function applyPrisonSentenceFromBail(
   const c = normalizeLegalCase(state.police.activeCase as LegalCase);
   const totalDays = Math.max(30, c.sentencedDays || c.severity * 180);
   const totalLabel = formatPrisonRemaining(totalDays, Boolean(c.sentencedLife));
+  clearParoleFields(state);
   state.police.criminalRecord.push(`${c.charge} (${totalLabel})`);
   state.police.activeCase = null;
   const wasImprisoned = state.police.imprisoned;
@@ -2570,7 +2669,14 @@ export function createNewLife(
       activeCase: null,
       lawyerTier: 'publico',
       lawyerChangedThisMonth: false,
+      lawyerRescindedTier: null,
+      lawyerRescindedStep: -99,
       imprisoned: false,
+      paroleActive: false,
+      paroleDaysLeft: 0,
+      paroleRoundsLeft: 0,
+      paroleSentenceTotalDays: 0,
+      paroleOutcome: null,
       prisonDaysLeft: 0,
       prisonSentenceTotalDays: 0,
       prisonTotalDaysServed: 0,
@@ -3013,6 +3119,8 @@ function applyEffects(state: GameState, effects: EventEffects, rng: () => number
   }
 
   if (effects.prisonDays && effects.prisonDays > 0) {
+    // Prisão nova durante a condicional revoga o benefício e soma ao restante.
+    revokeParole(state, 'nova prisão');
     const priorFugitiveDays = state.police.fugitive ? Math.max(0, state.police.fugitiveDaysOwed || 0) : 0;
     const totalAddedDays = effects.prisonDays + priorFugitiveDays;
     const wasImprisoned = state.police.imprisoned;
@@ -3146,7 +3254,11 @@ export function resolveEventChoice(
         state.membership.totalMafiaProfit = (state.membership.totalMafiaProfit ?? 0) + Math.round(eff.cash);
       }
       if (tribute > 0) {
-        eventTributeNote = ` 30% Tributo: -${formatCurrency(tribute)}.`;
+        // O ganho mostrado é quanto o jogador lucrou de fato (líquido),
+        // com o bruto e o tributo da Família ao lado para conferir a conta.
+        eventTributeNote = ` Ganho: +${formatCurrency(netCash)} líquidos (ganho bruto: +${formatCurrency(Math.round(eff.cash))} brutos). 30% Tributo: -${formatCurrency(tribute)}.`;
+      } else if (netCash > 0) {
+        eventTributeNote = ` Ganho: +${formatCurrency(netCash)} líquidos.`;
       }
     }
   }
@@ -3676,6 +3788,37 @@ export function advanceOneMonth(
     Boolean(state.police.activeCase?.detainedAwaitingTrial) &&
     (state.police.prisonDaysLeft || 0) <= 0 &&
     !state.police.isLifeSentence;
+  // Liberdade condicional: a pena restante diminui uma rodada por avanço,
+  // mesmo em liberdade. Ao zerar, a condicional está cumprida de vez.
+  const paroleStatus = getParoleStatus(state);
+  if (paroleStatus.active) {
+    const remainingDays = Math.max(0, paroleStatus.daysLeft - 30);
+    state.police.prisonTotalDaysServed += Math.min(30, paroleStatus.daysLeft);
+    if (remainingDays <= 0) {
+      clearParoleFields(state);
+      state.police.prisonDaysLeft = 0;
+      state.police.prisonSentenceTotalDays = 0;
+      state.police.prisonParoleBonus = 0;
+      state.police.prisonActivitiesDoneThisMonth = [];
+      state.police.underInvestigation = false;
+      state.police.suspicion = Math.max(10, state.police.suspicion - 35);
+      state.police.prisonGoodBehavior = 20;
+      addTimeline(
+        state,
+        'policia',
+        'Condicional Cumprida e Direitos Renovados',
+        'Você cumpriu integralmente a pena restante em liberdade condicional e teve seus direitos de cidadão restaurados.'
+      );
+      logs.push('Você cumpriu a liberdade condicional e renovou seus direitos civis.');
+    } else {
+      state.police.paroleDaysLeft = remainingDays;
+      state.police.paroleRoundsLeft = Math.ceil(remainingDays / 30);
+      state.police.prisonDaysLeft = remainingDays;
+      logs.push(
+        `Liberdade condicional em curso: restam ${formatPrisonRemaining(remainingDays)} de pena.`
+      );
+    }
+  }
   if (state.police.imprisoned && !detainedWithoutSentence) {
     if (!state.police.isLifeSentence) {
       state.police.prisonDaysLeft = Math.max(0, state.police.prisonDaysLeft - 30);
@@ -3697,6 +3840,7 @@ export function advanceOneMonth(
       state.police.isLifeSentence = false;
       state.police.fugitive = false;
       state.police.fugitiveDaysOwed = 0;
+      clearParoleFields(state);
       state.police.prisonSentenceTotalDays = 0;
       state.police.prisonParoleBonus = 0;
       state.police.prisonActivitiesDoneThisMonth = [];
@@ -3818,7 +3962,7 @@ export function advanceOneMonth(
         `Comércio Quebrou · ${broken.businessName}`,
         `O comércio ${broken.businessName}, de ${broken.ownerName}, não aguentou pagar ${formatCurrency(broken.monthlyAmount)} por rodada e fechou as portas. A proteção recorrente acabou.`
       );
-      logs.push(`O comércio ${broken.businessName} quebrou e parou de pagar proteção.`);
+      logs.push(`O comércio ${broken.businessName} quebrou, fechou as portas e parou de pagar proteção.`);
     }
     for (const overdue of extortionMonth.overdueNow) {
       addTimeline(
@@ -3827,17 +3971,51 @@ export function advanceOneMonth(
         `Pagamento em Atraso · ${overdue.businessName}`,
         `${overdue.ownerName} quebrou o acordo de proteção do comércio ${overdue.businessName} e não pagou ${formatCurrency(overdue.monthlyAmount)} nesta rodada. A tensão do acordo chegou ao limite.`
       );
-      logs.push(`Pagamento em atraso: ${overdue.businessName} quebrou o acordo de proteção.`);
+      logs.push(
+        `Pagamento em atraso: ${overdue.businessName} não pagou a proteção nesta rodada e quebrou o acordo.`
+      );
     }
     for (const denounced of extortionMonth.denouncedNow) {
       state.police.suspicion = clampSuspicion(state.police.suspicion + 18, state.police.fugitive);
+      // A denúncia abre processo de extorsão (ou acumula a acusação desse
+      // comércio no processo ativo, sem duplicar a mesma acusação) e a
+      // exposição custa reputação. Só notificação e processo: nenhuma
+      // tela nova fica pendente por causa do comércio.
+      const extortionCharge = `Extorsão contra ${denounced.businessName}`;
+      const alreadyCharged = state.police.activeCase
+        ? getLegalChargeNames(state.police.activeCase).includes(extortionCharge)
+        : false;
+      const wasOnParole = isOnParole(state);
+      if (!alreadyCharged && state.character.age >= 18) {
+        addOrAccumulateCase(
+          state,
+          {
+            id: uid('case', rng),
+            charge: extortionCharge,
+            severity: 2,
+            isOrganizedCrime: Boolean(state.membership),
+            evidenceStrength: Math.min(90, 58 + Math.round(extortionTension(denounced) * 0.3)),
+            bailAmount: 24000,
+            interrogated: false,
+            fortnightsPending: 0,
+          },
+          { committedNewCrime: false }
+        );
+      }
+      addOrgReputation(state, state.membership?.orgId || '', -4);
+      const paroleNote =
+        wasOnParole && state.police.imprisoned
+          ? ' A denúncia também revogou sua liberdade condicional.'
+          : '';
       addTimeline(
         state,
         'policia',
         `Denúncia de Extorsão · ${denounced.businessName}`,
-        `${denounced.ownerName}, dono do comércio ${denounced.businessName}, cansou de pagar ${formatCurrency(denounced.monthlyAmount)} por rodada e denunciou a extorsão à polícia. A proteção recorrente acabou e a suspeita sobre você aumentou.`
+        `${denounced.ownerName}, dono do comércio ${denounced.businessName}, cansou de pagar ${formatCurrency(denounced.monthlyAmount)} por rodada e denunciou a extorsão à polícia. A proteção recorrente acabou, um processo de extorsão foi aberto contra você e sua reputação sofreu com a exposição.${paroleNote}`
       );
-      logs.push(`${denounced.ownerName} denunciou a extorsão do comércio ${denounced.businessName} à polícia.`);
+      logs.push(
+        `${denounced.ownerName} denunciou a extorsão do comércio ${denounced.businessName} à polícia. Processo de extorsão aberto.${paroleNote}`
+      );
     }
   }
 
@@ -4109,6 +4287,8 @@ export function advanceOneMonth(
           category: 'despesa',
         });
       } else {
+        state.police.lawyerRescindedTier = state.police.lawyerTier;
+        state.police.lawyerRescindedStep = state.fortnightsElapsed || 0;
         state.police.lawyerTier = 'publico';
         addTimeline(
           state,
@@ -4128,14 +4308,21 @@ export function advanceOneMonth(
   const livingCostMonth = livingCostAnnual / STEP_DIV;
   stepExpense += livingCostMonth;
   const roundedLivingCost = Math.round(livingCostMonth);
-  if (roundedLivingCost > 0) {
-    summaryItems.push({
-      id: 'living_cost',
-      label: 'Custo de Vida',
-      detail: state.police.imprisoned ? 'Despesas básicas no presídio' : 'Moradia e despesas básicas',
-      amount: -roundedLivingCost,
-      category: 'despesa',
-    });
+  // O valor da alimentação entra nesta linha do fechamento, sem linha própria.
+  const livingCostItem: MonthlyFinancialLineItem | null =
+    roundedLivingCost > 0
+      ? {
+          id: 'living_cost',
+          label: 'Custo de Vida',
+          detail: state.police.imprisoned
+            ? 'Despesas básicas no presídio'
+            : 'Moradia e despesas básicas',
+          amount: -roundedLivingCost,
+          category: 'despesa',
+        }
+      : null;
+  if (livingCostItem) {
+    summaryItems.push(livingCostItem);
   }
 
   // Estilo de Vida mensal (Alimentação, Academia e Plano de Saúde — 18+ fora da prisão)
@@ -4163,13 +4350,19 @@ export function advanceOneMonth(
       );
     }
     stepExpense += activeFood.monthlyCost;
-    summaryItems.push({
-      id: 'lifestyle_food',
-      label: `Alimentação (${activeFood.name})`,
-      detail: 'Despesa de estilo de vida por rodada',
-      amount: -activeFood.monthlyCost,
-      category: 'despesa',
-    });
+    // Sem linha própria no fechamento: o plano segue valendo (efeitos e
+    // rebaixamento), mas o valor é somado ao Custo de Vida.
+    if (livingCostItem) {
+      livingCostItem.amount -= activeFood.monthlyCost;
+    } else {
+      summaryItems.push({
+        id: 'living_cost',
+        label: 'Custo de Vida',
+        detail: 'Moradia e despesas básicas',
+        amount: -activeFood.monthlyCost,
+        category: 'despesa',
+      });
+    }
 
     // Academia mensal (opcional)
     let activeGym = gymPlan;
@@ -9322,6 +9515,13 @@ export function performPoliceAction(
           success: false,
         };
       }
+      if (isLawyerRehireBlocked(state, action.tier)) {
+        return {
+          nextState: state,
+          message: `O contrato com ${profile.name} foi encerrado nesta rodada. Esse mesmo advogado só pode ser contratado novamente na próxima rodada; outro advogado pode ser contratado agora.`,
+          success: false,
+        };
+      }
       const cost = getLawyerRetainer(action.tier, state.police.imprisoned);
       if (!spendFunds(state, cost)) {
         return {
@@ -9349,7 +9549,10 @@ export function performPoliceAction(
       if (state.police.lawyerTier === 'publico') {
         return { nextState: state, message: 'Você não tem advogado particular contratado.', success: false };
       }
-      const previousName = LAWYER_OPTIONS[state.police.lawyerTier].name;
+      const previousTier = state.police.lawyerTier;
+      const previousName = LAWYER_OPTIONS[previousTier].name;
+      state.police.lawyerRescindedTier = previousTier;
+      state.police.lawyerRescindedStep = state.fortnightsElapsed || 0;
       state.police.lawyerTier = 'publico';
       state.police.lawyerChangedThisMonth = true;
       state.finances.lastYearExpenses = calculateProjectedMonthlyExpenses(state).total * 12;
@@ -9361,7 +9564,7 @@ export function performPoliceAction(
       );
       return {
         nextState: state,
-        message: `Contrato com ${previousName} encerrado. Agora você pode escolher outro advogado.`,
+        message: `Contrato com ${previousName} encerrado. Outro advogado pode ser contratado agora; ${previousName} só pode voltar na próxima rodada.`,
         success: true,
       };
     }
@@ -9572,6 +9775,8 @@ export function performPoliceAction(
       };
     }
     case 'prison_parole': {
+      // Desfecho antigo não reabre a cena: só a audiência de agora registra.
+      state.police.paroleOutcome = null;
       if (!state.police.imprisoned) return { nextState: state, message: 'Você não está preso.', success: false };
       const elig = getParoleEligibility(state);
       if (!elig.eligible) {
@@ -9597,21 +9802,60 @@ export function performPoliceAction(
       }
       state.police.lastParoleAttemptStep = state.fortnightsElapsed;
       const chance = calculateParoleChance(state);
+      const pct = Math.round(chance * 100);
+      const remainingDays = Math.max(0, state.police.prisonDaysLeft || 0);
+      const remainingRounds = Math.max(1, Math.ceil(remainingDays / 30));
       if (rng() < chance) {
+        // Concedida não zera a pena: o restante segue em prisonDaysLeft e
+        // diminui a cada rodada em liberdade; crime novo revoga.
         state.police.imprisoned = false;
         state.police.fugitive = false;
         state.police.fugitiveDaysOwed = 0;
-        state.police.prisonDaysLeft = 0;
-        state.police.prisonSentenceTotalDays = 0;
-        state.police.prisonParoleBonus = 0;
+        state.police.paroleActive = true;
+        state.police.paroleDaysLeft = remainingDays;
+        state.police.paroleRoundsLeft = remainingRounds;
+        state.police.paroleSentenceTotalDays = Math.max(
+          remainingDays,
+          state.police.prisonSentenceTotalDays || remainingDays
+        );
         state.police.prisonActivitiesDoneThisMonth = [];
-        addTimeline(state, 'policia', 'Liberdade Condicional', 'Seu pedido de liberdade condicional foi aceito pelo juiz e seus direitos civis foram renovados.');
-        return { nextState: state, message: 'Liberdade condicional concedida! Você está livre com direitos renovados.', success: true };
+        const message = `Liberdade condicional concedida! Você está livre, mas restam ${formatPrisonRemaining(remainingDays)} de pena em condicional.`;
+        state.police.paroleOutcome = {
+          granted: true,
+          message,
+          chancePct: pct,
+          daysLeft: remainingDays,
+          roundsLeft: remainingRounds,
+          step: state.fortnightsElapsed || 0,
+        };
+        addTimeline(
+          state,
+          'policia',
+          'Liberdade Condicional',
+          `Seu pedido de liberdade condicional foi aceito pelo juiz. Você saiu em liberdade com ${formatPrisonRemaining(remainingDays)} de pena restante para cumprir em condicional.`
+        );
+        return { nextState: state, message, success: true };
       }
-      const pct = Math.round(chance * 100);
+      const message = `O juiz negou a condicional (chance estimada: ${pct}%). Continue as atividades de reabilitação ou reforce sua defesa jurídica.`;
+      // Negada também registra o desfecho: a tela abre a cena do juiz mesmo
+      // com success falso, sem precisar inferir pelo texto da mensagem.
+      state.police.paroleOutcome = {
+        granted: false,
+        message,
+        chancePct: pct,
+        daysLeft: remainingDays,
+        roundsLeft: remainingRounds,
+        step: state.fortnightsElapsed || 0,
+      };
+      addTimeline(
+        state,
+        'policia',
+        'Condicional Negada',
+        `O juiz negou seu pedido de liberdade condicional. Restam ${formatPrisonRemaining(remainingDays)} de pena para cumprir.`
+      );
       return {
         nextState: state,
-        message: `O juiz negou a condicional (chance estimada: ${pct}%). Continue as atividades de reabilitação ou reforce sua defesa jurídica.`,
+        message,
         success: false,
       };
     }
@@ -9636,6 +9880,7 @@ export function performPoliceAction(
           state.police.activeCase.trialPrepRoundsLeft = undefined;
         }
         state.police.imprisoned = false;
+        clearParoleFields(state);
         state.police.prisonDaysLeft = 0;
         state.police.prisonSentenceTotalDays = 0;
         state.police.prisonParoleBonus = 0;
@@ -10337,6 +10582,14 @@ function migrateSaveState(parsed: GameState): GameState {
     if (parsed.police.fugitiveDaysOwed === undefined) parsed.police.fugitiveDaysOwed = 0;
     if (parsed.police.lawyerChangedThisMonth === undefined) parsed.police.lawyerChangedThisMonth = false;
     parsed.police.lawyerTier = migrateLawyerTier(parsed.police.lawyerTier as string | undefined);
+    // Save antigo sem registro de encerramento: nenhum advogado bloqueado.
+    if (parsed.police.lawyerRescindedTier === undefined) parsed.police.lawyerRescindedTier = null;
+    if (parsed.police.lawyerRescindedStep === undefined) parsed.police.lawyerRescindedStep = -99;
+    if (parsed.police.lawyerRescindedTier) {
+      parsed.police.lawyerRescindedTier = migrateLawyerTier(
+        parsed.police.lawyerRescindedTier as string
+      );
+    }
     if (parsed.police.prisonDaysLeft === undefined) {
       const oldYears = (rawPolice.prisonYearsLeft as number) ?? 0;
       parsed.police.prisonDaysLeft = oldYears * 360;
@@ -10352,6 +10605,31 @@ function migrateSaveState(parsed: GameState): GameState {
     }
     if (parsed.police.prisonGoodBehavior === undefined) parsed.police.prisonGoodBehavior = 20;
     if (parsed.police.prisonParoleBonus === undefined) parsed.police.prisonParoleBonus = 0;
+    // Save antigo sem condicional ativa ganha os campos zerados; save com
+    // condicional mantém o restante sincronizado entre dias e rodadas.
+    if (parsed.police.paroleActive === undefined) parsed.police.paroleActive = false;
+    if (parsed.police.paroleDaysLeft === undefined) {
+      parsed.police.paroleDaysLeft = parsed.police.paroleActive
+        ? Math.max(0, parsed.police.prisonDaysLeft || 0)
+        : 0;
+    }
+    if (parsed.police.imprisoned || (parsed.police.paroleDaysLeft || 0) <= 0) {
+      parsed.police.paroleActive = false;
+      parsed.police.paroleDaysLeft = 0;
+      parsed.police.paroleRoundsLeft = 0;
+      parsed.police.paroleSentenceTotalDays = 0;
+    } else {
+      parsed.police.prisonDaysLeft = parsed.police.paroleDaysLeft;
+      parsed.police.paroleRoundsLeft = Math.ceil((parsed.police.paroleDaysLeft || 0) / 30);
+      if (parsed.police.paroleSentenceTotalDays === undefined) {
+        parsed.police.paroleSentenceTotalDays = Math.max(
+          parsed.police.paroleDaysLeft || 0,
+          parsed.police.prisonSentenceTotalDays || 0
+        );
+      }
+    }
+    // Cena de audiência salva no meio não reaparece ao recarregar.
+    parsed.police.paroleOutcome = null;
     if (!Array.isArray(parsed.police.prisonActivitiesDoneThisMonth)) {
       parsed.police.prisonActivitiesDoneThisMonth = [];
     }

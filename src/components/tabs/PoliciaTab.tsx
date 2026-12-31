@@ -24,6 +24,7 @@ import {
   getPoliticalContacts,
   getPoliticalMonthlySuspicionRelief,
   getPoliticalTrialBonus,
+  isLawyerRehireBlocked,
 } from '../../game/engine';
 import { playUiClick } from '../../game/sound';
 import { GameState, LawyerTier, PoliticalContact, PoliticalContactRole } from '../../game/types';
@@ -80,6 +81,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
   const isAdult = state.character.age >= 18;
   const paroleElig = getParoleEligibility(state);
   const parolePct = Math.round(calculateParoleChance(state) * 100);
+  const lawyerParoleBonusPct = Math.round(getLawyerParoleBonus(state) * 30);
   const isFugitive = Boolean(police.fugitive);
   const currentLawyerTier = migrateLawyerTier(police.lawyerTier);
   const currentLawyer = getLawyerProfile(currentLawyerTier);
@@ -446,21 +448,21 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                     {police.prisonRespect} de 100
                   </strong>
                 </div>
-                {getLawyerParoleBonus(state) > 0 && (
-                  <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
-                    <span className="text-[#9C978E]">Advogado contratado</span>
-                    <strong className="font-mono-num text-right text-emerald-400">
-                      +{Math.round(getLawyerParoleBonus(state) * 30)}%
-                    </strong>
-                  </div>
-                )}
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
                   <span className="text-[#9C978E]">Chance de condicional</span>
                   <strong
                     data-testid="parole-chance-value"
-                    className="font-mono-num text-right text-[#D4AF37]"
+                    className="font-mono-num text-right text-[#D4AF37] whitespace-nowrap"
                   >
                     {paroleElig.eligible ? parolePct : 0}%
+                    {lawyerParoleBonusPct > 0 && (
+                      <span
+                        data-testid="parole-lawyer-bonus-value"
+                        className="ml-1.5 text-emerald-400"
+                      >
+                        +{lawyerParoleBonusPct}%
+                      </span>
+                    )}
                   </strong>
                 </div>
               </div>
@@ -520,14 +522,14 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-[#D4AF37]">Advogado contratado</p>
                     <h3 className="font-display text-base font-bold text-[#F4F1EA] break-words">{currentLawyer.name}</h3>
                     <p className="text-xs text-[#C8C3BA] break-words">
-                      {currentLawyer.age} anos · {currentLawyer.specialty}
+                      {currentLawyer.specialty}
                     </p>
                     <p className="text-[11px] leading-relaxed text-[#A6A199] break-words">{currentLawyer.description}</p>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
                   <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
-                    <span className="block text-[#9C978E]">Grau de faculdade</span>
+                    <span className="block text-[#9C978E] whitespace-nowrap">Grau de formação</span>
                     <strong className="text-[#F4F1EA] break-words">{currentLawyer.knowledgeLabel}</strong>
                   </div>
                   <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
@@ -560,6 +562,10 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                     const effectiveCost = getLawyerRetainer(lawyer.id, police.imprisoned);
                     const affordable =
                       state.finances.cash + state.finances.bankBalance >= effectiveCost;
+                    const rehireBlocked = isLawyerRehireBlocked(
+                      state,
+                      lawyer.id
+                    );
                     return (
                       <article
                         key={lawyer.id}
@@ -580,10 +586,10 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                               {lawyer.name}
                             </h3>
                             <p className="text-[11px] text-[#C8C3BA] break-words">
-                              {lawyer.age} anos · {lawyer.specialty}
+                              {lawyer.specialty}
                             </p>
-                            <p className="text-[11px] font-semibold text-[#D4AF37] break-words">
-                              {lawyer.knowledgeLabel}
+                            <p className="text-[11px] font-semibold text-[#D4AF37] whitespace-nowrap">
+                              Grau de formação: {lawyer.knowledgeLabel}
                             </p>
                           </div>
                         </div>
@@ -610,11 +616,16 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                         <button
                           type="button"
                           data-testid={`lawyer-tier-${lawyer.id}`}
-                          disabled={!affordable}
+                          disabled={!affordable || rehireBlocked}
+                          aria-disabled={!affordable || rehireBlocked}
                           onClick={() => onPoliceAction({ type: 'hire_lawyer', tier: lawyer.id })}
-                          className="btn-tactile w-full px-3 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] disabled:opacity-45 disabled:cursor-not-allowed text-[#09090B] text-xs font-bold cursor-pointer"
+                          className="btn-tactile w-full px-3 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] disabled:opacity-45 disabled:cursor-not-allowed text-[#09090B] text-xs font-bold cursor-pointer whitespace-nowrap"
                         >
-                          {affordable ? `Contratar ${lawyer.name}` : 'Saldo insuficiente'}
+                          {rehireBlocked
+                            ? 'Aguarde para recontratar'
+                            : affordable
+                            ? `Contratar ${lawyer.name}`
+                            : 'Saldo insuficiente'}
                         </button>
                       </article>
                     );

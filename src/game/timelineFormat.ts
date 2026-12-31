@@ -69,7 +69,7 @@ export interface TimelineValuePart {
 }
 
 const TIMELINE_VALUE_RE =
-  /\(\s*30%\s+Tributo\s*:\s*(-\$[\d.]+)\s*\)|30%\s+Tributo\s*:\s*(-\$[\d.]+)|\(\s*([+-]\$[\d.]+)(?:\s+líquidos?)?\s*\)|([+-]\$[\d.]+)|([+-]\d+)\s+Reputação\b/g;
+  /\(\s*30%\s+Tributo\s*:\s*(-\$\d+(?:\.\d{3})*)\s*\)|30%\s+Tributo\s*:\s*(-\$\d+(?:\.\d{3})*)|\(\s*([+-]\$\d+(?:\.\d{3})*(?:\s+(?:líquidos?|brutos?))?)\s*\)|([+-]\$\d+(?:\.\d{3})*(?:\s+(?:líquidos?|brutos?))?)|([+-]\d+)\s+Reputação\b/g;
 
 /**
  * Separa os valores de uma entrada da linha do tempo do texto narrativo:

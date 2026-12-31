@@ -1323,6 +1323,12 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                     // rodada (botões dos comércios novos ficam inativos no modal).
                     const crimeDone =
                       op.id !== 'furto' && isDoneThisMonth(`petty_crime:${op.id}`);
+                    // Extorsão já usada na rodada: o cartão continua ativo
+                    // para gerenciar (título, risco e ícone vermelhos
+                    // ligados), mas valor e reputação da direita ficam
+                    // cinza, como inativos, até a próxima rodada.
+                    const extortionUsed =
+                      op.id === 'furto' && isDoneThisMonth('petty_crime:furto');
                     return (
                       <button
                         key={op.id}
@@ -1341,13 +1347,23 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                             )}
                             <span className="break-words">{op.title}</span>
                           </span>
-                          <span className="font-mono-num text-[11px] font-bold text-[#D4AF37] shrink-0">
+                          <span
+                            data-testid={extortionUsed ? 'extortion-card-reward-inactive' : undefined}
+                            className={`font-mono-num text-[11px] font-bold shrink-0 ${
+                              extortionUsed ? 'text-[#7D7972]' : 'text-[#D4AF37]'
+                            }`}
+                          >
                             {op.reward}
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-2 text-[11px] whitespace-nowrap">
                           <span className="text-[#9C978E] break-words">{op.risk}</span>
-                          <span className="font-semibold text-emerald-400 shrink-0">
+                          <span
+                            data-testid={extortionUsed ? 'extortion-card-reputation-inactive' : undefined}
+                            className={`font-semibold shrink-0 ${
+                              extortionUsed ? 'text-[#7D7972]' : 'text-emerald-400'
+                            }`}
+                          >
                             +{op.repPoints} Reputação
                           </span>
                         </div>

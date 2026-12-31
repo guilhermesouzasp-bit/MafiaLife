@@ -99,8 +99,8 @@ function lineSet(
           'Assim você me conquista de novo. Fica aqui comigo mais um pouco.',
         ],
         curiousReply: [
-          'Você reparou mesmo? Conta mais, adoro ouvir isso de você.',
-          `${agradecimento}. E você, como está se sentindo hoje?`,
+          'Você reparou mesmo? Adoro ouvir isso de você, me deixa feliz de verdade.',
+          `${agradecimento}. Estou me sentindo muito bem hoje, ainda mais com você aqui.`,
         ],
         distantReply: [
           'Só isso? Achei que você fosse falar mais alguma coisa...',
@@ -124,8 +124,8 @@ function lineSet(
           'Palavra bonita de quem é de casa vale mais que qualquer presente.',
         ],
         curiousReply: [
-          'Você reparou nisso? Família de verdade presta atenção um no outro.',
-          `${agradecimento}. E me conta, como você está de verdade?`,
+          'Você reparou nisso? Família de verdade presta atenção um no outro, e eu estou bem.',
+          `${agradecimento}. Estou bem de verdade, pode ficar tranquilo comigo.`,
         ],
         distantReply: [
           'Só veio dizer isso e já vai embora? Fica mais um pouco.',
@@ -164,8 +164,8 @@ function lineSet(
               'Interessante. Continue prestando atenção no que importa.',
             ]
           : [
-              'Você reparou mesmo? Nossa gente precisa estar sempre atenta.',
-              `${agradecimento}. E nas ruas, como andam as coisas?`,
+              'Você reparou mesmo? Nossa gente precisa estar sempre atenta, e você está.',
+              `${agradecimento}. Nas ruas as coisas andam sob controle por aqui.`,
             ],
         distantReply: cupula
           ? [
@@ -202,8 +202,8 @@ function lineSet(
           'Aí sim. É por isso que a nossa amizade vale tanto.',
         ],
         curiousReply: [
-          'Você reparou? Conta mais, quero ouvir.',
-          `${agradecimento}. E você, como anda a vida?`,
+          'Você reparou? Que bom ouvir isso de você, de verdade.',
+          `${agradecimento}. A vida anda bem por aqui, sem reclamação.`,
         ],
         distantReply: [
           'Só isso? Achei que a conversa fosse render mais.',
@@ -226,8 +226,8 @@ function lineSet(
         'Que simpático da sua parte. Gostei de conversar com você.',
       ],
       curiousReply: [
-        'Você reparou mesmo? Que gentileza a sua.',
-        `${agradecimento}. E você, mora aqui no bairro?`,
+        'Você reparou mesmo? Que gentileza a sua, moro aqui no bairro sim.',
+        `${agradecimento}. Moro aqui no bairro há anos, conheço todo mundo.`,
       ],
       distantReply: [
         'Entendi. Tenha um bom dia, então.',
@@ -307,17 +307,19 @@ function lineSet(
           'Você chegou bem na hora. Me conta como foi seu dia, sem esconder nada.',
         ],
         warmReply: [
-          'É por isso que eu gosto de você. Você sabe me ouvir de verdade.',
+          'Meu dia foi tranquilo, melhor agora que você chegou. É por isso que eu gosto de você: você sabe me ouvir de verdade.',
           mulher
-            ? 'Você me faz sentir segura, sabia? Obrigada por estar aqui.'
-            : 'Você sempre sabe o que dizer. Fica pertinho de mim.',
+            ? 'Meu dia foi bom, e você me faz sentir segura, sabia? Obrigada por estar aqui.'
+            : 'Meu dia foi bom, e você sempre sabe o que dizer. Fica pertinho de mim.',
         ],
         curiousReply: [
-          'Quer saber mesmo? Então escuta: eu penso muito na gente, no futuro.',
-          'Adoro quando você se interessa por mim assim. Pergunta mais.',
+          'Quer saber mesmo? Então escuta: estou bem, e penso muito na gente, no futuro.',
+          mulher
+            ? 'Estou bem de verdade. Adoro quando você se interessa por mim assim, me deixa tranquila.'
+            : 'Estou bem de verdade. Adoro quando você se interessa por mim assim.',
         ],
         distantReply: [
-          'Você está longe hoje... aconteceu alguma coisa? Pode me contar.',
+          'Você está longe hoje... Estou aqui para você, quando quiser me contar.',
           'Não gosto quando você fica assim, calado. Estou aqui para você.',
         ],
         closeWarm: [
@@ -343,8 +345,8 @@ function lineSet(
             : 'Você me deixa orgulhoso quando fala assim. Continua nesse caminho.',
         ],
         curiousReply: [
-          'Pergunta, que eu respondo. Nessa casa a gente não esconde nada um do outro.',
-          'Quer saber? Então escuta com atenção, que isso é importante.',
+          'Aqui em casa está tudo bem, graças a Deus. Nessa casa a gente não esconde nada um do outro.',
+          'Quer saber? Então escuta: estamos bem, e eu quero você sempre por perto.',
         ],
         distantReply: [
           'Não vira as costas para a sua família. A gente só quer o seu bem.',
@@ -430,11 +432,11 @@ function lineSet(
               'Conversa boa assim só com quem a gente confia.',
             ],
         curiousReply: [
-          'Quer saber de tudo, né? Então escuta essa história...',
-          'Pergunta que eu respondo, sem segredo entre a gente.',
+          'Quer saber de tudo, né? Então escuta: minha vida anda corrida, mas está tudo se ajeitando.',
+          'Sem segredo entre a gente: ando bem, só com a vida corrida como sempre.',
         ],
         distantReply: [
-          'Você está meio longe hoje. Aconteceu alguma coisa?',
+          'Você está meio longe hoje. Quando quiser falar, estou aqui.',
           mulher
             ? 'Amiga de verdade percebe quando o outro não está bem. Fala comigo.'
             : 'Amigo de verdade percebe quando o outro não está bem. Fala comigo.',
@@ -447,7 +449,7 @@ function lineSet(
       return {
         opening: [
           `Oi, eu sou ${nome}. A gente já se viu por aqui, não foi?`,
-          'Boa tarde. Dia bonito hoje, não acha?',
+          'Boa tarde. Você também costuma passar por aqui?',
         ],
         warmReply: [
           mulher
@@ -531,32 +533,32 @@ function playerChoices(
   switch (kind) {
     case 'partner':
       return {
-        warm: 'Também estava com saudade. Me conta tudo.',
+        warm: 'Meu dia foi corrido, mas melhorou agora com você. Também estava com saudade.',
         curious: 'Quero saber como você está de verdade.',
         distant: 'Hoje não estou para conversa.',
       };
     case 'blood':
       return {
-        warm: 'Claro. Família vem primeiro, sempre.',
+        warm: 'Estou bem, cuidando das minhas coisas. Família vem primeiro, sempre.',
         curious: 'Me conta como estão as coisas aqui em casa.',
         distant: 'Agora não dá, estou com pressa.',
       };
     case 'mafia':
       return {
-        warm: 'É uma honra conversar com você. Estou à disposição.',
+        warm: 'Ouvi que as ruas andam agitadas, mas estou atento. Estou à disposição.',
         curious: 'Como andam as coisas nas ruas?',
         distant: 'Não tenho nada para dizer agora.',
       };
     case 'friend':
       return {
-        warm: 'Sempre bom te ver. Me conta as novidades.',
+        warm: 'Sempre bom te ver. Por aqui está tudo se ajeitando, sem grandes novidades.',
         curious: 'E aí, como anda a sua vida?',
         distant: 'Hoje estou sem cabeça para conversa.',
       };
     default:
       return {
-        warm: 'Prazer em conversar com você.',
-        curious: 'Você mora aqui no bairro?',
+        warm: 'Passo sempre por aqui sim. Prazer em conversar com você.',
+        curious: 'Passo sempre por aqui. Você mora aqui no bairro?',
         distant: 'Preciso ir, com licença.',
       };
   }
@@ -638,6 +640,32 @@ interface CasualScene {
   warm: string;
   curious: string;
   distant: string;
+  /** Réplica da pessoa a cada escolha, respondendo o que o jogador perguntou. */
+  replyWarm: string;
+  replyCurious: string;
+  replyDistant: string;
+}
+
+interface CasualTheme {
+  theme: string;
+  /** Abertura quando a pessoa puxa a conversa (geralmente uma pergunta). */
+  opening: string;
+  /** Respostas do jogador à abertura da pessoa: respondem a pergunta dela. */
+  warm: string;
+  curious: string;
+  distant: string;
+  /** Réplicas da pessoa: respondem a pergunta que o jogador devolveu. */
+  replyWarm: string;
+  replyCurious: string;
+  replyDistant: string;
+  /** Abertura quando o jogador puxa a conversa (geralmente uma pergunta). */
+  playerOpeningLine: string;
+  /** Resposta da pessoa à abertura do jogador: responde a pergunta dele. */
+  npcAnswer: string;
+  /** Respostas do jogador à resposta da pessoa. */
+  initiatedWarm: string;
+  initiatedCurious: string;
+  initiatedDistant: string;
 }
 
 function casualScene(
@@ -647,6 +675,7 @@ function casualScene(
 ): CasualScene {
   const nome = firstName(person.name);
   const mulher = person.gender === 'F';
+  const obrigado = mulher ? 'Obrigada' : 'Obrigado';
   const venues = [
     { place: 'um bar do bairro', detail: 'o movimento estava tranquilo e a música, baixa' },
     { place: 'um café perto da praça', detail: 'o cheiro de café tomava a rua' },
@@ -662,80 +691,155 @@ function casualScene(
       : `Você passou ${venue.place.startsWith('praça') ? 'pela' : 'por'} ${venue.place}, onde ${venue.detail}, e conheceu ${nome}.`;
   const initiator: 'person' | 'player' = rng() < 0.5 ? 'person' : 'player';
 
-  const themes: Array<Omit<CasualScene, 'intro' | 'initiator'>> = [
+  // Primeira conversa entre duas pessoas que acabaram de se conhecer:
+  // ninguém chama o outro de amor, e cada pergunta feita — pela pessoa ou
+  // pelo jogador — é respondida na fala seguinte.
+  const themes: CasualTheme[] = [
     {
       theme: 'como você está',
       opening: mulher
         ? `Oi, eu sou ${nome}. Como você está? Parece que o dia foi longo para todo mundo hoje.`
         : `E aí, eu sou ${nome}. Como você está? O dia foi puxado, né?`,
-      playerOpeningLine: 'Oi, como você está? Posso sentar aqui um pouco?',
       warm: 'Estou bem, melhor agora com uma boa conversa. E você?',
       curious: 'Estou bem. E você, vem sempre aqui?',
       distant: 'Estou bem. Só passei rapidinho.',
+      replyWarm:
+        'Estou bem, sim, melhor agora também. Conversa boa muda o dia da gente, né? A gente podia repetir outro dia, com mais calma.',
+      replyCurious:
+        'Venho de vez em quando, quando quero respirar um pouco. Hoje valeu a pena ter vindo. Quem sabe a gente se encontra aqui de novo?',
+      replyDistant:
+        'Entendi, sem problema. Bom te conhecer, mesmo rapidinho. Se um dia tiver mais tempo, a gente conversa direito.',
+      playerOpeningLine: 'Oi, como você está? Posso sentar aqui um pouco?',
+      npcAnswer: `Oi, prazer, eu sou ${nome}. Estou bem, ${obrigado.toLowerCase()}. Pode sentar, claro, estava mesmo querendo conversar com alguém. E você, como está?`,
+      initiatedWarm: 'Estou bem também, melhor agora com uma boa conversa.',
+      initiatedCurious: 'Estou bem. Você vem sempre aqui?',
+      initiatedDistant: 'Estou bem, mas só passei rapidinho. Não quero atrapalhar.',
     },
     {
       theme: 'uma bebida',
       opening: `Boa noite, sou ${nome}. Você quer uma bebida? Eu estava mesmo querendo companhia.`,
-      playerOpeningLine: 'Boa noite. Você quer uma bebida? Pago a primeira.',
       warm: 'Aceito. E a próxima é por minha conta.',
       curious: 'Aceito. O que você costuma pedir aqui?',
-      distant: mulher ? 'Obrigada, mas já estou de saída.' : 'Obrigado, mas já estou de saída.',
+      distant: `${obrigado}, mas já estou de saída.`,
+      replyWarm:
+        'Combinado. Então brindemos a esse encontro. Da próxima vez, a gente escolhe um lugar com mais calma.',
+      replyCurious:
+        'Costumo pedir o de sempre da casa, sem inventar moda. Experimenta um dia comigo e me diz o que achou.',
+      replyDistant: 'Sem problema, fica para outra vez. Foi bom te conhecer.',
+      playerOpeningLine: 'Boa noite. Você quer uma bebida? Pago a primeira.',
+      npcAnswer: `Boa noite, prazer, eu sou ${nome}. Aceito, ${obrigado.toLowerCase()}. Estava mesmo querendo companhia. O que você recomenda daqui?`,
+      initiatedWarm: 'O de sempre da casa é ótimo. E a próxima é por sua conta, combinado?',
+      initiatedCurious: 'Recomendo o de sempre da casa. E você, o que costuma pedir aqui?',
+      initiatedDistant: 'Peça o que quiser, mas eu já estou de saída.',
     },
     {
       theme: 'negócios e trabalho',
       opening: `Prazer, ${nome}. E você, trabalha com o quê aqui em New Nort?`,
-      playerOpeningLine: 'Prazer. Você trabalha aqui por perto? Tenho alguns negócios na região.',
       warm: 'Trabalho com um pouco de tudo. Negócio bom é o que se faz com gente de confiança.',
       curious: 'Trabalho por aqui mesmo. E você, o que faz da vida?',
       distant: 'Prefiro não falar de trabalho hoje.',
+      replyWarm:
+        'Gente de confiança é o que mais vale, em qualquer negócio. Gostei do seu jeito de pensar. A gente devia conversar mais outro dia.',
+      replyCurious:
+        'Trabalho aqui na região também, um pouco de tudo. Nada que renda uma boa história... ou talvez renda. Outro dia eu te conto com calma.',
+      replyDistant:
+        'Justo. Hoje a gente esquece o trabalho, então. Foi bom te conhecer, mesmo assim.',
+      playerOpeningLine: 'Prazer. Você trabalha aqui por perto? Tenho alguns negócios na região.',
+      npcAnswer: `Prazer, eu sou ${nome}. Trabalho aqui por perto, sim. E você, com o que trabalha na região?`,
+      initiatedWarm:
+        'Trabalho com um pouco de tudo. Negócio bom é o que se faz com gente de confiança.',
+      initiatedCurious: 'Trabalho por aqui mesmo. E você, o que faz exatamente?',
+      initiatedDistant: 'Prefiro não falar de trabalho hoje.',
     },
     {
       theme: 'a cidade',
       opening: `Sou ${nome}. Você é daqui de New Nort mesmo ou chegou há pouco tempo?`,
-      playerOpeningLine: 'Você é daqui de New Nort? Seu rosto não me é estranho.',
       warm: mulher
         ? 'Nasci e fui criada aqui. Conheço cada rua desta cidade.'
         : 'Nasci e fui criado aqui. Conheço cada rua desta cidade.',
       curious: 'Sou daqui sim. E você, mora em que parte da cidade?',
       distant: 'Sou daqui. Mas agora preciso ir.',
+      replyWarm:
+        'Então você conhece a cidade melhor do que eu. Um dia você me mostra os seus lugares favoritos.',
+      replyCurious:
+        'Moro aqui perto mesmo, a poucos quarteirões. A gente provavelmente já se cruzou sem perceber. Da próxima vez, nada de passar direto, combinado?',
+      replyDistant: 'Tudo bem. Quem sabe a gente se cruza de novo pelas ruas daqui.',
+      playerOpeningLine: 'Você é daqui de New Nort? Seu rosto não me é estranho.',
+      npcAnswer: `Sou daqui sim, prazer, eu sou ${nome}. Seu rosto também não me é estranho. Você mora em que parte da cidade?`,
+      initiatedWarm: mulher
+        ? 'Moro aqui perto mesmo. Nasci e fui criada aqui, conheço cada rua desta cidade.'
+        : 'Moro aqui perto mesmo. Nasci e fui criado aqui, conheço cada rua desta cidade.',
+      initiatedCurious: 'Moro aqui perto. E você, mora em que parte da cidade?',
+      initiatedDistant: 'Sou daqui, mas agora preciso ir.',
     },
     {
       theme: 'música',
       opening: mulher
         ? `Oi, ${nome}. Essa música que está tocando é das minhas favoritas. Você gosta?`
         : `E aí, ${nome}. Essa música é boa demais, né? Você conhece quem canta?`,
-      playerOpeningLine: 'Essa música é muito boa. Você vem aqui por causa dela também?',
       warm: 'Gosto muito. Música boa e conversa boa combinam demais.',
       curious: 'Conheço sim. Que tipo de música você costuma ouvir?',
       distant: 'Nem reparei na música, para falar a verdade.',
+      replyWarm:
+        'Combinam mesmo. Essa é das que eu nunca pulo. A gente devia ouvir mais música junto outro dia.',
+      replyCurious:
+        'Ouço de tudo um pouco, mas esse estilo aqui é o meu favorito. Um dia a gente troca indicações com calma.',
+      replyDistant:
+        'Então a música não te pegou hoje. Quem sabe da próxima vez, com uma conversa melhor.',
+      playerOpeningLine: 'Essa música é muito boa. Você vem aqui por causa dela também?',
+      npcAnswer: `É das minhas favoritas, prazer, eu sou ${nome}. Venho pela música e pelo ambiente. Você gosta desse estilo?`,
+      initiatedWarm: 'Gosto muito. Música boa e conversa boa combinam demais.',
+      initiatedCurious: 'Gosto sim. Que tipo de música você costuma ouvir além dessa?',
+      initiatedDistant: 'Nem reparei muito na música, para falar a verdade.',
     },
     {
       theme: 'o fim de semana',
       opening: `Prazer, ${nome}. E aí, o que você costuma fazer no fim de semana por aqui?`,
-      playerOpeningLine: 'E aí, o que você costuma fazer no fim de semana em New Nort?',
       warm: 'Gosto de sair, ver gente, aproveitar a cidade. E você?',
       curious: 'Depende da semana. Você tem algum lugar favorito?',
       distant: 'Quase nada. Fico mais em casa.',
+      replyWarm:
+        'Então a gente combina nisso: sair, ver gente e aproveitar a cidade. A gente devia combinar alguma coisa num fim de semana desses.',
+      replyCurious:
+        'Tenho sim, um lugar tranquilo aqui perto onde sempre vou. Um dia te mostro, se você quiser.',
+      replyDistant: 'Entendi, cada um descansa do seu jeito. Foi bom te conhecer.',
+      playerOpeningLine: 'E aí, o que você costuma fazer no fim de semana em New Nort?',
+      npcAnswer: `Prazer, eu sou ${nome}. Gosto de sair, ver gente e aproveitar a cidade. E você, o que costuma fazer?`,
+      initiatedWarm: 'Também gosto de sair, ver gente e aproveitar a cidade.',
+      initiatedCurious: 'Depende da semana. Você tem algum lugar favorito por aqui?',
+      initiatedDistant: 'Quase nada. Fico mais em casa.',
     },
   ];
   const theme = themes[Math.floor(rng() * themes.length)];
 
   if (initiator === 'player') {
-    const response = mulher
-      ? `Oi, prazer. Eu sou ${nome}. Senta aqui, estava mesmo querendo conversar com alguém.`
-      : `E aí, prazer. Eu sou ${nome}. Senta aí, boa conversa nunca é demais.`;
     return {
       intro,
       initiator,
       theme: theme.theme,
-      opening: response,
+      opening: theme.npcAnswer,
       playerOpeningLine: theme.playerOpeningLine,
-      warm: theme.warm,
-      curious: theme.curious,
-      distant: theme.distant,
+      warm: theme.initiatedWarm,
+      curious: theme.initiatedCurious,
+      distant: theme.initiatedDistant,
+      replyWarm: theme.replyWarm,
+      replyCurious: theme.replyCurious,
+      replyDistant: theme.replyDistant,
     };
   }
-  return { intro, initiator, ...theme, playerOpeningLine: undefined };
+  return {
+    intro,
+    initiator,
+    theme: theme.theme,
+    opening: theme.opening,
+    playerOpeningLine: undefined,
+    warm: theme.warm,
+    curious: theme.curious,
+    distant: theme.distant,
+    replyWarm: theme.replyWarm,
+    replyCurious: theme.replyCurious,
+    replyDistant: theme.replyDistant,
+  };
 }
 
 /**
@@ -762,10 +866,22 @@ export function buildConversation(
   const cupula = Boolean(person.mafiaRank && LEADERSHIP_RANKS.has(person.mafiaRank));
 
   const finalStep = (tone: 'warm' | 'curious' | 'distant'): ConversationStep => ({
-    line: pick(
-      tone === 'warm' ? lines.warmReply : tone === 'curious' ? lines.curiousReply : lines.distantReply,
-      rng
-    ),
+    // Na cena casual, a réplica é a do tema: ela responde a pergunta que o
+    // jogador devolveu, em vez de uma frase genérica de romance/amizade.
+    line: scene
+      ? tone === 'warm'
+        ? scene.replyWarm
+        : tone === 'curious'
+          ? scene.replyCurious
+          : scene.replyDistant
+      : pick(
+          tone === 'warm'
+            ? lines.warmReply
+            : tone === 'curious'
+              ? lines.curiousReply
+              : lines.distantReply,
+          rng
+        ),
     choices: [
       {
         id: 'close_warm',

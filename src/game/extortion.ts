@@ -588,13 +588,36 @@ export function extortionBreakChance(protection: ExtortionProtection): number {
   return clamp(Number(chance.toFixed(4)), 0, 0.95);
 }
 
-/** Chance de o dono denunciar o jogador nesta rodada (rancor alto e medo baixo). */
-export function extortionDenounceChance(protection: ExtortionProtection): number {
-  if (protection.broken) return 0;
-  if (protection.resentment < 85 || protection.fear >= 40) return 0;
+/** Via clássica da denúncia: rancor alto e medo baixo. */
+function extortionResentmentDenounceChance(protection: ExtortionProtection): number {
+  if (protection.broken || protection.resentment < 85 || protection.fear >= 40) return 0;
   const info = EXTORTION_PERSONALITIES[protection.personality];
   const base = 0.1 + (protection.resentment - 85) * 0.01;
-  return clamp(Number((base + Math.max(0, info.policeModifier)).toFixed(4)), 0, 0.5);
+  return base + Math.max(0, info.policeModifier);
+}
+
+/** Via da tensão crítica: a partir de oitenta, crescente até cem. */
+function extortionTensionDenounceChance(protection: ExtortionProtection): number {
+  if (protection.broken) return 0;
+  const tension = extortionTension(protection);
+  if (tension < 80) return 0;
+  const info = EXTORTION_PERSONALITIES[protection.personality];
+  return 0.08 + (tension - 80) * 0.012 + Math.max(0, info.policeModifier) * 0.5;
+}
+
+/**
+ * Chance de o dono denunciar o jogador nesta rodada. Além da regra clássica
+ * (rancor alto e medo baixo), tensão crítica do acordo (oitenta ou mais)
+ * também empurra o dono para a polícia, com chance crescente conforme a
+ * tensão sobe até cem — mesmo que ele ainda tenha medo do jogador.
+ */
+export function extortionDenounceChance(protection: ExtortionProtection): number {
+  if (protection.broken) return 0;
+  const resentmentChance = extortionResentmentDenounceChance(protection);
+  const tensionChance = extortionTensionDenounceChance(protection);
+  // As duas vias se somam como riscos independentes, sem passar do teto.
+  const combined = 1 - (1 - resentmentChance) * (1 - tensionChance);
+  return clamp(Number(combined.toFixed(4)), 0, 0.5);
 }
 
 export interface ExtortionMonthlyResult {
@@ -650,7 +673,10 @@ export function advanceExtortionProtections(
       return protection;
     }
 
-    if (rng() < extortionDenounceChance(protection)) {
+    // Ordem da rodada: denúncia clássica, quebra do comércio, atraso do
+    // pagamento e só então a denúncia pela tensão crítica — quem quebra ou
+    // atrasa primeiro não denuncia na mesma rodada.
+    if (rng() < extortionResentmentDenounceChance(protection)) {
       protection.broken = true;
       denouncedNow.push(protection);
       return protection;
@@ -664,6 +690,12 @@ export function advanceExtortionProtections(
     if (rng() < extortionOverdueChance(protection)) {
       protection.overdueRounds = 1;
       overdueNow.push(protection);
+      return protection;
+    }
+
+    if (rng() < extortionTensionDenounceChance(protection)) {
+      protection.broken = true;
+      denouncedNow.push(protection);
       return protection;
     }
 

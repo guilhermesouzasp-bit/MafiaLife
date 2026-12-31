@@ -548,6 +548,15 @@ export default function App() {
     setFeedback(null);
     setPlusBurstKey((k) => k + 1);
     const fromRound = gameState.roundNumber ?? gameState.sandbox?.roundNumber ?? Math.max(1, (gameState.fortnightsElapsed || 0) + 1);
+    const previousProtections = new Map(
+      (gameState.extortionProtections ?? []).map((protection) => [
+        protection.id,
+        {
+          broken: Boolean(protection.broken),
+          overdueRounds: protection.overdueRounds ?? 0,
+        },
+      ])
+    );
     const { nextState } = advanceOneMonth(gameState);
     const toRound = nextState.roundNumber ?? nextState.sandbox?.roundNumber ?? fromRound + 1;
     setCalendarTransition({
@@ -591,12 +600,31 @@ export default function App() {
       if (nextState.pendingMafiaChoice || nextState.pendingEvent) {
         playEventPopup();
       }
-    } else if (diff.agedUp) {
-      playBirthdayFanfare();
     } else {
-      playAdvanceMonth();
+      // Comércio que quebrou ou não pagou a proteção na rodada: só a
+      // notificação na Vida, sem tela de resultado.
+      const unpaidNotices = (nextState.extortionProtections ?? [])
+        .flatMap((protection) => {
+          const previous = previousProtections.get(protection.id);
+          if (!previous) return [];
+          if (protection.broken && !previous.broken) {
+            return [`${protection.businessName} parou de pagar proteção.`];
+          }
+          if ((protection.overdueRounds ?? 0) > previous.overdueRounds) {
+            return [`${protection.businessName} não pagou a proteção nesta rodada.`];
+          }
+          return [];
+        });
+      if (unpaidNotices.length > 0 && !nextState.pendingTrialCutscene) {
+        showNotice(unpaidNotices.join(' '), false);
+      }
+      if (diff.agedUp) {
+        playBirthdayFanfare();
+      } else {
+        playAdvanceMonth();
+      }
     }
-  }, [gameState, triggerDeltaEffects]);
+  }, [gameState, showNotice, triggerDeltaEffects]);
 
 
   const handleChooseMafia = useCallback(
@@ -947,6 +975,17 @@ export default function App() {
                     setActiveTab('policia');
                     triggerDeltaEffects(prevState, res.nextState);
                     notifyForResult(res.nextState, res.message, res.success);
+                  } else if (
+                    act.type === 'manage_extortion' &&
+                    act.operation === 'end' &&
+                    res.success
+                  ) {
+                    // Comércio que não paga mais: só a notificação e de
+                    // volta para a Vida, sem tela de resultado. Trocar de
+                    // aba desmonta Atividades e fecha o modal de extorsão.
+                    setActiveTab('vida');
+                    triggerDeltaEffects(prevState, res.nextState);
+                    notifyForResult(res.nextState, res.message, res.success);
                   } else if (res.success && !isBodyOrCombatAction && !hasPendingEvent && !isDead) {
                     if (activityClockTimerRef.current) {
                       window.clearTimeout(activityClockTimerRef.current);
@@ -1212,6 +1251,55 @@ export default function App() {
                 onPoliceAction={(act) => {
                   const activeCase = gameState.police.activeCase;
                   const res = performPoliceAction(gameState, act);
+                  if (act.type === 'prison_parole') {
+                    // Só abre a cena do juiz quando o pedido foi de fato
+                    // julgado: concedido (saiu da prisão) ou negado pelo
+                    // juiz. Pedido ainda indisponível ou em espera entre
+                    // pedidos segue direto para a notificação com o motivo.
+                    const paroleOutcome = (
+                      res.nextState.police as {
+                        paroleOutcome?: { granted: boolean } | null;
+                      }
+                    ).paroleOutcome;
+                    const paroleGranted = Boolean(
+                      paroleOutcome?.granted ??
+                        (res.success && !res.nextState.police.imprisoned)
+                    );
+                    const paroleDenied = Boolean(
+                      paroleOutcome
+                        ? !paroleOutcome.granted
+                        : !res.success &&
+                            res.nextState.police.imprisoned &&
+                            /negou a condicional/i.test(res.message)
+                    );
+                    if (paroleGranted || paroleDenied) {
+                      const judgeContact = gameState.police.politicalContacts?.find(
+                        (contact) => contact.id === 'juiz'
+                      );
+                      setFeedback(null);
+                      setPendingTrial({
+                        data: {
+                          judgeName: judgeContact?.name || 'Arthur Nóbrega',
+                          charge: activeCase?.charge || 'Liberdade condicional',
+                          lawyerName:
+                            LAWYER_OPTIONS[migrateLawyerTier(gameState.police.lawyerTier)]
+                              .name,
+                          acquitted: false,
+                          sentencedLife: Boolean(gameState.police.isLifeSentence),
+                          assetsConfiscated: false,
+                          verdictMessage: res.message,
+                          penaltyLabel: paroleGranted
+                            ? 'Liberdade Condicional'
+                            : 'Condicional Negada',
+                          parole: { granted: paroleGranted },
+                        },
+                        nextState: res.nextState,
+                        message: res.message,
+                        success: res.success,
+                      });
+                      return;
+                    }
+                  }
                   if (act.type === 'face_trial' && activeCase) {
                     const acquitted = res.success;
                     const bailGranted = Boolean(!acquitted && res.nextState.police.activeCase?.bailGrantedByJudge);

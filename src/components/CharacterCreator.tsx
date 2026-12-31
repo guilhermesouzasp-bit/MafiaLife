@@ -138,11 +138,11 @@ interface ColorStepperProps {
   value: string;
   onChange: (color: string) => void;
   testId: string;
-  swatchBackground: (color: string) => string;
 }
 
-/** Cores em uma linha só de amostras, com setas para alternar. */
-function ColorStepper({ label, colors, value, onChange, testId, swatchBackground }: ColorStepperProps) {
+/** Cores em uma linha só de amostras, com setas para alternar.
+ *  Os círculos mostram somente a cor sólida, sem sombra nem degradê. */
+function ColorStepper({ label, colors, value, onChange, testId }: ColorStepperProps) {
   const index = Math.max(0, colors.indexOf(value));
   const move = (delta: number) => onChange(colors[(index + delta + colors.length) % colors.length]);
   return (
@@ -170,10 +170,10 @@ function ColorStepper({ label, colors, value, onChange, testId, swatchBackground
               type="button"
               aria-label={`${label}: ${color}`}
               onClick={() => onChange(color)}
-              className={`w-8 h-8 rounded-full border-2 cursor-pointer transition-transform shadow-md ${
-                value === color ? 'border-[#D4AF37] scale-110 ring-2 ring-[#D4AF37]/30' : 'border-white/20'
+              className={`w-8 h-8 rounded-full border-2 cursor-pointer transition-transform shadow-none ${
+                value === color ? 'border-[#D4AF37] scale-110' : 'border-white/20'
               }`}
-              style={{ background: swatchBackground(color) }}
+              style={{ backgroundColor: color, boxShadow: 'none' }}
             />
           ))}
         </div>
@@ -193,7 +193,7 @@ function ColorStepper({ label, colors, value, onChange, testId, swatchBackground
 
 /**
  * Tom de pele sem setas: os quatro tons mantidos ficam avulsos e clicáveis,
- * em círculos grandes com luz, sombra e anel dourado no tom escolhido.
+ * em círculos grandes somente com a cor sólida, sem sombra nem degradê.
  */
 function SkinTonePicker({
   value,
@@ -224,19 +224,18 @@ function SkinTonePicker({
               className="group flex w-14 flex-col items-center gap-1.5 cursor-pointer"
             >
               <span
-                className={`relative flex h-12 w-12 items-center justify-center rounded-full border transition-transform duration-150 group-hover:scale-105 ${
+                className={`relative flex h-12 w-12 items-center justify-center rounded-full border-2 shadow-none transition-transform duration-150 group-hover:scale-105 ${
                   selected
-                    ? 'border-[#F3D878] ring-2 ring-[#D4AF37] ring-offset-2 ring-offset-[#1A1B23] scale-105'
+                    ? 'border-[#D4AF37] scale-105'
                     : 'border-white/25'
                 }`}
                 style={{
-                  background: `radial-gradient(circle at 32% 26%, rgba(255,255,255,0.62) 0%, rgba(255,255,255,0.16) 24%, ${tone.color} 55%, rgba(0,0,0,0.28) 100%)`,
-                  boxShadow:
-                    'inset 0 -7px 12px rgba(0,0,0,0.28), inset 0 5px 9px rgba(255,255,255,0.28), 0 5px 12px rgba(0,0,0,0.42)',
+                  backgroundColor: tone.color,
+                  boxShadow: 'none',
                 }}
               >
                 {selected && (
-                  <Check className="h-5 w-5 text-[#3A2115] drop-shadow-[0_1px_1px_rgba(255,255,255,0.65)]" strokeWidth={3} />
+                  <Check className="h-5 w-5 text-[#3A2115]" strokeWidth={3} />
                 )}
               </span>
               <span
@@ -577,7 +576,6 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
                         colors={AVATAR_EYE_COLORS}
                         value={avatar.eyeColor}
                         onChange={(color) => setAvatar((p) => ({ ...p, eyeColor: color }))}
-                        swatchBackground={(color) => `radial-gradient(circle at 38% 35%, #ffffff66 8%, ${color} 55%, #07070A 95%)`}
                       />
                       <OptionStepper
                         label="Sobrancelhas"
@@ -623,7 +621,6 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
                         colors={AVATAR_HAIR_COLORS}
                         value={avatar.hairColor}
                         onChange={(color) => setAvatar((p) => ({ ...p, hairColor: color }))}
-                        swatchBackground={(color) => `radial-gradient(circle at 35% 30%, #ffffff44, ${color} 68%, #00000066 100%)`}
                       />
                       <OptionStepper
                         label="Barba e Bigode"

@@ -22,6 +22,12 @@ interface RockChip {
   critical: boolean;
 }
 
+/**
+ * Oficina em primeira pessoa, no estilo do boxe: o jogador vê os próprios
+ * braços e mãos em primeiro plano segurando a picareta, a pedra sobre a
+ * bancada à frente e os outros presos trabalhando ao fundo. Sem título
+ * dentro do layout da cena.
+ */
 export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
   onComplete,
   onCancel,
@@ -95,7 +101,7 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
       setPerfectStrikes((p) => p + 1);
     }
 
-    // Spawn 2D rock fragments
+    // Fragmentos de pedra voando em direção à câmera
     const count = hit.broken ? 8 : hit.isCritical ? 6 : 4;
     const nextChips: RockChip[] = Array.from({ length: count }).map((_, idx) => ({
       id: chipIdRef.current++,
@@ -139,41 +145,25 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
   const damageStage = PRISON_WORKSHOP_ROCK_HP - rockHp; // 0..4
   const inSweetZone = meterPos >= 36 && meterPos <= 64;
 
+  // Picareta na mão direita do jogador: levantada esperando o momento certo
+  // ou descendo sobre a pedra. A mão acompanha o cabo.
+  const pickaxeTransform = isSwinging
+    ? 'translate(228, 104) rotate(-72)'
+    : 'translate(268, 86) rotate(-18)';
+  const pickaxeGrip = isSwinging ? { x: 289, y: 124 } : { x: 288, y: 147 };
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="prison-workshop-title"
+      aria-label="Quebrar pedras na oficina prisional"
       data-testid="prison-workshop-modal"
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
     >
       <div className="w-full max-w-md max-h-[92vh] flex flex-col rounded-2xl border border-[#D4AF37]/40 bg-[#121217] shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="px-4 py-3 border-b border-white/10 bg-[#16161D] flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#231D11] border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
-              <Hammer className="w-4 h-4 text-[#D4AF37]" />
-            </div>
-            <div className="min-w-0">
-              <h2
-                id="prison-workshop-title"
-                className="font-display text-sm sm:text-base font-bold text-[#F4F1EA] break-words"
-              >
-                Oficina Prisional
-              </h2>
-              <p className="text-[11px] text-[#A6A199]">
-                Pedras quebradas:{' '}
-                <span className="font-mono-num text-[#D4AF37] font-semibold">
-                  {stonesBroken}/{PRISON_WORKSHOP_TARGET_ROCKS}
-                </span>
-              </p>
-            </div>
-          </div>
-        </div>
-
         {/* Body */}
         <div className="p-3.5 sm:p-4 space-y-3 overflow-y-auto flex-1 min-h-0">
-          {/* 2D Quarry Scene */}
+          {/* Cena em primeira pessoa da oficina */}
           <button
             type="button"
             data-testid="workshop-rock-hit-btn"
@@ -186,18 +176,20 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
             }`}
           >
             <svg
-              viewBox="0 0 360 210"
+              viewBox="0 0 360 240"
               className="w-full h-auto block"
-              aria-label="Cena 2D da oficina prisional com picareta quebrando pedra"
+              data-first-person-scene="workshop"
+              aria-label="Primeira pessoa na oficina prisional: seus braços em primeiro plano segurando a picareta, pedra sobre a bancada à frente e presos trabalhando ao fundo"
             >
               <defs>
-                <linearGradient id="quarrySky" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#1A1B22" />
-                  <stop offset="100%" stopColor="#26252B" />
+                <linearGradient id="workshopSky" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#1D1E26" />
+                  <stop offset="100%" stopColor="#2A292F" />
                 </linearGradient>
-                <linearGradient id="quarryGround" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#35322E" />
-                  <stop offset="100%" stopColor="#211F1C" />
+                <linearGradient id="benchTop" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#5A4632" />
+                  <stop offset="55%" stopColor="#42331F" />
+                  <stop offset="100%" stopColor="#2C2114" />
                 </linearGradient>
                 <linearGradient id="stoneMain" x1="0" y1="0" x2="1" y2="1">
                   <stop offset="0%" stopColor="#8E8B84" />
@@ -209,76 +201,89 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
                   <stop offset="50%" stopColor="#94A3B8" />
                   <stop offset="100%" stopColor="#52525B" />
                 </linearGradient>
+                <radialGradient id="workshopLight" cx="50%" cy="14%" r="75%">
+                  <stop offset="0%" stopColor="#FDE68A" stopOpacity="0.14" />
+                  <stop offset="100%" stopColor="#FDE68A" stopOpacity="0" />
+                </radialGradient>
               </defs>
 
-              {/* Background sky & prison wall */}
-              <rect x="0" y="0" width="360" height="145" fill="url(#quarrySky)" />
-              {/* Concrete penitentiary wall */}
-              <rect x="0" y="34" width="360" height="106" fill="#2A2B31" />
-              <line x1="0" y1="68" x2="360" y2="68" stroke="#1E1F24" strokeWidth="1.5" />
-              <line x1="0" y1="104" x2="360" y2="104" stroke="#1E1F24" strokeWidth="1.5" />
-              <line x1="72" y1="34" x2="72" y2="140" stroke="#212228" strokeWidth="1.5" />
-              <line x1="180" y1="34" x2="180" y2="140" stroke="#212228" strokeWidth="1.5" />
-              <line x1="288" y1="34" x2="288" y2="140" stroke="#212228" strokeWidth="1.5" />
-
-              {/* Barbed wire fence silhouette along wall top */}
-              <line x1="0" y1="22" x2="360" y2="22" stroke="#52525B" strokeWidth="1.5" />
-              <line x1="0" y1="31" x2="360" y2="31" stroke="#3F3F46" strokeWidth="1" />
+              {/* Muro da penitenciária e cerca ao fundo */}
+              <rect x="0" y="0" width="360" height="158" fill="url(#workshopSky)" />
+              <rect x="0" y="36" width="360" height="112" fill="#2A2B31" />
+              <line x1="0" y1="72" x2="360" y2="72" stroke="#1E1F24" strokeWidth="1.5" />
+              <line x1="0" y1="110" x2="360" y2="110" stroke="#1E1F24" strokeWidth="1.5" />
+              <line x1="72" y1="36" x2="72" y2="148" stroke="#212228" strokeWidth="1.5" />
+              <line x1="180" y1="36" x2="180" y2="148" stroke="#212228" strokeWidth="1.5" />
+              <line x1="288" y1="36" x2="288" y2="148" stroke="#212228" strokeWidth="1.5" />
+              <line x1="0" y1="24" x2="360" y2="24" stroke="#52525B" strokeWidth="1.5" />
+              <line x1="0" y1="33" x2="360" y2="33" stroke="#3F3F46" strokeWidth="1" />
               {[30, 90, 150, 210, 270, 330].map((x) => (
                 <g key={x}>
-                  <line x1={x} y1="16" x2={x} y2="36" stroke="#52525B" strokeWidth="2" />
-                  <circle cx={x + 25} cy="22" r="3" fill="none" stroke="#71717A" strokeWidth="1" />
+                  <line x1={x} y1="18" x2={x} y2="38" stroke="#52525B" strokeWidth="2" />
+                  <circle cx={x + 25} cy="24" r="3" fill="none" stroke="#71717A" strokeWidth="1" />
                 </g>
               ))}
+              <rect x="0" y="0" width="360" height="240" fill="url(#workshopLight)" />
 
-              {/* Quarry floor */}
-              <rect x="0" y="138" width="360" height="72" fill="url(#quarryGround)" />
-              <ellipse cx="176" cy="176" rx="84" ry="18" fill="#141311" opacity="0.55" />
+              {/* Presos trabalhando ao fundo, dos lados da bancada */}
+              <g opacity="0.6">
+                {/* Preso à esquerda, curvado sobre a própria pedra */}
+                <rect x="42" y="101" width="12" height="14" fill="#B57D52" />
+                <circle cx="48" cy="92" r="15" fill="#B57D52" />
+                <path d="M 33,88 Q 48,70 63,88 L 63,81 Q 48,68 33,81 Z" fill="#27272A" />
+                <path d="M 24,158 L 32,112 Q 48,102 64,112 L 72,158 Z" fill="#3A3A42" />
+                <path d="M 62,118 L 86,142 L 78,150 L 54,128 Z" fill="#3A3A42" />
+                <polygon points="76,158 88,142 108,148 112,158" fill="#575550" stroke="#302F2C" strokeWidth="1.4" />
+                {/* Preso à direita, de costas para a câmera */}
+                <rect x="316" y="97" width="12" height="13" fill="#8D5524" />
+                <circle cx="322" cy="88" r="14" fill="#8D5524" />
+                <path d="M 308,84 Q 322,67 336,84 L 336,78 Q 322,65 308,78 Z" fill="#18181B" />
+                <path d="M 300,158 L 307,108 Q 322,99 337,108 L 344,158 Z" fill="#33333B" />
+                <path d="M 306,114 L 286,140 L 294,148 L 314,124 Z" fill="#33333B" />
+                <polygon points="262,158 276,144 294,150 296,158" fill="#575550" stroke="#302F2C" strokeWidth="1.4" />
+              </g>
 
-              {/* Small decorative broken stones pile on left */}
-              <polygon points="24,174 44,160 66,166 72,180 28,182" fill="#575550" stroke="#302F2C" strokeWidth="1.5" />
-              <polygon points="48,179 68,168 88,176 80,186 52,186" fill="#6E6B65" stroke="#302F2C" strokeWidth="1.5" />
+              {/* Bancada de trabalho em perspectiva, na frente do jogador */}
+              <polygon points="0,158 360,158 360,240 0,240" fill="url(#benchTop)" />
+              <line x1="0" y1="159" x2="360" y2="159" stroke="#7A5F40" strokeWidth="2.5" />
+              {/* Tábuas da bancada em perspectiva */}
+              <line x1="60" y1="158" x2="34" y2="240" stroke="#241A0F" strokeWidth="2" opacity="0.55" />
+              <line x1="150" y1="158" x2="140" y2="240" stroke="#241A0F" strokeWidth="2" opacity="0.55" />
+              <line x1="240" y1="158" x2="252" y2="240" stroke="#241A0F" strokeWidth="2" opacity="0.55" />
+              <line x1="320" y1="158" x2="346" y2="240" stroke="#241A0F" strokeWidth="2" opacity="0.55" />
+              <line x1="0" y1="196" x2="360" y2="196" stroke="#241A0F" strokeWidth="2" opacity="0.45" />
+              <ellipse cx="180" cy="192" rx="92" ry="17" fill="#171006" opacity="0.55" />
 
-              {/* Boulder (intact / cracked / shattered) */}
+              {/* Pedras já quebradas empilhadas no canto da bancada */}
+              <polygon points="16,206 38,192 60,198 66,212 20,214" fill="#575550" stroke="#302F2C" strokeWidth="1.5" />
+              <polygon points="42,211 62,200 82,208 74,218 46,218" fill="#6E6B65" stroke="#302F2C" strokeWidth="1.5" />
+
+              {/* Pedra sobre a bancada, à frente do jogador */}
               <g
                 transform={
                   rockShaking
-                    ? 'translate(176, 134) translate(-4, 2) rotate(-2)'
-                    : 'translate(176, 134)'
+                    ? 'translate(180, 146) translate(-4, 2) rotate(-2)'
+                    : 'translate(180, 146)'
                 }
                 style={{ transition: 'transform 90ms ease-out' }}
               >
                 {!shattered && !isDone ? (
                   <>
-                    {/* Main 2D stone polygon */}
                     <polygon
-                      points="-64,34 -72,4 -46,-34 10,-42 58,-22 72,14 54,38 -12,42"
+                      points="-68,42 -76,6 -48,-38 12,-46 62,-24 76,16 56,44 -12,46"
                       fill="url(#stoneMain)"
                       stroke="#2B2A28"
                       strokeWidth="2.5"
                       strokeLinejoin="round"
                     />
-                    {/* Facet highlights */}
-                    <polygon
-                      points="-46,-34 10,-42 22,-10 -24,-6"
-                      fill="#A39F97"
-                      opacity="0.45"
-                    />
-                    <polygon
-                      points="10,-42 58,-22 44,12 22,-10"
-                      fill="#4B4945"
-                      opacity="0.55"
-                    />
-                    <polygon
-                      points="-64,34 -24,-6 22,-10 54,38 -12,42"
-                      fill="#3B3935"
-                      opacity="0.32"
-                    />
+                    <polygon points="-48,-38 12,-46 24,-10 -26,-6" fill="#A39F97" opacity="0.45" />
+                    <polygon points="12,-46 62,-24 46,14 24,-10" fill="#4B4945" opacity="0.55" />
+                    <polygon points="-68,42 -26,-6 24,-10 56,44 -12,46" fill="#3B3935" opacity="0.32" />
 
-                    {/* Progressive Crack Lines */}
+                    {/* Rachaduras progressivas */}
                     {damageStage >= 1 && (
                       <path
-                        d="M -6,-36 L 2,-16 L -10,-2 L -2,12"
+                        d="M -6,-38 L 2,-16 L -10,-2 L -2,14"
                         fill="none"
                         stroke="#1A1917"
                         strokeWidth="2.6"
@@ -288,7 +293,7 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
                     )}
                     {damageStage >= 2 && (
                       <path
-                        d="M 2,-16 L 24,-8 L 38,8 M -10,-2 L -36,10 L -48,24"
+                        d="M 2,-16 L 26,-8 L 40,10 M -10,-2 L -38,12 L -50,26"
                         fill="none"
                         stroke="#1A1917"
                         strokeWidth="2.4"
@@ -298,7 +303,7 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
                     )}
                     {damageStage >= 3 && (
                       <path
-                        d="M -2,12 L 10,36 M 24,-8 L 46,-14 M -36,10 L -18,32"
+                        d="M -2,14 L 12,40 M 26,-8 L 50,-16 M -38,12 L -18,36"
                         fill="none"
                         stroke="#11100E"
                         strokeWidth="2.8"
@@ -307,39 +312,39 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
                       />
                     )}
 
-                    {/* Glowing fissure sweet spot cue */}
+                    {/* Fissura dourada do ponto ideal */}
                     <circle
                       cx="0"
                       cy="-10"
-                      r={inSweetZone ? 14 : 9}
+                      r={inSweetZone ? 15 : 10}
                       fill={inSweetZone ? '#D4AF37' : '#A8A29E'}
                       opacity={inSweetZone ? 0.3 : 0.14}
                     />
                     <circle
                       cx="0"
                       cy="-10"
-                      r="4"
+                      r="4.5"
                       fill={inSweetZone ? '#FDE047' : '#D4D4D8'}
                       opacity={inSweetZone ? 0.95 : 0.45}
                     />
                   </>
                 ) : (
-                  /* Shattered stone halves */
+                  /* Pedra partida sobre a bancada */
                   <g>
                     <polygon
-                      points="-82,36 -86,8 -58,-18 -18,-6 -24,38"
+                      points="-86,42 -90,10 -60,-20 -18,-6 -24,44"
                       fill="#6C6A64"
                       stroke="#262523"
                       strokeWidth="2"
                     />
                     <polygon
-                      points="18,-2 62,-16 84,14 68,38 22,36"
+                      points="18,-2 66,-18 88,16 70,44 22,42"
                       fill="#5B5954"
                       stroke="#262523"
                       strokeWidth="2"
                     />
                     <polygon
-                      points="-14,24 6,16 16,36 -8,40"
+                      points="-14,28 8,18 18,42 -8,46"
                       fill="#7A7770"
                       stroke="#262523"
                       strokeWidth="1.5"
@@ -347,7 +352,7 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
                   </g>
                 )}
 
-                {/* Flying 2D rock chips & golden sparks */}
+                {/* Fragmentos voando em direção à câmera */}
                 {chips.map((chip) => (
                   <g
                     key={chip.id}
@@ -363,56 +368,108 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
                 ))}
               </g>
 
-              {/* 2D Animated Pickaxe (Picareta) */}
-              <g
-                transform={
-                  isSwinging
-                    ? 'translate(226, 118) rotate(-66)'
-                    : 'translate(262, 86) rotate(-18)'
-                }
-                style={{ transition: 'transform 115ms cubic-bezier(0.22, 1, 0.36, 1)' }}
-              >
-                {/* Wooden handle */}
-                <rect
-                  x="-5"
-                  y="-6"
-                  width="10"
-                  height="86"
-                  rx="4"
-                  fill="#8B5A2B"
-                  stroke="#3E2510"
-                  strokeWidth="2"
-                />
-                <line x1="-1" y1="6" x2="-1" y2="74" stroke="#A97442" strokeWidth="1.5" opacity="0.65" />
-                {/* Grip tape */}
-                <rect x="-5.5" y="54" width="11" height="20" rx="2" fill="#27272A" />
-                {/* Forged steel collar */}
-                <rect x="-9" y="-14" width="18" height="16" rx="3" fill="#52525B" stroke="#18181B" strokeWidth="2" />
-                {/* Curved double pickaxe head */}
+              {/* Braço esquerdo do jogador em primeiro plano, apoiado na bancada */}
+              <g>
                 <path
-                  d="M -60,8 Q -30,-16 0,-12 Q 28,-16 54,4 L 46,12 Q 24,-2 0,0 Q -26,-2 -52,16 Z"
-                  fill="url(#pickSteel)"
-                  stroke="#18181B"
-                  strokeWidth="2"
-                  strokeLinejoin="round"
+                  d="M -6,246 L 30,196 L 62,208 L 42,246 Z"
+                  fill="#3F3F46"
+                  stroke="#141419"
+                  strokeWidth="2.2"
                 />
-                {/* Gleam along pick tip */}
-                <path d="M -52,9 Q -28,-8 -6,-7" fill="none" stroke="#F8FAFC" strokeWidth="1.8" opacity="0.7" />
+                <path d="M 30,196 L 66,182 L 84,196 L 62,208 Z" fill="#C68863" stroke="#27272A" strokeWidth="1.8" />
+                <ellipse cx="82" cy="190" rx="16" ry="10" fill="#C68863" stroke="#27272A" strokeWidth="1.8" transform="rotate(-14 82 190)" />
+                <path d="M 70,182 L 76,195 M 81,180 L 86,194 M 92,182 L 96,195" stroke="#00000044" strokeWidth="1.7" strokeLinecap="round" />
               </g>
 
-              {/* Rock HP pips inside stage top-left */}
+              {/* Braço direito do jogador segurando a picareta */}
               {!isDone && (
-                <g transform="translate(14, 14)">
-                  <rect x="0" y="0" width="96" height="24" rx="6" fill="#09090B" opacity="0.78" stroke="#3F3F46" />
-                  <text x="8" y="15" fill="#D4D4D8" fontSize="9.5" fontWeight="700" fontFamily="monospace">
-                    PEDRA {stonesBroken + 1}/{PRISON_WORKSHOP_TARGET_ROCKS}
-                  </text>
+                <g style={{ transition: 'all 115ms cubic-bezier(0.22, 1, 0.36, 1)' }}>
+                  <line
+                    x1="366"
+                    y1="246"
+                    x2="322"
+                    y2="216"
+                    stroke="#3F3F46"
+                    strokeWidth="38"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1="326"
+                    y1="218"
+                    x2={pickaxeGrip.x + (326 - pickaxeGrip.x) * 0.38}
+                    y2={pickaxeGrip.y + (218 - pickaxeGrip.y) * 0.38}
+                    stroke="#45454E"
+                    strokeWidth="27"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={pickaxeGrip.x + (326 - pickaxeGrip.x) * 0.4}
+                    y1={pickaxeGrip.y + (218 - pickaxeGrip.y) * 0.4}
+                    x2={pickaxeGrip.x + 4}
+                    y2={pickaxeGrip.y + 10}
+                    stroke="#C68863"
+                    strokeWidth="19"
+                    strokeLinecap="round"
+                  />
                 </g>
               )}
 
-              {/* Remaining hits badge top-right */}
+              {/* Picareta na mão direita do jogador */}
               {!isDone && (
-                <g transform="translate(262, 14)">
+                <g
+                  transform={pickaxeTransform}
+                  style={{ transition: 'transform 115ms cubic-bezier(0.22, 1, 0.36, 1)' }}
+                >
+                  <rect
+                    x="-5"
+                    y="-6"
+                    width="10"
+                    height="88"
+                    rx="4"
+                    fill="#8B5A2B"
+                    stroke="#3E2510"
+                    strokeWidth="2"
+                  />
+                  <line x1="-1" y1="6" x2="-1" y2="76" stroke="#A97442" strokeWidth="1.5" opacity="0.65" />
+                  <rect x="-5.5" y="56" width="11" height="20" rx="2" fill="#27272A" />
+                  <rect x="-9" y="-14" width="18" height="16" rx="3" fill="#52525B" stroke="#18181B" strokeWidth="2" />
+                  <path
+                    d="M -62,8 Q -30,-16 0,-12 Q 28,-16 56,4 L 48,12 Q 24,-2 0,0 Q -26,-2 -54,16 Z"
+                    fill="url(#pickSteel)"
+                    stroke="#18181B"
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                  />
+                  <path d="M -54,9 Q -28,-8 -6,-7" fill="none" stroke="#F8FAFC" strokeWidth="1.8" opacity="0.7" />
+                </g>
+              )}
+
+              {/* Mão direita do jogador fechada no cabo da picareta */}
+              {!isDone && (
+                <g style={{ transition: 'all 115ms cubic-bezier(0.22, 1, 0.36, 1)' }}>
+                  <ellipse
+                    cx={pickaxeGrip.x}
+                    cy={pickaxeGrip.y}
+                    rx="14"
+                    ry="12"
+                    fill="#C68863"
+                    stroke="#27272A"
+                    strokeWidth="1.8"
+                    transform={`rotate(-24 ${pickaxeGrip.x} ${pickaxeGrip.y})`}
+                  />
+                  <path
+                    d={`M ${pickaxeGrip.x - 9},${pickaxeGrip.y - 7} L ${pickaxeGrip.x - 5},${pickaxeGrip.y + 8} M ${pickaxeGrip.x - 1},${pickaxeGrip.y - 9} L ${pickaxeGrip.x + 3},${pickaxeGrip.y + 8} M ${pickaxeGrip.x + 7},${pickaxeGrip.y - 7} L ${pickaxeGrip.x + 10},${pickaxeGrip.y + 6}`}
+                    stroke="#00000044"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                </g>
+              )}
+
+              {/* Golpes restantes da pedra, no canto da cena */}
+              {!isDone && (
+                <g transform="translate(262, 12)">
                   <rect x="0" y="0" width="84" height="24" rx="6" fill="#09090B" opacity="0.78" stroke="#3F3F46" />
                   {[0, 1, 2, 3].map((pip) => (
                     <rect
@@ -429,7 +486,15 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
               )}
             </svg>
 
-            {/* Tap Hint Overlay before first hit */}
+            {/* Contador de pedras, sem título na cena */}
+            <span className="absolute left-2 top-2 px-2 py-1 rounded-md bg-[#09090B]/85 border border-white/15 text-[10px] font-bold text-[#F4F1EA]">
+              Pedras quebradas:{' '}
+              <span className="font-mono-num text-[#D4AF37]">
+                {stonesBroken}/{PRISON_WORKSHOP_TARGET_ROCKS}
+              </span>
+            </span>
+
+            {/* Dica de toque antes do primeiro golpe */}
             {!hasInteracted && !isDone && (
               <div className="pointer-events-none absolute inset-0 flex items-end justify-center pb-3">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#09090B]/85 border border-[#D4AF37]/60 text-[11px] font-semibold text-[#F4F1EA] animate-pulse">
@@ -476,8 +541,8 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
               isDone
                 ? 'border-emerald-500/35 bg-emerald-950/25 text-emerald-200'
                 : lastCritical
-                ? 'border-[#D4AF37]/45 bg-[#201A0E] text-[#F7DC7F]'
-                : 'border-white/10 bg-[#17171F] text-[#D4D0C8]'
+                  ? 'border-[#D4AF37]/45 bg-[#201A0E] text-[#F7DC7F]'
+                  : 'border-white/10 bg-[#17171F] text-[#D4D0C8]'
             }`}
           >
             {feedback}

@@ -430,6 +430,39 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
           { label: 'Aplicações', value: totalInvestments, color: 'bg-emerald-500', textClass: 'text-emerald-400' },
           { label: 'Veículos', value: totalVehicles, color: 'bg-sky-500', textClass: 'text-sky-300' },
         ];
+        // Último fechamento sem linha de alimentação ou refeições: o
+        // valor entra somado no custo de vida exibido.
+        const isFoodSummaryItem = (item: { id: string; label: string }) =>
+          item.id === 'lifestyle_food' || /alimenta|refeiç/i.test(item.label);
+        const isLivingCostSummaryItem = (item: { id: string; label: string }) =>
+          item.id === 'living_cost' || item.label === 'Custo de Vida';
+        const lastSummaryDisplayItems = (() => {
+          if (!lastSummary) return [];
+          const foodTotal = lastSummary.items
+            .filter(isFoodSummaryItem)
+            .reduce((sum, item) => sum + item.amount, 0);
+          if (foodTotal === 0) return lastSummary.items;
+          const hasLivingCost = lastSummary.items.some(isLivingCostSummaryItem);
+          let foodMerged = false;
+          return lastSummary.items.flatMap((item) => {
+            if (isFoodSummaryItem(item)) {
+              if (hasLivingCost || foodMerged) return [];
+              foodMerged = true;
+              return [
+                {
+                  ...item,
+                  id: 'living_cost',
+                  label: 'Custo de Vida',
+                  amount: foodTotal,
+                },
+              ];
+            }
+            if (isLivingCostSummaryItem(item)) {
+              return [{ ...item, amount: item.amount + foodTotal }];
+            }
+            return [item];
+          });
+        })();
 
         return (
           <div data-testid="financas-dados-panel" className="space-y-4">
@@ -581,9 +614,9 @@ export const FinancasTab: React.FC<FinancasTabProps> = ({
                     </span>
                   </div>
 
-                  {lastSummary.items.length > 0 && (
+                  {lastSummaryDisplayItems.length > 0 && (
                     <div className="max-h-72 overflow-y-auto divide-y divide-white/6">
-                      {lastSummary.items.map((item) => {
+                      {lastSummaryDisplayItems.map((item) => {
                         const Icon = getFinancialItemIcon(item.category);
                         const positive = item.amount >= 0;
                         return (

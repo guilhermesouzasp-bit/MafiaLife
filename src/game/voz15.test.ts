@@ -69,8 +69,8 @@ test('décima quinta rodada: extorsão ativa para gerenciar, comércio novo só 
   assert.ok(!extortionModal.includes('disabled={newExtortionBlocked}\n                        onClick={() => { playUiClick(); setManageId'));
 });
 
-test('décima quinta rodada: pagamento / rodada sem cortar o valor', () => {
-  assert.ok(extortionModal.includes('label="Pagamento / rodada" value={formatCurrency(managedProtection.monthlyAmount)}'));
+test('décima quinta rodada: pagamento sem cortar o valor', () => {
+  assert.ok(extortionModal.includes('label="Pagamento" value={formatCurrency(managedProtection.monthlyAmount)}'));
   assert.ok(extortionModal.includes('label="Pagamento / rodada" value={formatCurrency(payer.monthlyAmount)}'));
   assert.ok(extortionModal.includes('whitespace-nowrap shrink-0'));
 });

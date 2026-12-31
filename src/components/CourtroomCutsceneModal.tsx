@@ -23,6 +23,10 @@ export interface CourtroomTrialCutsceneData {
   recidivistSameCrime?: string | null;
   /** Crime ligado à máfia. */
   organizedCrime?: boolean;
+  /** Pedido de liberdade condicional: o juiz concede ou nega na mesma cena. */
+  parole?: {
+    granted: boolean;
+  };
 }
 
 interface CourtroomCutsceneModalProps {
@@ -52,6 +56,19 @@ const JUDGE_AVATAR: AvatarConfig = {
 
 /** Falas do juiz: linguagem de tribunal da vida real, sem mencionar rodadas, painel ou mecânica. */
 export function buildCourtroomLines(data: CourtroomTrialCutsceneData): string[] {
+  if (data.parole) {
+    return data.parole.granted
+      ? [
+          'Silêncio no plenário. Declaro encerrada a audiência do pedido de liberdade condicional.',
+          `Após analisar a conduta do sentenciado durante o cumprimento da pena e a sustentação apresentada por ${data.lawyerName}, este tribunal entende preenchidos os requisitos para a progressão.`,
+          'Diante do exposto, CONCEDO a liberdade condicional. O sentenciado deixará o presídio e cumprirá o restante da pena em liberdade, sob as condições fixadas por este tribunal.',
+        ]
+      : [
+          'Silêncio no plenário. Declaro encerrada a audiência do pedido de liberdade condicional.',
+          `Após analisar a conduta do sentenciado durante o cumprimento da pena e a sustentação apresentada por ${data.lawyerName}, este tribunal entende que ainda não estão preenchidos os requisitos para a progressão.`,
+          'Diante do exposto, NEGO a liberdade condicional neste momento. O sentenciado permanecerá cumprindo a pena no presídio.',
+        ];
+  }
   const chargeNames = data.charges && data.charges.length > 0 ? data.charges : [data.charge];
   const chargeList =
     chargeNames.length <= 1
@@ -125,7 +142,7 @@ export const CourtroomCutsceneModal: React.FC<CourtroomCutsceneModalProps> = ({
   const currentLine = lines[lineIndex] || '';
   const isTyping = typedCount < currentLine.length;
   const isLastLine = lineIndex >= lines.length - 1;
-  const isVerdictLine = data.acquitted ? lineIndex === 2 : lineIndex === 1;
+  const isVerdictLine = data.parole || data.acquitted ? lineIndex === 2 : lineIndex === 1;
 
   // Martelo real só quando o juiz decreta a pena (linha do veredito),
   // nunca no clique em Aceitar Sentença, para não misturar com a cela.
@@ -180,7 +197,11 @@ export const CourtroomCutsceneModal: React.FC<CourtroomCutsceneModalProps> = ({
   };
 
   const verdictBadge = !isTyping && isLastLine
-    ? data.acquitted
+    ? data.parole
+      ? data.parole.granted
+        ? 'Liberdade Condicional'
+        : 'Condicional Negada'
+      : data.acquitted
       ? 'Absolvido'
       : data.bailGranted
       ? 'Fiança Concedida'
@@ -194,7 +215,7 @@ export const CourtroomCutsceneModal: React.FC<CourtroomCutsceneModalProps> = ({
       data-testid="courtroom-cutscene-modal"
       role="dialog"
       aria-modal="true"
-      aria-label="Julgamento no Tribunal"
+      aria-label={data.parole ? 'Audiência de Liberdade Condicional' : 'Julgamento no Tribunal'}
       className="animate-backdrop-in fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-black/92 backdrop-blur-sm"
     >
       <div className="animate-modal-pop relative w-full max-w-[460px] rounded-2xl border border-[#D4AF37]/45 overflow-hidden shadow-2xl bg-[#0D0A09] flex flex-col">
@@ -225,7 +246,7 @@ export const CourtroomCutsceneModal: React.FC<CourtroomCutsceneModalProps> = ({
               avatar={JUDGE_AVATAR}
               age={62}
               gender="M"
-              happiness={data.acquitted ? 58 : 28}
+              happiness={data.parole ? (data.parole.granted ? 58 : 28) : data.acquitted ? 58 : 28}
               size={168}
               transparentBg
             />
@@ -257,8 +278,12 @@ export const CourtroomCutsceneModal: React.FC<CourtroomCutsceneModalProps> = ({
           {verdictBadge && (
             <div
               data-testid="courtroom-verdict-badge"
-              className={`animate-modal-pop absolute top-20 right-4 z-30 px-3 py-1 rounded-md border-2 font-display text-xs font-black uppercase tracking-wider rotate-[-6deg] shadow-xl ${
-                data.acquitted
+              className={`animate-modal-pop absolute top-20 right-4 z-30 px-3 py-1 rounded-md border-2 font-display text-xs font-black uppercase tracking-wider rotate-[-6deg] shadow-xl whitespace-nowrap ${
+                data.parole
+                  ? data.parole.granted
+                    ? 'border-emerald-400 bg-emerald-950/90 text-emerald-300'
+                    : 'border-red-500 bg-red-950/92 text-red-300'
+                  : data.acquitted
                   ? 'border-emerald-400 bg-emerald-950/90 text-emerald-300'
                   : data.bailGranted
                   ? 'border-[#D4AF37] bg-[#241E10]/95 text-[#F7DC7F]'
@@ -302,13 +327,23 @@ export const CourtroomCutsceneModal: React.FC<CourtroomCutsceneModalProps> = ({
 
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
             <span className="text-[10.5px] text-[#9C978E]">
-              {isTyping ? 'Toque para mostrar tudo' : isLastLine ? 'Sentença concluída' : 'Toque para continuar'}
+              {isTyping
+                ? 'Toque para mostrar tudo'
+                : isLastLine
+                ? data.parole
+                  ? 'Decisão concluída'
+                  : 'Sentença concluída'
+                : 'Toque para continuar'}
             </span>
             <span
               data-testid="courtroom-action-label"
-              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold ${
+              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
                 isLastLine && !isTyping
-                  ? data.acquitted
+                  ? data.parole
+                    ? data.parole.granted
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-[#991B1B] text-[#F4F1EA]'
+                    : data.acquitted
                     ? 'bg-emerald-600 text-white'
                     : data.bailGranted
                     ? 'bg-[#D4AF37] text-[#09090B]'
@@ -320,7 +355,11 @@ export const CourtroomCutsceneModal: React.FC<CourtroomCutsceneModalProps> = ({
                 {isTyping
                   ? 'Revelar'
                   : isLastLine
-                  ? data.acquitted
+                  ? data.parole
+                    ? data.parole.granted
+                      ? 'Deixar o Tribunal'
+                      : 'Voltar ao Presídio'
+                    : data.acquitted
                     ? 'Deixar o Tribunal'
                     : data.bailGranted
                     ? 'Decidir Fiança'

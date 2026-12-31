@@ -756,6 +756,20 @@ export interface PoliticalContact {
   businessShieldMonths?: number;
 }
 
+/** Resultado da audiência de condicional, para a cena do juiz (concedida ou negada). */
+export interface ParoleOutcome {
+  granted: boolean;
+  message: string;
+  /** Chance estimada da audiência, em porcentagem inteira. */
+  chancePct: number;
+  /** Pena restante em dias no momento da decisão. */
+  daysLeft: number;
+  /** Pena restante em rodadas no momento da decisão. */
+  roundsLeft: number;
+  /** Rodada (fortnightsElapsed) em que a audiência aconteceu. */
+  step: number;
+}
+
 export interface PoliceState {
   suspicion: number; // 0-100 normal, 200 when fugitive
   fugitive: boolean;
@@ -765,7 +779,21 @@ export interface PoliceState {
   activeCase: LegalCase | null;
   lawyerTier: LawyerTier;
   lawyerChangedThisMonth?: boolean;
+  /** Último advogado particular encerrado; recontratar o mesmo só na rodada seguinte. */
+  lawyerRescindedTier?: LawyerTier | null;
+  /** Rodada (fortnightsElapsed) em que esse contrato foi encerrado. */
+  lawyerRescindedStep?: number;
   imprisoned: boolean;
+  /** Liberdade condicional ativa: em liberdade, mas com pena restante por cumprir. */
+  paroleActive?: boolean;
+  /** Pena restante da condicional, em dias (espelha prisonDaysLeft enquanto ativa). */
+  paroleDaysLeft?: number;
+  /** Pena restante da condicional, em rodadas. */
+  paroleRoundsLeft?: number;
+  /** Pena total original da qual saiu a condicional. */
+  paroleSentenceTotalDays?: number;
+  /** Última audiência de condicional, para a tela abrir a cena do juiz. */
+  paroleOutcome?: ParoleOutcome | null;
   prisonDaysLeft: number;
   prisonSentenceTotalDays: number;
   prisonTotalDaysServed: number;

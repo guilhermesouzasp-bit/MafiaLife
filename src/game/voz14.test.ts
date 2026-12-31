@@ -83,7 +83,8 @@ test('décima quarta rodada: tom de pele sem setas, círculos clicáveis refeito
   assert.ok(creator.includes('data-testid={`opcao-tom-pele-${tone.number}`}'));
   assert.ok(creator.includes('aria-pressed={selected}'));
   assert.ok(creator.includes('h-12 w-12 items-center justify-center rounded-full'));
-  assert.ok(creator.includes('radial-gradient(circle at 32% 26%'));
+  assert.ok(creator.includes('backgroundColor: tone.color'));
+  assert.ok(!creator.includes('radial-gradient(circle at 32% 26%'));
   assert.ok(!creator.includes('label="Tom de Pele"\n                        testId="opcao-tom-pele"'));
 });
 

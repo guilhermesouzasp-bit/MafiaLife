@@ -462,7 +462,8 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   </li>
                   <li>
                     <strong>Liberdade condicional:</strong> Quando ainda não está disponível, o botão
-                    permanece inativo e tocar nele exibe o aviso explicando o motivo. Manter um
+                    permanece inativo e tocar nele exibe o aviso explicando o motivo. Pedir a
+                    condicional abre a cena do juiz concedendo ou negando o pedido. Manter um
                     advogado contratado durante a pena aumenta a chance de condicional, e quanto
                     maior o nível do advogado, maior o aumento.
                   </li>

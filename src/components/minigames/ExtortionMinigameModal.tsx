@@ -202,6 +202,9 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
   const [selected, setSelected] = useState<ExtortionTarget | null>(null);
   const [manageId, setManageId] = useState<string | null>(null);
   const [manageFeedback, setManageFeedback] = useState('');
+  const [pendingManageOperation, setPendingManageOperation] = useState<
+    'increase' | 'decrease' | null
+  >(null);
   const [amount, setAmount] = useState(2500);
   const [fear, setFear] = useState(0);
   const [resentment, setResentment] = useState(0);
@@ -352,6 +355,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
   const handleManage = (operation: ExtortionManageOperation) => {
     if (!managedProtection || !onManageProtection) return;
     playUiClick();
+    setPendingManageOperation(null);
     onManageProtection(managedProtection.id, operation);
     if (operation === 'threaten' || operation === 'assault') {
       setManageFeedback(operation === 'assault'
@@ -392,7 +396,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
             )}
             {(stage === 'manage' || stage === 'amount') && (
               <button type="button" aria-label="Voltar" data-testid="extortion-manage-back-btn"
-                onClick={() => { playUiClick(); setManageId(null); setManageFeedback(''); setStage('choose'); }}
+                onClick={() => { playUiClick(); setManageId(null); setManageFeedback(''); setPendingManageOperation(null); setStage('choose'); }}
                 className="absolute left-2.5 top-2.5 w-9 h-9 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#17171E] text-[#C5C0B8] hover:border-[#D4AF37]/60 cursor-pointer">
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -445,7 +449,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                         <TensionBar protection={payer} />
                       </div>
                       <button type="button" data-testid={`extortion-manage-btn-${payer.id}`}
-                        onClick={() => { playUiClick(); setManageId(payer.id); setManageFeedback(''); setStage('manage'); }}
+                        onClick={() => { playUiClick(); setManageId(payer.id); setManageFeedback(''); setPendingManageOperation(null); setStage('manage'); }}
                         className="btn-tactile w-full min-h-[44px] bg-emerald-600/25 hover:bg-emerald-600/35 border-t border-emerald-500/45 text-sm font-bold text-emerald-300 cursor-pointer transition-colors px-3 py-2.5">
                         Gerenciar
                       </button>
@@ -560,7 +564,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                      <InfoBlock inline label="Pagamento / rodada" value={formatCurrency(managedProtection.monthlyAmount)}
+                      <InfoBlock inline label="Pagamento" value={formatCurrency(managedProtection.monthlyAmount)}
                         valueClassName="text-emerald-400 font-mono-num" testId="extortion-manage-amount" />
                       <InfoBlock inline label="Rodadas pagas" value={String(managedProtection.monthsPaid ?? 0)}
                         valueClassName="font-mono-num" />
@@ -588,39 +592,76 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                       {manageFeedback}
                     </p>
                   )}
-                  <div className="grid grid-cols-2 gap-2">
-                    <button type="button" data-testid="extortion-manage-decrease-btn"
-                      disabled={managedProtection.monthlyAmount <= EXTORTION_MIN_DEMAND}
-                      onClick={() => handleManage('decrease')}
-                      className="btn-tactile min-h-[44px] rounded-xl border border-white/12 bg-[#17171E] hover:border-emerald-400/60 text-xs font-bold text-[#F4F1EA] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors px-1.5 py-2 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed">
-                      <Minus className="w-4 h-4 shrink-0" />
-                      Diminuir cobrança
-                    </button>
-                    <button type="button" data-testid="extortion-manage-increase-btn"
-                      disabled={managedProtection.monthlyAmount >= EXTORTION_MAX_DEMAND}
-                      onClick={() => handleManage('increase')}
-                      className="btn-tactile min-h-[44px] rounded-xl border border-emerald-500/50 bg-emerald-600/20 hover:bg-emerald-600/30 text-xs font-bold text-emerald-300 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors px-1.5 py-2 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed">
-                      <Plus className="w-4 h-4 shrink-0" />
-                      Aumentar cobrança
-                    </button>
-                  </div>
+                  {pendingManageOperation ? (
+                    <div className="space-y-2" data-testid="extortion-manage-confirm-adjustment">
+                      <p className="rounded-lg bg-black/35 border border-[#D4AF37]/35 px-3 py-2 text-xs text-[#F4F1EA] leading-snug whitespace-nowrap overflow-hidden">
+                        {pendingManageOperation === 'increase'
+                          ? 'Aumentar a cobrança para '
+                          : 'Diminuir a cobrança para '}
+                        <strong className="font-mono-num text-emerald-400">
+                          {formatCurrency(
+                            clampExtortionDemand(
+                              managedProtection.monthlyAmount +
+                                (pendingManageOperation === 'increase'
+                                  ? EXTORTION_DEMAND_STEP
+                                  : -EXTORTION_DEMAND_STEP)
+                            )
+                          )}
+                        </strong>
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button type="button" data-testid="extortion-manage-cancel-adjustment-btn"
+                          onClick={() => { playUiClick(); setPendingManageOperation(null); }}
+                          className="btn-tactile min-h-[44px] w-full rounded-xl border border-white/12 bg-[#17171E] hover:border-white/35 text-xs font-bold text-[#F4F1EA] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors px-2 py-2 whitespace-nowrap">
+                          <X className="w-4 h-4 shrink-0" />
+                          Cancelar
+                        </button>
+                        <button type="button" data-testid="extortion-manage-apply-adjustment-btn"
+                          onClick={() => handleManage(pendingManageOperation)}
+                          className="btn-tactile min-h-[44px] w-full rounded-xl border border-emerald-500/50 bg-emerald-600/20 hover:bg-emerald-600/30 text-xs font-bold text-emerald-300 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors px-2 py-2 whitespace-nowrap">
+                          <Banknote className="w-4 h-4 shrink-0" />
+                          Aplicar
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button type="button" data-testid="extortion-manage-decrease-btn"
+                        disabled={managedProtection.monthlyAmount <= EXTORTION_MIN_DEMAND}
+                        onClick={() => { playUiClick(); setPendingManageOperation('decrease'); }}
+                        className="btn-tactile min-h-[44px] w-full rounded-xl border border-white/12 bg-[#17171E] hover:border-emerald-400/60 text-xs font-bold text-[#F4F1EA] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors px-1.5 py-2 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed">
+                        <Minus className="w-4 h-4 shrink-0" />
+                        Diminuir cobrança
+                      </button>
+                      <button type="button" data-testid="extortion-manage-increase-btn"
+                        disabled={managedProtection.monthlyAmount >= EXTORTION_MAX_DEMAND}
+                        onClick={() => { playUiClick(); setPendingManageOperation('increase'); }}
+                        className="btn-tactile min-h-[44px] w-full rounded-xl border border-emerald-500/50 bg-emerald-600/20 hover:bg-emerald-600/30 text-xs font-bold text-emerald-300 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors px-1.5 py-2 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed">
+                        <Plus className="w-4 h-4 shrink-0" />
+                        Aumentar cobrança
+                      </button>
+                    </div>
+                  )}
                   {(managedProtection.overdueRounds ?? 0) > 0 && (
                     <div className="grid grid-cols-2 gap-2">
                       <button type="button" data-testid="extortion-manage-threaten-btn"
                         onClick={() => handleManage('threaten')}
-                        className="btn-tactile min-h-[44px] rounded-xl border border-orange-400/55 bg-orange-500/15 hover:bg-orange-500/25 text-xs font-bold text-orange-200 cursor-pointer transition-colors px-2 py-2 whitespace-nowrap">
+                        className="btn-tactile min-h-[44px] w-full rounded-xl border border-orange-400/55 bg-orange-500/15 hover:bg-orange-500/25 text-xs font-bold text-orange-200 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors px-2 py-2 whitespace-nowrap">
+                        <ShieldAlert className="w-4 h-4 shrink-0" />
                         Ameaçar {extortionOwnerNoun(protectionGender(managedProtection))}
                       </button>
                       <button type="button" data-testid="extortion-manage-assault-btn"
                         onClick={() => handleManage('assault')}
-                        className="btn-tactile min-h-[44px] rounded-xl border border-red-500/55 bg-red-500/15 hover:bg-red-500/25 text-xs font-bold text-red-200 cursor-pointer transition-colors px-2 py-2 whitespace-nowrap">
+                        className="btn-tactile min-h-[44px] w-full rounded-xl border border-red-500/55 bg-red-500/15 hover:bg-red-500/25 text-xs font-bold text-red-200 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors px-2 py-2 whitespace-nowrap">
+                        <Hammer className="w-4 h-4 shrink-0" />
                         Agredir {extortionOwnerNoun(protectionGender(managedProtection))}
                       </button>
                     </div>
                   )}
                   <button type="button" data-testid="extortion-manage-end-btn"
                     onClick={() => handleManage('end')}
-                    className="btn-tactile w-full min-h-[44px] rounded-xl border border-red-500/45 bg-red-500/10 hover:bg-red-500/20 text-sm font-bold text-red-300 cursor-pointer transition-colors px-3 py-2">
+                    className="btn-tactile w-full min-h-[44px] rounded-xl border border-red-500/45 bg-red-500/10 hover:bg-red-500/20 text-sm font-bold text-red-300 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors px-3 py-2 whitespace-nowrap">
+                    <LogOut className="w-4 h-4 shrink-0" />
                     Encerrar cobrança
                   </button>
                 </>
@@ -630,7 +671,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                     {manageFeedback || 'Esse comércio não está mais pagando proteção.'}
                   </p>
                   <button type="button"
-                    onClick={() => { playUiClick(); setManageId(null); setManageFeedback(''); setStage('choose'); }}
+                    onClick={() => { playUiClick(); setManageId(null); setManageFeedback(''); setPendingManageOperation(null); setStage('choose'); }}
                     className="btn-tactile w-full min-h-[44px] rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-sm font-bold text-[#D4AF37] cursor-pointer transition-colors px-3 py-2">
                     Voltar aos comércios
                   </button>
