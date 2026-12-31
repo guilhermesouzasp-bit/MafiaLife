@@ -619,7 +619,7 @@ export const SafeCrackModal: React.FC<SafeCrackModalProps> = ({
               )}
               {!summary.caughtByPolice && summary.pinsUnlocked >= summary.totalPins ? (
                 (() => {
-                  const payout = computeCrimePayout(baseReward, summary.payoutMultiplier, tributeRate);
+                  const payout = computeCrimePayout(Math.round(baseReward * summary.lootMultiplier), summary.payoutMultiplier, tributeRate);
                   return (
                     <div
                       data-testid="safe-payout-breakdown"

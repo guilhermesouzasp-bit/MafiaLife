@@ -407,6 +407,8 @@ export interface SafeCrackSummary {
   perfectPins: number;
   totalPins: number;
   payoutMultiplier: number;
+  /** Conteúdo do cofre sorteado a cada invasão: o ganho varia, nunca é sempre o máximo. */
+  lootMultiplier: number;
   suspicionMultiplier: number;
   grade: 'mestre' | 'limpo' | 'arriscado' | 'alarme';
   summaryText: string;
@@ -429,12 +431,23 @@ export function evaluateSafeCrackPin(
   return { hit, perfect, distance: Number(distance.toFixed(1)) };
 }
 
+/** Faixa do conteúdo de um cofre privado: de 65% a 135% do valor de referência. */
+export const SAFE_LOOT_MIN_MULTIPLIER = 0.65;
+export const SAFE_LOOT_MAX_MULTIPLIER = 1.35;
+
+export function rollSafeLootMultiplier(rng: () => number = Math.random): number {
+  const span = SAFE_LOOT_MAX_MULTIPLIER - SAFE_LOOT_MIN_MULTIPLIER;
+  return Number((SAFE_LOOT_MIN_MULTIPLIER + rng() * span).toFixed(2));
+}
+
 export function summarizeSafeCrack(
   pinsUnlocked: number,
   perfectPins: number,
   totalPins: number = 3,
-  caughtByPolice: boolean = false
+  caughtByPolice: boolean = false,
+  rng: () => number = Math.random
 ): SafeCrackSummary {
+  const lootMultiplier = rollSafeLootMultiplier(rng);
   const unlocked = Math.max(0, Math.min(totalPins, Math.round(pinsUnlocked)));
   const perfect = Math.max(0, Math.min(unlocked, Math.round(perfectPins)));
 
@@ -444,6 +457,7 @@ export function summarizeSafeCrack(
       perfectPins: perfect,
       totalPins,
       payoutMultiplier: 0,
+      lootMultiplier,
       suspicionMultiplier: 1.5,
       grade: 'alarme',
       summaryText: 'A patrulha cercou o cofre e prendeu você em flagrante.',
@@ -458,6 +472,7 @@ export function summarizeSafeCrack(
       perfectPins: perfect,
       totalPins,
       payoutMultiplier: 1.55,
+      lootMultiplier,
       suspicionMultiplier: 0.55,
       grade: 'mestre',
       summaryText: 'Abertura silenciosa de mestre! Lucro ampliado e quase nenhum rastro deixado.',
@@ -470,6 +485,7 @@ export function summarizeSafeCrack(
       perfectPins: perfect,
       totalPins,
       payoutMultiplier: 1.35,
+      lootMultiplier,
       suspicionMultiplier: 0.72,
       grade: 'limpo',
       summaryText: 'Cofre destravado com precisão. Retorno maior e risco policial reduzido.',
@@ -482,6 +498,7 @@ export function summarizeSafeCrack(
       perfectPins: perfect,
       totalPins,
       payoutMultiplier: 1.05,
+      lootMultiplier,
       suspicionMultiplier: 1.0,
       grade: 'arriscado',
       summaryText: 'Você forçou o último pino na pressa, levando o valor padrão sob atenção moderada.',
@@ -493,6 +510,7 @@ export function summarizeSafeCrack(
     perfectPins: perfect,
     totalPins,
     payoutMultiplier: 0.75,
+    lootMultiplier,
     suspicionMultiplier: 1.3,
     grade: 'alarme',
     summaryText: 'A tranca travou e fez ruído. Você saiu rápido com menos lucro e mais exposição.',
@@ -511,6 +529,7 @@ export function summarizeSafeCrackLateFlee(
     perfectPins: Math.max(0, Math.min(pinsUnlocked, Math.round(perfectPins))),
     totalPins,
     payoutMultiplier: 0,
+    lootMultiplier: 0,
     suspicionMultiplier: 1.35,
     grade: 'alarme',
     summaryText: 'Você fugiu no limite, mas a polícia reuniu provas e você responderá ao processo perante a Justiça.',

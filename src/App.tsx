@@ -32,6 +32,7 @@ import {
   formatCurrency,
   formatPrisonRemaining,
   getCharacterCargoLabel,
+  getRecidivismInfo,
   importGameJson,
   loadAllSavedGames,
   loadGame,
@@ -573,6 +574,8 @@ export default function App() {
           penaltyLabel: cutscene.penaltyLabel,
           bailGranted: cutscene.bailGranted,
           bailAmount: cutscene.bailAmount,
+          recidivistSameCrime: cutscene.recidivistSameCrime ?? null,
+          organizedCrime: Boolean(cutscene.organizedCrime),
         },
         nextState: { ...nextState, pendingTrialCutscene: null },
         message: cutscene.verdictMessage,
@@ -1242,6 +1245,13 @@ export default function App() {
                           : formatPrisonRemaining(totalDays, false),
                         bailGranted,
                         bailAmount: bailGranted ? res.nextState.police.activeCase?.bailAmount : undefined,
+                        recidivistSameCrime: getRecidivismInfo(
+                          gameState.police.criminalRecord,
+                          activeCase.charges && activeCase.charges.length > 0
+                            ? activeCase.charges.map((item) => item.charge)
+                            : [activeCase.charge]
+                        ).sameCrime,
+                        organizedCrime: Boolean(activeCase.isOrganizedCrime),
                       },
                       nextState: res.nextState,
                       message: res.message,

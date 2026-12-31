@@ -17,6 +17,7 @@ import { DEFAULT_AVATAR, LAWYER_OPTIONS, LAWYER_PROFILES, getLawyerProfile, migr
 import {
   calculateParoleChance,
   formatCurrency,
+  getLawyerParoleBonus,
   formatPrisonRemaining,
   getLawyerRetainer,
   getParoleEligibility,
@@ -430,15 +431,13 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
                   <span className="text-[#9C978E]">Pena cumprida</span>
                   <strong className="font-mono-num text-right text-[#F4F1EA]">
-                    {police.isLifeSentence
-                      ? 'Prisão Perpétua'
-                      : `${paroleElig.servedPct}% de ${paroleElig.requiredPct}% necessários`}
+                    {police.isLifeSentence ? 'Prisão Perpétua' : `${paroleElig.servedPct}%`}
                   </strong>
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
                   <span className="text-[#9C978E]">Conduta</span>
                   <strong className="font-mono-num text-right text-[#F4F1EA]">
-                    {paroleElig.goodBehavior}% de {paroleElig.minGoodBehavior}% mínimos
+                    {paroleElig.goodBehavior}%
                   </strong>
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
@@ -447,6 +446,14 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                     {police.prisonRespect} de 100
                   </strong>
                 </div>
+                {getLawyerParoleBonus(state) > 0 && (
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
+                    <span className="text-[#9C978E]">Advogado contratado</span>
+                    <strong className="font-mono-num text-right text-emerald-400">
+                      +{Math.round(getLawyerParoleBonus(state) * 30)}%
+                    </strong>
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
                   <span className="text-[#9C978E]">Chance de condicional</span>
                   <strong

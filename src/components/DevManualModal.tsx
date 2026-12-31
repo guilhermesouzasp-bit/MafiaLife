@@ -462,7 +462,9 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   </li>
                   <li>
                     <strong>Liberdade condicional:</strong> Quando ainda não está disponível, o botão
-                    permanece inativo e tocar nele exibe o aviso explicando o motivo.
+                    permanece inativo e tocar nele exibe o aviso explicando o motivo. Manter um
+                    advogado contratado durante a pena aumenta a chance de condicional, e quanto
+                    maior o nível do advogado, maior o aumento.
                   </li>
                   <li>
                     <strong>Advogados e fiança:</strong> Os advogados são personagens com nível de
@@ -470,8 +472,9 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     Somente um advogado pode estar contratado por vez; outros candidatos só
                     aparecem depois de rescindir o contrato atual. A opção de extraviar dossiê foi
                     removida do Jurídico. A fiança só fica disponível após o julgamento, caso o
-                    juiz conceda esse direito na sentença. Todo crime que resultar em prisão é
-                    levado a julgamento.
+                    juiz conceda esse direito na sentença. Quem já tem condenações anteriores é
+                    reincidente e tem chance menor de conseguir fiança, principalmente repetindo
+                    o mesmo crime. Todo crime que resultar em prisão é levado a julgamento.
                   </li>
                 </ul>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">

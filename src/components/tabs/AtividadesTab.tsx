@@ -55,6 +55,8 @@ import {
   MAX_STRENGTH_SCORE,
   PETTY_CRIME_CONFIGS,
   PettyCrimeId,
+  SAFE_LOOT_MAX_MULTIPLIER,
+  SAFE_LOOT_MIN_MULTIPLIER,
   computeCrimePayout,
   getGymStrengthInfo,
   isReadingUnlockedForAge,
@@ -1241,11 +1243,15 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                   ? EXTORTION_MIN_DEMAND
                   : id === 'roubo_carro'
                   ? Math.min(...CAR_THEFT_TARGETS.map((c) => c.baseReward))
+                  : id === 'assalto'
+                  ? Math.round(cfg.reward * SAFE_LOOT_MIN_MULTIPLIER)
                   : cfg.reward;
                 const maxBase = id === 'furto'
                   ? EXTORTION_MAX_DEMAND
                   : id === 'roubo_carro'
                   ? Math.max(...CAR_THEFT_TARGETS.map((c) => c.baseReward))
+                  : id === 'assalto'
+                  ? Math.round(cfg.reward * SAFE_LOOT_MAX_MULTIPLIER)
                   : cfg.reward;
                 const minNet = computeCrimePayout(
                   minBase,
@@ -1312,7 +1318,11 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
 
                 <div className="divide-y divide-white/6">
                   {crimeItems.map((op) => {
-                    const crimeDone = isDoneThisMonth(`petty_crime:${op.id}`);
+                    // Extorsão fica ativa mesmo depois de usada, para gerenciar
+                    // as proteções ativas; extorquir comércio novo só na próxima
+                    // rodada (botões dos comércios novos ficam inativos no modal).
+                    const crimeDone =
+                      op.id !== 'furto' && isDoneThisMonth(`petty_crime:${op.id}`);
                     return (
                       <button
                         key={op.id}
@@ -1769,6 +1779,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
       {/* Mini-game de Extorsão de comércios (proteção recorrente) */}
       {showExtortionModal && !police.imprisoned && (
         <ExtortionMinigameModal
+          newExtortionBlocked={isDoneThisMonth('petty_crime:furto')}
           orgName={currentOrg?.name}
           tributeRate={currentOrg ? FAMILY_CRIME_TRIBUTE_RATE : 0}
           protections={state.extortionProtections ?? []}
@@ -1821,6 +1832,9 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               targetOrgId: currentOrg?.id,
               minigameMultiplier: summary.payoutMultiplier,
               suspicionMultiplier: summary.suspicionMultiplier,
+              baseRewardOverride: Math.round(
+                PETTY_CRIME_CONFIGS.assalto.reward * summary.lootMultiplier
+              ),
               caughtByPolice: Boolean(summary.caughtByPolice),
               policeOutcome: summary.policeOutcome,
               minigameSucceeded: !summary.caughtByPolice && summary.pinsUnlocked >= summary.totalPins,

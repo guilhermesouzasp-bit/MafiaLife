@@ -19,6 +19,10 @@ export interface CourtroomTrialCutsceneData {
   penaltyLabel: string;
   bailGranted?: boolean;
   bailAmount?: number;
+  /** Crime repetido de condenação anterior. */
+  recidivistSameCrime?: string | null;
+  /** Crime ligado à máfia. */
+  organizedCrime?: boolean;
 }
 
 interface CourtroomCutsceneModalProps {
@@ -71,28 +75,40 @@ export function buildCourtroomLines(data: CourtroomTrialCutsceneData): string[] 
     : chargeNames.length > 1
     ? `Diante das provas apresentadas contra a defesa de ${data.lawyerName}, condeno o réu, pelo conjunto das acusações de ${chargeList}, à pena de ${data.penaltyLabel} em regime fechado.`
     : `Diante das provas apresentadas contra a defesa de ${data.lawyerName}, condeno o réu à pena de ${data.penaltyLabel} em regime fechado.`;
+  // Adendo formal: reincidência no mesmo crime e ligação com a máfia pesam
+  // contra o réu na palavra do juiz.
+  const recidivismAddendum =
+    data.recidivistSameCrime && data.organizedCrime
+      ? `Registro, ainda, que o réu é reincidente no mesmo crime, ${data.recidivistSameCrime}, e que os fatos guardam ligação com a máfia, circunstâncias que pesam contra o réu e afastam qualquer benevolência deste tribunal.`
+      : data.recidivistSameCrime
+      ? `Registro, ainda, que o réu é reincidente no mesmo crime, ${data.recidivistSameCrime}, circunstância que pesa contra o réu e afasta qualquer benevolência deste tribunal.`
+      : data.organizedCrime && !data.assetsConfiscated
+      ? `Registro, ainda, que os fatos guardam ligação com a máfia, circunstância que pesa contra o réu e afasta qualquer benevolência deste tribunal.`
+      : null;
+  const withAddendum = (lines: string[]) =>
+    recidivismAddendum ? [lines[0], lines[1], recidivismAddendum, ...lines.slice(2)] : lines;
   if (data.bailGranted) {
     const formattedBail = `$${Math.round(Math.max(0, data.bailAmount || 0)).toLocaleString('pt-BR')}`;
-    return [
+    return withAddendum([
       opening,
       baseSentence,
       chargeNames.length > 1
         ? `Contudo, considerando o conjunto das acusações, concedo ao réu o direito de responder em liberdade mediante fiança total de ${formattedBail}, a ser recolhida no prazo fixado por este tribunal. Não recolhida a fiança, a pena será cumprida integralmente.`
         : `Contudo, considerando o tipo do crime, concedo ao réu o direito de responder em liberdade mediante fiança de ${formattedBail}, a ser recolhida no prazo fixado por este tribunal. Não recolhida a fiança, a pena será cumprida integralmente.`,
-    ];
+    ]);
   }
   if (data.assetsConfiscated) {
-    return [
+    return withAddendum([
       opening,
       baseSentence,
       `Por tratar-se de crime ligado à máfia, determino ainda o confisco imediato dos bens e contas bancárias. Que os guardas conduzam o sentenciado.`,
-    ];
+    ]);
   }
-  return [
+  return withAddendum([
     opening,
     baseSentence,
     `Cumpra-se a sentença imediatamente. Os agentes da corte irão escoltar o réu ao presídio estadual.`,
-  ];
+  ]);
 }
 
 export const CourtroomCutsceneModal: React.FC<CourtroomCutsceneModalProps> = ({

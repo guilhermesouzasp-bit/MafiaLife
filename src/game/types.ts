@@ -731,6 +731,8 @@ export interface PendingTrialCutscene {
   penaltyLabel: string;
   bailGranted?: boolean;
   bailAmount?: number;
+  recidivistSameCrime?: string | null;
+  organizedCrime?: boolean;
 }
 
 export type PoliticalContactRole = 'delegado' | 'juiz' | 'politico';

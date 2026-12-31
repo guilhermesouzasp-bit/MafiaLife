@@ -504,7 +504,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                 <div className="flex flex-wrap items-center gap-2 mt-0.5">
                   <h2
                     data-testid="active-org-name"
-                    className="font-display text-[clamp(1rem,4vw,1.45rem)] font-bold text-[#F4F1EA] flex items-center gap-2 min-w-0"
+                    className="font-display text-[clamp(1.35rem,6vw,2rem)] font-bold text-[#F4F1EA] flex items-center gap-2 min-w-0"
                   >
                     <OrgFlag orgId={currentOrg.id} countryCode={currentOrg.countryCode} size="md" />
                     <span className="break-words">{currentOrg.name}</span>
@@ -524,11 +524,6 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                       <span>Renomear</span>
                     </button>
                   )}
-                </div>
-              </div>
-              <div className="text-left sm:text-right shrink-0">
-                <div className="font-mono-num text-xs text-[#C5C0B8]">
-                  {membership.missionsCompleted + (state.careerStats?.crimesCommitted ?? 0)} missões concluídas
                 </div>
               </div>
             </div>

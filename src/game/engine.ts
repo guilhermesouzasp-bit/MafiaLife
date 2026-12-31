@@ -1165,6 +1165,13 @@ export function getParoleEligibility(state: GameState): ParoleEligibility {
   };
 }
 
+/** Bônus de condicional do advogado contratado (defensor público não entra). */
+export function getLawyerParoleBonus(state: GameState): number {
+  const tier = migrateLawyerTier(state.police.lawyerTier);
+  if (tier === 'publico') return 0;
+  return LAWYER_OPTIONS[tier].defenseBonus / 100;
+}
+
 export function calculateParoleChance(state: GameState): number {
   const elig = getParoleEligibility(state);
   if (!elig.eligible) {
@@ -1178,11 +1185,14 @@ export function calculateParoleChance(state: GameState): number {
   const bonusFactor = Math.min(35, elig.paroleBonus) / 100;
 
   const judgeBonus = getPoliticalTrialBonus(state) / 200;
+  // Advogado contratado durante a pena: quanto maior o nível, maior a chance.
+  const contractedLawyerBonus = getLawyerParoleBonus(state);
 
   if (severity === 3) {
     const raw =
       0.04 +
       (lawyer.defenseBonus / 100) * 0.14 +
+      contractedLawyerBonus * 0.18 +
       behaviorFactor * 0.16 +
       extraServedMargin * 0.25 +
       bonusFactor * 0.6 +
@@ -1194,6 +1204,7 @@ export function calculateParoleChance(state: GameState): number {
   const raw =
     severityBase +
     (lawyer.defenseBonus / 100) * 0.34 +
+    contractedLawyerBonus * 0.3 +
     behaviorFactor * 0.28 +
     extraServedMargin * 0.25 +
     bonusFactor * 0.75 +
@@ -1490,6 +1501,28 @@ function rollChargeSentenceDays(
  * de cada acusação (prisão perpétua domina o total), a chance de absolvição
  * piora com mais acusações e a fiança é o total acumulado.
  */
+export interface RecidivismInfo {
+  /** Condenações anteriores registradas na ficha. */
+  priorConvictions: number;
+  /** Crime atual já cometido antes, quando houver. */
+  sameCrime: string | null;
+}
+
+/** Reincidência a partir dos antecedentes: condenações anteriores e mesmo crime. */
+export function getRecidivismInfo(
+  criminalRecord: string[],
+  chargeNames: string[]
+): RecidivismInfo {
+  const records = (criminalRecord ?? []).filter(
+    (rec) => typeof rec === 'string' && !rec.startsWith('Ocorrência Juvenil')
+  );
+  const sameCrime =
+    chargeNames.find((name) =>
+      records.some((rec) => rec.toLowerCase().includes(name.toLowerCase()))
+    ) ?? null;
+  return { priorConvictions: records.length, sameCrime };
+}
+
 interface TrialResolution {
   message: string;
   success: boolean;
@@ -1502,12 +1535,20 @@ interface TrialResolution {
   charge: string;
   charges: string[];
   lawyerName: string;
+  /** Crime repetido de condenação anterior, para a fala formal do juiz. */
+  recidivistSameCrime?: string | null;
+  /** Crime ligado à máfia, para a fala formal do juiz. */
+  organizedCrime?: boolean;
 }
 
 function resolveTrial(state: GameState, rng: () => number): TrialResolution {
   const c = normalizeLegalCase(state.police.activeCase as LegalCase);
   const charges = c.charges ?? [];
   const chargeCount = Math.max(1, charges.length);
+  const recidivism = getRecidivismInfo(
+    state.police.criminalRecord,
+    charges.map((ch) => ch.charge)
+  );
   const lawyer = LAWYER_OPTIONS[state.police.lawyerTier];
   const judgeBonus = getPoliticalTrialBonus(state);
   const acquittalChance = Math.min(
@@ -1576,11 +1617,16 @@ function resolveTrial(state: GameState, rng: () => number): TrialResolution {
     !c.nonBailable &&
     (!state.police.imprisoned || detainedWithoutSentence) &&
     !state.police.fugitive;
+  // Reincidente tem chance menor de fiança; repetir o mesmo crime pesa mais.
+  const recidivismBailPenalty =
+    Math.min(0.36, recidivism.priorConvictions * 0.12) +
+    (recidivism.sameCrime ? 0.08 : 0);
   const bailGrantChance = canGrantBail
     ? Math.max(
-        0.05,
+        0.02,
         (c.severity === 1 ? 0.6 : c.severity === 2 ? 0.45 : 0.28) -
-          (chargeCount - 1) * 0.05 +
+          (chargeCount - 1) * 0.05 -
+          recidivismBailPenalty +
           lawyer.defenseBonus * 0.004
       )
     : 0;
@@ -1611,6 +1657,8 @@ function resolveTrial(state: GameState, rng: () => number): TrialResolution {
       charge: c.charge,
       charges: charges.map((ch) => ch.charge),
       lawyerName: lawyer.name,
+      recidivistSameCrime: recidivism.sameCrime,
+      organizedCrime: Boolean(c.isOrganizedCrime),
     };
   }
 
@@ -1665,6 +1713,8 @@ function resolveTrial(state: GameState, rng: () => number): TrialResolution {
     charge: c.charge,
     charges: charges.map((ch) => ch.charge),
     lawyerName: lawyer.name,
+    recidivistSameCrime: recidivism.sameCrime,
+    organizedCrime: Boolean(c.isOrganizedCrime),
   };
   if (c.isOrganizedCrime) {
     confiscateOrganizedCrimeAssets(state, c.charge);
@@ -1791,6 +1841,8 @@ function processLegalCaseDeadlines(state: GameState, rng: () => number, logs: st
       penaltyLabel: res.penaltyLabel,
       bailGranted: res.bailGranted,
       bailAmount: res.bailAmount,
+      recidivistSameCrime: res.recidivistSameCrime ?? null,
+      organizedCrime: Boolean(res.organizedCrime),
     };
     logs.push('O prazo do processo terminou e o julgamento foi realizado.');
     logs.push(res.message);

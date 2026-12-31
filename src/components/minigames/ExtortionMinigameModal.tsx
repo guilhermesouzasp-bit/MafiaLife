@@ -62,6 +62,8 @@ export interface ExtortionOutcome {
 export type ExtortionManageOperation = 'increase' | 'decrease' | 'end' | 'threaten' | 'assault';
 
 interface ExtortionMinigameModalProps {
+  /** Já extorquiu nesta rodada: gerenciar continua liberado, comércio novo só na próxima. */
+  newExtortionBlocked?: boolean;
   orgName?: string;
   tributeRate?: number;
   protections?: ExtortionProtection[];
@@ -117,9 +119,9 @@ const AttributeBar: React.FC<{ label: string; value: number; barClassName: strin
 const InfoBlock: React.FC<{
   label: string; value: React.ReactNode; valueClassName?: string; testId?: string; inline?: boolean;
 }> = ({ label, value, valueClassName = 'text-[#F4F1EA]', testId, inline = false }) => inline ? (
-  <div data-testid={testId} className="rounded-lg bg-black/35 border border-white/10 px-2.5 py-2 flex items-center justify-between gap-2 whitespace-nowrap overflow-hidden">
-    <p className="text-[11px] text-[#9C978E] leading-tight whitespace-nowrap">{label}</p>
-    <p className={`text-xs font-semibold leading-tight whitespace-nowrap ${valueClassName}`}>{value}</p>
+  <div data-testid={testId} className="rounded-lg bg-black/35 border border-white/10 px-2 py-2 flex items-center justify-between gap-1.5 whitespace-nowrap overflow-hidden min-w-0">
+    <p className="text-[10px] text-[#9C978E] leading-tight whitespace-nowrap min-w-0">{label}</p>
+    <p className={`text-xs font-semibold leading-tight whitespace-nowrap shrink-0 ${valueClassName}`}>{value}</p>
   </div>
 ) : (
   <div data-testid={testId} className="rounded-lg bg-black/35 border border-white/10 px-3 py-2 space-y-0.5">
@@ -171,7 +173,7 @@ const ExtortionOwnerSummary: React.FC<{
 );
 
 export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
-  orgName, tributeRate = 0, protections = [], onManageProtection, onComplete, onClose,
+  newExtortionBlocked = false, orgName, tributeRate = 0, protections = [], onManageProtection, onComplete, onClose,
 }) => {
   const activePayers = protections.filter((p) => !p.broken);
   const endedPayers = protections.filter((p) => p.broken);
@@ -435,7 +437,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                           </div>
                         </div>
                         <div className="grid grid-cols-2 gap-2">
-                          <InfoBlock inline label="Pagamento por rodada" value={formatCurrency(payer.monthlyAmount)}
+                          <InfoBlock inline label="Pagamento / rodada" value={formatCurrency(payer.monthlyAmount)}
                             valueClassName="text-emerald-400 font-mono-num" />
                           <InfoBlock inline label="Rodadas pagas" value={String(payer.monthsPaid ?? 0)}
                             valueClassName="font-mono-num" />
@@ -467,13 +469,16 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
               )}
 
               <p className="text-xs text-[#C5C0B8] leading-snug break-words text-center">
-                Escolha o comércio que vai pagar proteção{orgName ? ` para ${orgName}` : ''}
+                {newExtortionBlocked
+                  ? 'Você já extorquiu nesta rodada. Gerencie as proteções ativas; comércio novo só na próxima rodada.'
+                  : `Escolha o comércio que vai pagar proteção${orgName ? ` para ${orgName}` : ''}`}
               </p>
               <div className="space-y-2.5">
                 {targets.map((target) => (
                   <button key={target.id} type="button" data-testid={`extortion-target-${target.id}`}
+                    disabled={newExtortionBlocked}
                     onClick={() => handleChooseTarget(target)}
-                    className="btn-tactile w-full text-left rounded-xl border border-white/10 bg-[#17171E] hover:border-[#D4AF37]/65 p-3 cursor-pointer transition-colors space-y-2">
+                    className="btn-tactile w-full text-left rounded-xl border border-white/10 bg-[#17171E] hover:border-[#D4AF37]/65 p-3 cursor-pointer transition-colors space-y-2 disabled:opacity-40 disabled:cursor-not-allowed">
                     <ExtortionOwnerSummary target={target} avatar={avatars[target.id]}
                       fear={target.fear} wealth={target.wealth} />
                     <p className="border-t border-white/8 pt-2 text-[11px] text-[#A6A199] leading-snug">
@@ -555,7 +560,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                      <InfoBlock inline label="Pagamento por rodada" value={formatCurrency(managedProtection.monthlyAmount)}
+                      <InfoBlock inline label="Pagamento / rodada" value={formatCurrency(managedProtection.monthlyAmount)}
                         valueClassName="text-emerald-400 font-mono-num" testId="extortion-manage-amount" />
                       <InfoBlock inline label="Rodadas pagas" value={String(managedProtection.monthsPaid ?? 0)}
                         valueClassName="font-mono-num" />
