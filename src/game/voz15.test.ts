@@ -64,14 +64,14 @@ test('décima quinta rodada: extorsão ativa para gerenciar, comércio novo só 
   assert.ok(atividades.includes("op.id !== 'furto' && isDoneThisMonth(`petty_crime:${op.id}`)"));
   assert.ok(atividades.includes("newExtortionBlocked={isDoneThisMonth('petty_crime:furto')}"));
   assert.ok(extortionModal.includes('disabled={newExtortionBlocked}'));
-  assert.ok(extortionModal.includes('comércio novo só na próxima rodada'));
+  assert.ok(extortionModal.includes('Você já operou nesta rodada. Gerencie as proteções ativas.'));
   // Gerenciar continua sem trava.
   assert.ok(!extortionModal.includes('disabled={newExtortionBlocked}\n                        onClick={() => { playUiClick(); setManageId'));
 });
 
 test('décima quinta rodada: pagamento sem cortar o valor', () => {
   assert.ok(extortionModal.includes('label="Pagamento" value={formatCurrency(managedProtection.monthlyAmount)}'));
-  assert.ok(extortionModal.includes('label="Pagamento / rodada" value={formatCurrency(payer.monthlyAmount)}'));
+  assert.ok(extortionModal.includes('label="Pagamento" value={formatCurrency(payer.monthlyAmount)}'));
   assert.ok(extortionModal.includes('whitespace-nowrap shrink-0'));
 });
 
@@ -157,9 +157,9 @@ test('décima quinta rodada: juiz fala formal do reincidente e da ligação com 
   assert.ok(!plain.some((line) => line.includes('reincidente')));
 });
 
-test('décima quinta rodada: penitenciária só número e símbolo de porcentagem', () => {
+test('décima quinta rodada: penitenciária com porcentagem da pena e conduta nomeada', () => {
   assert.ok(policia.includes('`${paroleElig.servedPct}%`'));
-  assert.ok(policia.includes('{paroleElig.goodBehavior}%'));
+  assert.ok(policia.includes('prisonConductLabel(paroleElig.goodBehavior)'));
   assert.ok(!policia.includes('% necessários'));
   assert.ok(!policia.includes('% mínimos'));
 });

@@ -26,6 +26,7 @@ import {
   getPoliticalMonthlySuspicionRelief,
   getPoliticalTrialBonus,
   isLawyerRehireBlocked,
+  prisonConductLabel,
 } from '../../game/engine';
 import { playUiClick } from '../../game/sound';
 import { GameState, LawyerTier, PoliticalContact, PoliticalContactRole } from '../../game/types';
@@ -442,8 +443,11 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
                   <span className="text-[#9C978E]">Conduta</span>
-                  <strong className="font-mono-num text-right text-[#F4F1EA]">
-                    {paroleElig.goodBehavior}%
+                  <strong
+                    data-testid="prison-conduct-label"
+                    className={`text-right ${paroleElig.goodBehavior >= 85 ? 'text-emerald-400' : paroleElig.goodBehavior >= 60 ? 'text-[#D4AF37]' : 'text-red-400'}`}
+                  >
+                    {prisonConductLabel(paroleElig.goodBehavior)}
                   </strong>
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
@@ -525,9 +529,6 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                   <div className="min-w-0 flex-1 space-y-1">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-[#D4AF37]">Advogado contratado</p>
                     <h3 className="font-display text-base font-bold text-[#F4F1EA] break-words">{currentLawyer.name}</h3>
-                    <p className="text-xs text-[#C8C3BA] break-words">
-                      {currentLawyer.specialty}
-                    </p>
                     <p className="text-[11px] leading-relaxed text-[#A6A199] break-words">{currentLawyer.description}</p>
                   </div>
                 </div>
@@ -589,9 +590,6 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                             <h3 className="text-sm font-bold text-[#F4F1EA] break-words">
                               {lawyer.name}
                             </h3>
-                            <p className="text-[11px] text-[#C8C3BA] break-words">
-                              {lawyer.specialty}
-                            </p>
                             <p className="text-[11px] font-semibold text-[#D4AF37] whitespace-nowrap">
                               Grau de formação: {lawyer.knowledgeLabel}
                             </p>

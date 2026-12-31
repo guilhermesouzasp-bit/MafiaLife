@@ -23,6 +23,15 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 export const EventModal: React.FC<EventModalProps> = ({ event, age, onChoose }) => {
+  const titleLength = event.title.length;
+  const titleFontSize =
+    titleLength > 52
+      ? 'clamp(0.68rem, 3vw, 0.9rem)'
+      : titleLength > 40
+        ? 'clamp(0.74rem, 3.3vw, 1rem)'
+        : titleLength > 28
+          ? 'clamp(0.86rem, 3.9vw, 1.2rem)'
+          : undefined;
   return (
     <div
       className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm"
@@ -46,7 +55,7 @@ export const EventModal: React.FC<EventModalProps> = ({ event, age, onChoose }) 
               </span>
             </div>
 
-            <h2 id="event-modal-title" className="font-display text-lg sm:text-2xl font-bold text-[#F4F1EA] text-balance leading-snug">
+            <h2 id="event-modal-title" data-testid="event-modal-title" style={{ fontSize: titleFontSize }} className="font-display text-lg sm:text-2xl font-bold text-[#F4F1EA] leading-tight whitespace-nowrap overflow-hidden">
               {event.title}
             </h2>
           </div>

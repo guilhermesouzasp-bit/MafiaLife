@@ -1129,6 +1129,15 @@ export interface ParoleEligibility {
   paroleBonus: number;
 }
 
+export type PrisonConductLabel = 'Ruim' | 'Boa' | 'Excelente';
+
+/** Conduta prisional em três faixas: ruim, boa ou excelente. */
+export function prisonConductLabel(goodBehavior: number): PrisonConductLabel {
+  if (goodBehavior >= 85) return 'Excelente';
+  if (goodBehavior >= 60) return 'Boa';
+  return 'Ruim';
+}
+
 export function getParoleEligibility(state: GameState): ParoleEligibility {
   const severity = state.police.prisonCrimeSeverity || 2;
   const requiredPct = severity === 1 ? 50 : severity === 2 ? 60 : 70;
@@ -1152,7 +1161,8 @@ export function getParoleEligibility(state: GameState): ParoleEligibility {
     !detainedWithoutSentence &&
     !state.police.isLifeSentence &&
     hasServedEnough &&
-    hasGoodBehavior;
+    hasGoodBehavior &&
+    !state.police.paroleRevokedNoParole;
 
   return {
     eligible,
@@ -1267,6 +1277,7 @@ export function revokeParole(state: GameState, reason?: string): boolean {
   if (!status.active) return false;
   const remainingLabel = formatPrisonRemaining(status.daysLeft);
   clearParoleFields(state);
+  state.police.paroleRevokedNoParole = true;
   const wasImprisoned = state.police.imprisoned;
   state.police.imprisoned = true;
   state.police.prisonDaysLeft = status.daysLeft;
@@ -1281,8 +1292,8 @@ export function revokeParole(state: GameState, reason?: string): boolean {
     'policia',
     'Condicional Revogada',
     reason
-      ? `Sua liberdade condicional foi revogada por ${reason}. Você voltou ao presídio para cumprir a pena restante de ${remainingLabel}, e o processo novo segue para julgamento.`
-      : `Sua liberdade condicional foi revogada. Você voltou ao presídio para cumprir a pena restante de ${remainingLabel}.`
+      ? `Sua liberdade condicional foi revogada por ${reason}. Você voltou ao presídio para cumprir 100% da pena restante de ${remainingLabel}, sem nova liberdade condicional, e o processo novo segue para julgamento.`
+      : `Sua liberdade condicional foi revogada. Você voltou ao presídio para cumprir 100% da pena restante de ${remainingLabel}, sem nova liberdade condicional.`
   );
   return true;
 }
@@ -3796,6 +3807,7 @@ export function advanceOneMonth(
     state.police.prisonTotalDaysServed += Math.min(30, paroleStatus.daysLeft);
     if (remainingDays <= 0) {
       clearParoleFields(state);
+      state.police.paroleRevokedNoParole = false;
       state.police.prisonDaysLeft = 0;
       state.police.prisonSentenceTotalDays = 0;
       state.police.prisonParoleBonus = 0;
@@ -3841,6 +3853,7 @@ export function advanceOneMonth(
       state.police.fugitive = false;
       state.police.fugitiveDaysOwed = 0;
       clearParoleFields(state);
+      state.police.paroleRevokedNoParole = false;
       state.police.prisonSentenceTotalDays = 0;
       state.police.prisonParoleBonus = 0;
       state.police.prisonActivitiesDoneThisMonth = [];
@@ -9784,6 +9797,9 @@ export function performPoliceAction(
         if (!elig.hasServedEnough) {
           missing.push(`cumprir pelo menos ${elig.requiredPct}% da pena (atual: ${elig.servedPct}%)`);
         }
+        if (state.police.paroleRevokedNoParole) {
+          missing.push('cumprir 100% da pena, sem nova liberdade condicional após a revogação');
+        }
         if (!elig.hasGoodBehavior) {
           missing.push(`alcançar bom comportamento de ${elig.minGoodBehavior}% (atual: ${elig.goodBehavior}%)`);
         }
@@ -10608,6 +10624,7 @@ function migrateSaveState(parsed: GameState): GameState {
     // Save antigo sem condicional ativa ganha os campos zerados; save com
     // condicional mantém o restante sincronizado entre dias e rodadas.
     if (parsed.police.paroleActive === undefined) parsed.police.paroleActive = false;
+    if (parsed.police.paroleRevokedNoParole === undefined) parsed.police.paroleRevokedNoParole = false;
     if (parsed.police.paroleDaysLeft === undefined) {
       parsed.police.paroleDaysLeft = parsed.police.paroleActive
         ? Math.max(0, parsed.police.prisonDaysLeft || 0)

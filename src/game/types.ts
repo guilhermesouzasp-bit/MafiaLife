@@ -794,6 +794,8 @@ export interface PoliceState {
   paroleSentenceTotalDays?: number;
   /** Última audiência de condicional, para a tela abrir a cena do juiz. */
   paroleOutcome?: ParoleOutcome | null;
+  /** Condicional revogada por novo crime: sem nova condicional, cumpre 100% da pena. */
+  paroleRevokedNoParole?: boolean;
   prisonDaysLeft: number;
   prisonSentenceTotalDays: number;
   prisonTotalDaysServed: number;

@@ -1325,8 +1325,8 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                       op.id !== 'furto' && isDoneThisMonth(`petty_crime:${op.id}`);
                     // Extorsão já usada na rodada: o cartão continua ativo
                     // para gerenciar (título, risco e ícone vermelhos
-                    // ligados), mas valor e reputação da direita ficam
-                    // cinza, como inativos, até a próxima rodada.
+                    // ligados); valor dourado e reputação verde ficam
+                    // inativos, mas mantêm as cores nativas.
                     const extortionUsed =
                       op.id === 'furto' && isDoneThisMonth('petty_crime:furto');
                     return (
@@ -1350,7 +1350,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                           <span
                             data-testid={extortionUsed ? 'extortion-card-reward-inactive' : undefined}
                             className={`font-mono-num text-[11px] font-bold shrink-0 ${
-                              extortionUsed ? 'text-[#7D7972]' : 'text-[#D4AF37]'
+                              extortionUsed ? 'text-[#D4AF37] opacity-45' : 'text-[#D4AF37]'
                             }`}
                           >
                             {op.reward}
@@ -1361,7 +1361,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                           <span
                             data-testid={extortionUsed ? 'extortion-card-reputation-inactive' : undefined}
                             className={`font-semibold shrink-0 ${
-                              extortionUsed ? 'text-[#7D7972]' : 'text-emerald-400'
+                              extortionUsed ? 'text-emerald-400 opacity-45' : 'text-emerald-400'
                             }`}
                           >
                             +{op.repPoints} Reputação

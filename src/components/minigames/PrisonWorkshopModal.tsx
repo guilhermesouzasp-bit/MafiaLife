@@ -7,6 +7,7 @@ import {
   summarizePrisonWorkshop,
 } from '../../game/minigames';
 import { playCashGain, playUiClick } from '../../game/sound';
+import { BoxingStylePrisoner } from './BoxingStylePrisoner';
 
 interface PrisonWorkshopModalProps {
   onComplete: (result: { stonesBroken: number; perfectStrikes: number }) => void;
@@ -225,23 +226,11 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
               ))}
               <rect x="0" y="0" width="360" height="240" fill="url(#workshopLight)" />
 
-              {/* Presos trabalhando ao fundo, dos lados da bancada */}
-              <g opacity="0.6">
-                {/* Preso à esquerda, curvado sobre a própria pedra */}
-                <rect x="42" y="101" width="12" height="14" fill="#B57D52" />
-                <circle cx="48" cy="92" r="15" fill="#B57D52" />
-                <path d="M 33,88 Q 48,70 63,88 L 63,81 Q 48,68 33,81 Z" fill="#27272A" />
-                <path d="M 24,158 L 32,112 Q 48,102 64,112 L 72,158 Z" fill="#3A3A42" />
-                <path d="M 62,118 L 86,142 L 78,150 L 54,128 Z" fill="#3A3A42" />
-                <polygon points="76,158 88,142 108,148 112,158" fill="#575550" stroke="#302F2C" strokeWidth="1.4" />
-                {/* Preso à direita, de costas para a câmera */}
-                <rect x="316" y="97" width="12" height="13" fill="#8D5524" />
-                <circle cx="322" cy="88" r="14" fill="#8D5524" />
-                <path d="M 308,84 Q 322,67 336,84 L 336,78 Q 322,65 308,78 Z" fill="#18181B" />
-                <path d="M 300,158 L 307,108 Q 322,99 337,108 L 344,158 Z" fill="#33333B" />
-                <path d="M 306,114 L 286,140 L 294,148 L 314,124 Z" fill="#33333B" />
-                <polygon points="262,158 276,144 294,150 296,158" fill="#575550" stroke="#302F2C" strokeWidth="1.4" />
-              </g>
+              {/* Presos trabalhando ao fundo, no padrão dos personagens do boxe */}
+              <BoxingStylePrisoner x={50} y={94} scale={0.66} skin="#B57D52" hair="#27272A" shirt="#3A3A42" pose="work" opacity={0.68} />
+              <polygon points="76,158 88,142 108,148 112,158" fill="#575550" stroke="#302F2C" strokeWidth="1.4" />
+              <BoxingStylePrisoner x={320} y={94} scale={0.66} skin="#8D5524" hair="#18181B" shirt="#33333B" pose="back" opacity={0.68} />
+              <polygon points="262,158 276,144 294,150 296,158" fill="#575550" stroke="#302F2C" strokeWidth="1.4" />
 
               {/* Bancada de trabalho em perspectiva, na frente do jogador */}
               <polygon points="0,158 360,158 360,240 0,240" fill="url(#benchTop)" />

@@ -9,6 +9,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  ScrollText,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { DevManualModal } from './DevManualModal';
+import { UpdateLogsPanel } from './UpdateLogsPanel';
 import { BookReadingModal } from './minigames/BookReadingModal';
 import { BoxingMinigameModal } from './minigames/BoxingMinigameModal';
 import { CargoNegotiationModal } from './minigames/CargoNegotiationModal';
@@ -77,7 +79,7 @@ interface TestModeModalProps {
   onClose: () => void;
 }
 
-type EditorTab = 'personagem' | 'financas' | 'mafia' | 'policia' | 'relacoes' | 'sandbox' | 'minigames';
+type EditorTab = 'personagem' | 'financas' | 'mafia' | 'policia' | 'relacoes' | 'sandbox' | 'minigames' | 'logs';
 
 type TestMiniGameId =
   | 'extortion'
@@ -103,6 +105,7 @@ const EDITOR_TABS: Array<{ id: EditorTab; label: string; icon: React.ComponentTy
   { id: 'relacoes', label: 'Relações & Mundo', icon: Heart },
   { id: 'sandbox', label: 'Sandbox', icon: Sparkles },
   { id: 'minigames', label: 'Mini-Games', icon: Gamepad2 },
+  { id: 'logs', label: 'Logs', icon: ScrollText },
 ];
 
 export const TestModeModal: React.FC<TestModeModalProps> = ({
@@ -390,7 +393,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
         )}
 
         {/* Section Tabs */}
-        <div className="px-3 sm:px-5 py-2 border-b border-white/10 bg-[#14141A] grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
+        <div className="px-3 sm:px-5 py-2 border-b border-white/10 bg-[#14141A] grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5">
           {EDITOR_TABS.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -1325,6 +1328,12 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                         d.police.suspicion = 0;
                         d.police.activeCase = null;
                         d.police.prisonDaysLeft = 0;
+                        d.police.prisonSentenceTotalDays = 0;
+                        d.police.paroleActive = false;
+                        d.police.paroleDaysLeft = 0;
+                        d.police.paroleRoundsLeft = 0;
+                        d.police.paroleSentenceTotalDays = 0;
+                        d.police.paroleRevokedNoParole = false;
                         d.police.criminalRecord = [];
                       });
                     }}
@@ -1422,7 +1431,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                     />
                   </label>
                   <label className="space-y-1 block">
-                    <span className="text-[#A6A199]">Bom Comportamento (0–100)</span>
+                    <span className="text-[#A6A199]">Conduta ({police.prisonGoodBehavior >= 85 ? 'Excelente' : police.prisonGoodBehavior >= 60 ? 'Boa' : 'Ruim'})</span>
                     <input
                       type="number"
                       min={0}
@@ -1446,13 +1455,53 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                   </label>
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                  {[
+                    { label: 'Conduta Ruim', value: 35 },
+                    { label: 'Conduta Boa', value: 70 },
+                    { label: 'Conduta Excelente', value: 92 },
+                  ].map((item) => (
+                    <button key={item.label} type="button" onClick={() => patch((d) => { d.police.prisonGoodBehavior = item.value; })} className="px-2.5 py-1.5 rounded bg-[#22222C] hover:bg-[#2B2B38] text-[#E4E0D8] cursor-pointer">
+                      {item.label}
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => patch((d) => {
+                    const remaining = Math.max(90, d.police.prisonDaysLeft || 180);
+                    d.police.imprisoned = false;
+                    d.police.paroleActive = true;
+                    d.police.paroleDaysLeft = remaining;
+                    d.police.paroleRoundsLeft = Math.ceil(remaining / 30);
+                    d.police.paroleSentenceTotalDays = Math.max(remaining, d.police.prisonSentenceTotalDays || remaining);
+                    d.police.paroleRevokedNoParole = false;
+                    d.police.prisonDaysLeft = remaining;
+                  })} className="px-2.5 py-1.5 rounded bg-[#22222C] hover:bg-[#2B2B38] text-[#E4E0D8] cursor-pointer">
+                    Ativar Liberdade Condicional
+                  </button>
+                  <button type="button" onClick={() => patch((d) => {
+                    const remaining = Math.max(90, d.police.paroleDaysLeft || d.police.prisonDaysLeft || 180);
+                    d.police.imprisoned = true;
+                    d.police.paroleActive = false;
+                    d.police.paroleDaysLeft = 0;
+                    d.police.paroleRoundsLeft = 0;
+                    d.police.paroleSentenceTotalDays = 0;
+                    d.police.paroleRevokedNoParole = true;
+                    d.police.prisonDaysLeft = remaining;
+                    d.police.prisonSentenceTotalDays = remaining;
+                  })} className="px-2.5 py-1.5 rounded bg-[#22222C] hover:bg-[#2B2B38] text-[#E4E0D8] cursor-pointer">
+                    Revogar Condicional e Cumprir 100%
+                  </button>
+                  <button type="button" onClick={() => patch((d) => { d.police.paroleRevokedNoParole = false; })} className="px-2.5 py-1.5 rounded bg-[#22222C] hover:bg-[#2B2B38] text-[#E4E0D8] cursor-pointer">
+                    Liberar Nova Condicional
+                  </button>
+                </div>
+
                 <div className="flex flex-wrap items-center gap-2.5 pt-2">
                   <p className="text-[11px] text-[#9C978E] leading-relaxed">
-                    <span className="text-[#A6A199] font-semibold">Advogado:</span> os advogados
-                    são personagens com nível de conhecimento e honorários por rodada. Somente um
-                    pode estar contratado por vez; outros candidatos só aparecem depois de
-                    rescindir o contrato atual. A opção de extraviar dossiê foi removida do
-                    Jurídico.
+                    <span className="text-[#A6A199] font-semibold">Advogado:</span> personagens com
+                    grau de formação e honorários por rodada, sem idade no painel e sem informação
+                    abaixo do nome. Somente um pode estar contratado por vez; o mesmo advogado só
+                    pode ser recontratado na rodada seguinte. Extorsão já operada mostra somente
+                    “Você já operou nesta rodada. Gerencie as proteções ativas.”
                   </p>
                   <button
                     type="button"
@@ -1793,8 +1842,8 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                 title: 'Presídio e Operações',
                 subtitle: 'Mini-games internos da penitenciária, fuga e patrulha da família.',
                 games: [
-                  { id: 'prison_workshop', label: 'Oficina da Penitenciária', desc: 'Quebrar pedras para boa conduta' },
-                  { id: 'prison_cafeteria', label: 'Refeitório do Presídio', desc: 'Servir pratos no refeitório' },
+                  { id: 'prison_workshop', label: 'Oficina da Penitenciária', desc: 'Primeira pessoa no padrão do boxe; conduta Ruim, Boa ou Excelente' },
+                  { id: 'prison_cafeteria', label: 'Refeitório do Presídio', desc: 'Primeira pessoa no padrão do boxe, servindo a bandeja' },
                   { id: 'police_escape', label: 'Plano de Fuga do Presídio', desc: 'Escolha de rotas de evasão' },
                   { id: 'rank_operation', label: 'Operação de Entrega', desc: 'Patrulha de avenida da família' },
                 ],
@@ -1867,6 +1916,8 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
               </div>
             );
           })()}
+
+          {tab === 'logs' && <UpdateLogsPanel />}
         </div>
 
         {/* Footer */}

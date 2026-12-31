@@ -45,6 +45,7 @@ import {
 import { NEW_NORT_DISTRICTS } from '../game/newNortMapData';
 import { PRISON_FACTIONS } from '../game/sandbox';
 import { playUiClick } from '../game/sound';
+import { UpdateLogsPanel } from './UpdateLogsPanel';
 import { EventEffects, GameState } from '../game/types';
 import { CAR_THEFT_TARGETS } from './minigames/CarTheftModal';
 
@@ -53,7 +54,7 @@ interface DevManualModalProps {
   onClose: () => void;
 }
 
-type ManualTab = 'regras' | 'mafia' | 'catalogos' | 'eventos';
+type ManualTab = 'regras' | 'mafia' | 'catalogos' | 'eventos' | 'logs';
 
 const ACTIVE_CRIMES_ORDERED = [
   {
@@ -61,7 +62,7 @@ const ACTIVE_CRIMES_ORDERED = [
     reward: '$1.000–$10.000 por rodada de proteção',
     risk: PETTY_CRIME_CONFIGS.furto.riskLabel,
     repGain: `+${PETTY_CRIME_CONFIGS.furto.orgRepGain} Reputação`,
-    summary: 'Escolha o comércio, defina primeiro o valor entre $1.000 e $10.000 e depois converse, ameace ou agrida até a dona ou o dono aceitar a proteção recorrente. O comércio que aceita fica fixado na Extorsão, com barra de tensão no gerenciamento; tensão alta pode quebrar o acordo e deixar pagamento em atraso.',
+    summary: 'Escolha o comércio, defina primeiro o valor entre $1.000 e $10.000 e depois converse, ameace ou agrida até a dona ou o dono aceitar a proteção recorrente. O comércio que aceita fica fixado na Extorsão, com barra de tensão no gerenciamento; tensão alta pode quebrar o acordo, deixar pagamento em atraso e gerar denúncia à polícia, com processo e perda de reputação. No gerenciamento, Cancelar e Aplicar dividem o mesmo botão clicado.',
   },
   {
     name: PETTY_CRIME_CONFIGS.fraude.label,
@@ -265,6 +266,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
             { id: 'regras' as ManualTab, label: 'Regras e Sistemas', icon: ShieldAlert },
             { id: 'mafia' as ManualTab, label: 'Máfia e Execuções', icon: Crown },
             { id: 'catalogos' as ManualTab, label: 'Catálogos e Mini-Games', icon: Database },
+            { id: 'logs' as ManualTab, label: 'Logs', icon: ScrollText },
             {
               id: 'eventos' as ManualTab,
               label: `Eventos Ativos (${activeDecisionEvents.length})`,
@@ -465,13 +467,16 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     permanece inativo e tocar nele exibe o aviso explicando o motivo. Pedir a
                     condicional abre a cena do juiz concedendo ou negando o pedido. Manter um
                     advogado contratado durante a pena aumenta a chance de condicional, e quanto
-                    maior o nível do advogado, maior o aumento.
+                    maior o grau de formação do advogado, maior o aumento. A conduta na prisão é
+                    Ruim, Boa ou Excelente. Crime durante a condicional revoga o benefício, impede
+                    nova condicional e exige cumprir 100% da pena.
                   </li>
                   <li>
-                    <strong>Advogados e fiança:</strong> Os advogados são personagens com nível de
-                    conhecimento e honorários por rodada para ampliar a defesa no tribunal.
+                    <strong>Advogados e fiança:</strong> Os advogados são personagens com grau de formação e honorários por rodada para
+                    ampliar a defesa no tribunal, sem idade no painel e sem informação abaixo do nome.
                     Somente um advogado pode estar contratado por vez; outros candidatos só
-                    aparecem depois de rescindir o contrato atual. A opção de extraviar dossiê foi
+                    aparecem depois de rescindir o contrato atual, e o mesmo advogado só pode ser
+                    recontratado na rodada seguinte. A opção de extraviar dossiê foi
                     removida do Jurídico. A fiança só fica disponível após o julgamento, caso o
                     juiz conceda esse direito na sentença. Quem já tem condenações anteriores é
                     reincidente e tem chance menor de conseguir fiança, principalmente repetindo
@@ -855,14 +860,17 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                 <section className="rounded-xl border border-white/10 bg-[#16161E] p-3.5 space-y-2 md:col-span-2">
                   <h4 className="font-bold text-[#D4AF37]">Advogados</h4>
                   <p className="text-[11px] leading-relaxed">
-                    Os advogados são personagens, cada um com o seu nível de conhecimento e os
-                    seus honorários por rodada. Somente um advogado pode estar contratado por
-                    vez; outros candidatos só aparecem depois de rescindir o contrato atual.
+                    Os advogados são personagens, cada um com grau de formação e honorários por rodada,
+                    sem idade no painel e sem informação abaixo do nome. Somente um advogado pode
+                    estar contratado por vez; outros candidatos só aparecem depois de rescindir o
+                    contrato atual, e o mesmo só volta na rodada seguinte.
                   </p>
                 </section>
               </div>
             </div>
           )}
+
+          {tab === 'logs' && <UpdateLogsPanel />}
 
           {/* TAB 4: EVENTOS ATIVOS DE DECISÃO */}
           {tab === 'eventos' && (

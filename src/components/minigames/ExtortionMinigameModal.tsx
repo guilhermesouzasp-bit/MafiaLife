@@ -62,7 +62,7 @@ export interface ExtortionOutcome {
 export type ExtortionManageOperation = 'increase' | 'decrease' | 'end' | 'threaten' | 'assault';
 
 interface ExtortionMinigameModalProps {
-  /** Já extorquiu nesta rodada: gerenciar continua liberado, comércio novo só na próxima. */
+  /** Já operou nesta rodada: gerenciar continua liberado. */
   newExtortionBlocked?: boolean;
   orgName?: string;
   tributeRate?: number;
@@ -441,7 +441,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                           </div>
                         </div>
                         <div className="grid grid-cols-2 gap-2">
-                          <InfoBlock inline label="Pagamento / rodada" value={formatCurrency(payer.monthlyAmount)}
+                          <InfoBlock inline label="Pagamento" value={formatCurrency(payer.monthlyAmount)}
                             valueClassName="text-emerald-400 font-mono-num" />
                           <InfoBlock inline label="Rodadas pagas" value={String(payer.monthsPaid ?? 0)}
                             valueClassName="font-mono-num" />
@@ -474,7 +474,7 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
 
               <p className="text-xs text-[#C5C0B8] leading-snug break-words text-center">
                 {newExtortionBlocked
-                  ? 'Você já extorquiu nesta rodada. Gerencie as proteções ativas; comércio novo só na próxima rodada.'
+                  ? 'Você já operou nesta rodada. Gerencie as proteções ativas.'
                   : `Escolha o comércio que vai pagar proteção${orgName ? ` para ${orgName}` : ''}`}
               </p>
               <div className="space-y-2.5">
@@ -592,56 +592,38 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
                       {manageFeedback}
                     </p>
                   )}
-                  {pendingManageOperation ? (
-                    <div className="space-y-2" data-testid="extortion-manage-confirm-adjustment">
-                      <p className="rounded-lg bg-black/35 border border-[#D4AF37]/35 px-3 py-2 text-xs text-[#F4F1EA] leading-snug whitespace-nowrap overflow-hidden">
-                        {pendingManageOperation === 'increase'
-                          ? 'Aumentar a cobrança para '
-                          : 'Diminuir a cobrança para '}
-                        <strong className="font-mono-num text-emerald-400">
-                          {formatCurrency(
-                            clampExtortionDemand(
-                              managedProtection.monthlyAmount +
-                                (pendingManageOperation === 'increase'
-                                  ? EXTORTION_DEMAND_STEP
-                                  : -EXTORTION_DEMAND_STEP)
-                            )
-                          )}
-                        </strong>
-                      </p>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button type="button" data-testid="extortion-manage-cancel-adjustment-btn"
-                          onClick={() => { playUiClick(); setPendingManageOperation(null); }}
-                          className="btn-tactile min-h-[44px] w-full rounded-xl border border-white/12 bg-[#17171E] hover:border-white/35 text-xs font-bold text-[#F4F1EA] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors px-2 py-2 whitespace-nowrap">
-                          <X className="w-4 h-4 shrink-0" />
-                          Cancelar
-                        </button>
-                        <button type="button" data-testid="extortion-manage-apply-adjustment-btn"
-                          onClick={() => handleManage(pendingManageOperation)}
-                          className="btn-tactile min-h-[44px] w-full rounded-xl border border-emerald-500/50 bg-emerald-600/20 hover:bg-emerald-600/30 text-xs font-bold text-emerald-300 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors px-2 py-2 whitespace-nowrap">
-                          <Banknote className="w-4 h-4 shrink-0" />
-                          Aplicar
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2">
-                      <button type="button" data-testid="extortion-manage-decrease-btn"
-                        disabled={managedProtection.monthlyAmount <= EXTORTION_MIN_DEMAND}
-                        onClick={() => { playUiClick(); setPendingManageOperation('decrease'); }}
-                        className="btn-tactile min-h-[44px] w-full rounded-xl border border-white/12 bg-[#17171E] hover:border-emerald-400/60 text-xs font-bold text-[#F4F1EA] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors px-1.5 py-2 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed">
-                        <Minus className="w-4 h-4 shrink-0" />
-                        Diminuir cobrança
-                      </button>
-                      <button type="button" data-testid="extortion-manage-increase-btn"
-                        disabled={managedProtection.monthlyAmount >= EXTORTION_MAX_DEMAND}
-                        onClick={() => { playUiClick(); setPendingManageOperation('increase'); }}
-                        className="btn-tactile min-h-[44px] w-full rounded-xl border border-emerald-500/50 bg-emerald-600/20 hover:bg-emerald-600/30 text-xs font-bold text-emerald-300 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors px-1.5 py-2 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed">
-                        <Plus className="w-4 h-4 shrink-0" />
-                        Aumentar cobrança
-                      </button>
-                    </div>
+                  {pendingManageOperation && (
+                    <p className="rounded-lg bg-black/35 border border-[#D4AF37]/35 px-3 py-2 text-xs text-[#F4F1EA] leading-snug whitespace-nowrap overflow-hidden" data-testid="extortion-manage-confirm-adjustment">
+                      {pendingManageOperation === 'increase' ? 'Aumentar a cobrança para ' : 'Diminuir a cobrança para '}
+                      <strong className="font-mono-num text-emerald-400">
+                        {formatCurrency(clampExtortionDemand(managedProtection.monthlyAmount + (pendingManageOperation === 'increase' ? EXTORTION_DEMAND_STEP : -EXTORTION_DEMAND_STEP)))}
+                      </strong>
+                    </p>
                   )}
+                  {/* O divisor Cancelar/Aplicar fica dentro do mesmo botão clicado;
+                      o botão ao lado mantém o nome original. */}
+                  <div className="grid grid-cols-2 gap-2">
+                    {pendingManageOperation === 'decrease' ? (
+                      <div data-testid="extortion-manage-decrease-split" className="grid grid-cols-2 overflow-hidden rounded-xl border border-white/12 bg-[#17171E]">
+                        <button type="button" data-testid="extortion-manage-cancel-adjustment-btn" onClick={() => { playUiClick(); setPendingManageOperation(null); }} className="btn-tactile min-h-[44px] border-r border-white/12 text-[11px] font-bold text-[#F4F1EA] cursor-pointer px-1 py-2 whitespace-nowrap">Cancelar</button>
+                        <button type="button" data-testid="extortion-manage-apply-adjustment-btn" onClick={() => handleManage('decrease')} className="btn-tactile min-h-[44px] bg-emerald-600/20 text-[11px] font-bold text-emerald-300 cursor-pointer px-1 py-2 whitespace-nowrap">Aplicar</button>
+                      </div>
+                    ) : (
+                      <button type="button" data-testid="extortion-manage-decrease-btn" disabled={managedProtection.monthlyAmount <= EXTORTION_MIN_DEMAND || pendingManageOperation === 'increase'} onClick={() => { playUiClick(); setPendingManageOperation('decrease'); }} className="btn-tactile min-h-[44px] w-full rounded-xl border border-white/12 bg-[#17171E] hover:border-emerald-400/60 text-xs font-bold text-[#F4F1EA] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors px-1.5 py-2 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed">
+                        <Minus className="w-4 h-4 shrink-0" /> Diminuir cobrança
+                      </button>
+                    )}
+                    {pendingManageOperation === 'increase' ? (
+                      <div data-testid="extortion-manage-increase-split" className="grid grid-cols-2 overflow-hidden rounded-xl border border-emerald-500/50 bg-emerald-600/20">
+                        <button type="button" data-testid="extortion-manage-cancel-adjustment-btn" onClick={() => { playUiClick(); setPendingManageOperation(null); }} className="btn-tactile min-h-[44px] border-r border-emerald-500/40 text-[11px] font-bold text-[#F4F1EA] cursor-pointer px-1 py-2 whitespace-nowrap">Cancelar</button>
+                        <button type="button" data-testid="extortion-manage-apply-adjustment-btn" onClick={() => handleManage('increase')} className="btn-tactile min-h-[44px] text-[11px] font-bold text-emerald-300 cursor-pointer px-1 py-2 whitespace-nowrap">Aplicar</button>
+                      </div>
+                    ) : (
+                      <button type="button" data-testid="extortion-manage-increase-btn" disabled={managedProtection.monthlyAmount >= EXTORTION_MAX_DEMAND || pendingManageOperation === 'decrease'} onClick={() => { playUiClick(); setPendingManageOperation('increase'); }} className="btn-tactile min-h-[44px] w-full rounded-xl border border-emerald-500/50 bg-emerald-600/20 hover:bg-emerald-600/30 text-xs font-bold text-emerald-300 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors px-1.5 py-2 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed">
+                        <Plus className="w-4 h-4 shrink-0" /> Aumentar cobrança
+                      </button>
+                    )}
+                  </div>
                   {(managedProtection.overdueRounds ?? 0) > 0 && (
                     <div className="grid grid-cols-2 gap-2">
                       <button type="button" data-testid="extortion-manage-threaten-btn"

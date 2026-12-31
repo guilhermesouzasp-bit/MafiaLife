@@ -5,6 +5,7 @@ import {
   summarizePrisonCafeteria,
 } from '../../game/minigames';
 import { playCashGain, playUiClick } from '../../game/sound';
+import { BoxingStylePrisoner } from './BoxingStylePrisoner';
 
 interface PrisonCafeteriaModalProps {
   onComplete: (result: { servedPlates: number; targetPlates: number; spills: number }) => void;
@@ -163,66 +164,14 @@ export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
               ))}
               <rect x="0" y="0" width="360" height="260" fill="url(#cafeteriaLight)" />
 
-              {/* Presos da fila ao fundo, dos lados */}
-              <g opacity="0.55">
-                <rect x="45" y="84" width="14" height="16" fill="#B57D52" />
-                <circle cx="52" cy="74" r="17" fill="#B57D52" />
-                <path d="M 35,70 Q 52,50 69,70 L 69,62 Q 52,48 35,62 Z" fill="#27272A" />
-                <path d="M 28,152 L 34,98 Q 52,88 70,98 L 76,152 Z" fill="#3A3A42" />
-                <rect x="324" y="89" width="12" height="15" fill="#8D5524" />
-                <circle cx="330" cy="80" r="15" fill="#8D5524" />
-                <path d="M 315,76 Q 330,58 345,76 L 345,69 Q 330,56 315,69 Z" fill="#18181B" />
-                <path d="M 308,152 L 314,104 Q 330,95 346,104 L 352,152 Z" fill="#33333B" />
-              </g>
+              {/* Presos da fila ao fundo, no padrão dos personagens do boxe */}
+              <BoxingStylePrisoner x={52} y={76} scale={0.62} skin="#B57D52" hair="#27272A" shirt="#3A3A42" pose="work" opacity={0.58} />
+              <BoxingStylePrisoner x={330} y={80} scale={0.58} skin="#8D5524" hair="#18181B" shirt="#33333B" pose="back" opacity={0.58} />
 
-              {/* Preso à frente, de frente para o jogador, esperando a bandeja */}
+              {/* Preso à frente, personagem no padrão do boxe, esperando a bandeja */}
               {!isDone && (
-                <g
-                  transform={plateFilled ? 'translate(8, -3)' : 'translate(0, 0)'}
-                  style={{ transition: 'transform 220ms ease-out' }}
-                >
-                  {/* Tronco do uniforme */}
-                  <path
-                    d="M 196,158 L 202,102 Q 240,88 278,102 L 284,158 Z"
-                    fill={currentPrisoner.shirt}
-                    stroke="#141419"
-                    strokeWidth="2"
-                  />
-                  <path d="M 228,96 L 240,116 L 252,96 L 244,92 L 236,92 Z" fill="#26262E" />
-                  {/* Pescoço e cabeça */}
-                  <rect x="231" y="76" width="18" height="20" rx="5" fill={currentPrisoner.skin} />
-                  <ellipse cx="240" cy="58" rx="25" ry="28" fill={currentPrisoner.skin} stroke="#27272A" strokeWidth="1.6" />
-                  {/* Cabelo */}
-                  <path
-                    d="M 215,54 Q 216,28 240,28 Q 264,28 265,54 Q 254,40 240,41 Q 226,40 215,54 Z"
-                    fill={currentPrisoner.hair}
-                  />
-                  {/* Rosto olhando para o jogador */}
-                  <circle cx="231" cy="58" r="2.6" fill="#18181B" />
-                  <circle cx="249" cy="58" r="2.6" fill="#18181B" />
-                  <path d="M 225,51 Q 231,48 237,51" fill="none" stroke="#27272A" strokeWidth="2" strokeLinecap="round" />
-                  <path d="M 243,51 Q 249,48 255,51" fill="none" stroke="#27272A" strokeWidth="2" strokeLinecap="round" />
-                  <path d="M 240,60 L 238,68 Q 240,70 243,68" fill="none" stroke="#00000055" strokeWidth="1.8" strokeLinecap="round" />
-                  <path
-                    d={plateFilled ? 'M 231,76 Q 240,82 249,76' : 'M 232,77 Q 240,80 248,77'}
-                    fill="none"
-                    stroke="#3F2A1D"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                  />
-                  {/* Braços do preso vindo em direção à câmera, segurando a bandeja */}
-                  <path
-                    d="M 204,108 L 150,186 L 172,196 L 216,122 Z"
-                    fill={currentPrisoner.sleeve}
-                    stroke="#141419"
-                    strokeWidth="2"
-                  />
-                  <path
-                    d="M 276,108 L 330,186 L 308,196 L 264,122 Z"
-                    fill={currentPrisoner.sleeve}
-                    stroke="#141419"
-                    strokeWidth="2"
-                  />
+                <g transform={plateFilled ? 'translate(8, -3)' : 'translate(0, 0)'} style={{ transition: 'transform 220ms ease-out' }}>
+                  <BoxingStylePrisoner x={240} y={82} scale={0.92} skin={currentPrisoner.skin} hair={currentPrisoner.hair} shirt={currentPrisoner.shirt} sleeve={currentPrisoner.sleeve} pose="tray" smiling={plateFilled} />
                 </g>
               )}
 
