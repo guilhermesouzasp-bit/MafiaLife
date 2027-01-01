@@ -23,6 +23,7 @@ export interface CourtroomTrialCutsceneData {
   recidivistSameCrime?: string | null;
   /** Crime ligado à máfia. */
   organizedCrime?: boolean;
+  plea?: 'innocent' | 'guilty';
   /** Pedido de liberdade condicional: o juiz concede ou nega na mesma cena. */
   parole?: {
     granted: boolean;
@@ -81,6 +82,7 @@ export function buildCourtroomLines(data: CourtroomTrialCutsceneData): string[] 
   if (data.acquitted) {
     return [
       opening,
+      `Questionado formalmente, o réu declara-se ${data.plea === 'guilty' ? 'CULPADO' : 'INOCENTE'} perante este juízo.`,
       `Após analisar os autos e a sustentação apresentada por ${data.lawyerName}, este tribunal entende não haver provas suficientes para condenação.`,
       `Diante do exposto, declaro o réu ABSOLVIDO de todas as acusações. O processo está arquivado.`,
     ];
@@ -108,6 +110,7 @@ export function buildCourtroomLines(data: CourtroomTrialCutsceneData): string[] 
     const formattedBail = `$${Math.round(Math.max(0, data.bailAmount || 0)).toLocaleString('pt-BR')}`;
     return withAddendum([
       opening,
+      `Questionado formalmente, o réu declara-se ${data.plea === 'guilty' ? 'CULPADO' : 'INOCENTE'} perante este juízo.`,
       baseSentence,
       chargeNames.length > 1
         ? `Contudo, considerando o conjunto das acusações, concedo ao réu o direito de responder em liberdade mediante fiança total de ${formattedBail}, a ser recolhida no prazo fixado por este tribunal. Não recolhida a fiança, a pena será cumprida integralmente.`
@@ -117,12 +120,14 @@ export function buildCourtroomLines(data: CourtroomTrialCutsceneData): string[] 
   if (data.assetsConfiscated) {
     return withAddendum([
       opening,
+      `Questionado formalmente, o réu declara-se ${data.plea === 'guilty' ? 'CULPADO' : 'INOCENTE'} perante este juízo.`,
       baseSentence,
       `Por tratar-se de crime ligado à máfia, determino ainda o confisco imediato dos bens e contas bancárias. Que os guardas conduzam o sentenciado.`,
     ]);
   }
   return withAddendum([
     opening,
+    `Questionado formalmente, o réu declara-se ${data.plea === 'guilty' ? 'CULPADO' : 'INOCENTE'} perante este juízo.`,
     baseSentence,
     `Cumpra-se a sentença imediatamente. Os agentes da corte irão escoltar o réu ao presídio estadual.`,
   ]);
@@ -142,7 +147,7 @@ export const CourtroomCutsceneModal: React.FC<CourtroomCutsceneModalProps> = ({
   const currentLine = lines[lineIndex] || '';
   const isTyping = typedCount < currentLine.length;
   const isLastLine = lineIndex >= lines.length - 1;
-  const isVerdictLine = data.parole || data.acquitted ? lineIndex === 2 : lineIndex === 1;
+  const isVerdictLine = data.parole ? lineIndex === 2 : data.acquitted ? lineIndex === 3 : lineIndex === 2;
 
   // Martelo real só quando o juiz decreta a pena (linha do veredito),
   // nunca no clique em Aceitar Sentença, para não misturar com a cela.

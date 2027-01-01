@@ -45,7 +45,7 @@ interface PoliciaTabProps {
       | { type: 'rescind_lawyer' }
       | { type: 'pay_bail' }
       | { type: 'accept_prison_sentence' }
-      | { type: 'face_trial' }
+      | { type: 'face_trial'; plea?: 'innocent' | 'guilty' }
       | { type: 'surrender_to_police' }
       | { type: 'prison_work_program'; stonesBroken?: number; perfectStrikes?: number }
       | { type: 'prison_serve_food'; servedPlates?: number; targetPlates?: number; spills?: number }
@@ -81,6 +81,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
   const [activeSubTab, setActiveSubTab] = useState<LegalSubTab>('defesa');
   const [showPrisonEscape, setShowPrisonEscape] = useState(false);
   const [lawyerIndex, setLawyerIndex] = useState(0);
+  const [trialConversationStep, setTrialConversationStep] = useState<'counsel' | 'plea' | null>(null);
 
   const { police } = state;
   const isAdult = state.character.age >= 18;
@@ -115,6 +116,27 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
         LAWYER_PROFILES.length
       : 0;
   const visibleLawyer = LAWYER_PROFILES[visibleLawyerIndex];
+  const sentenceEstimate = (police.activeCase?.charges ?? [{
+    severity: police.activeCase?.severity ?? 1,
+    isHeinous: police.activeCase?.isHeinous,
+    isHomicide: police.activeCase?.isHomicide,
+  }]).reduce(
+    (range, charge) => {
+      if (charge.isHomicide) return { min: range.min + 20 * 12, max: range.max + 35 * 12 };
+      if (charge.isHeinous) return { min: range.min + 8 * 12, max: range.max + 18 * 12 };
+      if (charge.severity === 1) return { min: range.min + 6, max: range.max + 12 };
+      if (charge.severity === 2) return { min: range.min + 14, max: range.max + 26 };
+      return { min: range.min + 28, max: range.max + 48 };
+    },
+    { min: 0, max: 0 }
+  );
+  const mayReceiveLifeSentence = Boolean(
+    police.activeCase?.charges?.some((charge) => charge.isHomicide && charge.isAggravated) ||
+      police.activeCase?.isHomicide && police.activeCase?.isAggravated
+  );
+  const sentenceEstimateLabel = mayReceiveLifeSentence
+      ? 'possibilidade de prisão perpétua; se afastada, a faixa pode variar de 20 a 35 anos'
+      : `${formatPrisonRemaining(sentenceEstimate.min * 30)} a ${formatPrisonRemaining(sentenceEstimate.max * 30)}`;
 
   return (
     <div className="space-y-3.5" data-testid="juridico-compact-root">
@@ -321,7 +343,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             <button
               type="button"
               data-testid="go-to-trial-btn"
-              onClick={() => onPoliceAction({ type: 'face_trial' })}
+              onClick={() => setTrialConversationStep('counsel')}
               className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-xs font-semibold text-[#F4F1EA] cursor-pointer"
             >
               <Gavel className="w-3.5 h-3.5 shrink-0" />
@@ -466,19 +488,16 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                 {effectiveLawyerTier !== 'publico' && (
                   <>
                     <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
-                      <span className="text-[#9C978E]">Advogado acompanhando</span>
-                      <strong className="text-right text-[#F4F1EA]">
-                        {effectiveLawyer?.name}
-                        {familyLawyerTier === effectiveLawyerTier && currentLawyerTier !== effectiveLawyerTier
-                          ? ' · colocado pela Família'
-                          : ''}
-                      </strong>
-                    </div>
-                    <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
                       <span className="text-[#9C978E]">Mínimo para condicional</span>
-                      <strong className="font-mono-num text-right text-[#D4AF37]">{paroleElig.requiredPct}%</strong>
+                      <strong className="font-mono-num text-right text-[#D4AF37]">{paroleElig.requiredPct}% da pena</strong>
                     </div>
                   </>
+                )}
+                {effectiveLawyerTier === 'publico' && (
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
+                    <span className="text-[#9C978E]">Mínimo para condicional</span>
+                    <strong className="font-mono-num text-right text-[#D4AF37]">{paroleElig.requiredPct}% da pena</strong>
+                  </div>
                 )}
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
                   <span className="text-[#9C978E]">Chance de condicional</span>
@@ -847,6 +866,84 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             onPoliceAction({ type: 'prison_escape', escapeBonus: bonus });
           }}
         />
+      )}
+      {trialConversationStep && police.activeCase && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={trialConversationStep === 'counsel' ? 'Orientação da defesa antes do julgamento' : 'Declaração formal do réu'}
+          data-testid="trial-conversation-panel"
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#D4AF37]/45 bg-[#0D0A09] shadow-2xl">
+            <div className="relative flex h-[250px] flex-col items-center justify-end overflow-hidden bg-[radial-gradient(ellipse_at_50%_22%,rgba(212,175,55,0.22),rgba(42,26,18,0.92)_54%,rgba(10,8,7,0.99)_100%)]">
+              <AvatarPortrait
+                avatar={trialConversationStep === 'counsel' ? effectiveLawyer?.avatar ?? DEFAULT_AVATAR : DEFAULT_AVATAR}
+                age={trialConversationStep === 'counsel' ? effectiveLawyer?.age ?? 45 : 65}
+                gender={trialConversationStep === 'counsel' ? effectiveLawyer?.gender ?? 'F' : 'M'}
+                size={176}
+                transparentBg
+              />
+              <div className="w-full border-t-2 border-[#D4AF37]/60 bg-gradient-to-b from-[#3A2115] to-[#1D100A] px-4 py-2 text-center">
+                <p className="font-display text-base font-bold text-[#F3D878]">
+                  {trialConversationStep === 'counsel'
+                    ? effectiveLawyer?.name ?? 'Defensora Pública'
+                    : 'Juiz do Tribunal'}
+                </p>
+                <p className="text-[11px] text-[#C8C3BA]">
+                  {trialConversationStep === 'counsel' ? 'Orientação da defesa' : 'Declaração formal'}
+                </p>
+              </div>
+            </div>
+            <div className="space-y-3 border-t border-[#D4AF37]/35 bg-[#121013] p-4">
+              {trialConversationStep === 'counsel' ? (
+                <>
+                  <p className="text-sm leading-relaxed text-[#F4F1EA]" data-testid="trial-sentence-estimate">
+                    “Considerando as acusações e as provas disponíveis, a estimativa preliminar é de {sentenceEstimateLabel}. É apenas uma estimativa; a decisão cabe ao juiz.”
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="trial-estimate-continue-btn"
+                    onClick={() => setTrialConversationStep('plea')}
+                    className="w-full rounded-lg bg-[#D4AF37] px-3 py-2.5 text-sm font-bold text-[#09090B] hover:bg-[#E2BE48]"
+                  >
+                    Ir à audiência
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm leading-relaxed text-[#F4F1EA]">
+                    “Réu, antes de prosseguirmos, como se declara formalmente diante deste tribunal?”
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      data-testid="trial-plea-innocent-btn"
+                      onClick={() => {
+                        setTrialConversationStep(null);
+                        onPoliceAction({ type: 'face_trial', plea: 'innocent' });
+                      }}
+                      className="rounded-lg border border-emerald-500/45 bg-emerald-950/45 px-3 py-2.5 text-sm font-bold text-emerald-100 hover:bg-emerald-900/60"
+                    >
+                      Inocente
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="trial-plea-guilty-btn"
+                      onClick={() => {
+                        setTrialConversationStep(null);
+                        onPoliceAction({ type: 'face_trial', plea: 'guilty' });
+                      }}
+                      className="rounded-lg border border-red-500/45 bg-red-950/45 px-3 py-2.5 text-sm font-bold text-red-100 hover:bg-red-900/60"
+                    >
+                      Culpado
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

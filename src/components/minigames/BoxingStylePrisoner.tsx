@@ -428,19 +428,18 @@ export const BoxingStylePrisoner: React.FC<BoxingStylePrisonerProps> = ({
 
       {/* Pescoço grosso com tendões e sombra do queixo */}
       <path
-        d="M-16,-40 L16,-40 Q18,-24 23,-11 Q0,-3 -23,-11 Q-18,-24 -16,-40Z"
+        d="M-12,-36 Q0,-40 12,-36 Q14,-22 20,-11 Q0,-3 -20,-11 Q-14,-22 -12,-36Z"
         fill={`url(#skinGrad${uid})`}
       />
       <path
-        d="M-13,-34 Q-10,-20 -4,-11 M13,-34 Q10,-20 4,-11"
+        d="M-9,-33 Q-7,-21 -3,-12 M9,-33 Q7,-21 3,-12"
         fill="none"
         stroke={skinShadow}
-        strokeOpacity="0.42"
-        strokeWidth="1.7"
+        strokeOpacity="0.28"
+        strokeWidth="1.3"
         strokeLinecap="round"
       />
-      <ellipse cx="0" cy="-33" rx="15" ry="5.5" fill={skinDeep} opacity="0.34" />
-      <path d="M-16,-14 Q0,-7 16,-14 L18,-8 Q0,-1 -18,-8Z" fill="#000" opacity="0.16" />
+      <path d="M-16,-14 Q0,-7 16,-14 L18,-8 Q0,-1 -18,-8Z" fill="#000" opacity="0.12" />
 
       {back ? (
         <g>

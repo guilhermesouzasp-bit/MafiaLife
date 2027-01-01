@@ -2763,16 +2763,6 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
                 })()}
               </div>
             )}
-            {!outcome && (
-              <button
-                type="button"
-                data-testid="boxing-exit-btn"
-                onClick={onClose}
-                className="btn-tactile w-full py-2 rounded-xl border border-white/12 bg-[#17171F] hover:bg-[#23232E] text-xs font-semibold text-[#C5C0B8] cursor-pointer"
-              >
-                Sair da Luta
-              </button>
-            )}
           </div>
         )}
       </div>

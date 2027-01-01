@@ -1357,6 +1357,7 @@ export default function App() {
                         sentencedLife,
                         assetsConfiscated: Boolean(!acquitted && !bailGranted && activeCase.isOrganizedCrime),
                         verdictMessage: res.message,
+                        plea: act.plea,
                         penaltyLabel: acquitted
                           ? 'Absolvido'
                           : sentencedLife

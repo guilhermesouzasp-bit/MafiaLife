@@ -12,6 +12,7 @@ import {
   getParoleChanceBreakdown,
   getParoleEligibility,
 } from './engine';
+import { buildCourtroomLines } from '../components/CourtroomCutsceneModal';
 import { UPDATE_LOGS } from './updateLogs';
 const read = (r: string) => fs.readFileSync(path.join(process.cwd(), r), 'utf8');
 
@@ -31,6 +32,74 @@ test('voz22: crime na condicional volta preso, sem prazo em liberdade', () => {
     bailAmount: 9000,
     interrogated: false,
     fortnightsPending: 0,
+  });
+
+  test('voz22: advogado contratado preserva e continua reduzindo o mínimo após flagrante na condicional', () => {
+    const state = createTestLife(() => 0.5);
+    state.police.paroleActive = true;
+    state.police.paroleDaysLeft = 900;
+    state.police.paroleRoundsLeft = 30;
+    state.police.paroleSentenceTotalDays = 1800;
+    state.police.paroleRequiredPct = 45;
+    state.police.imprisoned = false;
+    state.police.lawyerTier = 'adv_helena_vasconcellos';
+    addOrAccumulateCase(state, {
+      id: 'case_voz22_lawyer',
+      charge: 'Furto qualificado',
+      severity: 1,
+      isOrganizedCrime: false,
+      evidenceStrength: 60,
+      bailAmount: 9000,
+      interrogated: false,
+      fortnightsPending: 0,
+      caughtInTheAct: true,
+    });
+    assert.equal(state.police.paroleRequiredPct, 45);
+    assert.equal(state.police.paroleLawyerReductionPreserved, true);
+    assert.equal(state.police.paroleLawyerReductionCancelled, false);
+    assert.equal(state.police.paroleRevokedNoParole, false);
+    assert.equal(advanceParoleLawyerThreshold(state), 42);
+  });
+
+  test('voz22: flagrante na condicional sem advogado cancela a redução do mínimo', () => {
+    const state = createTestLife(() => 0.5);
+    state.police.paroleActive = true;
+    state.police.paroleDaysLeft = 900;
+    state.police.paroleRoundsLeft = 30;
+    state.police.paroleSentenceTotalDays = 1800;
+    state.police.paroleRequiredPct = 45;
+    state.police.imprisoned = false;
+    state.police.lawyerTier = 'publico';
+    addOrAccumulateCase(state, {
+      id: 'case_voz22_no_lawyer',
+      charge: 'Furto qualificado',
+      severity: 1,
+      isOrganizedCrime: false,
+      evidenceStrength: 60,
+      bailAmount: 9000,
+      interrogated: false,
+      fortnightsPending: 0,
+      caughtInTheAct: true,
+    });
+    assert.equal(state.police.paroleRequiredPct, 70);
+    assert.equal(state.police.paroleLawyerReductionCancelled, true);
+    assert.equal(getParoleEligibility(state).requiredPct, 70);
+    assert.equal(advanceParoleLawyerThreshold(state), 70);
+  });
+
+  test('voz22: julgamento registra a declaração formal do réu antes da decisão', () => {
+    const lines = buildCourtroomLines({
+      judgeName: 'Arthur Nóbrega',
+      charge: 'Furto qualificado',
+      lawyerName: 'Helena Vasconcellos',
+      acquitted: false,
+      sentencedLife: false,
+      assetsConfiscated: false,
+      verdictMessage: '',
+      penaltyLabel: '1 ano',
+      plea: 'guilty',
+    });
+    assert.match(lines[1], /declara-se CULPADO/);
   });
   assert.equal(state.police.imprisoned, true);
   assert.equal(state.police.paroleActive, false);
