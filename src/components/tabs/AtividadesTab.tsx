@@ -765,7 +765,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                         <button
                           type="button"
                           data-testid="open-gym-minigame-btn"
-                          disabled={police.imprisoned || isDoneThisMonth('train_vitality')}
+                          disabled={isDoneThisMonth('train_vitality')}
                           onClick={() => setShowGymModal(true)}
                           className="flex items-center justify-between gap-2 text-left px-3.5 py-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-emerald-400/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                         >
@@ -781,7 +781,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                         <button
                           type="button"
                           data-testid="open-boxing-minigame-btn"
-                          disabled={police.imprisoned || isDoneThisMonth('boxing_match')}
+                          disabled={isDoneThisMonth('boxing_match')}
                           onClick={() => setShowBoxingModal(true)}
                           className="flex items-center justify-between gap-2 text-left px-3.5 py-3.5 rounded-lg border border-[#991B1B]/45 bg-[#1B1316] hover:border-[#D4AF37]/60 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                         >
@@ -1664,6 +1664,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
           gender={character.avatar.gender}
           characterName={`${character.firstName} ${character.lastName}`}
           strengthScore={character.strengthScore || 0}
+          prisonUniform={police.imprisoned}
           onClose={() => setShowGymModal(false)}
           onComplete={({ gain, reps, perfectReps, rating }) => {
             setShowGymModal(false);

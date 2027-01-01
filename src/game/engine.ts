@@ -1247,6 +1247,9 @@ export function getEffectiveLawyerTier(state: GameState): LawyerTier {
 
 export function getParoleRequiredPct(state: GameState): number {
   const stored = state.police.paroleRequiredPct ?? PAROLE_BASE_REQUIRED_PCT;
+  if (state.police.paroleLawyerReductionCancelled) {
+    return Math.min(PAROLE_BASE_REQUIRED_PCT, Math.max(30, stored));
+  }
   const effective = getEffectiveLawyerTier(state);
   const floor = PAROLE_LAWYER_FLOOR_PCT[effective];
   const bounded = floor ? Math.max(floor, stored) : stored;
@@ -1256,6 +1259,7 @@ export function getParoleRequiredPct(state: GameState): number {
 /** Uma rodada de honorários pagos (ou de advogado da Família) reduz o mínimo em 5. */
 export function advanceParoleLawyerThreshold(state: GameState): number {
   if (!state.police.imprisoned) return getParoleRequiredPct(state);
+  if (state.police.paroleLawyerReductionCancelled) return getParoleRequiredPct(state);
   const effective = getEffectiveLawyerTier(state);
   const floor = PAROLE_LAWYER_FLOOR_PCT[effective];
   if (!floor) return getParoleRequiredPct(state);
@@ -1403,12 +1407,16 @@ function clearParoleFields(state: GameState): void {
  * normal — se for condenado, a pena nova soma ao restante; se for
  * absolvido, continua preso até terminar o restante.
  */
-export function revokeParole(state: GameState, reason?: string): boolean {
+export function revokeParole(
+  state: GameState,
+  reason?: string,
+  options?: { preserveLawyerReduction?: boolean; cancelLawyerReduction?: boolean }
+): boolean {
   const status = getParoleStatus(state);
   if (!status.active) return false;
   const remainingLabel = formatPrisonRemaining(status.daysLeft);
   clearParoleFields(state);
-  state.police.paroleRevokedNoParole = true;
+  state.police.paroleRevokedNoParole = !options?.preserveLawyerReduction;
   const wasImprisoned = state.police.imprisoned;
   state.police.imprisoned = true;
   state.police.prisonDaysLeft = status.daysLeft;
@@ -1416,7 +1424,14 @@ export function revokeParole(state: GameState, reason?: string): boolean {
   state.police.prisonSentenceTotalDays = status.daysLeft;
   state.police.prisonGoodBehavior = Math.min(state.police.prisonGoodBehavior ?? 20, 35);
   state.police.prisonParoleBonus = 0;
-      state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+  if (options?.preserveLawyerReduction) {
+    state.police.paroleLawyerReductionPreserved = true;
+    state.police.paroleLawyerReductionCancelled = false;
+  } else {
+    state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+    state.police.paroleLawyerReductionPreserved = false;
+    state.police.paroleLawyerReductionCancelled = Boolean(options?.cancelLawyerReduction);
+  }
   state.police.prisonActivitiesDoneThisMonth = [];
   applyImprisonmentHappinessShock(state, wasImprisoned);
   addTimeline(
@@ -1640,7 +1655,11 @@ export function addOrAccumulateCase(
   normalizeLegalCase(novoCaso);
   // Processo novo durante a liberdade condicional revoga o benefício: volta
   // preso para cumprir a pena restante e o processo novo segue normalmente.
-  const paroleWasRevoked = revokeParole(state, `novo processo de ${novoCaso.charge}`);
+  const hadContractedLawyer = migrateLawyerTier(state.police.lawyerTier) !== 'publico';
+  const paroleWasRevoked = revokeParole(state, `novo processo de ${novoCaso.charge}`, {
+    preserveLawyerReduction: Boolean(novoCaso.caughtInTheAct && hadContractedLawyer),
+    cancelLawyerReduction: Boolean(novoCaso.caughtInTheAct && !hadContractedLawyer),
+  });
   const existing = state.police.activeCase;
   if (!existing) {
     state.police.activeCase = novoCaso;
@@ -1931,7 +1950,9 @@ function resolveTrial(state: GameState, rng: () => number): TrialResolution {
   state.police.prisonCrimeSeverity = c.severity;
   state.police.prisonGoodBehavior = priorFugitiveDays > 0 ? 10 : 20;
   state.police.prisonParoleBonus = 0;
-      state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+  if (!state.police.paroleLawyerReductionPreserved) {
+    state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+  }
   state.police.prisonActivitiesDoneThisMonth = [];
   state.police.prisonConfiscated = false;
   state.character.job = null;
@@ -2008,7 +2029,9 @@ function applyPrisonSentenceFromBail(
   state.police.prisonCrimeSeverity = c.severity;
   state.police.prisonGoodBehavior = 20;
   state.police.prisonParoleBonus = 0;
-      state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+  if (!state.police.paroleLawyerReductionPreserved) {
+    state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+  }
   state.police.prisonActivitiesDoneThisMonth = [];
   state.police.prisonConfiscated = false;
   state.character.job = null;
@@ -3279,7 +3302,9 @@ function applyEffects(state: GameState, effects: EventEffects, rng: () => number
     state.police.prisonCrimeSeverity = 3;
     state.police.prisonGoodBehavior = 20;
     state.police.prisonParoleBonus = 0;
+    if (!state.police.paroleLawyerReductionPreserved) {
       state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+    }
     state.police.prisonActivitiesDoneThisMonth = [];
     state.character.job = null;
     state.character.jobAsCover = false;
@@ -3944,6 +3969,8 @@ export function advanceOneMonth(
       state.police.prisonSentenceTotalDays = 0;
       state.police.prisonParoleBonus = 0;
       state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+      state.police.paroleLawyerReductionPreserved = false;
+      state.police.paroleLawyerReductionCancelled = false;
       state.police.prisonActivitiesDoneThisMonth = [];
       state.police.underInvestigation = false;
       state.police.suspicion = Math.max(10, state.police.suspicion - 35);
@@ -3995,6 +4022,8 @@ export function advanceOneMonth(
       state.police.prisonParoleBonus = 0;
       state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
       state.police.prisonActivitiesDoneThisMonth = [];
+      state.police.paroleLawyerReductionPreserved = false;
+      state.police.paroleLawyerReductionCancelled = false;
       state.police.underInvestigation = false;
       state.police.suspicion = Math.max(10, state.police.suspicion - 35);
       state.police.prisonGoodBehavior = 20;
@@ -9898,7 +9927,7 @@ export function performPoliceAction(
     | { type: 'rescind_lawyer' }
     | { type: 'pay_bail' }
     | { type: 'accept_prison_sentence' }
-    | { type: 'face_trial' }
+    | { type: 'face_trial'; plea?: 'innocent' | 'guilty' }
     | { type: 'surrender_to_police' }
     | { type: 'prison_good_behavior' }
     | { type: 'prison_work_program'; stonesBroken?: number; perfectStrikes?: number }
@@ -9960,6 +9989,7 @@ export function performPoliceAction(
         };
       }
       state.police.lawyerTier = action.tier;
+      state.police.paroleLawyerReductionCancelled = false;
       state.police.lawyerChangedThisMonth = true;
       state.finances.lastYearExpenses = calculateProjectedMonthlyExpenses(state).total * 12;
       addTimeline(
@@ -10060,7 +10090,9 @@ export function performPoliceAction(
       state.police.prisonSentenceTotalDays = owedDays;
       state.police.prisonGoodBehavior = 35;
       state.police.prisonParoleBonus = 0;
-      state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+      if (!state.police.paroleLawyerReductionPreserved) {
+        state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+      }
       state.police.prisonActivitiesDoneThisMonth = [];
       state.police.suspicion = 80;
       addTimeline(

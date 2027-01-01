@@ -91,6 +91,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
   const books = useMemo(() => getBooksForAge(characterAge), [characterAge]);
   const [selectedBook, setSelectedBook] = useState<BookCatalogItem | null>(null);
   const [pagesRead, setPagesRead] = useState(0);
+  const pagesReadRef = useRef(0);
   const [turningLeaves, setTurningLeaves] = useState<TurningLeaf[]>([]);
   const leafIdRef = useRef(0);
   const timersRef = useRef<number[]>([]);
@@ -120,16 +121,18 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
     timersRef.current = [];
     setTurningLeaves([]);
     setSelectedBook(book);
+    pagesReadRef.current = 0;
     setPagesRead(0);
   };
 
   const handleTurnPage = () => {
-    if (!selectedBook || isCompleted) return;
+    if (!selectedBook || pagesReadRef.current >= selectedBook.readingClicks) return;
     playPageFlip();
 
-    const currentPage = getBookDisplayedPage(selectedBook, pagesRead);
-    const nextPagesRead = Math.min(selectedBook.readingClicks, pagesRead + 1);
+    const currentPage = getBookDisplayedPage(selectedBook, pagesReadRef.current);
+    const nextPagesRead = pagesReadRef.current + 1;
     const nextDisplayed = getBookDisplayedPage(selectedBook, nextPagesRead);
+    pagesReadRef.current = nextPagesRead;
 
     // Spawn a real 3D flipping leaf so rapid taps still produce smooth overlapping leaves
     const id = ++leafIdRef.current;

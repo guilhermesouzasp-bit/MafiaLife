@@ -812,6 +812,10 @@ export interface PoliceState {
   paroleRevokedNoParole?: boolean;
   /** Mínimo atual da pena para pedir condicional; começa em 70 e cai com advogado. */
   paroleRequiredPct?: number;
+  /** Mantém a redução já obtida se houver prisão durante liberdade condicional. */
+  paroleLawyerReductionPreserved?: boolean;
+  /** Flagrante durante a condicional sem advogado contratado cancela a redução. */
+  paroleLawyerReductionCancelled?: boolean;
   prisonDaysLeft: number;
   prisonSentenceTotalDays: number;
   prisonTotalDaysServed: number;

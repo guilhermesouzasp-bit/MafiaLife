@@ -83,6 +83,7 @@ interface GymBenchModalProps {
   gender?: 'M' | 'F';
   characterName: string;
   strengthScore?: number;
+  prisonUniform?: boolean;
   onComplete: (result: { gain: number; reps: number; perfectReps: number; rating: string }) => void;
   onClose: () => void;
 }
@@ -93,6 +94,7 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
   gender,
   characterName,
   strengthScore = 0,
+  prisonUniform = false,
   onComplete,
   onClose,
 }) => {
@@ -430,11 +432,11 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
                   <path d={torsoPathD} />
                 </clipPath>
                 <linearGradient id="singletGrad" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#5B1111" />
-                  <stop offset="28%" stopColor="#991B1B" />
-                  <stop offset="52%" stopColor="#B42323" />
-                  <stop offset="78%" stopColor="#8A1919" />
-                  <stop offset="100%" stopColor="#4F0F0F" />
+                  <stop offset="0%" stopColor={prisonUniform ? '#26272D' : '#5B1111'} />
+                  <stop offset="28%" stopColor={prisonUniform ? '#44464F' : '#991B1B'} />
+                  <stop offset="52%" stopColor={prisonUniform ? '#666873' : '#B42323'} />
+                  <stop offset="78%" stopColor={prisonUniform ? '#3A3B43' : '#8A1919'} />
+                  <stop offset="100%" stopColor={prisonUniform ? '#1D1E23' : '#4F0F0F'} />
                 </linearGradient>
                 <linearGradient id="shortsGrad" x1="0" y1="0" x2="1" y2="0">
                   <stop offset="0%" stopColor="#111118" />
@@ -535,7 +537,7 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
                 {/* Shorts Waistband (exact flush fit to waistHalfW) */}
                 <path
                   d={`M ${220 - waistHalfW - 0.8} 193 Q 220 197 ${220 + waistHalfW + 0.8} 193 L ${220 + waistHalfW + 1.2} 202 Q 220 206 ${220 - waistHalfW - 1.2} 202 Z`}
-                  fill="#7F1D1D"
+                  fill={prisonUniform ? '#292A31' : '#7F1D1D'}
                   stroke="#D4AF37"
                   strokeOpacity="0.65"
                   strokeWidth="1"
