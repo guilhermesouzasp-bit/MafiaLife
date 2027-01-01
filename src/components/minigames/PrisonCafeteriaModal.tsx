@@ -6,6 +6,7 @@ import {
 } from '../../game/minigames';
 import { playCashGain, playUiClick } from '../../game/sound';
 import { BoxingStylePrisoner } from './BoxingStylePrisoner';
+import { PrisonGripHand } from './PrisonGripHand';
 
 interface PrisonCafeteriaModalProps {
   onComplete: (result: { servedPlates: number; targetPlates: number; spills: number }) => void;
@@ -374,25 +375,12 @@ export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
 
               {/* Mão direita do jogador fechada no cabo da concha */}
               {!isDone && (
-                <g style={{ transition: 'all 210ms cubic-bezier(0.22, 1, 0.36, 1)' }}>
-                  <ellipse
-                    cx={ladleGrip.x}
-                    cy={ladleGrip.y}
-                    rx="13"
-                    ry="11"
-                    fill="#C68863"
-                    stroke="#27272A"
-                    strokeWidth="1.8"
-                    transform={`rotate(-24 ${ladleGrip.x} ${ladleGrip.y})`}
-                  />
-                  <path
-                    d={`M ${ladleGrip.x - 8},${ladleGrip.y - 6} L ${ladleGrip.x - 4},${ladleGrip.y + 7} M ${ladleGrip.x - 1},${ladleGrip.y - 8} L ${ladleGrip.x + 3},${ladleGrip.y + 7} M ${ladleGrip.x + 6},${ladleGrip.y - 6} L ${ladleGrip.x + 9},${ladleGrip.y + 5}`}
-                    stroke="#00000044"
-                    strokeWidth="1.7"
-                    strokeLinecap="round"
-                    fill="none"
-                  />
-                </g>
+                <PrisonGripHand
+                  x={ladleGrip.x}
+                  y={ladleGrip.y}
+                  rotation={-24}
+                  skin="#C68863"
+                />
               )}
 
               {/* Fila concluída */}

@@ -8,6 +8,7 @@ import {
 } from '../../game/minigames';
 import { playCashGain, playUiClick } from '../../game/sound';
 import { BoxingStylePrisoner } from './BoxingStylePrisoner';
+import { PrisonGripHand } from './PrisonGripHand';
 
 interface PrisonWorkshopModalProps {
   onComplete: (result: { stonesBroken: number; perfectStrikes: number }) => void;
@@ -435,25 +436,12 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
 
               {/* Mão direita do jogador fechada no cabo da picareta */}
               {!isDone && (
-                <g style={{ transition: 'all 115ms cubic-bezier(0.22, 1, 0.36, 1)' }}>
-                  <ellipse
-                    cx={pickaxeGrip.x}
-                    cy={pickaxeGrip.y}
-                    rx="14"
-                    ry="12"
-                    fill="#C68863"
-                    stroke="#27272A"
-                    strokeWidth="1.8"
-                    transform={`rotate(-24 ${pickaxeGrip.x} ${pickaxeGrip.y})`}
-                  />
-                  <path
-                    d={`M ${pickaxeGrip.x - 9},${pickaxeGrip.y - 7} L ${pickaxeGrip.x - 5},${pickaxeGrip.y + 8} M ${pickaxeGrip.x - 1},${pickaxeGrip.y - 9} L ${pickaxeGrip.x + 3},${pickaxeGrip.y + 8} M ${pickaxeGrip.x + 7},${pickaxeGrip.y - 7} L ${pickaxeGrip.x + 10},${pickaxeGrip.y + 6}`}
-                    stroke="#00000044"
-                    strokeWidth="1.7"
-                    strokeLinecap="round"
-                    fill="none"
-                  />
-                </g>
+                <PrisonGripHand
+                  x={pickaxeGrip.x}
+                  y={pickaxeGrip.y}
+                  rotation={-24}
+                  skin="#C68863"
+                />
               )}
 
               {/* Golpes restantes da pedra, no canto da cena */}

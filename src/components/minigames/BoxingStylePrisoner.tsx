@@ -211,30 +211,48 @@ export const BoxingStylePrisoner: React.FC<BoxingStylePrisonerProps> = ({
         {pose === 'tray' ? (
           <g>
             <path
-              d={`M${wx - 11},${wy + 2} Q${wx},${wy - 6} ${wx + 12},${wy + 1} Q${wx + 10},${wy + 10} ${wx - 2},${wy + 11} Q${wx - 12},${wy + 10} ${wx - 11},${wy + 2}Z`}
+              d={`M${wx - 11},${wy + 2} Q${wx - 13},${wy - 5} ${wx - 7},${wy - 7} L${wx - 1},${wy - 5} Q${wx + 4},${wy - 9} ${wx + 10},${wy - 3} L${wx + 13},${wy + 2} Q${wx + 12},${wy + 10} ${wx + 3},${wy + 12} L${wx - 4},${wy + 11} Q${wx - 12},${wy + 9} ${wx - 11},${wy + 2}Z`}
               fill={`url(#skinGrad${uid})`}
             />
             <path
-              d={`M${wx - 7},${wy + 7} Q${wx},${wy + 3} ${wx + 8},${wy + 6} M${wx - 3},${wy + 10} L${wx - 2},${wy + 4} M${wx + 4},${wy + 10} L${wx + 4},${wy + 4}`}
+              d={`M${wx - 8},${wy - 4} Q${wx - 12},${wy - 7} ${wx - 15},${wy - 11} Q${wx - 18},${wy - 15} ${wx - 14},${wy - 17} Q${wx - 11},${wy - 18} ${wx - 8},${wy - 12} L${wx - 3},${wy - 6} M${wx - 8},${wy + 4} Q${wx - 2},${wy + 1} ${wx + 4},${wy + 4} M${wx - 5},${wy + 9} L${wx - 4},${wy + 5} M${wx},${wy + 10} L${wx + 1},${wy + 5} M${wx + 5},${wy + 9} L${wx + 6},${wy + 4}`}
               fill="none"
               stroke={skinDeep}
-              strokeOpacity="0.36"
-              strokeWidth="1.4"
+              strokeOpacity="0.48"
+              strokeWidth="1.35"
+              strokeLinecap="round"
+            />
+            <path
+              d={`M${wx - 7},${wy - 1} Q${wx - 2},${wy - 3} ${wx + 2},${wy - 1}`}
+              fill="none"
+              stroke="#FFF4E1"
+              strokeOpacity="0.28"
+              strokeWidth="1.3"
               strokeLinecap="round"
             />
           </g>
         ) : (
           <g>
-            <ellipse cx={wx} cy={wy + 3} rx="11" ry="10" fill={`url(#skinGrad${uid})`} />
             <path
-              d={`M${wx - 8},${wy} Q${wx},${wy + 4} ${wx + 8},${wy} M${wx - 4},${wy - 4} L${wx - 3},${wy + 3} M${wx + 3},${wy - 4} L${wx + 3},${wy + 3}`}
+              d={`M${wx - 9},${wy - 4} Q${wx - 9},${wy - 11} ${wx - 4},${wy - 11} Q${wx},${wy - 14} ${wx + 4},${wy - 10} Q${wx + 11},${wy - 9} ${wx + 11},${wy - 2} L${wx + 8},${wy + 8} Q${wx + 2},${wy + 14} ${wx - 6},${wy + 9} Q${wx - 13},${wy + 5} ${wx - 9},${wy - 4}Z`}
+              fill={`url(#skinGrad${uid})`}
+            />
+            <path
+              d={`M${wx - 8},${wy - 5} Q${wx - 2},${wy - 1} ${wx + 7},${wy - 4} M${wx - 7},${wy - 1} Q${wx},${wy + 3} ${wx + 7},${wy} M${wx - 5},${wy + 3} Q${wx},${wy + 7} ${wx + 5},${wy + 4} M${wx + 4},${wy - 9} Q${wx + 3},${wy - 4} ${wx + 6},${wy - 1}`}
               fill="none"
               stroke={skinDeep}
-              strokeOpacity="0.36"
-              strokeWidth="1.4"
+              strokeOpacity="0.46"
+              strokeWidth="1.3"
               strokeLinecap="round"
             />
-            <ellipse cx={wx - side * 8} cy={wy + 6} rx="4.6" ry="6" fill={skinMid} />
+            <path
+              d={`M${wx - side * 8},${wy + 5} Q${wx - side * 13},${wy + 1} ${wx - side * 11},${wy - 3} Q${wx - side * 8},${wy - 6} ${wx - side * 5},${wy - 2} L${wx - side * 3},${wy + 3}`}
+              fill={`url(#skinGrad${uid})`}
+              stroke={skinDeep}
+              strokeOpacity="0.28"
+              strokeWidth="1"
+              strokeLinejoin="round"
+            />
           </g>
         )}
       </g>
