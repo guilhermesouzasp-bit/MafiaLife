@@ -434,12 +434,7 @@ test('getRelationshipWealth returns realistic 0-100 scores and Atividades emit v
 
   const adult = makeSandboxBase('herdeiro', 25);
   adult.character.attributes.felicidade = 60;
-  const socialRes = performActivity(adult, { type: 'practice_prestige' }, fixedRng);
-  assert.equal(socialRes.success, true);
-  assert.ok(!/frequentou os círculos sociais e elevou/i.test(socialRes.message));
-  assert.ok(socialRes.message.length > 35);
-
-  const musicRes = performActivity(socialRes.nextState, { type: 'dev_music' }, fixedRng);
+  const musicRes = performActivity(adult, { type: 'dev_music' }, fixedRng);
   assert.equal(musicRes.success, true);
   assert.ok(!/Momento musical concluído com a mente mais leve/i.test(musicRes.message));
   assert.ok(musicRes.message.length > 35);

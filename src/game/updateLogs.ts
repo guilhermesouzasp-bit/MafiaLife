@@ -679,4 +679,44 @@ export const UPDATE_LOGS: UpdateLogEntry[] = [
       },
     ],
   },
+  {
+    date: '1 de janeiro de 2027',
+    version: 'v0.3',
+    title: 'Manual completo, biblioteca, presídio e fichas',
+    categories: [
+      {
+        name: 'Manual e Eventos',
+        items: [
+          'Manual auditado linha a linha: descrição abaixo do título removida e informações que não existem mais fora do manual, incluindo Vida Civil.',
+          'Todos os eventos ativos aparecem no manual, incluindo os arcos narrativos com todas as etapas e ramificações; eventos que não existem mais não aparecem.',
+          'Títulos das descrições do manual podem passar de uma linha.',
+        ],
+      },
+      {
+        name: 'Notificações e Social',
+        items: [
+          'Valor bruto de ganho não é mais informado na notificação nem na linha do tempo, incluindo registros antigos; ficam o ganho líquido e o tributo.',
+          'A última frase do personagem em Procurar Romance e Fazer Amizade não entra mais na notificação.',
+          'Círculos Sociais removidos do jogo.',
+        ],
+      },
+      {
+        name: 'Biblioteca e Presídio',
+        items: [
+          'Título de cada livro inteiro dentro da capa, com fonte menor quando necessário e podendo passar de uma linha.',
+          'O menor livro da biblioteca tem 50 páginas; cada virada de folha avança várias páginas.',
+          'Preso, em Lazer e Mente, a opção Ir à Palestra de assistência aumenta conduta, felicidade e inteligência.',
+          'Ler livro preso também aumenta a conduta.',
+        ],
+      },
+      {
+        name: 'Execução e Fichas',
+        items: [
+          'Corrigido o bug das opções gratuitas de execução inativas com saldo negativo: método gratuito fica sempre disponível.',
+          'Título de toda ficha completa em uma linha só, sem abreviar.',
+          'Autoridade aparece somente pelo nome, com o cargo em Cargo Público: Eurico Nogueira, Desembargador.',
+        ],
+      },
+    ],
+  },
 ];

@@ -1,6 +1,7 @@
 import { AvatarConfig, GameEvent, GameState } from './types';
 import { DEFAULT_AVATAR, FIRST_NAMES, LAST_NAMES, MAFIA_RANKS, MALE_NAMES } from './constants';
 import { formatRelativeName, formatRoleForGender } from './grammar';
+import { STORY_ARCS } from './storyArcs';
 
 const HIT_SKIN_TONES = ['#F0C9A9', '#DFB089', '#C88E63', '#A66E45', '#E8BD99'];
 const HIT_HAIR_COLORS = ['#1C1917', '#3B281B', '#5C4033', '#27272A', '#6B7280'];
@@ -3272,7 +3273,7 @@ export function pickNextYearlyEvent(state: GameState, rng: () => number = Math.r
 
 export interface DecisionEventCatalogEntry {
   templateKey: string;
-  source: 'static' | 'procedural';
+  source: 'static' | 'procedural' | 'arc';
   stageLabel: string;
   event: GameEvent;
 }
@@ -3303,7 +3304,7 @@ export function getAllDecisionEventsCatalog(baseState: GameState): DecisionEvent
   const entries: DecisionEventCatalogEntry[] = [];
   const seen = new Set<string>();
 
-  const pushUnique = (ev: GameEvent, source: 'static' | 'procedural', fallbackStage: string) => {
+  const pushUnique = (ev: GameEvent, source: 'static' | 'procedural' | 'arc', fallbackStage: string) => {
     const key = getEventTemplateKey(ev.id);
     if (seen.has(key)) return;
     seen.add(key);
@@ -3501,6 +3502,37 @@ export function getAllDecisionEventsCatalog(baseState: GameState): DecisionEvent
     const procEvents = buildProceduralEvents(sample, fixedRng);
     for (const ev of procEvents) {
       pushUnique(ev, 'procedural', sc.label);
+    }
+  }
+
+  // Arcos narrativos ativos: todas as etapas e ramificações aparecem no
+  // manual, junto dos demais eventos.
+  const arcSample = clone(baseState);
+  arcSample.character.age = Math.max(30, arcSample.character.age);
+  arcSample.police.imprisoned = false;
+  arcSample.membership = {
+    orgId: firstOrgId,
+    rank: 'Caporegime',
+    alias: 'Il Capo',
+    missionsCompleted: 20,
+    yearsInOrg: 10,
+    monthsInOrg: 120,
+    notoriety: 70,
+    totalMafiaProfit: 120000,
+  };
+  for (const arc of STORY_ARCS) {
+    let branches = ['inicio'];
+    for (const stage of [1, 2, 3] as const) {
+      const nextBranches = new Set<string>();
+      for (const branch of branches) {
+        const ev = arc.buildStage(arcSample, stage, branch);
+        pushUnique(ev, 'arc', `Arco · ${arc.title} · Etapa ${stage} de 3`);
+        for (const choice of ev.choices) {
+          const next = choice.effects?.arcBranch || choice.failEffects?.arcBranch;
+          if (next) nextBranches.add(next);
+        }
+      }
+      branches = nextBranches.size > 0 ? Array.from(nextBranches) : branches;
     }
   }
 

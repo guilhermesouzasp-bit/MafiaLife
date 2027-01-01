@@ -40,13 +40,28 @@ export function stripCharacterAgeFromText(text: string): string {
 }
 
 /**
+ * Remove valor bruto de ganho de textos exibidos, incluindo registros
+ * antigos do save: só o ganho líquido e o tributo aparecem.
+ */
+export function stripGrossGainFromText(text: string): string {
+  if (!text) return text;
+  return text
+    .replace(/\s*\(ganho bruto:\s*[+-]?\$[\d.]+(?:\s+brutos?)?\)/gi, '')
+    .replace(/\s*\(\s*[+-]\$[\d.]+\s+brutos?\s*\)/gi, '')
+    .replace(/\s*[+-]\$[\d.]+\s+brutos?\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([.,;!?])/g, '$1')
+    .trim();
+}
+
+/**
  * Remove perdas numéricas de atributos (ex.: "-18 Reputação", "(-14 Saúde)")
  * e avisos desnecessários de reputação máxima com a Família de descrições
  * exibidas na Linha do Tempo, preservando dinheiro e suspeita.
  */
 export function stripAttributeLossesFromTimeline(text: string): string {
   if (!text) return text;
-  let out = stripCharacterAgeFromText(text).replace(ATTR_LOSS_PAREN_RE, (match) => {
+  let out = stripGrossGainFromText(stripCharacterAgeFromText(text)).replace(ATTR_LOSS_PAREN_RE, (match) => {
     const inner = match.slice(1, -1);
     const parts = inner
       .split(/\s*(?:,|·|;)\s*/)
@@ -108,7 +123,7 @@ export function parseTimelineValues(description: string): {
 } {
   if (!description) return { text: description, values: [] };
   const values: TimelineValuePart[] = [];
-  const text = description
+  const text = stripGrossGainFromText(description)
     .replace(TIMELINE_VALUE_RE, (_match, tributeParen, tributePlain, moneyParen, moneyPlain, reputation) => {
       if (tributeParen || tributePlain) {
         values.push({ kind: 'tribute', text: `30% Tributo: ${tributeParen || tributePlain}` });

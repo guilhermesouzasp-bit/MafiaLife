@@ -20,7 +20,7 @@ export function createInitialPoliticalContacts(): PoliticalContact[] {
     {
       id: 'delegado',
       roleTitle: 'Delegado Seccional',
-      name: 'Doutor Armando Couto',
+      name: 'Armando Couto',
       age: 48,
       gender: 'M',
       personality: 'Pragmático',
@@ -53,8 +53,8 @@ export function createInitialPoliticalContacts(): PoliticalContact[] {
     },
     {
       id: 'juiz',
-      roleTitle: 'Juiz da Vara Criminal',
-      name: 'Desembargador Eurico Nogueira',
+      roleTitle: 'Desembargador',
+      name: 'Eurico Nogueira',
       age: 57,
       gender: 'M',
       personality: 'Calculista',
@@ -88,7 +88,7 @@ export function createInitialPoliticalContacts(): PoliticalContact[] {
     {
       id: 'politico',
       roleTitle: 'Deputado Estadual',
-      name: 'Deputado Gastão Pinheiro',
+      name: 'Gastão Pinheiro',
       age: 51,
       gender: 'M',
       personality: 'Ambicioso',
@@ -131,6 +131,8 @@ export function getPoliticalContacts(state: GameState): PoliticalContact[] {
       return {
         ...base,
         ...saved,
+        name: base.name,
+        roleTitle: base.roleTitle,
         avatar: saved.avatar ?? base.avatar,
         age: saved.age ?? base.age,
         gender: saved.gender ?? base.gender,

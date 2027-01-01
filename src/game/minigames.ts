@@ -15,7 +15,8 @@ export interface BookCatalogItem {
 }
 
 /**
- * 1 clique = 1 página lida (readingClicks === pages) para leitura fluida no livro aberto 2D.
+ * O menor livro tem 50 páginas. Cada virada de folha avança várias páginas
+ * (readingClicks é o número de viradas), para a leitura continuar fluida.
  */
 export const BOOKS_CATALOG: BookCatalogItem[] = [
   {
@@ -23,7 +24,7 @@ export const BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'principe',
     title: 'O Príncipe das Sombras',
     author: 'Niccolò Ferraro',
-    pages: 12,
+    pages: 50,
     readingClicks: 12,
     category: 'Estratégia Política',
     intelGain: 2,
@@ -35,7 +36,7 @@ export const BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'arte_guerra',
     title: 'A Arte do Cerco Urbano',
     author: 'Mestre Sun-Tzu',
-    pages: 16,
+    pages: 62,
     readingClicks: 16,
     category: 'Tática & Poder',
     intelGain: 3,
@@ -47,7 +48,7 @@ export const BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'capital_sombra',
     title: 'O Capital Oculto',
     author: 'Doutor Henrique Vasconcelos',
-    pages: 20,
+    pages: 74,
     readingClicks: 20,
     category: 'Finanças & Império',
     intelGain: 3,
@@ -59,18 +60,18 @@ export const BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'codigo_honra',
     title: 'O Código do Silêncio',
     author: 'Don Salvatore Conti',
-    pages: 24,
+    pages: 86,
     readingClicks: 24,
     category: 'Código da Máfia',
     intelGain: 4,
     accentColor: '#1E3A8A',
     spineColor: '#172554',
   },
-  { id: 'contabilidade_das_ruas', coverKey: 'capital_sombra', title: 'A Contabilidade das Ruas', author: 'Elias Prado', pages: 14, readingClicks: 14, category: 'Finanças & Império', intelGain: 3, accentColor: '#0F766E', spineColor: '#134E4A' },
-  { id: 'manual_do_negociador', coverKey: 'principe', title: 'Manual do Negociador', author: 'Clara Vasques', pages: 16, readingClicks: 16, category: 'Estratégia Política', intelGain: 3, accentColor: '#7C2D12', spineColor: '#431407' },
-  { id: 'mapas_de_new_nort', coverKey: 'arte_guerra', title: 'Mapas Secretos de New Nort', author: 'Tomás Ribeiro', pages: 18, readingClicks: 18, category: 'Tática & Poder', intelGain: 3, accentColor: '#365314', spineColor: '#1A2E05' },
-  { id: 'lei_e_bastidores', coverKey: 'codigo_honra', title: 'A Lei e os Bastidores', author: 'Helena Vasconcellos', pages: 20, readingClicks: 20, category: 'Código da Máfia', intelGain: 4, accentColor: '#581C87', spineColor: '#3B0764' },
-  { id: 'cronicas_do_seculo', coverKey: 'principe', title: 'Crônicas do Século Vinte', author: 'Augusto Ferraz', pages: 22, readingClicks: 22, category: 'História & Poder', intelGain: 4, accentColor: '#831843', spineColor: '#500724' },
+  { id: 'contabilidade_das_ruas', coverKey: 'capital_sombra', title: 'A Contabilidade das Ruas', author: 'Elias Prado', pages: 56, readingClicks: 14, category: 'Finanças & Império', intelGain: 3, accentColor: '#0F766E', spineColor: '#134E4A' },
+  { id: 'manual_do_negociador', coverKey: 'principe', title: 'Manual do Negociador', author: 'Clara Vasques', pages: 62, readingClicks: 16, category: 'Estratégia Política', intelGain: 3, accentColor: '#7C2D12', spineColor: '#431407' },
+  { id: 'mapas_de_new_nort', coverKey: 'arte_guerra', title: 'Mapas Secretos de New Nort', author: 'Tomás Ribeiro', pages: 68, readingClicks: 18, category: 'Tática & Poder', intelGain: 3, accentColor: '#365314', spineColor: '#1A2E05' },
+  { id: 'lei_e_bastidores', coverKey: 'codigo_honra', title: 'A Lei e os Bastidores', author: 'Helena Vasconcellos', pages: 74, readingClicks: 20, category: 'Código da Máfia', intelGain: 4, accentColor: '#581C87', spineColor: '#3B0764' },
+  { id: 'cronicas_do_seculo', coverKey: 'principe', title: 'Crônicas do Século Vinte', author: 'Augusto Ferraz', pages: 80, readingClicks: 22, category: 'História & Poder', intelGain: 4, accentColor: '#831843', spineColor: '#500724' },
 ];
 
 export const CHILD_BOOKS_CATALOG: BookCatalogItem[] = [
@@ -79,7 +80,7 @@ export const CHILD_BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'principe',
     title: 'O Pequeno Aventureiro',
     author: 'Monteiro Lobato Júnior',
-    pages: 8,
+    pages: 50,
     readingClicks: 8,
     category: 'Livro Infantil',
     intelGain: 2,
@@ -91,7 +92,7 @@ export const CHILD_BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'arte_guerra',
     title: 'Fábulas da Floresta Encantada',
     author: 'Tia Helena',
-    pages: 10,
+    pages: 56,
     readingClicks: 10,
     category: 'Livro Infantil',
     intelGain: 2,
@@ -103,7 +104,7 @@ export const CHILD_BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'capital_sombra',
     title: 'O Mistério da Casa na Árvore',
     author: 'Carlos Drummond Neto',
-    pages: 12,
+    pages: 62,
     readingClicks: 12,
     category: 'Livro Infantil',
     intelGain: 3,
@@ -115,7 +116,7 @@ export const CHILD_BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'codigo_honra',
     title: 'Contos do Menino Esperto',
     author: 'Clarice Prado',
-    pages: 14,
+    pages: 68,
     readingClicks: 14,
     category: 'Livro Infantil',
     intelGain: 3,
@@ -181,13 +182,14 @@ export function getBookById(bookId: string): BookCatalogItem | undefined {
 }
 
 /**
- * Maps clicks read (0..book.pages) to the currently displayed page (1..book.pages),
- * advancing strictly 1 page per click.
+ * Mapeia viradas de folha (0..book.readingClicks) para a página exibida
+ * (1..book.pages): cada virada avança várias páginas do livro.
  */
-export function getBookDisplayedPage(book: BookCatalogItem, pagesRead: number): number {
-  const clamped = Math.max(0, Math.min(book.pages, Math.round(pagesRead)));
-  if (clamped >= book.pages) return book.pages;
-  return clamped + 1;
+export function getBookDisplayedPage(book: BookCatalogItem, turnsRead: number): number {
+  const turns = Math.max(1, book.readingClicks);
+  const clamped = Math.max(0, Math.min(turns, Math.round(turnsRead)));
+  if (clamped >= turns) return book.pages;
+  return Math.min(book.pages, 1 + Math.floor((clamped / turns) * (book.pages - 1)));
 }
 
 export function calculateBookIntelGain(book: BookCatalogItem): number {

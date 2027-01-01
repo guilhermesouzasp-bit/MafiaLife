@@ -2210,23 +2210,7 @@ export function getRelationshipWealth(person: Pick<RelationshipPerson, 'id' | 'w
   return clamp(base + jitter, 5, 100);
 }
 
-const SOCIAL_SCENES_ADULT = [
-  'Você foi a um bar no centro tomar uma cerveja gelada com os amigos e rir das histórias antigas.',
-  'Você passou a noite em um salão de sinuca disputando partidas apertadas entre drinks e piadas.',
-  'Você se juntou a uma roda de conversa em um boteco da esquina e acabou fazendo ótimas conexões.',
-  'Você subiu até um terraço movimentado ao pôr do sol para brindar com conhecidos ao som de jazz.',
-  'Você passou a noite em uma lanchonete aberta a noite inteira tomando café forte e conversando bastante com a turma.',
-  'Você apareceu em um jantar improvisado na casa de conhecidos e saiu de lá com boas risadas.',
-  'Você entrou em um lounge enfumaçado para ouvir música ao vivo e conversar até tarde.',
-];
 
-const SOCIAL_SCENES_YOUTH = [
-  'Você passou a tarde na praça conversando com a turma e tomando refrigerante na banca.',
-  'Você foi ao fliperama com os colegas do bairro e virou a tarde quebrando recordes.',
-  'Você se reuniu com amigos na lanchonete para dividir batatas fritas e contar novidades da escola.',
-  'Você jogou uma partida animada na quadra da vizinhança e deu boas risadas com a galera.',
-  'Você foi à festa de aniversário de um conhecido e fez o tempo voar em boa companhia.',
-];
 
 const RELAX_SCENES = [
   'Você apagou cedo e dormiu oito horas seguidas sem interrupções.',
@@ -3413,9 +3397,9 @@ export function resolveEventChoice(
         state.membership.totalMafiaProfit = (state.membership.totalMafiaProfit ?? 0) + Math.round(eff.cash);
       }
       if (tribute > 0) {
-        // O ganho mostrado é quanto o jogador lucrou de fato (líquido),
-        // com o bruto e o tributo da Família ao lado para conferir a conta.
-        eventTributeNote = ` Ganho: +${formatCurrency(netCash)} líquidos (ganho bruto: +${formatCurrency(Math.round(eff.cash))} brutos). 30% Tributo: -${formatCurrency(tribute)}.`;
+        // Só o ganho líquido e o tributo aparecem: valor bruto não é
+        // informado na notificação nem na linha do tempo.
+        eventTributeNote = ` Ganho: +${formatCurrency(netCash)} líquidos. 30% Tributo: -${formatCurrency(tribute)}.`;
       } else if (netCash > 0) {
         eventTributeNote = ` Ganho: +${formatCurrency(netCash)} líquidos.`;
       }
@@ -5149,7 +5133,7 @@ export function performActivity(
         perfectReps?: number;
         ratingLabel?: string;
       }
-    | { type: 'practice_prestige' }
+    | { type: 'prison_lecture' }
     | { type: 'medical_checkup'; specialtyId?: MedicalSpecialtyId; doctorId?: string }
     | { type: 'psychologist_visit'; psychologistId?: string }
     | {
@@ -5316,16 +5300,23 @@ export function performActivity(
         const gradeGain = scaleGainByWear(3, usesBefore);
         attr.inteligencia = clamp(attr.inteligencia + gain);
         addSchoolGrade(gradeGain);
+        const conductNote = state.police.imprisoned
+          ? (() => {
+              state.police.prisonGoodBehavior = clamp((state.police.prisonGoodBehavior ?? 20) + 5);
+              state.police.prisonParoleBonus = Math.min(35, (state.police.prisonParoleBonus || 0) + 2);
+              return ` Ler preso melhorou sua conduta para ${prisonConductLabel(state.police.prisonGoodBehavior ?? 20)}.`;
+            })()
+          : '';
         addTimeline(
           state,
           'vida',
           `Leitura: ${book.title}`,
-          `Você concluiu a leitura de "${book.title}" (${book.author}, ${book.pages} páginas).`
+          `Você concluiu a leitura de "${book.title}" (${book.author}, ${book.pages} páginas).${conductNote}`
         );
         clampAllGameStateBounds(state);
         return {
           nextState: state,
-          message: `Você concluiu a leitura de "${book.title}"${wearSuffix}.`,
+          message: `Você concluiu a leitura de "${book.title}"${wearSuffix}.${conductNote}`,
           success: true,
         };
       }
@@ -5416,33 +5407,30 @@ export function performActivity(
         success: true,
       };
     }
-    case 'practice_prestige': {
-      if (alreadyDoneThisMonth('practice_prestige')) {
-        return { nextState: state, message: 'Você já participou de eventos sociais nesta rodada.', success: false };
+    case 'prison_lecture': {
+      if (!state.police.imprisoned) {
+        return { nextState: state, message: 'A palestra de assistência é somente para quem está preso.', success: false };
       }
-      const usesBefore = getActivityMonthlyCount(state, 'practice_prestige');
-      recordActivityUse('practice_prestige');
+      if (state.police.prisonDaysLeft <= 30 && !state.police.isLifeSentence) {
+        return { nextState: state, message: 'Falta apenas 1 rodada para sua soltura; as atividades do presídio estão inativas.', success: false };
+      }
+      if (alreadyDoneThisMonth('prison_lecture')) {
+        return { nextState: state, message: 'Você já foi à palestra de assistência nesta rodada.', success: false };
+      }
+      recordActivityUse('prison_lecture');
       state.monthlyDevActionsUsed = (state.monthlyDevActionsUsed || 0) + 1;
       markMonthlyActivity(state, 'hadLeisureOrSocial');
-      const roll = rng();
-      const rawGain = roll < 0.25 ? 4 : roll < 0.75 ? 6 : 8;
-      const gain = scaleGainByWear(rawGain, usesBefore);
-      attr.felicidade = clamp(attr.felicidade + gain);
+      state.police.prisonGoodBehavior = clamp((state.police.prisonGoodBehavior ?? 20) + 6);
+      state.police.prisonParoleBonus = Math.min(35, (state.police.prisonParoleBonus || 0) + 3);
+      attr.felicidade = clamp(attr.felicidade + 2);
+      attr.inteligencia = clamp(attr.inteligencia + 1);
+      const lectureText =
+        'Você participou da palestra de assistência do presídio, ouviu conselhos sobre a vida depois da pena e saiu com a cabeça mais no lugar.';
+      addTimeline(state, 'vida', 'Palestra de Assistência', lectureText);
       clampAllGameStateBounds(state);
-      const wearSuffix = getWearFeedbackSuffix(usesBefore);
-      const socialPool = state.character.age >= 18 ? SOCIAL_SCENES_ADULT : SOCIAL_SCENES_YOUTH;
-      const socialScene = socialPool[Math.floor(rng() * socialPool.length)];
-      addTimeline(state, 'vida', 'Círculos Sociais', socialScene);
-      if (gain === 0) {
-        return {
-          nextState: state,
-          message: `${socialScene} Sua presença ficou mais discreta nesta rodada.`,
-          success: true,
-        };
-      }
       return {
         nextState: state,
-        message: `${socialScene}${wearSuffix}`,
+        message: `${lectureText} Conduta ${prisonConductLabel(state.police.prisonGoodBehavior ?? 20)}.`,
         success: true,
       };
     }

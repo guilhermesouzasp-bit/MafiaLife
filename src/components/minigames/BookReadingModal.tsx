@@ -101,17 +101,17 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
     };
   }, []);
 
-  const isCompleted = selectedBook ? pagesRead >= selectedBook.pages : false;
+  const isCompleted = selectedBook ? pagesRead >= selectedBook.readingClicks : false;
   const displayedPage = selectedBook ? getBookDisplayedPage(selectedBook, pagesRead) : 1;
   const progressPct = selectedBook
-    ? Math.min(100, Math.round((pagesRead / selectedBook.pages) * 100))
+    ? Math.min(100, Math.round((pagesRead / selectedBook.readingClicks) * 100))
     : 0;
   const intelGain = selectedBook ? calculateBookIntelGain(selectedBook) : 0;
 
   // Dynamic thickness of stacked cream pages shifts naturally from right to left as user reads
-  const leftThickness = selectedBook ? Math.max(3, Math.round(3 + (pagesRead / selectedBook.pages) * 9)) : 3;
+  const leftThickness = selectedBook ? Math.max(3, Math.round(3 + (pagesRead / selectedBook.readingClicks) * 9)) : 3;
   const rightThickness = selectedBook
-    ? Math.max(3, Math.round(12 - (pagesRead / selectedBook.pages) * 9))
+    ? Math.max(3, Math.round(12 - (pagesRead / selectedBook.readingClicks) * 9))
     : 12;
 
   const handleSelectBook = (book: BookCatalogItem) => {
@@ -128,7 +128,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
     playPageFlip();
 
     const currentPage = getBookDisplayedPage(selectedBook, pagesRead);
-    const nextPagesRead = Math.min(selectedBook.pages, pagesRead + 1);
+    const nextPagesRead = Math.min(selectedBook.readingClicks, pagesRead + 1);
     const nextDisplayed = getBookDisplayedPage(selectedBook, nextPagesRead);
 
     // Spawn a real 3D flipping leaf so rapid taps still produce smooth overlapping leaves
@@ -152,7 +152,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
     timersRef.current.push(cleanupTimer);
 
     setPagesRead(nextPagesRead);
-    if (nextPagesRead >= selectedBook.pages) {
+    if (nextPagesRead >= selectedBook.readingClicks) {
       playSuccess();
     }
   };
@@ -203,14 +203,24 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                     <span aria-hidden="true" className="absolute inset-y-0 left-0 w-2 bg-black/45" />
                     <span aria-hidden="true" className="absolute inset-y-2 left-2.5 w-px" style={{ backgroundColor: book.accentColor || '#D4AF37' }} />
                     <span className="relative flex h-full flex-col px-3 py-3 pl-4">
-                      <span className="text-[8px] font-bold uppercase tracking-[0.14em]" style={{ color: book.accentColor || '#D4AF37' }}>
+                      <span className="text-[7px] font-bold uppercase tracking-[0.08em] leading-tight break-words" style={{ color: book.accentColor || '#D4AF37' }}>
                         {book.category}
                       </span>
-                      <span className="mt-2 font-display text-[clamp(0.68rem,3.4vw,0.9rem)] font-bold leading-tight text-[#F7F0DD]">
+                      <span
+                        className="mt-1.5 font-display font-bold leading-[1.12] text-[#F7F0DD] break-words"
+                        style={{
+                          fontSize:
+                            book.title.length > 24
+                              ? 'clamp(0.52rem,2.6vw,0.68rem)'
+                              : book.title.length > 18
+                                ? 'clamp(0.58rem,2.9vw,0.76rem)'
+                                : 'clamp(0.64rem,3.2vw,0.84rem)',
+                        }}
+                      >
                         {book.title}
                       </span>
                       <span aria-hidden="true" className="mt-auto mb-2 h-px w-8" style={{ backgroundColor: book.accentColor || '#D4AF37' }} />
-                      <span className="text-[9px] leading-tight text-[#E8DFC9]">{book.author}</span>
+                      <span className="text-[8px] leading-tight text-[#E8DFC9] break-words">{book.author}</span>
                     </span>
                   </span>
                   <span className="mt-1.5 block space-y-0.5 text-[10px] leading-tight text-[#A6A199]">
@@ -231,7 +241,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
           </div>
         )}
 
-        {/* Leitura em livro 3D modelado com folhas animadas (1 clique = 1 página) */}
+        {/* Leitura em livro 3D modelado com folhas animadas; cada virada avança várias páginas */}
         {selectedBook && !isCompleted && (
           <div className="p-4 space-y-3.5" data-testid="book-reader-stage">
             <div className="space-y-1">

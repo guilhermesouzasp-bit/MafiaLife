@@ -525,7 +525,7 @@ test('min/max boundary checks block fortify at 0% dispute, expand at 100% contro
   for (const act of [
     performActivity(state, { type: 'study_intel' }),
     performActivity(state, { type: 'train_vitality' }),
-    performActivity(state, { type: 'practice_prestige' }),
+    performActivity(state, { type: 'relax_happiness' }),
     performActivity(state, { type: 'medical_checkup' }, () => 0.1),
   ]) {
     assert.equal(act.success, true, act.message);
@@ -943,10 +943,10 @@ test('development, wellness, and leisure use diminishing returns (desgaste) with
   assert.equal(getActivityMonthlyCount(state, 'train_vitality'), 1);
   assert.equal(state.character.attributes.saude, 53);
 
-  const dev3 = performActivity(state, { type: 'practice_prestige' }, () => 0.95);
+  const dev3 = performActivity(state, { type: 'dev_music' }, () => 0.95);
   assert.equal(dev3.success, true);
   state = dev3.nextState;
-  assert.equal(getActivityMonthlyCount(state, 'practice_prestige'), 1);
+  assert.equal(getActivityMonthlyCount(state, 'dev_music'), 1);
 
   // Medical check-up is unlimited per round
   const check1 = performActivity(state, { type: 'medical_checkup', doctorId: DOCTOR_PROFILES[0].id }, () => 0.1);
@@ -1175,18 +1175,18 @@ test('move_vehicle_garage transfers parked vehicles between owned property garag
   assert.equal(blockedMove.success, false);
 });
 
-test('gym bench press and 1-click-per-page 2D book reading mini-games compute rewards accurately and integrate with monthly dev limits', () => {
-  // Pure book catalog & strict 1-click-per-page progression
+test('gym bench press and book reading mini-games compute rewards accurately and integrate with monthly dev limits', () => {
+  // Menor livro com 50 páginas; cada virada avança várias páginas
   assert.equal(BOOKS_CATALOG.length, 9);
   for (const book of BOOKS_CATALOG) {
-    assert.equal(book.readingClicks, book.pages, 'Each click must read exactly 1 page');
+    assert.ok(book.pages >= 50, 'Smallest book must have at least 50 pages');
+    assert.ok(book.readingClicks < book.pages);
   }
   const firstBook = BOOKS_CATALOG[0];
+  assert.equal(firstBook.pages, 50);
   assert.equal(getBookDisplayedPage(firstBook, 0), 1);
-  assert.equal(getBookDisplayedPage(firstBook, 1), 2);
-  assert.equal(getBookDisplayedPage(firstBook, 2), 3);
-  assert.equal(getBookDisplayedPage(firstBook, firstBook.pages - 1), firstBook.pages);
-  assert.equal(getBookDisplayedPage(firstBook, firstBook.pages), firstBook.pages);
+  assert.ok(getBookDisplayedPage(firstBook, 1) > 2);
+  assert.equal(getBookDisplayedPage(firstBook, firstBook.readingClicks), firstBook.pages);
   assert.equal(calculateBookIntelGain(firstBook), firstBook.intelGain);
 
   // Pure bench press timing evaluation & Saúde gain tiers
@@ -1803,7 +1803,7 @@ test('new life starts with $0, investments are strictly era-compatible, and acti
   actState.character.attributes = { saude: 50, felicidade: 50, inteligencia: 50, reputacao: 50, lealdade: 50 };
   const bookMsg = performActivity(actState, { type: 'study_intel', bookId: BOOKS_CATALOG[0].id }, rng).message;
   const gymMsg = performActivity(actState, { type: 'train_vitality', minigameGain: 3, repsCompleted: 8, ratingLabel: 'Ótimo Treino' }, rng).message;
-  const socMsg = performActivity(actState, { type: 'practice_prestige' }, () => 0.95).message;
+  const socMsg = performActivity(actState, { type: 'dev_music' }, () => 0.95).message;
   const chkMsg = performActivity(actState, { type: 'medical_checkup' }, () => 0.5).message;
   const leiMsg = performActivity(actState, { type: 'relax_happiness' }, () => 0.5).message;
 
@@ -5299,39 +5299,6 @@ test('calendar month names, age-12 crimes, 30% flat crime tribute, classmate rel
   const expectedTribute = Math.round(PETTY_CRIME_CONFIGS.contrabando.reward * 0.3);
   assert.equal(crimeDon.nextState.finances.cash, cashBefore + (PETTY_CRIME_CONFIGS.contrabando.reward - expectedTribute));
   assert.equal(crimeDon.nextState.membership?.totalTributePaid, expectedTribute);
-});
-
-test('Círculos Sociais (practice_prestige) grants Felicidade instead of Reputação and respects monthly cap', () => {
-  const rng = deterministicRng(0.5);
-  const state = createNewLife(
-    {
-      firstName: 'Lorenzo',
-      lastName: 'Bellini',
-      birthCity: 'São Paulo',
-      country: 'Brasil',
-      avatar: DEFAULT_AVATAR,
-    },
-    rng
-  );
-  state.character.age = 22;
-  state.character.attributes.felicidade = 50;
-  state.character.attributes.reputacao = 30;
-
-  const res = performActivity(state, { type: 'practice_prestige' }, rng);
-  assert.equal(res.success, true);
-  assert.ok(
-    res.nextState.character.attributes.felicidade > 50,
-    'Círculos Sociais must grant Felicidade'
-  );
-  assert.equal(
-    res.nextState.character.attributes.reputacao,
-    30,
-    'Círculos Sociais must not alter Reputação'
-  );
-
-  // Blocked a second time in the same month
-  const second = performActivity(res.nextState, { type: 'practice_prestige' }, rng);
-  assert.equal(second.success, false);
 });
 
 test('30% tribute applies to non-member petty_crime for a Family and to crime/organizacao event cash rewards', () => {

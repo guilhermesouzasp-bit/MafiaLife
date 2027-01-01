@@ -95,9 +95,9 @@ const ACTIVE_CRIMES_ORDERED = [
 ];
 
 const OBSOLETE_STAGE_PATTERN =
-  /bebê|infância|adolescência|pai mafioso|família civil|estudante|com emprego/i;
+  /bebê|infância|adolescência|pai mafioso|família civil|vida civil|adulto civil|estudante|com emprego/i;
 const OBSOLETE_EVENT_ID_PATTERN =
-  /^(bebe_|inf_|ado_|escola_|universidade_|carreira_|emprego_|faculdade_|aniversario_17|proc_tpl_(bebe_|crianca_|preadol_|adol_|civil_carreira|civil_job_))/i;
+  /^(bebe_|inf_|ado_|escola_|universidade_|carreira_|emprego_|faculdade_|aniversario_17|civil_|proc_tpl_(bebe_|crianca_|preadol_|adol_|civil_))/i;
 
 function formatEffectsSummary(effects?: EventEffects): string {
   if (!effects) return 'Sem alterações numéricas diretas';
@@ -186,6 +186,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
       .filter((entry) => {
         if (OBSOLETE_STAGE_PATTERN.test(entry.stageLabel)) return false;
         if (OBSOLETE_EVENT_ID_PATTERN.test(entry.templateKey)) return false;
+        if (entry.event.requiresNoOrg) return false;
         if (entry.event.maxAge !== undefined && entry.event.maxAge < 18) return false;
         return true;
       })
@@ -248,9 +249,6 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
               >
                 Manual Completo do Jogo
               </h2>
-              <p className="text-[11px] text-[#C5B996] break-words">
-                Versão atual de New Nort · regras, distritos, mini-games, catálogos e {activeDecisionEvents.length} eventos ativos
-              </p>
             </div>
           </div>
 
@@ -308,7 +306,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
             <div className="space-y-4">
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37]">
-                  1. Início Solo e Rodadas
+                  1. Início e Rodadas
                 </h3>
                 <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
                   <li>
@@ -323,8 +321,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   </li>
                   <li>
                     <strong>Cargo inicial único:</strong> Todo personagem começa diretamente como{' '}
-                    <strong>Associado</strong> (Caixa $500), sem seleção de origem
-                    de nascimento e sem patente de Cidadão.
+                    <strong>Associado</strong> (Caixa $500).
                   </li>
                   <li>
                     <strong>Família definida pelo Distrito:</strong> Você não escolhe a família em uma
@@ -338,6 +335,12 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   <li>
                     <strong>Créditos de som:</strong> Sino de boxe: "Boxing Bell.wav" por Benboncan
                     (Freesound), licença Creative Commons Attribution 4.0. Sirene e porta de cela são gravações reais livres. Martelo do juiz: “Judge Hammer Courtroom”, de Moulaythami (Freesound), domínio público.
+                  </li>
+                  <li>
+                    <strong>Valor bruto:</strong> Notificação e linha do tempo informam somente o ganho líquido e o tributo; o valor bruto do ganho não é informado.
+                  </li>
+                  <li>
+                    <strong>Social:</strong> Procurar Romance e Fazer Amizade são as atividades sociais. A última frase do personagem nesses encontros não entra na notificação; aparecem o resultado e relação e confiança.
                   </li>
                   <li>
                     <strong>Diplomacia na Família:</strong> As outras famílias de New Nort ficam na Diplomacia, no menu Família.
@@ -437,8 +440,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                 <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
                   <li>
                     <strong>Pena em rodadas:</strong> Toda sentença e aviso de prisão usa{' '}
-                    <strong>rodadas</strong> (sem referência a meses). As atividades de visita e comando
-                    de dentro da cela foram removidas.
+                    <strong>rodadas</strong>.
                   </li>
                   <li>
                     <strong>Choque de prisão e sirene:</strong> Ser preso aplica{' '}
@@ -447,6 +449,9 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   </li>
                   <li>
                     <strong>Liberdade condicional:</strong> O mínimo começa em <strong>70%</strong> da pena cumprida em qualquer prisão. Com advogado contratado, cada rodada de honorários pagos reduz esse mínimo em 5 pontos, até o piso do advogado: Rafael Mendes 62%, Beatriz Almeida 55%, Tomás Ribeiro 48%, Helena Vasconcellos 42%, Augusto Ferraz 36% e Valentina Moretti, Doutor - PhD, <strong>30%</strong>. A chance aparece como porcentagem base mais <strong>+X% Advogado</strong>. Pedir a condicional abre a cena do juiz concedendo ou negando. A conduta é Ruim, Boa ou Excelente. Crime durante a condicional revoga o benefício, impede nova condicional e exige cumprir 100% da pena restante.
+                  </li>
+                  <li>
+                    <strong>Palestra e leitura no presídio:</strong> Preso, em <strong>Lazer e Mente</strong>, a opção <strong>Ir à Palestra</strong> de assistência aumenta a conduta, a felicidade e a inteligência uma vez por rodada. Ler livro preso também aumenta a conduta.
                   </li>
                   <li>
                     <strong>Advogados e fiança:</strong> Os advogados são personagens com grau de formação e honorários por rodada para
@@ -594,7 +599,8 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   <li>
                     Missões de execução também ficam ativas para <strong>Associado</strong>,
                     além de Soldado e Caporegime; contratos de cúpula continuam restritos
-                    aos cargos maiores.
+                    aos cargos maiores. Método de execução gratuito fica sempre disponível,
+                    mesmo com saldo negativo; método pago exige o valor em caixa e banco.
                   </li>
                   <li>
                     Não existe opção de <strong>abandonar a família</strong>: o objetivo do jogo é
@@ -768,9 +774,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     orgânica e opções para sair ou encerrar a luta sem botão de fechar.
                   </li>
                   <li>
-                    <strong>Biblioteca:</strong> Os livros aparecem como capas em grade, com título e autor na capa e páginas, inteligência e categoria abaixo, sem informação sobreposta. Ao escolher, o livro abre modelado em três dimensões, com páginas que viram e texto simulado em letra à mão.
-                    pilha de folhas dinâmica e animação realista de virar cada folha (1 clique = 1
-                    página) para evoluir Inteligência.
+                    <strong>Biblioteca:</strong> Os livros aparecem como capas em grade, com o título inteiro na capa, em fonte menor quando necessário e podendo passar de uma linha, autor na capa e páginas e inteligência abaixo, sem informação sobreposta. O menor livro tem 50 páginas. Ao escolher, o livro abre modelado em três dimensões, com páginas que viram, cada virada avançando várias páginas, e texto simulado em letra à mão, para evoluir Inteligência. Ler livro preso também aumenta a conduta.
                   </li>
                   <li>
                     <strong>Clube de Xadrez:</strong> Partidas completas em tabuleiro 8×8 contra 3
@@ -868,7 +872,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                 <section className="rounded-xl border border-white/10 bg-[#16161E] p-3.5 space-y-2 md:col-span-2">
                   <h4 className="font-bold text-[#D4AF37]">Advogados</h4>
                   <p className="text-[11px] leading-relaxed">
-                    Os advogados são personagens, cada um com grau de formação e honorários por rodada,
+                    Autoridades aparecem somente pelo nome, com o cargo em Cargo Público na ficha completa, como Eurico Nogueira, Desembargador. Os advogados são personagens, cada um com grau de formação e honorários por rodada,
                     sem idade no painel e sem informação abaixo do nome. Somente um advogado pode
                     estar contratado por vez; outros candidatos só aparecem depois de rescindir o
                     contrato atual, e o mesmo só volta na rodada seguinte.
@@ -912,8 +916,8 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
 
               <div className="text-[11px] text-[#9C978E] font-mono-num">
                 Exibindo <strong className="text-[#D4AF37]">{filteredEvents.length}</strong> de{' '}
-                {activeDecisionEvents.length} eventos ativos da versão atual (eventos antigos de
-                infância, escola, faculdade e carreira foram omitidos).
+                {activeDecisionEvents.length} eventos ativos da versão atual, incluindo os
+                arcos narrativos com todas as etapas. Eventos que não existem mais não aparecem.
               </div>
 
               <div data-testid="manual-events-list" className="space-y-3">
@@ -930,7 +934,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                           <span className="font-mono-num text-[10px] px-1.5 py-0.5 rounded bg-white/8 text-[#9C978E]">
                             #{idx + 1}
                           </span>
-                          <h4 className="font-display text-sm font-bold text-[#F4F1EA] leading-tight">
+                          <h4 className="font-display text-sm font-bold text-[#F4F1EA] leading-tight break-words">
                             {ev.title}
                           </h4>
                         </div>

@@ -55,7 +55,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
                 className="shrink-0 ring-1 ring-[#D4AF37]/40"
               />
               <div className="min-w-0 space-y-0.5">
-                <div className="text-[11px] text-[#D4AF37] font-semibold uppercase tracking-wide inline-flex items-center gap-1.5">
+                <div className="text-[clamp(0.58rem,2.6vw,0.6875rem)] text-[#D4AF37] font-semibold uppercase tracking-wide inline-flex items-center gap-1.5 whitespace-nowrap">
                   {isDoctor ? <Stethoscope className="w-3.5 h-3.5" /> : <Brain className="w-3.5 h-3.5" />}
                   <span>Especialista · {isDoctor ? 'Médico' : 'Psicólogo'}</span>
                 </div>
@@ -172,7 +172,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
                 className="shrink-0 ring-1 ring-[#D4AF37]/40"
               />
               <div className="min-w-0 space-y-0.5">
-                <div className="text-[11px] text-[#D4AF37] font-semibold uppercase tracking-wide leading-snug">
+                <div className="text-[clamp(0.58rem,2.6vw,0.6875rem)] text-[#D4AF37] font-semibold uppercase tracking-wide leading-snug whitespace-nowrap">
                   Ficha Completa · {roleLabel}
                 </div>
                 <h2
@@ -287,7 +287,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
                 className="shrink-0 ring-1 ring-[#D4AF37]/40"
               />
               <div className="min-w-0 space-y-0.5">
-                <div className="text-[11px] text-[#D4AF37] font-semibold inline-flex items-center gap-1.5 uppercase tracking-wide">
+                <div className="text-[clamp(0.58rem,2.6vw,0.6875rem)] text-[#D4AF37] font-semibold inline-flex items-center gap-1.5 uppercase tracking-wide whitespace-nowrap">
                   <Landmark className="w-3.5 h-3.5 shrink-0" />
                   <span>Ficha Completa · Autoridade</span>
                 </div>
@@ -402,7 +402,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
               className="shrink-0 ring-1 ring-[#D4AF37]/40"
             />
             <div className="min-w-0 space-y-0.5">
-              <div className="text-[11px] text-[#D4AF37] font-semibold inline-flex items-center gap-1.5 uppercase tracking-wide">
+              <div className="text-[clamp(0.58rem,2.6vw,0.6875rem)] text-[#D4AF37] font-semibold inline-flex items-center gap-1.5 uppercase tracking-wide whitespace-nowrap">
                 <Crown className="w-3.5 h-3.5 shrink-0" />
                 <span>Ficha Completa · {getOrgRankLabel('Chefe', org.id)}</span>
               </div>

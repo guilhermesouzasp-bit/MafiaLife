@@ -58,7 +58,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ state, onClose }) =>
             <div className="min-w-0 flex-1 space-y-0.5">
               <div
                 data-testid="profile-modal-eyebrow"
-                className="text-[clamp(0.58rem,2.4vw,0.6875rem)] text-[#D4AF37] font-semibold uppercase tracking-wide break-words"
+                className="text-[clamp(0.58rem,2.4vw,0.6875rem)] text-[#D4AF37] font-semibold uppercase tracking-wide whitespace-nowrap"
               >
                 Ficha Completa do Personagem
               </div>

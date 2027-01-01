@@ -1033,7 +1033,7 @@ export function playMeditationBowl(): void {
   playNoiseBurst(0.12, 0.65, 'lowpass', 480, 260, 0.9, 0.022, 'sin');
 }
 
-/** Círculos sociais: brinde de taças de cristal */
+/** Palestra de assistência: brinde de taças de cristal */
 export function playSocialToast(): void {
   if (isSoundMuted()) return;
   // Toque principal de taça de cristal
@@ -1137,8 +1137,8 @@ export function playActivitySound(activityType: string): string | undefined {
     case 'dev_meditate':
       playMeditationBowl();
       return;
-    case 'practice_prestige':
-      playSocialToast();
+    case 'prison_lecture':
+      playMeditationBowl();
       return;
     case 'relax_happiness':
       playLeisureBreeze();

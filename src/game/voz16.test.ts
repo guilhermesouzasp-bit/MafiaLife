@@ -267,7 +267,7 @@ test('décima sexta rodada: comércio em atraso ou quebrado só notifica, sem es
   assert.equal(advanced.nextState.police.paroleOutcome ?? null, null);
 });
 
-test('décima sexta rodada: evento da Família mostra ganho líquido e bruto além do tributo', () => {
+test('evento da Família mostra ganho líquido e tributo, sem valor bruto', () => {
   const state = newState();
   state.membership = {
     orgId: state.organizations[0].id,
@@ -296,17 +296,17 @@ test('décima sexta rodada: evento da Família mostra ganho líquido e bruto al�
     ],
   };
   const resolved = resolveEventChoice(state, 0, () => 0.5);
-  // Lucrou de fato o líquido: bruto menos trinta por cento de tributo.
+  // Lucrou de fato o líquido: ganho menos trinta por cento de tributo.
   assert.equal(resolved.nextState.finances.cash, cashBefore + 7000);
   assert.ok(resolved.outcomeText.includes('+$7.000 líquidos'));
-  assert.ok(resolved.outcomeText.includes('+$10.000 brutos'));
+  assert.ok(!resolved.outcomeText.includes('bruto'));
   assert.ok(resolved.outcomeText.includes('30% Tributo: -$3.000'));
   const entry = resolved.nextState.timeline[0];
   assert.ok(entry.description.includes('+$7.000 líquidos'));
   const parsed = parseTimelineValues(entry.description);
   assert.deepEqual(
     parsed.values.map((value) => value.text),
-    ['+$7.000 líquidos', '+$10.000 brutos', '30% Tributo: -$3.000']
+    ['+$7.000 líquidos', '30% Tributo: -$3.000']
   );
 });
 

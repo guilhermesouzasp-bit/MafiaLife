@@ -177,7 +177,7 @@ function getTimelineCategoryMeta(entry: TimelineEntry): {
       ) {
         return { icon: GraduationCap, dotClass: 'border-blue-400/55 bg-[#111928]', iconClass: 'text-blue-300' };
       }
-      if (hasTimelineKeyword(text, 'lazer|descanso|círculos sociais|circulos sociais|encontros sociais|alegria|felicidade')) {
+      if (hasTimelineKeyword(text, 'lazer|descanso|palestra|encontros sociais|alegria|felicidade')) {
         return { icon: Smile, dotClass: 'border-sky-400/55 bg-[#101D26]', iconClass: 'text-sky-300' };
       }
       return { icon: Calendar, dotClass: 'border-white/20 bg-[#181820]', iconClass: 'text-[#C8C3BA]' };

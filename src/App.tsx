@@ -130,7 +130,7 @@ function renderFeedbackText(text: string): React.ReactNode {
 
 /** Última frase da conversa com relação/confiança, para o card temporário padrão. */
 function buildConversationNoticeText(
-  closingLine: string,
+  closingLine: string | undefined,
   relationDelta: number,
   trustDelta: number,
   prefix?: string
@@ -143,7 +143,9 @@ function buildConversationNoticeText(
     deltas.push(`${trustDelta > 0 ? '+' : ''}${trustDelta} Confiança`);
   }
   const deltaText = deltas.length > 0 ? deltas.join(' · ') : 'Relação e confiança sem mudança';
-  return `${prefix ? `${prefix} ` : ''}“${closingLine}” ${deltaText}`;
+  // Procurar romance e fazer amizade: a última frase do personagem não
+  // entra na notificação; só o resultado e relação/confiança.
+  return `${prefix ? `${prefix} ` : ''}${closingLine ? `“${closingLine}” ` : ''}${deltaText}`;
 }
 
 const PRISON_LOCKED_TABS: ReadonlySet<NavTab> = new Set([
@@ -1053,8 +1055,8 @@ export default function App() {
                   const conversation =
                     'conversation' in act ? act.conversation : undefined;
                   if (conversation && res.success) {
-                    // Fim de conversa: última frase + relação/confiança no
-                    // card temporário padrão (com barrinha), não na ficha.
+                    // Fim de conversa de romance/amizade: sem a última frase
+                    // na notificação, só resultado e relação/confiança.
                     const prefix =
                       act.type === 'date_new' && actor
                         ? `Você começou a namorar ${actor.name}.`
@@ -1064,7 +1066,7 @@ export default function App() {
                     notifyForResult(
                       res.nextState,
                       buildConversationNoticeText(
-                        conversation.closingLine,
+                        undefined,
                         res.feedback?.relationDelta ?? conversation.relationDelta,
                         res.feedback?.trustDelta ?? conversation.trustDelta,
                         prefix

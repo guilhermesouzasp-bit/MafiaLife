@@ -135,7 +135,7 @@ interface AtividadesTabProps {
           perfectReps?: number;
           ratingLabel?: string;
         }
-      | { type: 'practice_prestige' }
+      | { type: 'prison_lecture' }
       | { type: 'relax_happiness' }
       | { type: 'dev_hobby' }
       | { type: 'dev_music' }
@@ -616,7 +616,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                       </span>
                       <div className="h-px flex-1 bg-white/10" />
                       <span className="font-mono-num text-[11px] text-[#9C978E] shrink-0">
-                        {'3'}
+                        {'2'}
                       </span>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -646,18 +646,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                         </span>
                       </button>
 
-                      <button
-                        type="button"
-                        data-testid="practice-prestige-btn"
-                        disabled={isDoneThisMonth('practice_prestige')}
-                        onClick={() => onAction({ type: 'practice_prestige' })}
-                        className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                      >
-                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
-                          <Users className="w-4 h-4 text-sky-400 shrink-0" />
-                          <span>Círculos Sociais</span>
-                        </span>
-                      </button>
                     </div>
                   </section>
                 )}
@@ -667,11 +655,11 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                   <div className="flex items-center gap-2.5 pt-0.5">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shrink-0">
                       <BookOpen className="w-3.5 h-3.5 text-[#D4AF37]" />
-                      <span>Lazer &amp; Mente</span>
+                      <span>Lazer e Mente</span>
                     </span>
                     <div className="h-px flex-1 bg-white/10" />
                     <span className="font-mono-num text-[11px] text-[#9C978E] shrink-0">
-                      {police.imprisoned ? '4' : '5'}
+                      {'5'}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -741,6 +729,21 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                         <span>Dormir</span>
                       </span>
                     </button>
+
+                    {police.imprisoned && (
+                      <button
+                        type="button"
+                        data-testid="prison-lecture-btn"
+                        disabled={isDoneThisMonth('prison_lecture') || (police.prisonDaysLeft <= 30 && !police.isLifeSentence)}
+                        onClick={() => onAction({ type: 'prison_lecture' })}
+                        className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      >
+                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
+                          <Users className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span>Ir à Palestra</span>
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </section>
 
