@@ -33,8 +33,8 @@ function caseFixture(overrides: Partial<LegalCase>): LegalCase {
   };
 }
 
-test('mega debug: versão exibida sobe para v0.3', () => {
-  assert.equal(GAME_VERSION, '0.3');
+test('mega debug: versão exibida sobe para v0.4', () => {
+  assert.equal(GAME_VERSION, '0.4');
 });
 
 test('mega debug: territórios são os cinco distritos de New Nort, sem nomes antigos', () => {

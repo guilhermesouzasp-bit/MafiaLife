@@ -30,7 +30,7 @@ import {
 } from './types';
 
 /** Versão atual do jogo (fonte única para exibição na interface) */
-export const GAME_VERSION = '0.3';
+export const GAME_VERSION = '0.4';
 export const GAME_VERSION_LABEL = `v${GAME_VERSION}`;
 
 export const SAVE_STORAGE_KEY = 'mafia_life_imperio_save_v1';
