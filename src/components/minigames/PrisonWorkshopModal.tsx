@@ -7,7 +7,7 @@ import {
   summarizePrisonWorkshop,
 } from '../../game/minigames';
 import { playCashGain, playUiClick } from '../../game/sound';
-import { BoxingStylePrisoner } from './BoxingStylePrisoner';
+import { BoxingStylePrisoner, PRISONER_PROFILES } from './BoxingStylePrisoner';
 import { PrisonGripHand } from './PrisonGripHand';
 
 interface PrisonWorkshopModalProps {
@@ -228,9 +228,9 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
               <rect x="0" y="0" width="360" height="240" fill="url(#workshopLight)" />
 
               {/* Presos trabalhando ao fundo, no padrão dos personagens do boxe */}
-              <BoxingStylePrisoner x={50} y={94} scale={0.66} skin="#B57D52" hair="#27272A" shirt="#3A3A42" pose="work" opacity={0.68} />
+              <BoxingStylePrisoner x={50} y={94} scale={0.66} avatar={PRISONER_PROFILES[0].avatar} shirt="#3A3A42" pose="work" opacity={0.68} />
               <polygon points="76,158 88,142 108,148 112,158" fill="#575550" stroke="#302F2C" strokeWidth="1.4" />
-              <BoxingStylePrisoner x={320} y={94} scale={0.66} skin="#8D5524" hair="#18181B" shirt="#33333B" pose="back" opacity={0.68} />
+              <BoxingStylePrisoner x={320} y={94} scale={0.66} avatar={PRISONER_PROFILES[1].avatar} shirt="#33333B" pose="back" opacity={0.68} />
               <polygon points="262,158 276,144 294,150 296,158" fill="#575550" stroke="#302F2C" strokeWidth="1.4" />
 
               {/* Bancada de trabalho em perspectiva, na frente do jogador */}
