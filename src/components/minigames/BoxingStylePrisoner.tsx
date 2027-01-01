@@ -1,17 +1,61 @@
 import React, { useId } from 'react';
+import type { AvatarConfig } from '../../game/types';
+import { generateNpcAvatar } from '../../game/constants';
+import { Stylized3DHeadContent } from '../AvatarPortrait';
 
 interface BoxingStylePrisonerProps {
   x: number;
   y: number;
   scale?: number;
-  skin: string;
-  hair: string;
+  avatar: AvatarConfig;
   shirt: string;
   sleeve?: string;
   pose?: 'tray' | 'work' | 'back';
   opacity?: number;
-  smiling?: boolean;
+  happiness?: number;
 }
+
+export interface PrisonerProfile {
+  name: string;
+  avatar: AvatarConfig;
+  shirt: string;
+  sleeve: string;
+}
+
+function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+}
+
+export const PRISONER_PROFILES: PrisonerProfile[] = [
+  {
+    name: 'Detento da Ala A',
+    avatar: generateNpcAvatar('M', seededRandom(431)),
+    shirt: '#3F3F46',
+    sleeve: '#52525B',
+  },
+  {
+    name: 'Detento da Ala B',
+    avatar: generateNpcAvatar('M', seededRandom(863)),
+    shirt: '#374151',
+    sleeve: '#4B5563',
+  },
+  {
+    name: 'Detento da Ala C',
+    avatar: generateNpcAvatar('M', seededRandom(1297)),
+    shirt: '#44403C',
+    sleeve: '#57534E',
+  },
+  {
+    name: 'Detento do Pátio',
+    avatar: generateNpcAvatar('M', seededRandom(1733)),
+    shirt: '#334155',
+    sleeve: '#475569',
+  },
+];
 
 function shadeHex(hex: string, amount: number): string {
   const raw = hex.replace('#', '');
@@ -64,35 +108,35 @@ function muscleSegmentPath(
  * (BoxingMinigameModal): métricas de tronco largo com trapézios inclinados,
  * deltoides em gota fundidos ao ombro, braços em segmentos musculares
  * orgânicos com bíceps, dobra de cotovelo e antebraço afilado, pescoço
- * grosso com tendões, mandíbula marcada, orelhas com relevo e rosto com
- * sombreamento cilíndrico, sem contornos duros. Este é o padrão de
- * aparência dos personagens daqui para frente.
+ * grosso com tendões e sombras de clavícula. A cabeça frontal usa o mesmo
+ * renderizador facial do retrato de personalização.
  */
 export const BoxingStylePrisoner: React.FC<BoxingStylePrisonerProps> = ({
   x,
   y,
   scale = 1,
-  skin,
-  hair,
+  avatar,
   shirt,
   sleeve,
   pose = 'tray',
   opacity = 1,
-  smiling = false,
+  happiness = 55,
 }) => {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const headId = `prisoner-head-${uid}`;
+  const skin = avatar.skinTone;
+  const hair = avatar.hairColor;
   const arm = sleeve ?? shirt;
   const back = pose === 'back';
 
   const skinLight = shadeHex(skin, 28);
-  const skinMid = shadeHex(skin, -9);
   const skinShadow = shadeHex(skin, -36);
   const skinDeep = shadeHex(skin, -58);
+  const hairLight = shadeHex(hair, 34);
   const shirtLight = shadeHex(shirt, 30);
   const shirtDark = shadeHex(shirt, -34);
   const armLight = shadeHex(arm, 26);
   const armDark = shadeHex(arm, -30);
-  const hairLight = shadeHex(hair, 34);
 
   // Articulações por pose: ombro, cotovelo e punho, como a guarda do boxe.
   const joints =
@@ -275,12 +319,6 @@ export const BoxingStylePrisoner: React.FC<BoxingStylePrisonerProps> = ({
           <stop offset="0.58" stopColor={skinLight} />
           <stop offset="1" stopColor={skinShadow} />
         </linearGradient>
-        <radialGradient id={`faceGrad${uid}`} cx="0.42" cy="0.34" r="0.85">
-          <stop offset="0" stopColor={skinLight} />
-          <stop offset="0.55" stopColor={skin} />
-          <stop offset="0.85" stopColor={skinMid} />
-          <stop offset="1" stopColor={skinShadow} />
-        </radialGradient>
         <linearGradient id={`shirtGrad${uid}`} x1="0" y1="0" x2="1" y2="0.2">
           <stop offset="0" stopColor={shirtDark} />
           <stop offset="0.3" stopColor={shirt} />
@@ -299,11 +337,6 @@ export const BoxingStylePrisoner: React.FC<BoxingStylePrisonerProps> = ({
           <stop offset="0.58" stopColor={arm} />
           <stop offset="1" stopColor={armDark} />
         </radialGradient>
-        <linearGradient id={`hairGrad${uid}`} x1="0" y1="0" x2="0.7" y2="1">
-          <stop offset="0" stopColor={hairLight} />
-          <stop offset="0.5" stopColor={hair} />
-          <stop offset="1" stopColor={shadeHex(hair, -16)} />
-        </linearGradient>
         <clipPath id={`torsoClip${uid}`}>
           <path d={torsoPath} />
         </clipPath>
@@ -409,126 +442,31 @@ export const BoxingStylePrisoner: React.FC<BoxingStylePrisonerProps> = ({
       <ellipse cx="0" cy="-33" rx="15" ry="5.5" fill={skinDeep} opacity="0.34" />
       <path d="M-16,-14 Q0,-7 16,-14 L18,-8 Q0,-1 -18,-8Z" fill="#000" opacity="0.16" />
 
-      {/* Orelhas com relevo interno */}
-      <g>
-        <ellipse cx="-28" cy="-56" rx="5.4" ry="9.5" fill={`url(#skinGrad${uid})`} transform="rotate(-7 -27 -56)" />
-        <ellipse cx="28" cy="-56" rx="5.4" ry="9.5" fill={`url(#skinGrad${uid})`} transform="rotate(7 27 -56)" />
-        <path
-          d="M-28,-62 Q-24,-56 -27,-50 M28,-62 Q24,-56 27,-50"
-          fill="none"
-          stroke={skinDeep}
-          strokeOpacity="0.42"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-      </g>
-
-      {/* Cabeça com mandíbula marcada */}
-      <path
-        d="M-27,-78 Q-28,-99 0,-101 Q28,-99 27,-78 Q28,-62 22,-48 Q18,-36 9,-30 Q0,-26 -9,-30 Q-18,-36 -22,-48 Q-28,-62 -27,-78Z"
-        fill={`url(#faceGrad${uid})`}
-      />
-      {/* Planos laterais do rosto e sombra da mandíbula */}
-      <path d="M-25,-76 Q-24,-52 -15,-38 Q-21,-58 -19,-80Z" fill="#FFF4E1" opacity="0.12" />
-      <path d="M25,-76 Q24,-52 15,-38 Q21,-58 19,-80Z" fill="#000" opacity="0.14" />
-      <path
-        d="M-19,-42 Q-12,-30 0,-28 Q12,-30 19,-42 Q13,-33 0,-32 Q-13,-33 -19,-42Z"
-        fill={skinDeep}
-        opacity="0.16"
-      />
-
-      {/* Cabelo recortado com fios e costeletas */}
-      <path
-        d={
-          back
-            ? 'M-27,-46 Q-30,-100 0,-103 Q30,-100 27,-46 Q16,-56 0,-56 Q-16,-56 -27,-46Z'
-            : 'M-27,-66 Q-30,-101 0,-103 Q30,-101 27,-66 Q23,-79 11,-82 Q-5,-85 -17,-80 Q-25,-76 -27,-66Z'
-        }
-        fill={`url(#hairGrad${uid})`}
-      />
-      <path
-        d="M-21,-90 Q-8,-98 7,-96 M-18,-84 Q-4,-91 13,-89 M-23,-77 Q-12,-85 3,-86"
-        fill="none"
-        stroke={hairLight}
-        strokeOpacity="0.55"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-      />
-      {!back && (
-        <>
-          <path d="M-27,-70 L-25,-55 L-20,-57 L-21,-73Z" fill={hair} />
-          <path d="M27,-70 L25,-55 L20,-57 L21,-73Z" fill={hair} />
-        </>
-      )}
-
-      {!back && (
-        <>
-          {/* Sobrancelhas espessas e arco da órbita */}
-          <path d="M-20,-68 Q-13,-72 -5,-69 L-6,-65 Q-13,-67 -19,-64Z" fill={hair} />
-          <path d="M20,-68 Q13,-72 5,-69 L6,-65 Q13,-67 19,-64Z" fill={hair} />
-          <ellipse cx="-12" cy="-60" rx="6.4" ry="4.6" fill={skinShadow} opacity="0.24" />
-          <ellipse cx="12" cy="-60" rx="6.4" ry="4.6" fill={skinShadow} opacity="0.24" />
-          {/* Olhos com pálpebra, íris e brilho */}
-          <path d="M-17.5,-60 Q-12,-64 -6.5,-60 Q-12,-56.6 -17.5,-60Z" fill="#F7F2E9" />
-          <path d="M6.5,-60 Q12,-64 17.5,-60 Q12,-56.6 6.5,-60Z" fill="#F7F2E9" />
-          <circle cx="-12" cy="-60" r="2.9" fill="#3B2417" />
-          <circle cx="12" cy="-60" r="2.9" fill="#3B2417" />
-          <circle cx="-12" cy="-60" r="1.4" fill="#120B07" />
-          <circle cx="12" cy="-60" r="1.4" fill="#120B07" />
-          <circle cx="-13" cy="-61.2" r="0.85" fill="#FFF" />
-          <circle cx="11" cy="-61.2" r="0.85" fill="#FFF" />
+      {back ? (
+        <g>
           <path
-            d="M-17.5,-60.5 Q-12,-64.5 -6.5,-60.5 M6.5,-60.5 Q12,-64.5 17.5,-60.5 M-16,-55.5 Q-12,-53.8 -8,-55.5 M8,-55.5 Q12,-53.8 16,-55.5"
-            fill="none"
-            stroke={skinDeep}
-            strokeOpacity="0.5"
-            strokeWidth="1.3"
-            strokeLinecap="round"
-          />
-          {/* Nariz com ponte iluminada, lateral sombreada e narinas */}
-          <path d="M-1.6,-62 L-3.4,-48 Q-1,-45 2.6,-46.4 L1.4,-62Z" fill="#FFF4E1" opacity="0.16" />
-          <path d="M2.6,-60 L5.2,-48.5 Q3.4,-45.4 0.6,-45.8Z" fill={skinShadow} opacity="0.34" />
-          <path
-            d="M-5,-46 Q0,-42.6 5,-46"
-            fill="none"
-            stroke={skinDeep}
-            strokeOpacity="0.5"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-          />
-          <ellipse cx="-3" cy="-45.6" rx="1.5" ry="1" fill={skinDeep} opacity="0.55" />
-          <ellipse cx="3.2" cy="-45.6" rx="1.5" ry="1" fill={skinDeep} opacity="0.55" />
-          {/* Maçãs do rosto e sulco nasolabial */}
-          <ellipse cx="-15" cy="-50" rx="6" ry="4" fill="#FFF4E1" opacity="0.13" transform="rotate(-16 -15 -50)" />
-          <ellipse cx="15" cy="-50" rx="6" ry="4" fill="#000" opacity="0.1" transform="rotate(16 15 -50)" />
-          <path
-            d="M-8,-45 Q-11,-40 -9,-36 M8,-45 Q11,-40 9,-36"
-            fill="none"
-            stroke={skinDeep}
-            strokeOpacity="0.3"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-          />
-          {/* Boca com lábios e vinco do queixo */}
-          <path
-            d={
-              smiling
-                ? 'M-10,-37 Q0,-29.5 10,-37 Q6,-33.4 0,-33.2 Q-6,-33.4 -10,-37Z'
-                : 'M-9,-36.4 Q-4,-38.2 0,-37.2 Q4,-38.2 9,-36.4 Q4,-34.6 0,-34.8 Q-4,-34.6 -9,-36.4Z'
-            }
-            fill={shadeHex(skin, -52)}
-            opacity="0.82"
+            d="M-25,-73 Q-29,-100 0,-103 Q29,-100 25,-73 L21,-39 Q0,-29 -21,-39Z"
+            fill={`url(#skinGrad${uid})`}
           />
           <path
-            d={smiling ? 'M-10,-37 Q0,-30 10,-37' : 'M-9,-36.4 Q0,-34.8 9,-36.4'}
-            fill="none"
-            stroke="#3A2115"
-            strokeOpacity="0.75"
-            strokeWidth="1.7"
-            strokeLinecap="round"
+            d="M-27,-71 Q-31,-101 0,-105 Q31,-101 27,-71 L22,-53 Q12,-59 0,-57 Q-12,-59 -22,-53Z"
+            fill={hair}
           />
-          <path d="M-4,-31.4 Q0,-30.4 4,-31.4" fill="none" stroke={skinDeep} strokeOpacity="0.3" strokeWidth="1.3" strokeLinecap="round" />
-        </>
+          <path d="M-21,-91 Q-7,-101 8,-98 M-18,-84 Q-4,-94 13,-91" fill="none" stroke={hairLight} strokeOpacity="0.45" strokeWidth="1.7" strokeLinecap="round" />
+          <path d="M-24,-61 Q-27,-53 -23,-48 M24,-61 Q27,-53 23,-48" fill="none" stroke={skinDeep} strokeOpacity="0.5" strokeWidth="2" strokeLinecap="round" />
+        </g>
+      ) : (
+        <g transform="translate(-51.2 -110) scale(0.64)" data-prisoner-avatar-face="true">
+          <Stylized3DHeadContent
+            uid={headId}
+            avatar={avatar}
+            age={32}
+            gender={avatar.gender ?? 'M'}
+            alive
+            health={100}
+            happiness={happiness}
+          />
+        </g>
       )}
     </g>
   );

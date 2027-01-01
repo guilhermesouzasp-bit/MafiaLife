@@ -5,20 +5,13 @@ import {
   summarizePrisonCafeteria,
 } from '../../game/minigames';
 import { playCashGain, playUiClick } from '../../game/sound';
-import { BoxingStylePrisoner } from './BoxingStylePrisoner';
+import { BoxingStylePrisoner, PRISONER_PROFILES } from './BoxingStylePrisoner';
 import { PrisonGripHand } from './PrisonGripHand';
 
 interface PrisonCafeteriaModalProps {
   onComplete: (result: { servedPlates: number; targetPlates: number; spills: number }) => void;
   onCancel: () => void;
 }
-
-const PRISONER_PROFILES = [
-  { name: 'Detento da Ala A', skin: '#D4A373', sleeve: '#52525B', hair: '#27272A', shirt: '#3F3F46' },
-  { name: 'Detento da Ala B', skin: '#8D5524', sleeve: '#4B5563', hair: '#18181B', shirt: '#374151' },
-  { name: 'Detento da Ala C', skin: '#E5B89B', sleeve: '#57534E', hair: '#44403C', shirt: '#44403C' },
-  { name: 'Detento do Pátio', skin: '#B57D52', sleeve: '#475569', hair: '#1C1917', shirt: '#334155' },
-];
 
 /**
  * Refeitório em primeira pessoa, no estilo do boxe: o jogador vê os próprios
@@ -166,13 +159,13 @@ export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
               <rect x="0" y="0" width="360" height="260" fill="url(#cafeteriaLight)" />
 
               {/* Presos da fila ao fundo, no padrão dos personagens do boxe */}
-              <BoxingStylePrisoner x={52} y={76} scale={0.62} skin="#B57D52" hair="#27272A" shirt="#3A3A42" pose="work" opacity={0.58} />
-              <BoxingStylePrisoner x={330} y={80} scale={0.58} skin="#8D5524" hair="#18181B" shirt="#33333B" pose="back" opacity={0.58} />
+              <BoxingStylePrisoner x={52} y={76} scale={0.62} avatar={PRISONER_PROFILES[2].avatar} shirt="#3A3A42" pose="work" opacity={0.58} />
+              <BoxingStylePrisoner x={330} y={80} scale={0.58} avatar={PRISONER_PROFILES[1].avatar} shirt="#33333B" pose="back" opacity={0.58} />
 
               {/* Preso à frente, personagem no padrão do boxe, esperando a bandeja */}
               {!isDone && (
                 <g transform={plateFilled ? 'translate(8, -3)' : 'translate(0, 0)'} style={{ transition: 'transform 220ms ease-out' }}>
-                  <BoxingStylePrisoner x={240} y={82} scale={0.92} skin={currentPrisoner.skin} hair={currentPrisoner.hair} shirt={currentPrisoner.shirt} sleeve={currentPrisoner.sleeve} pose="tray" smiling={plateFilled} />
+                  <BoxingStylePrisoner x={240} y={102} scale={0.92} avatar={currentPrisoner.avatar} shirt={currentPrisoner.shirt} sleeve={currentPrisoner.sleeve} pose="tray" happiness={plateFilled ? 88 : 55} />
                 </g>
               )}
 
@@ -239,8 +232,8 @@ export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
                   )}
 
                   {/* Mãos do preso segurando as bordas da bandeja */}
-                  <ellipse cx="140" cy="196" rx="10" ry="14" fill={currentPrisoner.skin} stroke="#27272A" strokeWidth="1.6" />
-                  <ellipse cx="334" cy="196" rx="10" ry="14" fill={currentPrisoner.skin} stroke="#27272A" strokeWidth="1.6" />
+                  <ellipse cx="140" cy="196" rx="10" ry="14" fill={currentPrisoner.avatar.skinTone} stroke="#27272A" strokeWidth="1.6" />
+                  <ellipse cx="334" cy="196" rx="10" ry="14" fill={currentPrisoner.avatar.skinTone} stroke="#27272A" strokeWidth="1.6" />
                   <path d="M 133,188 L 133,204 M 140,186 L 140,206 M 147,188 L 147,204" stroke="#00000044" strokeWidth="1.6" strokeLinecap="round" />
                   <path d="M 327,188 L 327,204 M 334,186 L 334,206 M 341,188 L 341,204" stroke="#00000044" strokeWidth="1.6" strokeLinecap="round" />
                 </g>
