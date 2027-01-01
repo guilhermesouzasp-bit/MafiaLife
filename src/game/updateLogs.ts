@@ -579,4 +579,39 @@ export const UPDATE_LOGS: UpdateLogEntry[] = [
       },
     ],
   },
+  {
+    date: '31 de dezembro de 2026',
+    version: 'v0.3',
+    title: 'Patrimônio, reputação de roupa da Maison Bellini e Negócios redesenhado',
+    categories: [
+      {
+        name: 'Patrimônio',
+        items: [
+          'Imagem da casa no Patrimônio de volta ao tamanho original, maior.',
+          'Em Veículos do Patrimônio, valor do veículo e manutenção por rodada cada um em uma linha.',
+          'Na garagem dentro da casa, valor e manutenção continuam em cards lado a lado.',
+          'Sem nenhuma roupa comprada, o Patrimônio em Roupas avisa que você não possui roupas.',
+        ],
+      },
+      {
+        name: 'Roupas e Reputação',
+        items: [
+          'Roupa só concede reputação na Maison Bellini Alta Costura, a partir de $7.800, no máximo +3.',
+          'Sobretudo da Máfia Siciliana +1, Smoking de Gala Imperial +2 e Terno de Seda Don Corleone +3, somente enquanto a roupa está vestida.',
+          'Comprar a roupa não concede reputação e trocar de roupa ajusta somente a diferença, sem acumular.',
+          'Loja e Patrimônio mostram a reputação enquanto vestir somente nas roupas da Maison Bellini.',
+        ],
+      },
+      {
+        name: 'Negócios',
+        items: [
+          'Menu de Negócios redesenhado: resumo, situação, financeiro por rodada, equipe e operação, contabilidade e fisco e ações, com uma informação por linha e respiro entre os blocos.',
+          'Somente a descrição escrita de cada ramo, sem imagem, com preço e valores nas cores certas e somente o valor colorido.',
+          'Botões de Negócios no tamanho padrão, sem esticar, incluindo abrir negócio, contador, benefícios e ações do negócio.',
+          'Opções de novo negócio com preço, receita, despesas e lucro estimado por rodada, cada um em uma linha.',
+          'Aviso de lavar dinheiro corrigido para o aumento real de receita de 55%.',
+        ],
+      },
+    ],
+  },
 ];

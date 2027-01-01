@@ -85,6 +85,5 @@ test('atualização: Patrimônio alternador só do jogador, setas, cards lado a 
   assert.ok(pat.includes('mx-auto w-full max-w-md'));
   assert.ok(pat.includes('garage-vehicle-metrics'));
   assert.ok(!pat.includes('Disponível na próxima rodada'));
-  const last = UPDATE_LOGS[UPDATE_LOGS.length - 1];
-  assert.ok(JSON.stringify(last).includes('a partir de Soldado'));
+  assert.ok(UPDATE_LOGS.some((entry) => JSON.stringify(entry).includes('a partir de Soldado')));
 });

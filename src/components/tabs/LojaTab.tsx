@@ -28,6 +28,7 @@ import {
   REAL_ESTATE_AGENCIES,
   VEHICLE_CATALOG,
   VEHICLE_DEALERSHIPS,
+  clothingReputationBonusForOutfit,
 } from '../../game/constants';
 import {
   formatCurrency,
@@ -854,17 +855,26 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                     />
                   </div>
 
-                  <div className="space-y-1">
-                    <h3 className="font-display text-sm sm:text-base font-bold text-[#F4F1EA] leading-tight">
+                  <div className="space-y-1.5">
+                    <h3 className="font-display text-[clamp(0.85rem,4.2vw,1rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
                       {item.name}
                     </h3>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/8">
-                      <span className="font-mono-num text-base sm:text-lg font-bold text-emerald-400">
-                        {formatCurrency(item.price)}
-                      </span>
-                      <span className="text-[11px] text-emerald-400 font-mono-num">
-                        +{item.repBonus} Reputação · +{item.happinessBonus} Felicidade
-                      </span>
+                    <p className="text-xs text-[#A6A199] leading-relaxed">{item.styleDesc}</p>
+                    <div className="rounded-lg border border-white/8 bg-[#121216] divide-y divide-white/8 text-xs">
+                      <div className="flex items-center justify-between gap-3 px-3 py-2">
+                        <span className="text-[#9C978E]">Preço</span>
+                        <span className="font-mono-num font-bold text-emerald-400 whitespace-nowrap">{formatCurrency(item.price)}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3 px-3 py-2">
+                        <span className="text-[#9C978E]">Felicidade ao comprar</span>
+                        <span className="font-mono-num font-bold text-sky-400 whitespace-nowrap">+{item.happinessBonus}</span>
+                      </div>
+                      {clothingReputationBonusForOutfit(item.outfitId) > 0 && (
+                        <div className="flex items-center justify-between gap-3 px-3 py-2" data-testid="clothing-reputation-row">
+                          <span className="text-[#9C978E]">Reputação enquanto vestir</span>
+                          <span className="font-mono-num font-bold text-[#D4AF37] whitespace-nowrap">+{clothingReputationBonusForOutfit(item.outfitId)}</span>
+                        </div>
+                      )}
                     </div>
                   </div>
 

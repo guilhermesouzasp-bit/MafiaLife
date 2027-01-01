@@ -525,7 +525,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Camisa Polo de Bairro',
     category: 'Casual Popular',
     price: 180,
-    repBonus: 1,
+    repBonus: 0,
     happinessBonus: 2,
     styleDesc: 'Camisa polo de algodão resistente, prática para o cotidiano nas ruas da cidade.',
   },
@@ -536,7 +536,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Jaqueta Social Casual',
     category: 'Urbano Acessível',
     price: 340,
-    repBonus: 1,
+    repBonus: 0,
     happinessBonus: 2,
     styleDesc: 'Jaqueta leve sobre camisa aberta, visual discreto para circular pelos bairros.',
   },
@@ -547,7 +547,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Jaqueta Jeans Operária',
     category: 'Trabalho & Rua',
     price: 520,
-    repBonus: 2,
+    repBonus: 0,
     happinessBonus: 3,
     styleDesc: 'Jaqueta de brim reforçado com gola estruturada, muito popular entre jovens e portuários.',
   },
@@ -559,7 +559,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Blazer Executivo Santoro',
     category: 'Esporte Fino',
     price: 1450,
-    repBonus: 3,
+    repBonus: 0,
     happinessBonus: 3,
     styleDesc: 'Blazer azul-marinho de corte alinhado com camisa social impecável.',
   },
@@ -570,7 +570,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Colete Social de Alfaiate',
     category: 'Alfaiataria Clássica',
     price: 2300,
-    repBonus: 4,
+    repBonus: 0,
     happinessBonus: 4,
     styleDesc: 'Colete estruturado de lã fria com gravata de seda e camisa branca engomada.',
   },
@@ -581,7 +581,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Terno Italiano Clássico',
     category: 'Social Completo',
     price: 3600,
-    repBonus: 5,
+    repBonus: 0,
     happinessBonus: 4,
     styleDesc: 'Terno completo de corte italiano com gravata bordô, símbolo de respeito nos negócios.',
   },
@@ -593,7 +593,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Sobretudo da Máfia Siciliana',
     category: 'Alta Cúpula',
     price: 7800,
-    repBonus: 6,
+    repBonus: 1,
     happinessBonus: 5,
     styleDesc: 'Sobretudo pesado de cashmere escuro sobre terno risca-de-giz. Impõe autoridade imediata.',
   },
@@ -604,7 +604,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Smoking de Gala Imperial',
     category: 'Noite & Cassino',
     price: 12500,
-    repBonus: 8,
+    repBonus: 2,
     happinessBonus: 6,
     styleDesc: 'Smoking de lapela acetinada e gravata-borboleta para recepções em cassinos e mansões.',
   },
@@ -615,11 +615,21 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Terno de Seda Don Corleone',
     category: 'Luxo Supremo',
     price: 18500,
-    repBonus: 10,
+    repBonus: 3,
     happinessBonus: 8,
     styleDesc: 'Terno de seda pura italiana com lapela imperial, gravata dourada e lenço de bolso.',
   },
 ];
+
+/** Roupa só concede reputação na Maison Bellini, a partir de $7.800, no máximo +3 e somente enquanto vestida. */
+export const CLOTHING_REPUTATION_MIN_PRICE = 7800;
+export const CLOTHING_REPUTATION_MAX_BONUS = 3;
+
+export function clothingReputationBonusForOutfit(outfitId: AvatarConfig['outfit'] | undefined): number {
+  const item = CLOTHING_CATALOG.find((c) => c.outfitId === outfitId);
+  if (!item || item.storeId !== 'luxo' || item.price < CLOTHING_REPUTATION_MIN_PRICE) return 0;
+  return Math.min(CLOTHING_REPUTATION_MAX_BONUS, Math.max(0, item.repBonus));
+}
 
 export const AVATAR_FACIAL_HAIRS: { id: AvatarConfig['facialHair']; label: string }[] = [
   { id: 'nenhum', label: 'Rosto Limpo' },

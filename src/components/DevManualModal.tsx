@@ -495,6 +495,40 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   ))}
                 </div>
               </section>
+              <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
+                <h3 className="font-display text-sm font-bold text-[#D4AF37]">
+                  6. Patrimônio, Roupas e Negócios
+                </h3>
+                <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
+                  <li>
+                    <strong>Patrimônio:</strong> Casas, Veículos e Roupas mostram somente o que
+                    pertence ao jogador. Em Veículos, o valor do veículo e a manutenção por
+                    rodada ficam cada um em uma linha; na garagem dentro da casa, os dois
+                    continuam em cards lado a lado.
+                  </li>
+                  <li>
+                    <strong>Roupa e reputação:</strong> Roupa só concede reputação na{' '}
+                    <strong>Maison Bellini Alta Costura</strong>, a partir de{' '}
+                    <strong>$7.800</strong>, no máximo <strong>+3</strong> e somente enquanto a
+                    roupa está vestida: Sobretudo da Máfia Siciliana +1, Smoking de Gala
+                    Imperial +2 e Terno de Seda Don Corleone +3. Comprar a roupa não concede
+                    reputação, trocar de roupa ajusta somente a diferença e vestir a mesma
+                    roupa de novo não repete o ganho. As demais roupas não concedem reputação.
+                  </li>
+                  <li>
+                    <strong>Guarda-roupa vazio:</strong> Sem nenhuma roupa comprada, o
+                    Patrimônio em Roupas avisa que você não possui roupas e indica a Loja.
+                  </li>
+                  <li>
+                    <strong>Negócios:</strong> Cada negócio mostra situação, financeiro por
+                    rodada, equipe e operação, contabilidade e fisco e as ações, com uma
+                    informação por linha e somente a descrição escrita de cada ramo, sem
+                    imagem. Lavar dinheiro aumenta a receita em 55% e exige contador
+                    contratado; o risco no fisco de New Nort aparece por rodada enquanto a
+                    operação estiver ativa.
+                  </li>
+                </ul>
+              </section>
             </div>
           )}
 

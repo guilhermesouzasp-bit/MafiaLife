@@ -1199,6 +1199,8 @@ export interface GameState {
   clothingUnlocked?: boolean;
   /** Lista de trajes/vestimentas adquiridos pelo jogador */
   ownedOutfits?: AvatarOutfit[];
+  /** Bônus de reputação da roupa vestida já aplicado ao atributo (0 a 3, Maison Bellini) */
+  clothingReputationBonus?: number;
   character: CharacterProfile;
   membership: MafiaMembership | null;
   /** Reputação específica do jogador (0-100%) com cada organização criminosa */

@@ -17,7 +17,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { AVATAR_OUTFITS_FEMALE, AVATAR_OUTFITS_MALE, CLOTHING_CATALOG, DEFAULT_AVATAR } from '../../game/constants';
+import { AVATAR_OUTFITS_FEMALE, AVATAR_OUTFITS_MALE, CLOTHING_CATALOG, DEFAULT_AVATAR, clothingReputationBonusForOutfit } from '../../game/constants';
 import {
   formatCurrency,
   getMonthlyVehicleWear,
@@ -58,13 +58,22 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
   const propertiesTotal = ownedProperties.reduce((sum, p) => sum + p.value, 0);
   const vehiclesTotal = ownedVehicles.reduce((sum, v) => sum + v.value, 0);
   const currentAvatar = character.avatar || DEFAULT_AVATAR;
-  const ownedClothing = Array.from(new Set(
-    state.ownedOutfits?.length ? state.ownedOutfits : [currentAvatar.outfit || 'terno']
-  )).map((outfitId) => {
-    const catalog = CLOTHING_CATALOG.find((item) => item.outfitId === outfitId as AvatarOutfit);
-    const label = [...AVATAR_OUTFITS_MALE, ...AVATAR_OUTFITS_FEMALE].find((o) => o.id === outfitId)?.label;
-    return { outfitId: outfitId as AvatarOutfit, name: catalog?.name ?? label ?? 'Traje do personagem', category: catalog?.category ?? 'Guarda-roupa', price: catalog?.price };
-  });
+  // Somente roupas de verdade que pertencem ao jogador: traje neutro, de
+  // criança ou de prisão não é roupa do guarda-roupa.
+  const nonClothingOutfits = ['neutro', 'bebe', 'crianca', 'preadolescente', 'adolescente', 'prisao'];
+  const ownedClothing = Array.from(new Set(state.ownedOutfits ?? []))
+    .filter((outfitId) => !nonClothingOutfits.includes(outfitId))
+    .map((outfitId) => {
+      const catalog = CLOTHING_CATALOG.find((item) => item.outfitId === outfitId as AvatarOutfit);
+      const label = [...AVATAR_OUTFITS_MALE, ...AVATAR_OUTFITS_FEMALE].find((o) => o.id === outfitId)?.label;
+      return {
+        outfitId: outfitId as AvatarOutfit,
+        name: catalog?.name ?? label ?? 'Traje do personagem',
+        category: catalog?.category ?? 'Guarda-roupa',
+        price: catalog?.price,
+        reputationBonus: clothingReputationBonusForOutfit(outfitId as AvatarOutfit),
+      };
+    });
   const safeHouseIndex = Math.min(houseIndex, Math.max(0, ownedProperties.length - 1));
   const safeVehicleIndex = Math.min(vehicleIndex, Math.max(0, ownedVehicles.length - 1));
   const safeClothingIndex = Math.min(clothingIndex, Math.max(0, ownedClothing.length - 1));
@@ -80,7 +89,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
   const totalPatrimonio = propertiesTotal + vehiclesTotal;
 
 
-  const renderVehicleCard = (v: VehicleAsset, arrows?: React.ReactNode) => {
+  const renderVehicleCard = (v: VehicleAsset, arrows?: React.ReactNode, metricsLayout: 'side' | 'lines' = 'side') => {
     const vehicleAge = Math.floor((v.monthsOwned ?? 0) / 12);
     const monthlyWear = getMonthlyVehicleWear(vehicleAge);
     const otherGaragesWithSpace = finances.properties.filter(
@@ -167,25 +176,41 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
               </div>
             </div>
 
-            {/* Symmetric 2-col Vehicle Metrics */}
-            <div className="grid grid-cols-2 gap-2 text-[11px]" data-testid="garage-vehicle-metrics">
-              <div className="rounded-lg border border-white/8 bg-[#121216] p-2.5">
-                <div className="text-[10px] text-[#8E8A82]">Valor</div>
-                <div className="font-mono-num font-semibold text-emerald-400 whitespace-nowrap">
-                  {formatCurrency(v.value)}
+            {metricsLayout === 'lines' ? (
+              /* Veículos do Patrimônio: valor e manutenção, cada um em uma linha */
+              <div className="rounded-lg border border-white/8 bg-[#121216] divide-y divide-white/8 text-xs" data-testid="patrimonio-vehicle-metrics-lines">
+                <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                  <span className="text-[#9C978E]">Valor do veículo</span>
+                  <span className="font-mono-num font-bold text-emerald-400 whitespace-nowrap">{formatCurrency(v.value)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                  <span className="text-[#9C978E]">Manutenção por rodada</span>
+                  <span className={`font-mono-num font-bold whitespace-nowrap ${v.irreparable ? 'text-[#8E8A82]' : 'text-red-400'}`}>
+                    {v.irreparable ? '$0' : `-${formatCurrency(Math.round((v.annualUpkeep ?? 0) / 12))}`}
+                  </span>
                 </div>
               </div>
-              <div className="rounded-lg border border-white/8 bg-[#121216] p-2.5 text-right">
-                <div className="text-[10px] text-[#8E8A82] leading-tight">Manutenção por rodada</div>
-                <div
-                  className={`font-mono-num font-semibold whitespace-nowrap ${
-                    v.irreparable ? 'text-[#8E8A82]' : 'text-red-400'
-                  }`}
-                >
-                  {v.irreparable ? '$0' : `-${formatCurrency(Math.round((v.annualUpkeep ?? 0) / 12))}`}
+            ) : (
+              /* Garagem dentro da casa: valor e manutenção em cards lado a lado */
+              <div className="grid grid-cols-2 gap-2 text-[11px]" data-testid="garage-vehicle-metrics">
+                <div className="rounded-lg border border-white/8 bg-[#121216] p-2.5">
+                  <div className="text-[10px] text-[#8E8A82]">Valor</div>
+                  <div className="font-mono-num font-semibold text-emerald-400 whitespace-nowrap">
+                    {formatCurrency(v.value)}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-white/8 bg-[#121216] p-2.5 text-right">
+                  <div className="text-[10px] text-[#8E8A82] leading-tight">Manutenção por rodada</div>
+                  <div
+                    className={`font-mono-num font-semibold whitespace-nowrap ${
+                      v.irreparable ? 'text-[#8E8A82]' : 'text-red-400'
+                    }`}
+                  >
+                    {v.irreparable ? '$0' : `-${formatCurrency(Math.round((v.annualUpkeep ?? 0) / 12))}`}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
 
@@ -356,7 +381,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
                 className="rounded-xl border border-white/12 bg-[#121216] overflow-hidden"
               >
                 {/* Full-bleed Property Showcase */}
-                <div className="relative h-28 sm:h-32 w-full border-b border-white/10 bg-[#23232C] overflow-hidden">
+                <div className="relative h-36 sm:h-44 w-full border-b border-white/10 bg-[#23232C] overflow-hidden" data-testid="patrimonio-house-image">
                   <HouseIllustration
                     variantId={p.variantId}
                     condition={p.condition}
@@ -557,31 +582,70 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
             <Store className="w-4 h-4 shrink-0" /><span>Ir para a Loja</span>
           </button>
         </section>
-      ) : renderVehicleCard(ownedVehicles[safeVehicleIndex], renderArrows(ownedVehicles.length, safeVehicleIndex, setVehicleIndex, 'patrimonio-vehicle')))}
+      ) : renderVehicleCard(ownedVehicles[safeVehicleIndex], renderArrows(ownedVehicles.length, safeVehicleIndex, setVehicleIndex, 'patrimonio-vehicle'), 'lines'))}
 
-      {subTab === 'roupas' && ownedClothing[safeClothingIndex] && (
+      {subTab === 'roupas' && (ownedClothing.length === 0 ? (
+        <section data-testid="patrimonio-clothing-empty" className="mx-auto w-full max-w-md rounded-xl border border-white/10 bg-[#121216] p-5 text-center space-y-2.5">
+          <Shirt className="w-9 h-9 text-[#D4AF37] mx-auto" />
+          <h3 className="font-display text-lg font-bold text-[#F4F1EA]">Você não possui roupas</h3>
+          <p className="text-xs sm:text-sm text-[#A6A199] max-w-md mx-auto leading-relaxed">
+            Seu guarda-roupa está vazio. Compre uma roupa na Loja para ela aparecer aqui, no seu Patrimônio, e você poder vestir quando quiser.
+          </p>
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={onGoToLoja}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F1EA] text-xs font-semibold cursor-pointer transition-colors"
+            >
+              <Store className="w-4 h-4 shrink-0" />
+              <span>Ir para a Loja</span>
+            </button>
+          </div>
+        </section>
+      ) : ownedClothing[safeClothingIndex] && (
         <section data-testid="patrimonio-clothing-card" className="rounded-xl border border-white/12 bg-[#121216] overflow-hidden">
           <div className="relative flex items-center justify-center bg-[#23232C] border-b border-white/10 py-5">
             <AvatarPortrait avatar={{ ...currentAvatar, outfit: ownedClothing[safeClothingIndex].outfitId }}
               age={character.age} gender={currentAvatar.gender || 'M'} alive size={120} className="rounded-full" />
             {renderArrows(ownedClothing.length, safeClothingIndex, setClothingIndex, 'patrimonio-clothing')}
           </div>
-          <div className="p-3 space-y-2.5 text-center">
-            <div className="text-[11px] text-[#9C978E]">{ownedClothing[safeClothingIndex].category}</div>
-            <h3 className="font-display text-base font-bold text-[#F4F1EA] leading-snug">{ownedClothing[safeClothingIndex].name}</h3>
-            {ownedClothing[safeClothingIndex].price !== undefined && (
-              <div className="font-mono-num text-sm font-bold text-emerald-400">{formatCurrency(ownedClothing[safeClothingIndex].price as number)}</div>
-            )}
-            <button type="button" data-testid="patrimonio-equip-clothing-btn"
-              disabled={imprisoned || currentAvatar.outfit === ownedClothing[safeClothingIndex].outfitId}
-              onClick={() => onFinanceAction({ type: 'equip_clothing', outfitId: ownedClothing[safeClothingIndex].outfitId })}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] disabled:opacity-50 text-[#09090B] text-xs font-bold cursor-pointer">
-              <Shirt className="w-4 h-4 shrink-0" />
-              <span>{currentAvatar.outfit === ownedClothing[safeClothingIndex].outfitId ? 'Traje Equipado' : 'Vestir'}</span>
-            </button>
+          <div className="p-3.5 space-y-3">
+            <div className="space-y-1 text-center">
+              <div className="text-[11px] text-[#9C978E]">{ownedClothing[safeClothingIndex].category}</div>
+              <h3 className="font-display text-[clamp(0.9rem,4.4vw,1.125rem)] font-bold text-[#F4F1EA] leading-snug whitespace-nowrap">{ownedClothing[safeClothingIndex].name}</h3>
+            </div>
+            <div className="rounded-lg border border-white/8 bg-[#17171D] divide-y divide-white/8 text-xs">
+              {ownedClothing[safeClothingIndex].price !== undefined && (
+                <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                  <span className="text-[#9C978E]">Preço</span>
+                  <span className="font-mono-num font-bold text-emerald-400 whitespace-nowrap">{formatCurrency(ownedClothing[safeClothingIndex].price as number)}</span>
+                </div>
+              )}
+              {ownedClothing[safeClothingIndex].reputationBonus > 0 && (
+                <div className="flex items-center justify-between gap-3 px-3 py-2.5" data-testid="patrimonio-clothing-reputation-row">
+                  <span className="text-[#9C978E]">Reputação enquanto vestir</span>
+                  <span className="font-mono-num font-bold text-[#D4AF37] whitespace-nowrap">+{ownedClothing[safeClothingIndex].reputationBonus}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <span className="text-[#9C978E]">Situação</span>
+                <span className="font-semibold text-[#F4F1EA] whitespace-nowrap">
+                  {currentAvatar.outfit === ownedClothing[safeClothingIndex].outfitId ? 'Vestindo agora' : 'No guarda-roupa'}
+                </span>
+              </div>
+            </div>
+            <div className="text-center">
+              <button type="button" data-testid="patrimonio-equip-clothing-btn"
+                disabled={imprisoned || currentAvatar.outfit === ownedClothing[safeClothingIndex].outfitId}
+                onClick={() => onFinanceAction({ type: 'equip_clothing', outfitId: ownedClothing[safeClothingIndex].outfitId })}
+                className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] disabled:opacity-50 text-[#09090B] text-xs font-bold cursor-pointer">
+                <Shirt className="w-4 h-4 shrink-0" />
+                <span>{currentAvatar.outfit === ownedClothing[safeClothingIndex].outfitId ? 'Traje Equipado' : 'Vestir'}</span>
+              </button>
+            </div>
           </div>
         </section>
-      )}
+      ))}
 
       {/* Modal Transferir Veículo de Garagem */}
       {transferringVehicle && (
