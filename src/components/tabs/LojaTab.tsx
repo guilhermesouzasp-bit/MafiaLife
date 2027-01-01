@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Home,
+  KeyRound,
   Lock,
   Shirt,
   ShoppingBag,
@@ -27,11 +28,13 @@ import {
   REAL_ESTATE_AGENCIES,
   VEHICLE_CATALOG,
   VEHICLE_DEALERSHIPS,
+  clothingReputationBonusForOutfit,
 } from '../../game/constants';
 import {
   formatCurrency,
   getPropertyGarageOccupancy,
   getTotalGarageStats,
+  rentalCostPerRound,
 } from '../../game/engine';
 import {
   getPropertyPurchaseQualityGains,
@@ -55,9 +58,13 @@ interface LojaTabProps {
   onFinanceAction: (
     action:
       | { type: 'buy_property'; propertyIndex: number; nomineeName?: string }
+      | { type: 'rent_property'; propertyIndex: number; nomineeName?: string }
       | { type: 'buy_vehicle'; vehicleIndex: number; garagePropertyId?: string }
+      | { type: 'rent_vehicle'; vehicleIndex: number; garagePropertyId?: string }
       | { type: 'buy_clothing'; clothingId: string }
       | { type: 'equip_clothing'; outfitId: AvatarOutfit }
+      | { type: 'return_rented_property'; propertyId: string }
+      | { type: 'return_rented_vehicle'; vehicleId: string }
   ) => void;
 }
 
@@ -75,6 +82,7 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
   const [productIndex, setProductIndex] = useState(0);
 
   const [garagePickerVehicleIdx, setGaragePickerVehicleIdx] = useState<number | null>(null);
+  const [garagePickerMode, setGaragePickerMode] = useState<'buy' | 'rent'>('buy');
   const [laranjaPropIdx, setLaranjaPropIdx] = useState<number | null>(null);
   const [selectedNominee, setSelectedNominee] = useState<string>('');
 
@@ -158,7 +166,142 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
       onFinanceAction({ type: 'buy_vehicle', vehicleIndex: catalogIdx });
       return;
     }
+    setGaragePickerMode('buy');
     setGaragePickerVehicleIdx(catalogIdx);
+  };
+
+  const handleRequestRentProperty = (catalogIdx: number) => {
+    onFinanceAction({ type: 'rent_property', propertyIndex: catalogIdx });
+  };
+
+  const handleRequestRentVehicle = (catalogIdx: number) => {
+    if (fugitive || finances.properties.length === 0 || garageStats.freeSlots <= 0) {
+      onFinanceAction({ type: 'rent_vehicle', vehicleIndex: catalogIdx });
+      return;
+    }
+    setGaragePickerMode('rent');
+    setGaragePickerVehicleIdx(catalogIdx);
+  };
+
+  // Aluguel da loja: 5% do valor do item por rodada.
+  const storeRentPerRound = rentalCostPerRound;
+
+  // Botão dividido ao meio: metade Comprar, metade Alugar, cores diferentes.
+  const renderBuyRentButtons = (options: {
+    buyTestId: string;
+    rentTestId: string;
+    onBuy: () => void;
+    onRent: () => void;
+    disabled?: boolean;
+    buyLabel?: string;
+    rentLabel?: string;
+  }) => (
+    <div className="grid grid-cols-2 gap-0 overflow-hidden rounded-lg" data-testid="loja-buy-rent-split">
+      <button
+        type="button"
+        disabled={imprisoned || options.disabled}
+        data-testid={options.buyTestId}
+        onClick={options.onBuy}
+        className={`btn-tactile inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold ${
+          imprisoned || options.disabled
+            ? 'bg-[#22222A] text-[#9C978E] cursor-not-allowed'
+            : 'bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F1EA] cursor-pointer'
+        }`}
+      >
+        {imprisoned ? (
+          <Lock className="w-3.5 h-3.5 shrink-0" />
+        ) : (
+          <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+        )}
+        <span>{options.buyLabel || 'Comprar'}</span>
+      </button>
+      <button
+        type="button"
+        disabled={imprisoned || options.disabled}
+        data-testid={options.rentTestId}
+        onClick={options.onRent}
+        className={`btn-tactile inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold ${
+          imprisoned || options.disabled
+            ? 'bg-[#1B2220] text-[#9C978E] cursor-not-allowed'
+            : 'bg-emerald-700 hover:bg-emerald-600 text-[#F4F1EA] cursor-pointer'
+        }`}
+      >
+        {imprisoned ? (
+          <Lock className="w-3.5 h-3.5 shrink-0" />
+        ) : (
+          <KeyRound className="w-3.5 h-3.5 shrink-0" />
+        )}
+        <span>{options.rentLabel || 'Alugar'}</span>
+      </button>
+    </div>
+  );
+
+  // Setas de alternar produto dentro da área da imagem, centralizadas
+  // verticalmente no canto esquerdo e no canto direito da imagem.
+  const renderImageArrows = (total: number, safeIdx: number) => {
+    const canPrev = safeIdx > 0;
+    const canNext = safeIdx < total - 1;
+    const arrowClass =
+      'btn-tactile absolute top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full border border-[#D4AF37]/60 bg-black/65 backdrop-blur-sm hover:bg-black/85 hover:border-[#D4AF37] disabled:opacity-25 disabled:cursor-not-allowed flex items-center justify-center text-[#D4AF37] cursor-pointer shadow-lg';
+    return (
+      <>
+        <button
+          type="button"
+          data-testid="loja-carousel-prev"
+          disabled={!canPrev}
+          aria-label="Produto anterior mais barato"
+          onClick={() => {
+            if (!canPrev) return;
+            playUiClick();
+            setProductIndex((i) => Math.max(0, i - 1));
+          }}
+          className={`${arrowClass} left-2`}
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+        <button
+          type="button"
+          data-testid="loja-carousel-next"
+          disabled={!canNext}
+          aria-label="Próximo produto mais caro"
+          onClick={() => {
+            if (!canNext) return;
+            playUiClick();
+            setProductIndex((i) => Math.min(total - 1, i + 1));
+          }}
+          className={`${arrowClass} right-2`}
+        >
+          <ChevronRight className="w-5 h-5" />
+        </button>
+      </>
+    );
+  };
+
+  const renderRentedReturns = () => {
+    const rentedProps = finances.properties.filter((p) => p.rentedFromStore);
+    const rentedVehs = finances.vehicles.filter((v) => v.rentedFromStore);
+    if (!rentedProps.length && !rentedVehs.length) return null;
+    return (
+      <section data-testid="loja-rented-returns" className="rounded-xl border border-white/10 bg-[#121216] p-3 space-y-2">
+        <h3 className="font-display text-sm font-bold text-[#F4F1EA]">Alugados da loja</h3>
+        {rentedProps.map((prop) => (
+          <div key={prop.id} className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-[#E4E0D8] min-w-0">{prop.name} · <span className="font-mono-num text-emerald-400">{formatCurrency(rentalCostPerRound(prop.value))} por rodada</span></span>
+            <button type="button" disabled={imprisoned} data-testid={`return-rented-property-${prop.id}`}
+              onClick={() => onFinanceAction({ type: 'return_rented_property', propertyId: prop.id })}
+              className="shrink-0 px-3 py-1.5 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] disabled:opacity-45 text-[11px] font-bold text-[#F4F1EA] cursor-pointer">Devolver</button>
+          </div>
+        ))}
+        {rentedVehs.map((veh) => (
+          <div key={veh.id} className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-[#E4E0D8] min-w-0">{veh.name} · <span className="font-mono-num text-emerald-400">{formatCurrency(rentalCostPerRound(veh.value))} por rodada</span></span>
+            <button type="button" disabled={imprisoned} data-testid={`return-rented-vehicle-${veh.id}`}
+              onClick={() => onFinanceAction({ type: 'return_rented_vehicle', vehicleId: veh.id })}
+              className="shrink-0 px-3 py-1.5 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] disabled:opacity-45 text-[11px] font-bold text-[#F4F1EA] cursor-pointer">Devolver</button>
+          </div>
+        ))}
+      </section>
+    );
   };
 
   const renderGarageStatusBanner = () => (
@@ -222,9 +365,6 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
     onBack: () => void,
     children: React.ReactNode
   ) => {
-    const canPrev = safeIdx > 0;
-    const canNext = safeIdx < total - 1;
-
     return (
       <section className="rounded-xl border border-[#D4AF37]/30 bg-[#17171D] overflow-hidden shadow-lg">
         {/* Compact single-row header */}
@@ -247,44 +387,12 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
             {storeName}
           </h2>
 
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              data-testid="loja-carousel-prev"
-              disabled={!canPrev}
-              aria-label="Produto anterior mais barato"
-              onClick={() => {
-                if (!canPrev) return;
-                playUiClick();
-                setProductIndex((i) => Math.max(0, i - 1));
-              }}
-              className="btn-tactile shrink-0 w-7 h-7 rounded-lg border border-[#D4AF37]/40 bg-[#181822] hover:bg-[#241E11] hover:border-[#D4AF37] disabled:opacity-25 disabled:cursor-not-allowed flex items-center justify-center text-[#D4AF37] cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-
-            <span
-              data-testid="loja-carousel-counter"
-              className="font-mono-num text-[11px] font-bold text-[#D4AF37] px-2 py-1 rounded-md border border-[#D4AF37]/30 bg-[#1E1A11] shrink-0"
-            >
-              {safeIdx + 1}/{total}
-            </span>
-
-            <button
-              type="button"
-              data-testid="loja-carousel-next"
-              disabled={!canNext}
-              aria-label="Próximo produto mais caro"
-              onClick={() => {
-                if (!canNext) return;
-                playUiClick();
-                setProductIndex((i) => Math.min(total - 1, i + 1));
-              }}
-              className="btn-tactile shrink-0 w-7 h-7 rounded-lg border border-[#D4AF37]/40 bg-[#181822] hover:bg-[#241E11] hover:border-[#D4AF37] disabled:opacity-25 disabled:cursor-not-allowed flex items-center justify-center text-[#D4AF37] cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
+          <span
+            data-testid="loja-carousel-counter"
+            className="font-mono-num text-[11px] font-bold text-[#D4AF37] px-2 py-1 rounded-md border border-[#D4AF37]/30 bg-[#1E1A11] shrink-0"
+          >
+            {safeIdx + 1}/{total}
+          </span>
         </div>
 
         {/* Full-bleed Product Card */}
@@ -367,7 +475,7 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
           }`}
         >
           {character.age < 18 ? <Lock className="w-3.5 h-3.5 shrink-0" /> : <Bike className="w-3.5 h-3.5 shrink-0" />}
-          <span>Motos</span>
+          <span>Motocicletas</span>
         </button>
 
         <button
@@ -384,6 +492,8 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
           <span>Roupas</span>
         </button>
       </div>
+
+      {renderRentedReturns()}
 
       {/* ==================== MERCADO IMOBILIÁRIO ==================== */}
       {subTab === 'imobiliario' && (
@@ -425,6 +535,7 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                 ? Math.round(prop.value * (1 + NOMINEE_FEE_RATE))
                 : prop.value;
               const q = getPropertyPurchaseQualityGains(prop.value);
+              const alreadyHasHouse = finances.properties.some((p) => p.variantId === prop.variantId);
 
               return renderCarouselNav(
                 list.length,
@@ -440,6 +551,7 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                       image={prop.image}
                       className="w-full h-full rounded-none border-0"
                     />
+                    {renderImageArrows(list.length, safeIdx)}
                   </div>
                   <div className="p-3 space-y-1.5">
                     <div className="flex items-center justify-between gap-2 text-[10.5px] text-[#9C978E]">
@@ -454,47 +566,26 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                         <Warehouse className="w-3 h-3 text-[#D4AF37] shrink-0" />
                         {prop.garageCapacity} {prop.garageCapacity === 1 ? 'vaga' : 'vagas'}
                       </span>
-                      <span className="text-emerald-400 font-semibold">
-                        +{q.saudeGain} Saúde · <span className="text-sky-400">+{q.felicidadeGain} Felicidade</span>
-                      </span>
+                      <span className="font-semibold"><span className="text-red-400">+{q.saudeGain} Saúde</span> · <span className="text-sky-400">+{q.felicidadeGain} Felicidade</span></span>
                     </div>
-                    <div className="flex items-baseline justify-between gap-2 pt-1.5 border-t border-white/8">
-                      <div className="font-mono-num text-base sm:text-lg text-[#D4AF37] font-bold">
+                    <div className="flex items-baseline justify-between gap-2 pt-1.5 border-t border-white/8 whitespace-nowrap">
+                      <div className="font-mono-num text-base sm:text-lg text-emerald-400 font-bold">
                         {formatCurrency(displayPrice)}
                         {fugitive && <span className="text-[10px] text-amber-300 ml-1">(Laranja)</span>}
                       </div>
-                      <div className="text-[11px] text-[#A6A199] whitespace-nowrap">
-                        <span className="font-mono-num text-emerald-400 font-semibold">
-                          +{formatCurrency(Math.round(prop.annualRentIncome / 12))}/rodada
-                        </span>
+                      <div className="text-[11px] text-[#A6A199] text-right">
+                        Aluguel <span className="font-mono-num text-emerald-400 font-semibold">{formatCurrency(storeRentPerRound(prop.value))} por rodada</span>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      disabled={imprisoned}
-                      data-testid={`buy-property-${prop.variantId}`}
-                      onClick={() => handleRequestBuyProperty(catalogIdx)}
-                      className={`btn-tactile w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-xs font-bold ${
-                        imprisoned
-                          ? 'bg-[#22222A] text-[#9C978E] cursor-not-allowed'
-                          : 'bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F1EA] cursor-pointer'
-                      }`}
-                    >
-                      {imprisoned ? (
-                        <Lock className="w-3.5 h-3.5 shrink-0" />
-                      ) : fugitive ? (
-                        <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      <span>
-                        {imprisoned
-                          ? 'Bloqueado na Prisão'
-                          : fugitive
-                          ? 'Comprar com Laranja'
-                          : 'Comprar Propriedade'}
-                      </span>
-                    </button>
+                    {renderBuyRentButtons({
+                      buyTestId: `buy-property-${prop.variantId}`,
+                      rentTestId: `rent-property-${prop.variantId}`,
+                      onBuy: () => handleRequestBuyProperty(catalogIdx),
+                      onRent: () => handleRequestRentProperty(catalogIdx),
+                      disabled: alreadyHasHouse,
+                      buyLabel: alreadyHasHouse ? 'Já possui' : undefined,
+                      rentLabel: alreadyHasHouse ? 'Já possui' : undefined,
+                    })}
                   </div>
                 </div>
               );
@@ -556,6 +647,7 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                       name={veh.name}
                       image={veh.image}
                     />
+                    {renderImageArrows(list.length, safeIdx)}
                   </div>
                   <div className="p-3 space-y-1.5">
                     <div className="flex items-center justify-between text-[10.5px] text-[#9C978E]">
@@ -569,31 +661,25 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                       <span className="text-red-400">
                         -{formatCurrency(Math.round(veh.annualUpkeep / 12))} por rodada
                       </span>
-                      <span className="text-emerald-400 font-semibold">
-                        +{q.saudeGain} Saúde · <span className="text-sky-400">+{q.felicidadeGain} Felicidade</span>
+                      <span className="font-semibold"><span className="text-red-400">+{q.saudeGain} Saúde</span> · <span className="text-sky-400">+{q.felicidadeGain} Felicidade</span></span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 pt-1.5 border-t border-white/8 whitespace-nowrap">
+                      <span className="font-mono-num text-base sm:text-lg text-emerald-400 font-bold">
+                        {formatCurrency(veh.value)}
+                      </span>
+                      <span className="text-[11px] text-[#A6A199]">
+                        Aluguel{' '}
+                        <span className="font-mono-num text-emerald-400 font-semibold">
+                          {formatCurrency(storeRentPerRound(veh.value))} por rodada
+                        </span>
                       </span>
                     </div>
-                    <div className="pt-1.5 border-t border-white/8 font-mono-num text-base sm:text-lg text-[#D4AF37] font-bold">
-                      {formatCurrency(veh.value)}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={imprisoned}
-                      data-testid={`buy-car-${veh.variantId}`}
-                      onClick={() => handleRequestBuyVehicle(catalogIdx)}
-                      className={`btn-tactile w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-xs font-bold ${
-                        imprisoned
-                          ? 'bg-[#22222A] text-[#9C978E] cursor-not-allowed'
-                          : 'bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F1EA] cursor-pointer'
-                      }`}
-                    >
-                      {imprisoned ? (
-                        <Lock className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      <span>{imprisoned ? 'Bloqueado' : 'Comprar Carro'}</span>
-                    </button>
+                    {renderBuyRentButtons({
+                      buyTestId: `buy-car-${veh.variantId}`,
+                      rentTestId: `rent-car-${veh.variantId}`,
+                      onBuy: () => handleRequestBuyVehicle(catalogIdx),
+                      onRent: () => handleRequestRentVehicle(catalogIdx),
+                    })}
                   </div>
                 </div>
               );
@@ -649,6 +735,7 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                       name={veh.name}
                       image={veh.image}
                     />
+                    {renderImageArrows(visibleMotos.length, safeIdx)}
                   </div>
                   <div className="p-3 space-y-1.5">
                     <div className="flex items-center justify-between text-[10.5px] text-[#9C978E]">
@@ -662,31 +749,25 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                       <span className="text-red-400">
                         -{formatCurrency(Math.round(veh.annualUpkeep / 12))} por rodada
                       </span>
-                      <span className="text-emerald-400 font-semibold">
-                        +{q.saudeGain} Saúde · <span className="text-sky-400">+{q.felicidadeGain} Felicidade</span>
+                      <span className="font-semibold"><span className="text-red-400">+{q.saudeGain} Saúde</span> · <span className="text-sky-400">+{q.felicidadeGain} Felicidade</span></span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 pt-1.5 border-t border-white/8 whitespace-nowrap">
+                      <span className="font-mono-num text-base sm:text-lg text-emerald-400 font-bold">
+                        {formatCurrency(veh.value)}
+                      </span>
+                      <span className="text-[11px] text-[#A6A199]">
+                        Aluguel{' '}
+                        <span className="font-mono-num text-emerald-400 font-semibold">
+                          {formatCurrency(storeRentPerRound(veh.value))} por rodada
+                        </span>
                       </span>
                     </div>
-                    <div className="pt-1.5 border-t border-white/8 font-mono-num text-base sm:text-lg text-[#D4AF37] font-bold">
-                      {formatCurrency(veh.value)}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={imprisoned}
-                      data-testid={`buy-moto-${veh.variantId}`}
-                      onClick={() => handleRequestBuyVehicle(catalogIdx)}
-                      className={`btn-tactile w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-xs font-bold ${
-                        imprisoned
-                          ? 'bg-[#22222A] text-[#9C978E] cursor-not-allowed'
-                          : 'bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F1EA] cursor-pointer'
-                      }`}
-                    >
-                      {imprisoned ? (
-                        <Lock className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      <span>{imprisoned ? 'Bloqueado' : 'Comprar Moto'}</span>
-                    </button>
+                    {renderBuyRentButtons({
+                      buyTestId: `buy-moto-${veh.variantId}`,
+                      rentTestId: `rent-moto-${veh.variantId}`,
+                      onBuy: () => handleRequestBuyVehicle(catalogIdx),
+                      onRent: () => handleRequestRentVehicle(catalogIdx),
+                    })}
                   </div>
                 </div>
               );
@@ -763,7 +844,8 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                     ) : null}
                   </div>
 
-                  <div className="flex justify-center py-2 rounded-lg bg-[#101015] border border-white/8">
+                  <div className="relative flex justify-center py-2 rounded-lg bg-[#101015] border border-white/8">
+                    {renderImageArrows(list.length, safeIdx)}
                     <AvatarPortrait
                       avatar={{ ...currentAvatar, outfit: item.outfitId }}
                       age={Math.max(17, character.age)}
@@ -773,17 +855,26 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                     />
                   </div>
 
-                  <div className="space-y-1">
-                    <h3 className="font-display text-sm sm:text-base font-bold text-[#F4F1EA] leading-tight">
+                  <div className="space-y-1.5">
+                    <h3 className="font-display text-[clamp(0.85rem,4.2vw,1rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
                       {item.name}
                     </h3>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/8">
-                      <span className="font-mono-num text-base sm:text-lg font-bold text-[#D4AF37]">
-                        {formatCurrency(item.price)}
-                      </span>
-                      <span className="text-[11px] text-emerald-400 font-mono-num">
-                        +{item.repBonus} Reputação · +{item.happinessBonus} Felicidade
-                      </span>
+                    <p className="text-xs text-[#A6A199] leading-relaxed">{item.styleDesc}</p>
+                    <div className="rounded-lg border border-white/8 bg-[#121216] divide-y divide-white/8 text-xs">
+                      <div className="flex items-center justify-between gap-3 px-3 py-2">
+                        <span className="text-[#9C978E]">Preço</span>
+                        <span className="font-mono-num font-bold text-emerald-400 whitespace-nowrap">{formatCurrency(item.price)}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3 px-3 py-2">
+                        <span className="text-[#9C978E]">Felicidade ao comprar</span>
+                        <span className="font-mono-num font-bold text-sky-400 whitespace-nowrap">+{item.happinessBonus}</span>
+                      </div>
+                      {clothingReputationBonusForOutfit(item.outfitId) > 0 && (
+                        <div className="flex items-center justify-between gap-3 px-3 py-2" data-testid="clothing-reputation-row">
+                          <span className="text-[#9C978E]">Reputação ao comprar</span>
+                          <span className="font-mono-num font-bold text-[#D4AF37] whitespace-nowrap">+{clothingReputationBonusForOutfit(item.outfitId)}</span>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -807,7 +898,7 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                       className="btn-tactile w-full py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-45 text-xs font-bold text-[#F4F1EA] cursor-pointer inline-flex items-center justify-center gap-1.5"
                     >
                       <Shirt className="w-3.5 h-3.5 shrink-0" />
-                      <span>Vestir Traje</span>
+                      <span>Vestir</span>
                     </button>
                   ) : (
                     <button
@@ -820,7 +911,7 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                       className="btn-tactile w-full py-2.5 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] disabled:opacity-45 text-xs font-bold text-[#F4F1EA] cursor-pointer inline-flex items-center justify-center gap-1.5"
                     >
                       <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                      <span>Comprar e Vestir</span>
+                      <span>Comprar</span>
                     </button>
                   )}
                 </div>
@@ -851,7 +942,10 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
               <p className="text-xs text-[#C5C0B8] leading-relaxed">
                 Selecione em qual imóvel de uso próprio deseja guardar{' '}
                 <strong className="text-[#D4AF37]">{selectedGarageVehicle.name}</strong> (
-                {formatCurrency(selectedGarageVehicle.value)}). Casas alugadas não podem receber veículos novos.
+                {garagePickerMode === 'rent'
+                  ? <>aluguel de <span className="font-mono-num text-emerald-400">{formatCurrency(storeRentPerRound(selectedGarageVehicle.value))}</span> por rodada</>
+                  : <span className="font-mono-num text-emerald-400">{formatCurrency(selectedGarageVehicle.value)}</span>}
+                ). Casas alugadas não podem receber veículos novos.
               </p>
             </div>
 
@@ -873,7 +967,7 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                       const idx = garagePickerVehicleIdx;
                       setGaragePickerVehicleIdx(null);
                       onFinanceAction({
-                        type: 'buy_vehicle',
+                        type: garagePickerMode === 'rent' ? 'rent_vehicle' : 'buy_vehicle',
                         vehicleIndex: idx,
                         garagePropertyId: prop.id,
                       });
@@ -946,7 +1040,7 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
               <p className="text-xs text-[#C5C0B8] leading-relaxed">
                 Como foragido, selecione quem receberá a escritura de{' '}
                 <strong>{selectedLaranjaProperty.name}</strong>. Taxa de laranja: +12% (Total:{' '}
-                <strong className="font-mono-num text-[#D4AF37]">
+                <strong className="font-mono-num text-emerald-400">
                   {formatCurrency(Math.round(selectedLaranjaProperty.value * (1 + NOMINEE_FEE_RATE)))}
                 </strong>
                 ).

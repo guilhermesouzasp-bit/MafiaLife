@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Award, Flame, Shield, Swords, Trophy, X, Zap } from 'lucide-react';
+import { Award, Flame, Shield, Swords, Trophy, Zap } from 'lucide-react';
 import {
   BOXING_GUARD_COOLDOWN_MS,
   BOXING_GUARD_DRAIN_PER_SEC,
@@ -21,7 +21,7 @@ import {
   resolveBoxingTelegraphDefense,
   summarizeBoxingMatch,
 } from '../../game/minigames';
-import { playError, playSuccess, playUiClick } from '../../game/sound';
+import { playBoxingBell, playError, playSuccess, playUiClick } from '../../game/sound';
 import { AvatarConfig } from '../../game/types';
 import { AvatarPortrait, Stylized3DHeadContent } from '../AvatarPortrait';
 
@@ -1283,6 +1283,14 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
   const [specialCharge, setSpecialCharge] = useState(0);
   const [timeLeft, setTimeLeft] = useState(ROUND_DURATION_SEC);
   const [outcome, setOutcome] = useState<BoxingMatchOutcome | null>(null);
+  const bellPlayedRef = useRef(false);
+  useEffect(() => {
+    if (outcome && !bellPlayedRef.current) {
+      bellPlayedRef.current = true;
+      playBoxingBell();
+    }
+    if (!outcome) bellPlayedRef.current = false;
+  }, [outcome]);
   const [telegraphing, setTelegraphing] = useState(false);
   const [guardActive, setGuardActive] = useState(false);
   const [guardCooldownPct, setGuardCooldownPct] = useState(0);
@@ -1418,7 +1426,8 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
 
   const startFight = useCallback(
     (opp: BoxingOpponent) => {
-      playUiClick();
+      // Sino real no início da luta, e de novo no final ganhando ou perdendo.
+      playBoxingBell();
       const maxPlayerHp = 100 + Math.max(0, playerStrengthLevel - 1) * 12;
       const now = performance.now();
       const e = engineRef.current;
@@ -2318,7 +2327,7 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
                   data-testid="boxing-timer"
                   className="font-mono-num text-sm font-black text-[#D4AF37] leading-none"
                 >
-                  {timeLeft} segundos
+                  {timeLeft}s
                 </div>
                 {combo >= 2 && (
                   <div className="text-[9px] font-bold text-amber-300 mt-0.5">
@@ -2745,7 +2754,7 @@ export const BoxingMinigameModal: React.FC<BoxingMinigameModalProps> = ({
                           {guardActive
                             ? 'Ativa'
                             : guardCooldownPct > 0
-                            ? 'Recarga...'
+                            ? 'Recarregando'
                             : `-${BOXING_GUARD_STAMINA_COST} fôlego`}
                         </span>
                       </button>

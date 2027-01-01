@@ -1,6 +1,7 @@
 import { AvatarConfig, GameEvent, GameState } from './types';
-import { DEFAULT_AVATAR, FIRST_NAMES, LAST_NAMES, MAFIA_RANKS } from './constants';
+import { DEFAULT_AVATAR, FIRST_NAMES, LAST_NAMES, MAFIA_RANKS, MALE_NAMES } from './constants';
 import { formatRelativeName, formatRoleForGender } from './grammar';
+import { STORY_ARCS } from './storyArcs';
 
 const HIT_SKIN_TONES = ['#F0C9A9', '#DFB089', '#C88E63', '#A66E45', '#E8BD99'];
 const HIT_HAIR_COLORS = ['#1C1917', '#3B281B', '#5C4033', '#27272A', '#6B7280'];
@@ -709,7 +710,7 @@ const STATIC_EVENTS: GameEvent[] = [
   },
   {
     id: 'adulto_convite_politica',
-    title: 'Jantar Beneficente na Colina Real',
+    title: 'Jantar Beneficente em Atlantic',
     category: 'vida',
     minAge: 28,
     requiresFree: true,
@@ -783,7 +784,7 @@ const STATIC_EVENTS: GameEvent[] = [
     requiresNoOrg: true,
     requiresFree: true,
     narrative:
-      'Logo cedo, homens de sobretudo da \'Ndrangheta pararam carros pretos na rua do seu trabalho e começaram a exigir uma taxa por rodada de quem quisesse abrir as portas em paz.',
+      'Logo cedo, homens de sobretudo da \'Ndrangheta pararam carros pretos na rua do seu trabalho e começaram a exigir uma taxa mensal de quem quisesse abrir as portas em paz.',
     choices: [
       {
         id: 'servico_ndrangheta',
@@ -865,7 +866,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
     events.push(
       {
         id: `proc_tpl_bebe_blocos__${stamp}`,
-        title: `Curiosidade no Berço (${age} ${age === 1 ? 'ano' : 'anos'})`,
+        title: 'Curiosidade no Berço',
         category: 'vida',
         narrative: `Você está em casa, sobre o tapete da sala de estar, sob o olhar atento de ${parentName}, quando encontra blocos de madeira coloridos e um chaveiro antigo.`,
         choices: [
@@ -1348,7 +1349,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
           {
             id: 'revender_fichas',
             label: 'Comprar pacotes de fichas com desconto e revender avulso',
-            outcomeText: 'Você dobrou sua mesada da rodada usando puro raciocínio comercial.',
+            outcomeText: 'Você dobrou sua mesada do mês usando puro raciocínio comercial.',
             effects: { cash: 110, inteligencia: 4 },
           },
         ],
@@ -1420,7 +1421,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
             {
               id: 'jurar_honrar_sangue',
               label: 'Dizer que vai honrar a família quando chegar a sua vez',
-              outcomeText: `${formatRelativeName(father)} apoiou a mão no seu ombro com firmeza e disse que, quando você completar 18 anos, saberá escolher o próprio caminho com maturidade.`,
+              outcomeText: `${formatRelativeName(father)} apoiou a mão no seu ombro com firmeza e disse que, quando você atingir a maioridade, saberá escolher o próprio caminho com maturidade.`,
               effects: {
                 lealdade: 5,
                 reputacao: 3,
@@ -1452,7 +1453,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
       events.push(
         {
           id: `proc_tpl_preadol_civil_orcamento_casa__${stamp}`,
-          title: 'Contas Apertadas no Fim da Rodada',
+          title: 'Contas Apertadas no Fim do Mês',
           category: 'vida',
           narrative: hasFatherPresent
             ? `Tudo ficou mais caro no bairro desde que os comerciantes passaram a repassar as taxas da rua para os preços. À noite, você ouviu seus pais fazendo contas na cozinha para manter as despesas da escola pagas.`
@@ -1633,7 +1634,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
             {
               id: 'pedir_vida_civil_pai',
               label: 'Conversar com seu pai e dizer que pensa em fazer faculdade',
-              outcomeText: `${formatRelativeName(father)} ficou em silêncio por alguns segundos antes de responder: "Aos 18 anos a escolha será sua. Apenas nunca se esqueça de onde você veio."`,
+              outcomeText: `${formatRelativeName(father)} ficou em silêncio por alguns segundos antes de responder: "Na maioridade a escolha será sua. Apenas nunca se esqueça de onde você veio."`,
               effects: {
                 inteligencia: 5,
                 relationshipDelta: 3,
@@ -1779,7 +1780,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
             {
               id: 'resistir_etica_profissional',
               label: 'Recusar e seguir estritamente as regras da profissão',
-              outcomeText: `Você manteve a palavra limpa, mas na rodada seguinte a diretoria cortou seus bônus para agradar quem manda no setor.`,
+              outcomeText: `Você manteve a palavra limpa, mas no mês seguinte a diretoria cortou seus bônus para agradar quem manda no setor.`,
               effects: {
                 cash: -Math.round(monthlyJobSalary * 0.5),
                 inteligencia: 4,
@@ -1819,7 +1820,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
             {
               id: 'pagar_taxa_continuar_civil',
               label: 'Pagar a taxa para manter o trabalho rodando sem atrito',
-              outcomeText: `Você tirou do próprio bolso para não perder o cargo, mas o gosto amargo durou a rodada toda.`,
+              outcomeText: `Você tirou do próprio bolso para não perder o cargo, mas o gosto amargo durou o mês todo.`,
               effects: {
                 cash: -1600,
                 felicidade: -7,
@@ -1976,7 +1977,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
           {
             id: 'vender_dica_rival',
             label: `Repassar o horário da remessa para a ${secondOrg.name}`,
-            outcomeText: `A informação valeu ouro: a ${secondOrg.name} agradeceu com um envelope gordo na rodada seguinte.`,
+            outcomeText: `A informação valeu ouro: a ${secondOrg.name} agradeceu com um envelope gordo no mês seguinte.`,
             effects: {
               cash: 2800,
               reputacao: 4,
@@ -2068,7 +2069,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
       );
     }
 
-    // Decisões de guerra/diplomacia territorial, mudança de QG e armação policial contra rivais: exclusivas da alta cúpula (Subchefe / Consigliere / Don)
+    // Decisões territoriais da cúpula, mudança de sede e armação policial contra rivais: exclusivas da alta cúpula (Subchefe / Consigliere / Don)
     if (isTopRank) {
       events.push(
         {
@@ -2076,37 +2077,17 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
           minOrgRank: 'Subchefe',
           title: `Operação de Cúpula em ${territory.name}`,
           category: 'territorio',
-          narrative: `A Polícia Federal grampeou rotas ligadas à ${rivalOrg.name} em ${territory.name}, e a cúpula da ${playerOrg.name} precisa decidir entre ofensiva direta ou tratado com os rivais.`,
+          narrative: `A polícia de New Nort grampeou rotas ligadas à ${rivalOrg.name} em ${territory.name}, e a cúpula da ${playerOrg.name} precisa decidir como proteger as rotas sem expor a Família.`,
           choices: [
             {
-              id: 'emboscada',
-              label: 'Autorizar ofensiva direta no distrito',
-              outcomeText: `A operação retomou a rua em ${territory.name} e elevou seu nome entre os líderes.`,
+              id: 'proteger_rotas',
+              label: 'Proteger as rotas e mudar os horários das entregas',
+              outcomeText: `A cúpula protegeu as rotas em ${territory.name} sem transformar a tensão em guerra aberta.`,
               effects: {
-                cash: 28000,
-                reputacao: 9,
-                suspicion: 20,
-                territoryInfluenceDelta: { territoryId: territory.id, amount: 14 },
-              },
-              failChance: 0.35,
-              failOutcomeText: 'As forças policiais cercaram o local durante a ofensiva! Você foi ferido e autuado.',
-              failEffects: {
-                saude: -15,
-                suspicion: 26,
-                cash: -6000,
-                addCharge: 'Associação mafiosa e confronto armado',
-                chargeIsOrganizedCrime: true,
-              },
-            },
-            {
-              id: 'diplomacia',
-              label: `Negociar divisão de lucros com a ${rivalOrg.name}`,
-              outcomeText: 'Você conduziu uma reunião tensa mas produtiva, evitando derramamento de sangue e faturando comissão.',
-              effects: {
-                cash: 16000,
-                reputacao: 7,
-                inteligencia: 5,
-                suspicion: 4,
+                cash: 12000,
+                reputacao: 6,
+                inteligencia: 4,
+                suspicion: 6,
                 territoryInfluenceDelta: { territoryId: territory.id, amount: 7 },
               },
             },
@@ -2130,7 +2111,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
           choices: [
             {
               id: 'trocar_qg_rotas',
-              label: 'Mudar imediatamente o QG e criptografar livros da Família',
+              label: 'Mudar imediatamente a sede e proteger os livros da Família',
               outcomeText: 'A operação policial deu com os burros n’água e não encontrou nenhuma prova.',
               effects: { inteligencia: 5, suspicion: -12, reputacao: 6, lealdade: 4 },
             },
@@ -2204,7 +2185,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
           minOrgRank: 'Associado',
           title: 'Recado para um Comerciante',
           category: 'organizacao',
-          narrative: `Como Associado ainda em teste na ${playerOrg.name}, você foi incumbido apenas de levar um aviso verbal para um dono de bar atrasado na parcela da rodada.`,
+          narrative: `Como Associado ainda em teste na ${playerOrg.name}, você foi incumbido apenas de levar um aviso verbal para um dono de bar atrasado na parcela do mês.`,
           choices: [
             {
               id: 'entregar_aviso_firme',
@@ -2214,7 +2195,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
             },
             {
               id: 'ouvir_prazo',
-              label: 'Ouvir a desculpa e pedir mais uma rodada de prazo',
+              label: 'Ouvir a desculpa e pedir mais um mês de prazo',
               outcomeText: 'O dono do bar agradeceu, mas seu superior achou que você pegou leve demais.',
               effects: { reputacao: -2, felicidade: 2, lealdade: -3 },
             },
@@ -2246,23 +2227,23 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
     }
 
     // ============================================================================
-    // ORDENS DIRETAS DE EXECUÇÃO EXCLUSIVAS PARA MEMBROS FEITOS (SOLDADO+)
+    // ORDENS DIRETAS DE EXECUÇÃO PARA ASSOCIADO, SOLDADO E CAPOREGIME
     // (Contratos de cúpula / detetive / contador traidor ficam para Caporegime+)
     // ============================================================================
     if (
       activeMembership &&
-      (activeMembership.rank === 'Soldado' || activeMembership.rank === 'Caporegime')
+      (activeMembership.rank === 'Associado' || activeMembership.rank === 'Soldado' || activeMembership.rank === 'Caporegime')
     ) {
-      const targetName1 = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
-      const targetName2 = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
-      const targetName3 = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
-      const targetName4 = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
+      const targetName1 = `${pickRandom(MALE_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
+      const targetName2 = `${pickRandom(MALE_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
+      const targetName3 = `${pickRandom(MALE_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
+      const targetName4 = `${pickRandom(MALE_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
       const targetAvatar1 = buildHitTargetAvatar(rng);
       const targetAvatar2 = buildHitTargetAvatar(rng);
       const targetAvatar3 = buildHitTargetAvatar(rng);
       const targetAvatar4 = buildHitTargetAvatar(rng);
-      const superiorTitle = activeMembership.rank === 'Soldado' ? 'Caporegime' : 'Subchefe';
-      const isAssociado = false;
+      const superiorTitle = activeMembership.rank === 'Associado' ? 'Soldado' : activeMembership.rank === 'Soldado' ? 'Caporegime' : 'Subchefe';
+      const isAssociado = activeMembership.rank === 'Associado';
 
       events.push(
         {
@@ -2554,7 +2535,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
           choiceLabel: (n) => `Silenciar ${n} e destruir o livro-caixa`,
           outcomeText: (n) =>
             `Você encerrou o vazamento de ${n} e entregou o livro original ao ${superiorTitle}, evitando uma operação federal inteira contra a ${playerOrg.name}.`,
-          failOutcomeText: (n) =>
+          failOutcomeText: () =>
             `Ao invadir o escritório, o alarme disparou antes de você localizar todas as folhas. Você concluiu o trabalho, mas deixou rastros.`,
           cash: 8200,
           failCash: 3900,
@@ -2592,9 +2573,9 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
           gender: 'M',
           age: 32,
           narrative: (n) =>
-            `${n} presenciou um acerto de contas da ${playerOrg.name} atrás do teatro e se recusou a aceitar o suborno do advogado. Seu depoimento está marcado para a próxima rodada.`,
+            `${n} presenciou um acerto de contas da ${playerOrg.name} atrás do teatro e se recusou a aceitar o suborno do advogado. Seu depoimento está marcado para o próximo mês.`,
           choiceLabel: (n) => `Impedir que ${n} chegue à audiência`,
-          outcomeText: (n) =>
+          outcomeText: () =>
             `O caso foi arquivado por falta de testemunhas. O ${superiorTitle} elogiou a discrição do serviço.`,
           failOutcomeText: (n) =>
             `Havia patrulha discreta perto do prédio de ${n}. Você cumpriu a ordem às pressas e aumentou a suspeita policial.`,
@@ -2634,7 +2615,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
           gender: 'M',
           age: 29,
           narrative: (n) =>
-            `Foi confirmado que ${n} ateou fogo à sala clandestina de jogos da ${playerOrg.name} a mando de inimigos, destruindo o caixa da rodada. A Família quer uma resposta à altura.`,
+            `Foi confirmado que ${n} ateou fogo à sala clandestina de jogos da ${playerOrg.name} a mando de inimigos, destruindo o caixa do mês. A Família quer uma resposta à altura.`,
           choiceLabel: (n) => `Caçar e executar ${n} sem deixar recado`,
           outcomeText: (n) =>
             `A dívida de sangue foi cobrada. Os frequentadores e aliados da ${playerOrg.name} entenderam que ninguém sabota o império impunemente.`,
@@ -2654,12 +2635,12 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
         const requiresCapo =
           motive.slug === 'contador_traidor' || motive.slug === 'tira_chantagista';
         if (requiresCapo && !isCapoOrHigher) continue;
-        const targetName = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
+        const targetName = `${pickRandom(MALE_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
         const targetAvatar = buildHitTargetAvatar(rng, motive.gender);
         events.push({
           id: `proc_tpl_hitorder_${motive.slug}__${stamp}`,
           requiresOrg: true,
-          minOrgRank: requiresCapo ? 'Caporegime' : 'Soldado',
+          minOrgRank: requiresCapo ? 'Caporegime' : 'Associado',
           title: motive.title,
           category: 'crime',
           narrative: motive.narrative(targetName),
@@ -2741,7 +2722,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
           {
             id: 'aceitar_fornecedor',
             label: 'Fechar acordo informal por lucro maior',
-            outcomeText: `As margens de ${ownedBiz.name} dispararam nesta rodada e seu caixa agradeceu.`,
+            outcomeText: `As margens de ${ownedBiz.name} dispararam este mês e seu caixa agradeceu.`,
             effects: { cash: 16000, businessDeltaValue: 10000, suspicion: 9 },
           },
           {
@@ -3007,7 +2988,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
           {
             id: 'arrematar_relogio',
             label: 'Comprar um relógio raro para revender depois ($3.000)',
-            outcomeText: 'Na rodada seguinte um comprador pagou mais do que o dobro pela peça.',
+            outcomeText: 'No mês seguinte um comprador pagou mais do que o dobro pela peça.',
             effects: { cash: 6800, inteligencia: 3, reputacao: 3 },
             failChance: 0.25,
             failOutcomeText: 'O relógio precisou de restauração cara e acabou saindo no prejuízo.',
@@ -3258,6 +3239,10 @@ export function pickNextYearlyEvent(state: GameState, rng: () => number = Math.r
   // Associados recebem tarefas de base; Soldados e Caporegimes têm maior chance de ordens diretas compatíveis com seu cargo
   if (state.membership && !state.police.imprisoned) {
     if (state.membership.rank === 'Associado') {
+      const hitOrderEvents = combined.filter((ev) => ev.id.startsWith('proc_tpl_hitorder_'));
+      if (hitOrderEvents.length > 0 && rng() < 0.4) {
+        return pickRandom(hitOrderEvents, rng);
+      }
       const assocErrands = combined.filter((ev) => ev.id.startsWith('proc_tpl_assoc_'));
       if (assocErrands.length > 0 && rng() < 0.45) {
         return pickRandom(assocErrands, rng);
@@ -3288,7 +3273,7 @@ export function pickNextYearlyEvent(state: GameState, rng: () => number = Math.r
 
 export interface DecisionEventCatalogEntry {
   templateKey: string;
-  source: 'static' | 'procedural';
+  source: 'static' | 'procedural' | 'arc';
   stageLabel: string;
   event: GameEvent;
 }
@@ -3319,7 +3304,7 @@ export function getAllDecisionEventsCatalog(baseState: GameState): DecisionEvent
   const entries: DecisionEventCatalogEntry[] = [];
   const seen = new Set<string>();
 
-  const pushUnique = (ev: GameEvent, source: 'static' | 'procedural', fallbackStage: string) => {
+  const pushUnique = (ev: GameEvent, source: 'static' | 'procedural' | 'arc', fallbackStage: string) => {
     const key = getEventTemplateKey(ev.id);
     if (seen.has(key)) return;
     seen.add(key);
@@ -3517,6 +3502,37 @@ export function getAllDecisionEventsCatalog(baseState: GameState): DecisionEvent
     const procEvents = buildProceduralEvents(sample, fixedRng);
     for (const ev of procEvents) {
       pushUnique(ev, 'procedural', sc.label);
+    }
+  }
+
+  // Arcos narrativos ativos: todas as etapas e ramificações aparecem no
+  // manual, junto dos demais eventos.
+  const arcSample = clone(baseState);
+  arcSample.character.age = Math.max(30, arcSample.character.age);
+  arcSample.police.imprisoned = false;
+  arcSample.membership = {
+    orgId: firstOrgId,
+    rank: 'Caporegime',
+    alias: 'Il Capo',
+    missionsCompleted: 20,
+    yearsInOrg: 10,
+    monthsInOrg: 120,
+    notoriety: 70,
+    totalMafiaProfit: 120000,
+  };
+  for (const arc of STORY_ARCS) {
+    let branches = ['inicio'];
+    for (const stage of [1, 2, 3] as const) {
+      const nextBranches = new Set<string>();
+      for (const branch of branches) {
+        const ev = arc.buildStage(arcSample, stage, branch);
+        pushUnique(ev, 'arc', `Arco · ${arc.title} · Etapa ${stage} de 3`);
+        for (const choice of ev.choices) {
+          const next = choice.effects?.arcBranch || choice.failEffects?.arcBranch;
+          if (next) nextBranches.add(next);
+        }
+      }
+      branches = nextBranches.size > 0 ? Array.from(nextBranches) : branches;
     }
   }
 

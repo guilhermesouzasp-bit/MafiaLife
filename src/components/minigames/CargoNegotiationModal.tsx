@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Briefcase, Handshake, Scale, ShieldAlert, X } from 'lucide-react';
+import { Briefcase, Handshake, Scale, ShieldAlert } from 'lucide-react';
 import { formatCurrency } from '../../game/engine';
 import {
   PETTY_CRIME_CONFIGS,
   NegotiationTactic,
   computeCrimePayout,
   evaluateNegotiationRound,
+  rollCargoPoliceInterception,
 } from '../../game/minigames';
 
 interface CargoNegotiationModalProps {
@@ -15,7 +16,12 @@ interface CargoNegotiationModalProps {
   orgName?: string;
   baseReward?: number;
   tributeRate?: number;
-  onComplete: (result: { payoutMultiplier: number; suspicionMultiplier: number }) => void;
+  onComplete: (result: {
+    payoutMultiplier: number;
+    suspicionMultiplier: number;
+    caughtByPolice?: boolean;
+    policeOutcome?: 'flagrante' | 'processo';
+  }) => void;
   onClose: () => void;
 }
 
@@ -39,6 +45,10 @@ export const CargoNegotiationModal: React.FC<CargoNegotiationModalProps> = ({
   const [patience, setPatience] = useState(65);
   const [dealBroken, setDealBroken] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [policeIntercepted, setPoliceIntercepted] = useState(false);
+  const interceptionRoundRef = useRef<number | null>(
+    rollCargoPoliceInterception() ? 1 + Math.floor(Math.random() * MAX_ROUNDS) : null
+  );
   const [lastTactic, setLastTactic] = useState<NegotiationTactic | null>(null);
   const [feedback, setFeedback] = useState(
     'O corretor do cais está desconfiado. Alterne suas táticas com cuidado: repetir a mesma abordagem desgasta o acordo e paciência ≤ 10% rompe a carga.'
@@ -108,8 +118,15 @@ export const CargoNegotiationModal: React.FC<CargoNegotiationModalProps> = ({
     const res = evaluateNegotiationRound(multiplier, patience, tactic, Math.random, lastTactic);
     setMultiplier(res.newMultiplier);
     setPatience(res.newPatience);
-    setFeedback(res.feedback);
     setLastTactic(tactic);
+    if (interceptionRoundRef.current === round) {
+      setPoliceIntercepted(true);
+      setDealBroken(true);
+      setFinished(true);
+      setFeedback('A polícia interceptou a negociação no cais e prendeu você em flagrante.');
+      return;
+    }
+    setFeedback(res.feedback);
 
     // Physical impulse kick on the balance beam depending on tactic aggressiveness
     if (tactic === 'pressure') {
@@ -131,7 +148,7 @@ export const CargoNegotiationModal: React.FC<CargoNegotiationModalProps> = ({
     }
   };
 
-  const suspicionMultiplier = dealBroken ? 1.45 : multiplier >= 1.35 ? 0.9 : 1.05;
+  const suspicionMultiplier = policeIntercepted ? 1.6 : dealBroken ? 1.45 : multiplier >= 1.35 ? 0.9 : 1.05;
 
   // Geometry for the two-pan balance scale SVG (viewBox 0 0 280 116)
   const pivotX = 140;
@@ -470,7 +487,7 @@ export const CargoNegotiationModal: React.FC<CargoNegotiationModalProps> = ({
           );
         })()}
 
-        {!finished && (
+        {(!finished || policeIntercepted) && (
           <div className="rounded-xl border border-white/8 bg-[#0E0E13] px-3 py-2 text-[11px] text-[#D6D2CA] leading-snug">
             {feedback}
           </div>
@@ -480,7 +497,7 @@ export const CargoNegotiationModal: React.FC<CargoNegotiationModalProps> = ({
           const finalPayout = computeCrimePayout(baseReward, multiplier, tributeRate);
           return (
             <div className="space-y-2">
-              <div
+              {!policeIntercepted && (<div
                 data-testid="cargo-payout-breakdown"
                 className="rounded-lg border border-white/10 bg-[#14141B] px-3 py-2 text-[11px] font-mono-num space-y-0.5"
               >
@@ -498,15 +515,20 @@ export const CargoNegotiationModal: React.FC<CargoNegotiationModalProps> = ({
                   <span>Líquido</span>
                   <span>+{formatCurrency(finalPayout.netProfit)}</span>
                 </div>
-              </div>
+              </div>)}
               <button
                 type="button"
                 data-testid="negotiation-confirm-btn"
-                onClick={() => onComplete({ payoutMultiplier: multiplier, suspicionMultiplier })}
+                onClick={() => onComplete({
+                  payoutMultiplier: policeIntercepted ? 0 : multiplier,
+                  suspicionMultiplier,
+                  caughtByPolice: policeIntercepted,
+                  policeOutcome: policeIntercepted ? 'flagrante' : undefined,
+                })}
                 className="btn-tactile w-full py-2.5 inline-flex items-center justify-center gap-2 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE48] text-[#09090B] text-xs sm:text-sm font-bold cursor-pointer"
               >
                 <Briefcase className="w-4 h-4 shrink-0" />
-                <span>Fechar Carregamento (+{formatCurrency(finalPayout.netProfit)})</span>
+                <span>{policeIntercepted ? 'Enfrentar a Polícia' : `Fechar Carregamento (+${formatCurrency(finalPayout.netProfit)})`}</span>
               </button>
             </div>
           );

@@ -23,16 +23,21 @@ import {
   SlidersHorizontal,
   Smile,
   Sparkles,
+  Store,
   Swords,
   Wallet,
 } from 'lucide-react';
 import { getMedicalSpecialist } from '../../game/constants';
 import { ensureHealthState } from '../../game/engine';
-import { sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from '../../game/timelineFormat';
 import {
-  getSecurityTierDef,
-  getTotalStreetDebt,
-} from '../../game/sandbox';
+  parseTimelineValues,
+  sanitizeTimelineImpact,
+  splitTimelineTextByValue,
+  splitValueText,
+  VALUE_TONE_CLASS,
+  stripAttributeLossesFromTimeline,
+  stripCharacterAgeFromText,
+} from '../../game/timelineFormat';
 import { playUiClick } from '../../game/sound';
 import { AttributeDeltaMap, computeLifeStageMeta } from '../../game/uiDeltas';
 import { GameState, NavTab, TimelineCategory, TimelineEntry } from '../../game/types';
@@ -172,7 +177,7 @@ function getTimelineCategoryMeta(entry: TimelineEntry): {
       ) {
         return { icon: GraduationCap, dotClass: 'border-blue-400/55 bg-[#111928]', iconClass: 'text-blue-300' };
       }
-      if (hasTimelineKeyword(text, 'lazer|descanso|círculos sociais|circulos sociais|encontros sociais|alegria|felicidade')) {
+      if (hasTimelineKeyword(text, 'lazer|descanso|palestra|encontros sociais|alegria|felicidade')) {
         return { icon: Smile, dotClass: 'border-sky-400/55 bg-[#101D26]', iconClass: 'text-sky-300' };
       }
       return { icon: Calendar, dotClass: 'border-white/20 bg-[#181820]', iconClass: 'text-[#C8C3BA]' };
@@ -191,6 +196,11 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
   const activeIllness = healthState.activeIllness;
   const illnessDoctor = activeIllness ? getMedicalSpecialist(activeIllness.specialty) : null;
   const visibleAttrConfig = ATTR_CONFIG.filter((item) => !item.adultOnly || isAdult);
+  // Comércio que não pagou a proteção: status permanente acima dos
+  // atributos enquanto o atraso durar, sem notificação temporária.
+  const unpaidProtections = (state.extortionProtections ?? []).filter(
+    (protection) => !protection.broken && (protection.overdueRounds ?? 0) > 0
+  );
 
   const activeFilter = TIMELINE_FILTERS[filterIndex] || TIMELINE_FILTERS[0];
   const isAllActive = activeFilter.id === 'todos';
@@ -237,15 +247,13 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
   };
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-2.5">
       <div className="space-y-3">
       {/* Urgent Alerts (active illness / urgent alert / sandbox alerts) */}
       {(() => {
-        const streetDebt = getTotalStreetDebt(state);
-        const moleActive = Boolean(state.sandbox?.mole?.active);
-        const secDef = getSecurityTierDef(state.sandbox?.securityTier || 'nenhuma');
         const roundNum = state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1);
-        const showBox = activeIllness || meta.urgentAlert || streetDebt > 0 || moleActive || secDef.monthlyCost > 0;
+        const bailMonitoring = Boolean(state.police.activeCase?.bailGrantedByJudge && !state.police.imprisoned);
+        const showBox = activeIllness || meta.urgentAlert || unpaidProtections.length > 0 || bailMonitoring;
         if (!showBox) return null;
         return (
           <section
@@ -258,42 +266,22 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                 <span className="font-mono-num">
                   Rodada <strong className="text-[#D4AF37]">{roundNum}</strong> · New Nort
                 </span>
-                {secDef.monthlyCost > 0 && (
-                  <span className="text-emerald-400 font-medium">
-                    Segurança ativa: {secDef.protectionPct}%
-                  </span>
-                )}
               </div>
-              {moleActive && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab?.('organizacao')}
-                  className="btn-tactile w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-red-500/45 bg-red-950/30 hover:bg-red-950/50 text-left text-xs text-red-100 cursor-pointer"
-                >
-                  <span className="flex flex-wrap items-center gap-x-2 min-w-0">
-                    <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
-                    <span className="font-bold text-red-300">Alerta de X-9</span>
-                    <span className="text-white/30">·</span>
-                    <span>Possível infiltrado na Família ({state.sandbox?.mole?.exposureRisk ?? 0}/100)</span>
-                  </span>
-                  <ChevronRight className="w-4 h-4 shrink-0" />
-                </button>
-              )}
-              {streetDebt > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab?.('financas')}
-                  className="btn-tactile w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-amber-500/40 bg-amber-950/25 hover:bg-amber-950/40 text-left text-xs text-amber-100 cursor-pointer"
-                >
-                  <span className="flex flex-wrap items-center gap-x-2 min-w-0">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span className="font-bold text-amber-300">Dívida com Agiota</span>
-                    <span className="text-white/30">·</span>
-                    <span className="font-mono-num">${streetDebt.toLocaleString('pt-BR')}</span>
-                  </span>
-                  <ChevronRight className="w-4 h-4 shrink-0" />
-                </button>
-              )}
+            {bailMonitoring && (
+              <button
+                type="button"
+                data-testid="vida-bail-monitoring-alert-btn"
+                onClick={() => onNavigateTab?.('policia')}
+                className="btn-tactile w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-sky-500/45 bg-sky-950/35 hover:bg-sky-950/55 text-left text-xs text-sky-100 cursor-pointer"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <ShieldAlert className="w-4 h-4 text-sky-300 shrink-0" />
+                  <span className="font-semibold">Você está sendo monitorado pela polícia</span>
+                </span>
+                <ChevronRight className="w-4 h-4 shrink-0 text-sky-300" />
+              </button>
+            )}
+
             {activeIllness && (
               <button
                 type="button"
@@ -315,6 +303,29 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                 <ChevronRight className="w-4 h-4 shrink-0 text-lime-300" />
               </button>
             )}
+
+            {unpaidProtections.map((protection) => (
+              <button
+                key={protection.id}
+                type="button"
+                data-testid={`vida-unpaid-protection-${protection.id}`}
+                onClick={() => onNavigateTab?.('atividades')}
+                className="btn-tactile w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-red-500/45 bg-red-950/35 hover:bg-red-950/55 text-left text-xs text-red-100 cursor-pointer"
+              >
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                  <Store className="w-3.5 h-3.5 shrink-0 text-red-400" />
+                  <span className="font-semibold shrink-0">
+                    {protection.businessName} não pagou a proteção
+                  </span>
+                  <span className="text-white/30 shrink-0">·</span>
+                  <span className="break-words opacity-85">
+                    Pagamento em atraso · {protection.overdueRounds}{' '}
+                    {protection.overdueRounds === 1 ? 'rodada' : 'rodadas'} em atraso
+                  </span>
+                </span>
+                <ChevronRight className="w-4 h-4 shrink-0 opacity-80" />
+              </button>
+            ))}
 
             {meta.urgentAlert && (
               <button
@@ -344,6 +355,7 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
           </section>
         );
       })()}
+
 
       {/* Upgraded Core Attributes Card */}
       <section
@@ -402,7 +414,13 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                     {delta !== undefined && delta !== 0 && (
                       <span
                         className={`text-[10px] font-bold ${
-                          delta > 0 ? 'text-emerald-400' : 'text-red-400'
+                          item.key === 'saude'
+                            ? 'text-red-400'
+                            : item.key === 'felicidade'
+                            ? 'text-sky-400'
+                            : item.key === 'inteligencia'
+                            ? 'text-amber-400'
+                            : 'text-[#D4AF37]'
                         }`}
                       >
                         {delta > 0 ? `+${delta}` : delta}
@@ -445,11 +463,11 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
       </div>
 
       {/* Upgraded Chronological Timeline with Visual Thread */}
-      <section className="noir-surface rounded-2xl border border-white/10 p-3.5 sm:p-5 space-y-3 min-w-0">
+      <section className="noir-surface rounded-2xl border border-white/10 p-3 sm:p-4 space-y-2.5 min-w-0">
         <div className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2 min-w-0">
           <div className="flex items-center gap-1 sm:gap-2 min-w-0">
             <Calendar className="w-4 h-4 text-[#D4AF37] shrink-0" />
-            <h3 className="font-display text-xs sm:text-base font-bold text-[#F4F1EA] truncate">
+            <h3 className="font-display text-xs sm:text-base font-bold text-[#F4F1EA] break-words">
               Linha do Tempo
             </h3>
             <span className="font-mono-num text-[11px] text-[#8E8A82] whitespace-nowrap shrink-0">
@@ -498,7 +516,7 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
         <div
           ref={timelineScrollRef}
           data-testid="timeline-list"
-          className="max-h-[420px] sm:max-h-[480px] overflow-y-auto pr-1 space-y-0.5"
+          className="max-h-[16.5rem] sm:max-h-[17.5rem] overflow-y-auto overscroll-contain pr-1 space-y-0.5"
         >
           {filteredTimeline.length === 0 ? (
             <p className="text-xs sm:text-sm text-[#8E8A82] py-6 text-center">
@@ -511,13 +529,16 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
               const catMeta = getTimelineCategoryMeta(entry);
               const CatIcon = catMeta.icon;
 
-              const cleanImpact = sanitizeTimelineImpact(entry.impact);
-              const cleanDescription = stripAttributeLossesFromTimeline(entry.description);
+              const parsedDescription = parseTimelineValues(
+                stripAttributeLossesFromTimeline(entry.description)
+              );
+              const cleanDescription = parsedDescription.text;
+              const timelineValues = parsedDescription.values;
 
               return (
                 <div
                   key={entry.id}
-                  className={`relative flex items-start gap-2.5 sm:gap-3.5 py-2.5 sm:py-3 rounded-xl px-2 -mx-1 transition-colors ${
+                  className={`relative flex items-start gap-2.5 sm:gap-3.5 py-2 sm:py-2.5 rounded-xl px-2 -mx-1 transition-colors ${
                     isLatest ? 'animate-timeline-in bg-white/[0.03]' : 'hover:bg-white/[0.02]'
                   }`}
                 >
@@ -537,7 +558,7 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                   </div>
 
                   {/* Round Column */}
-                  <div className="font-mono-num text-[10px] sm:text-[11px] text-[#D4AF37] font-semibold w-14 sm:w-16 shrink-0 pt-0.5 leading-tight">
+                  <div className="font-mono-num text-[10px] sm:text-[11px] text-[#F4F1EA] font-semibold w-14 sm:w-16 shrink-0 pt-0.5 leading-tight">
                     <div>
                       Rodada {entry.round ?? Math.max(1, entry.month || 1)}
                     </div>
@@ -547,25 +568,43 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                   <div className="flex-1 min-w-0 space-y-0.5 pt-0.5">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA]">
-                        {entry.title}
+                        {stripCharacterAgeFromText(entry.title)}
                       </span>
-                      {cleanImpact && (
-                        <span
-                          className={`font-mono-num text-[11px] sm:text-xs shrink-0 ${
-                            cleanImpact.includes('+$')
-                              ? 'text-emerald-400 font-semibold'
-                              : cleanImpact.includes('-$')
-                              ? 'text-red-400 font-semibold'
-                              : 'text-[#D4AF37]'
-                          }`}
-                        >
-                          {cleanImpact}
-                        </span>
-                      )}
                     </div>
-                    <p className="text-xs text-[#B8B3AB] leading-snug sm:leading-relaxed">
-                      {cleanDescription}
-                    </p>
+                    {cleanDescription && (
+                      <p className="text-xs text-[#F4F1EA] leading-snug sm:leading-relaxed">
+                        {splitTimelineTextByValue(cleanDescription).map((part, partIdx) =>
+                          part.tone ? (
+                            <span
+                              key={partIdx}
+                              className={`font-semibold ${VALUE_TONE_CLASS[part.tone]}`}
+                            >
+                              {part.text}
+                            </span>
+                          ) : (
+                            <span key={partIdx}>{part.text}</span>
+                          )
+                        )}
+                      </p>
+                    )}
+                    {timelineValues.length > 0 && (
+                      <div
+                        data-testid="timeline-values"
+                        className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pt-0.5 font-mono-num text-[11px] sm:text-xs font-semibold"
+                      >
+                        {timelineValues.map((value, valueIdx) => (
+                          <span key={valueIdx} className="text-[#F4F1EA]">
+                            {splitValueText(value.text).map((part, partIdx) =>
+                              part.tone ? (
+                                <span key={partIdx} className={VALUE_TONE_CLASS[part.tone]}>{part.text}</span>
+                              ) : (
+                                <span key={partIdx}>{part.text}</span>
+                              )
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               );

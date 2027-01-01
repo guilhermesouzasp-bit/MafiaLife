@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Dumbbell, MousePointerClick, Trophy, X } from 'lucide-react';
+import { CheckCircle2, Dumbbell, MousePointerClick, Trophy } from 'lucide-react';
 import { DEFAULT_AVATAR } from '../../game/constants';
 import {
   BenchPressHitResult,
   GYM_TARGET_REPS,
   calculateGymHealthGain,
+  benchPressStartsFromRight,
   calculateGymStrengthGain,
   evaluateBenchPressHit,
+  getBenchPressBarPosition,
   getArmMuscleFactor,
   getGymRatingLabel,
   getGymStrengthInfo,
@@ -155,9 +157,8 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
 
   const handlePress = useCallback(() => {
     if (finished || isPressing) return;
-    const elapsed = (performance.now() - animStartRef.current) % cycleMs;
-    const phase = elapsed / cycleMs;
-    const barPos = phase <= 0.5 ? 2 + phase * 2 * 96 : 2 + (2 - phase * 2) * 96;
+    const elapsed = performance.now() - animStartRef.current;
+    const barPos = getBenchPressBarPosition(elapsed, cycleMs, benchPressStartsFromRight(reps));
     const hit = evaluateBenchPressHit(barPos);
     const nextReps = reps + 1;
     setIsPressing(true);
@@ -910,8 +911,8 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
                   data-testid="gym-plates-per-side"
                   data-plates-per-side={strengthInfo.platesPerSide}
                 >
-                  <rect x="98" y={barY - 9.5} width="8" height="19" rx="2" fill="#D4AF37" />
-                  <rect x="334" y={barY - 9.5} width="8" height="19" rx="2" fill="#D4AF37" />
+                  <rect x="98" y={barY - 9.5} width="8" height="19" rx="2" fill="#52525B" />
+                  <rect x="334" y={barY - 9.5} width="8" height="19" rx="2" fill="#52525B" />
 
                   {Array.from({ length: strengthInfo.platesPerSide }).map((_, idx) => {
                     const plateW = Math.max(10, 15 - idx);
@@ -919,16 +920,8 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
                     const plateY = barY - plateH / 2;
                     const leftX = 83 - idx * 14;
                     const rightX = 342 + idx * 14;
-                    const strokeColor =
-                      idx === 0
-                        ? '#D4AF37'
-                        : idx === 1
-                        ? '#991B1B'
-                        : idx === 2
-                        ? '#E5E7EB'
-                        : idx === 3
-                        ? '#F59E0B'
-                        : '#10B981';
+                    // Anilhas de ferro, sem bordinhas coloridas: visual sóbrio.
+                    const strokeColor = '#3A3A42';
                     return (
                       <g key={idx}>
                         <rect
@@ -1048,7 +1041,11 @@ export const GymBenchModal: React.FC<GymBenchModalProps> = ({
                   {/* Moving indicator (pure CSS GPU compositor sweep, zero JS rAF loop) */}
                   <div
                     key={reps}
-                    className="pointer-events-none absolute inset-0 gym-bar-sweep"
+                    data-testid="gym-rhythm-indicator"
+                    data-starts-from={benchPressStartsFromRight(reps) ? 'direita' : 'esquerda'}
+                    className={`pointer-events-none absolute inset-0 ${
+                      benchPressStartsFromRight(reps) ? 'gym-bar-sweep-reverse' : 'gym-bar-sweep'
+                    }`}
                     style={{ animationDuration: `${cycleMs}ms` }}
                   >
                     <div className="absolute top-0.5 bottom-0.5 left-0 w-2.5 -ml-1.25 rounded-full bg-[#F4F1EA] shadow-[0_0_10px_rgba(212,175,55,0.9)]" />

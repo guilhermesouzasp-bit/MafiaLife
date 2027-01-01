@@ -44,7 +44,18 @@ export type BusinessCategory =
   | 'Imobiliária'
   | 'Empresa de Segurança';
 
-export type LawyerTier = 'publico' | 'criminalista' | 'elite' | 'sindicato';
+export type LawyerTier =
+  | 'publico'
+  | 'adv_rafael_mendes'
+  | 'adv_beatriz_almeida'
+  | 'adv_tomas_ribeiro'
+  | 'adv_helena_vasconcellos'
+  | 'adv_augusto_ferraz'
+  | 'adv_valentina_moretti'
+  // Identificadores antigos, mantidos apenas para migrar saves existentes.
+  | 'criminalista'
+  | 'elite'
+  | 'sindicato';
 
 export type AccountantTier = 'junior' | 'senior' | 'especialista';
 export type AccountantBenefitsLevel = 0 | 1 | 2 | 3;
@@ -338,24 +349,6 @@ export type BodyPartId =
   | 'bracos'
   | 'pernas';
 
-export interface AssaultMethodDef {
-  id: AssaultMethodId;
-  label: string;
-  pastVerb: string;
-  damage: number;
-  suspicion: number;
-  policeCallBonus: number;
-  shortDesc: string;
-}
-
-export interface BodyPartDef {
-  id: BodyPartId;
-  label: string;
-  prepLabel: string;
-  damageMult: number;
-  severityBonus: number;
-}
-
 export interface KillMethodDef {
   id: KillMethodId;
   label: string;
@@ -582,6 +575,14 @@ export interface PropertyAsset {
   condition: number;
   forRent: boolean;
   rentToggledThisMonth?: boolean;
+  /** Rodada (passo interno) em que o imóvel próprio foi colocado para aluguel. */
+  rentPlacedStep?: number;
+  /** Imóvel alugado pelo jogador na loja: não é patrimônio dele. */
+  rentedFromStore?: boolean;
+  /** Aluguel pago por rodada quando rentedFromStore (5% do valor na contratação). */
+  rentalCostPerRound?: number;
+  /** Rodada (passo interno) em que o aluguel da loja foi contratado. */
+  rentalStartedStep?: number;
   garageCapacity: number;
   nomineeName?: string;
   styleDesc: string;
@@ -604,6 +605,12 @@ export interface VehicleAsset {
   monthsOwned?: number;
   condition: number;
   irreparable: boolean;
+  /** Veículo alugado pelo jogador na loja: não é patrimônio dele. */
+  rentedFromStore?: boolean;
+  /** Aluguel pago por rodada quando rentedFromStore (5% do valor na contratação). */
+  rentalCostPerRound?: number;
+  /** Rodada (passo interno) em que o aluguel da loja foi contratado. */
+  rentalStartedStep?: number;
   value: number;
   annualUpkeep: number;
   image: string;
@@ -625,6 +632,7 @@ export interface DebtItem {
   principal: number;
   interestRate: number;
   yearsLeft: number;
+  monthsLeft?: number;
   createdYear?: number;
   createdMonth?: number;
 }
@@ -676,12 +684,28 @@ export interface SchoolClassState {
   studentInteractedSteps?: Record<string, number>;
 }
 
+/** Uma acusação individual dentro do processo. Crimes novos acumulam acusações aqui. */
+export interface LegalCharge {
+  charge: string;
+  severity: 1 | 2 | 3;
+  bailAmount: number;
+  isOrganizedCrime?: boolean;
+  nonBailable?: boolean;
+  isHeinous?: boolean;
+  isHomicide?: boolean;
+  isAggravated?: boolean;
+  caughtInTheAct?: boolean;
+}
+
 export interface LegalCase {
   id: string;
+  /** Lista legível de todas as acusações (compatibilidade com telas e linha do tempo). */
   charge: string;
+  /** Gravidade máxima entre as acusações acumuladas. */
   severity: 1 | 2 | 3;
   isOrganizedCrime: boolean;
   evidenceStrength: number;
+  /** Fiança total: soma da fiança de todas as acusações acumuladas. */
   bailAmount: number;
   nonBailable?: boolean;
   isHeinous?: boolean;
@@ -693,6 +717,36 @@ export interface LegalCase {
   sentencedDays?: number;
   sentencedLife?: boolean;
   caughtInTheAct?: boolean;
+  /** Todas as acusações do processo; ausente em saves antigos (normalizado ao carregar). */
+  charges?: LegalCharge[];
+  /** Rodadas restantes de preparo antes do julgamento automático (flagrante). */
+  trialPrepRoundsLeft?: number;
+  /** Rodadas restantes para pagar a fiança concedida antes de cumprir a pena. */
+  bailRoundsLeft?: number;
+  /** Detido aguardando julgamento após prisão em flagrante. */
+  detainedAwaitingTrial?: boolean;
+  /** Rodadas restantes para iniciar o julgamento de processo aberto sem prisão. */
+  trialRoundsLeft?: number;
+  /** Fiança concedida e não paga foi revogada por novo crime nesse período. */
+  bailRevokedByRecidivism?: boolean;
+  /** Preso aguardando iniciar o julgamento do somatório, sem fiança e sem prazo automático. */
+  mandatoryTrial?: boolean;
+}
+
+/** Cena do julgamento automático aguardando exibição ao jogador. */
+export interface PendingTrialCutscene {
+  charge: string;
+  charges: string[];
+  lawyerName: string;
+  acquitted: boolean;
+  sentencedLife: boolean;
+  assetsConfiscated: boolean;
+  verdictMessage: string;
+  penaltyLabel: string;
+  bailGranted?: boolean;
+  bailAmount?: number;
+  recidivistSameCrime?: string | null;
+  organizedCrime?: boolean;
 }
 
 export type PoliticalContactRole = 'delegado' | 'juiz' | 'politico';
@@ -716,6 +770,20 @@ export interface PoliticalContact {
   businessShieldMonths?: number;
 }
 
+/** Resultado da audiência de condicional, para a cena do juiz (concedida ou negada). */
+export interface ParoleOutcome {
+  granted: boolean;
+  message: string;
+  /** Chance estimada da audiência, em porcentagem inteira. */
+  chancePct: number;
+  /** Pena restante em dias no momento da decisão. */
+  daysLeft: number;
+  /** Pena restante em rodadas no momento da decisão. */
+  roundsLeft: number;
+  /** Rodada (fortnightsElapsed) em que a audiência aconteceu. */
+  step: number;
+}
+
 export interface PoliceState {
   suspicion: number; // 0-100 normal, 200 when fugitive
   fugitive: boolean;
@@ -725,7 +793,25 @@ export interface PoliceState {
   activeCase: LegalCase | null;
   lawyerTier: LawyerTier;
   lawyerChangedThisMonth?: boolean;
+  /** Último advogado particular encerrado; recontratar o mesmo só na rodada seguinte. */
+  lawyerRescindedTier?: LawyerTier | null;
+  /** Rodada (fortnightsElapsed) em que esse contrato foi encerrado. */
+  lawyerRescindedStep?: number;
   imprisoned: boolean;
+  /** Liberdade condicional ativa: em liberdade, mas com pena restante por cumprir. */
+  paroleActive?: boolean;
+  /** Pena restante da condicional, em dias (espelha prisonDaysLeft enquanto ativa). */
+  paroleDaysLeft?: number;
+  /** Pena restante da condicional, em rodadas. */
+  paroleRoundsLeft?: number;
+  /** Pena total original da qual saiu a condicional. */
+  paroleSentenceTotalDays?: number;
+  /** Última audiência de condicional, para a tela abrir a cena do juiz. */
+  paroleOutcome?: ParoleOutcome | null;
+  /** Condicional revogada por novo crime: sem nova condicional, cumpre 100% da pena. */
+  paroleRevokedNoParole?: boolean;
+  /** Mínimo atual da pena para pedir condicional; começa em 70 e cai com advogado. */
+  paroleRequiredPct?: number;
   prisonDaysLeft: number;
   prisonSentenceTotalDays: number;
   prisonTotalDaysServed: number;
@@ -970,18 +1056,6 @@ export type SecurityTierId =
   | 'escolta_blindada'
   | 'equipe_tatica';
 
-export interface StreetLoan {
-  id: string;
-  creditorName: string;
-  creditorLabel: string;
-  principal: number;
-  monthlyInterestRate: number; // e.g. 0.18 = 18%/mês
-  monthsOverdue: number;
-  createdRound: number;
-  lastPaidRound: number;
-  retaliationLevel: 0 | 1 | 2 | 3;
-}
-
 export interface MoleSuspect {
   id: string;
   name: string;
@@ -1054,7 +1128,6 @@ export interface SandboxState {
   roundNumber: number;
   startingDistrict?: string;
   currentDistrict?: string;
-  streetLoans: StreetLoan[];
   securityTier: SecurityTierId;
   mole: MoleInvestigationState;
   prisonExtra: PrisonExpansionState;
@@ -1062,6 +1135,46 @@ export interface SandboxState {
   streetGang: StreetGangState | null;
   diplomacy: Record<string, FamilyDiplomacyTreaty>;
   lastHabitLogRound: number;
+}
+
+/** Personalidade do dono de comércio alvo de extorsão. */
+export type ExtortionOwnerPersonality =
+  | 'medroso'
+  | 'pragmatico'
+  | 'teimoso'
+  | 'orgulhoso'
+  | 'protegido_por_outra_familia'
+  | 'parente_de_policial';
+
+/** Proteção recorrente firmada com um comércio extorquido. */
+export interface ExtortionProtection {
+  id: string;
+  /** Tipo do comércio, por exemplo "Padaria". */
+  businessType: string;
+  /** Nome do estabelecimento, por exemplo "Padaria do Bairro". */
+  businessName: string;
+  ownerName: string;
+  /** Gênero de quem é dono do comércio (ausente em saves antigos). */
+  ownerGender?: 'M' | 'F';
+  /** Idade de quem é dono do comércio (ausente em saves antigos). */
+  ownerAge?: number;
+  /** Retrato de quem é dono do comércio (ausente em saves antigos). */
+  ownerAvatar?: AvatarConfig;
+  /** Valor cobrado por rodada. */
+  monthlyAmount: number;
+  /** Medo do dono (0 a 100); arrefece aos poucos a cada rodada. */
+  fear: number;
+  /** Rancor do dono (0 a 100); sobe quando o valor é abusivo. */
+  resentment: number;
+  /** Riqueza do comércio (0 a 100). */
+  wealth: number;
+  personality: ExtortionOwnerPersonality;
+  /** Verdadeiro quando o comércio quebrou ou denunciou e parou de pagar. */
+  broken?: boolean;
+  /** Quantas rodadas de proteção já foram pagas. */
+  monthsPaid?: number;
+  /** Rodadas em atraso depois de quebrar o acordo; zero ou ausente quando paga em dia. */
+  overdueRounds?: number;
 }
 
 export interface GameState {
@@ -1072,7 +1185,7 @@ export interface GameState {
   roundNumber?: number;
   /** Origem escolhida na criação do personagem */
   startingOrigin?: StartingOriginId;
-  /** Estado consolidado dos sistemas sandbox (agiota, segurança, X-9, prisão, vícios, gangue, diplomacia) */
+  /** Estado consolidado dos sistemas sandbox (prisão, vícios, gangue e sistemas temporariamente desativados) */
   sandbox?: SandboxState;
   monthlyDevActionsUsed: number;
   /** Contador individual de usos mensais por atividade (limite de 1 uso por atividade/mês) */
@@ -1088,6 +1201,8 @@ export interface GameState {
   clothingUnlocked?: boolean;
   /** Lista de trajes/vestimentas adquiridos pelo jogador */
   ownedOutfits?: AvatarOutfit[];
+  /** Bônus de reputação da roupa vestida já aplicado ao atributo (0 a 3, Maison Bellini) */
+  clothingReputationBonus?: number;
   character: CharacterProfile;
   membership: MafiaMembership | null;
   /** Reputação específica do jogador (0-100%) com cada organização criminosa */
@@ -1115,9 +1230,11 @@ export interface GameState {
   usedEventIds: string[];
   careerStats: CareerStats;
   pendingEvent: GameEvent | null;
-  /** Quantidade de meses sem eventos antes do próximo evento narrativo (varia de 2 a 6 meses) */
+  /** Espera antes do próximo evento: zero, pelo menos um evento a cada rodada */
   monthsUntilNextEvent?: number;
   pendingMafiaChoice?: boolean;
+  /** Julgamento automático já resolvido, aguardando a cena do juiz na tela. */
+  pendingTrialCutscene?: PendingTrialCutscene | null;
   isTestMode?: boolean;
   /** Planos mensais de Estilo de Vida (Alimentação, Academia e Plano de Saúde) */
   lifestylePlans?: LifestylePlans;
@@ -1127,4 +1244,6 @@ export interface GameState {
   schoolClass?: SchoolClassState;
   currentSituationSummary: string;
   actionsTakenThisYear: number;
+  /** Proteções recorrentes de comércios extorquidos (ausente em saves antigos) */
+  extortionProtections?: ExtortionProtection[];
 }

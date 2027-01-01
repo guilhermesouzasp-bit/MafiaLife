@@ -6,7 +6,6 @@ import {
   Clock,
   LogOut,
   Play,
-  X,
 } from 'lucide-react';
 import { OperationMinigameOutcome, summarizeArcadeOperation } from '../../game/minigames';
 import { playCashGain, playCrimeAction, playError, playSuccess, playUiClick } from '../../game/sound';
@@ -42,9 +41,6 @@ interface FloatingText {
   color: string;
   life: number;
 }
-
-const CANVAS_W = 360;
-const CANVAS_H = 220;
 
 const HEADER_META: Record<
   RankOperationModalKind,
@@ -122,18 +118,6 @@ function updateAndDrawFx(
     ctx.fillText(t.text, t.x, t.y);
   }
   ctx.globalAlpha = 1;
-}
-
-function getCanvasPoint(
-  canvas: HTMLCanvasElement,
-  clientX: number,
-  clientY: number
-): { x: number; y: number } {
-  const rect = canvas.getBoundingClientRect();
-  return {
-    x: ((clientX - rect.left) / Math.max(1, rect.width)) * CANVAS_W,
-    y: ((clientY - rect.top) / Math.max(1, rect.height)) * CANVAS_H,
-  };
 }
 
 /* ============================================================================

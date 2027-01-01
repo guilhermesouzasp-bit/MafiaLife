@@ -55,13 +55,13 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
                 className="shrink-0 ring-1 ring-[#D4AF37]/40"
               />
               <div className="min-w-0 space-y-0.5">
-                <div className="text-[11px] text-[#D4AF37] font-semibold uppercase tracking-wide inline-flex items-center gap-1.5">
+                <div className="text-[clamp(0.58rem,2.6vw,0.6875rem)] text-[#D4AF37] font-semibold uppercase tracking-wide inline-flex items-center gap-1.5 whitespace-nowrap">
                   {isDoctor ? <Stethoscope className="w-3.5 h-3.5" /> : <Brain className="w-3.5 h-3.5" />}
                   <span>Especialista · {isDoctor ? 'Médico' : 'Psicólogo'}</span>
                 </div>
                 <h2
                   id="character-sheet-title"
-                  className="font-display text-lg sm:text-xl font-bold text-[#F4F1EA] leading-tight break-words"
+                  className="font-display text-[clamp(0.95rem,4.6vw,1.25rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap"
                 >
                   {profile.name}
                 </h2>
@@ -172,12 +172,12 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
                 className="shrink-0 ring-1 ring-[#D4AF37]/40"
               />
               <div className="min-w-0 space-y-0.5">
-                <div className="text-[11px] text-[#D4AF37] font-semibold uppercase tracking-wide leading-snug">
+                <div className="text-[clamp(0.58rem,2.6vw,0.6875rem)] text-[#D4AF37] font-semibold uppercase tracking-wide leading-snug whitespace-nowrap">
                   Ficha Completa · {roleLabel}
                 </div>
                 <h2
                   id="character-sheet-title"
-                  className="font-display text-lg sm:text-xl font-bold text-[#F4F1EA] leading-tight break-words"
+                  className="font-display text-[clamp(0.95rem,4.6vw,1.25rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap"
                 >
                   {person.name}
                 </h2>
@@ -287,13 +287,13 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
                 className="shrink-0 ring-1 ring-[#D4AF37]/40"
               />
               <div className="min-w-0 space-y-0.5">
-                <div className="text-[11px] text-[#D4AF37] font-semibold inline-flex items-center gap-1.5 uppercase tracking-wide">
+                <div className="text-[clamp(0.58rem,2.6vw,0.6875rem)] text-[#D4AF37] font-semibold inline-flex items-center gap-1.5 uppercase tracking-wide whitespace-nowrap">
                   <Landmark className="w-3.5 h-3.5 shrink-0" />
                   <span>Ficha Completa · Autoridade</span>
                 </div>
                 <h2
                   id="character-sheet-title"
-                  className="font-display text-lg sm:text-xl font-bold text-[#F4F1EA] leading-tight break-words"
+                  className="font-display text-[clamp(0.95rem,4.6vw,1.25rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap"
                 >
                   {contact.name}
                 </h2>
@@ -402,13 +402,13 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
               className="shrink-0 ring-1 ring-[#D4AF37]/40"
             />
             <div className="min-w-0 space-y-0.5">
-              <div className="text-[11px] text-[#D4AF37] font-semibold inline-flex items-center gap-1.5 uppercase tracking-wide">
+              <div className="text-[clamp(0.58rem,2.6vw,0.6875rem)] text-[#D4AF37] font-semibold inline-flex items-center gap-1.5 uppercase tracking-wide whitespace-nowrap">
                 <Crown className="w-3.5 h-3.5 shrink-0" />
                 <span>Ficha Completa · {getOrgRankLabel('Chefe', org.id)}</span>
               </div>
               <h2
                 id="character-sheet-title"
-                className="font-display text-lg sm:text-xl font-bold text-[#F4F1EA] leading-tight break-words"
+                className="font-display text-[clamp(0.95rem,4.6vw,1.25rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap"
               >
                 {org.leader}
               </h2>
@@ -471,22 +471,6 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ target
               </span>
             </div>
 
-            {playerOrgRelation !== undefined && playerOrgRelation !== null && (
-              <div className="px-3.5 py-2.5 flex items-start justify-between gap-3">
-                <span className="text-[#9C978E] shrink-0">Diplomacia</span>
-                <span
-                  className={`font-semibold text-right ${
-                    playerOrgRelation >= 15
-                      ? 'text-emerald-400'
-                      : playerOrgRelation <= -20
-                      ? 'text-red-400'
-                      : 'text-[#E4E0D8]'
-                  }`}
-                >
-                  {playerOrgRelation >= 15 ? 'Aliada' : playerOrgRelation <= -20 ? 'Hostil' : 'Neutra'} ({playerOrgRelation})
-                </span>
-              </div>
-            )}
           </div>
         </div>
       </div>

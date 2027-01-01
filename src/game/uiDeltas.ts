@@ -14,7 +14,7 @@ const MAFIA_RANK_ORDER: MafiaRank[] = [
 export interface FloatingDelta {
   id: string;
   label: string;
-  tone: 'gold' | 'positive' | 'negative' | 'info';
+  tone: 'gold' | 'positive' | 'negative' | 'info' | 'health' | 'happiness' | 'intelligence' | 'reputation';
 }
 
 export type AttributeDeltaMap = Partial<Record<keyof Attributes, number>>;
@@ -32,7 +32,7 @@ const ATTR_SHORT_LABELS: Record<keyof Attributes, string> = {
   felicidade: 'Felicidade',
   inteligencia: 'Inteligência',
   reputacao: 'Reputação',
-  lealdade: 'Lealdade',
+  lealdade: 'Reputação',
 };
 
 /**
@@ -55,7 +55,7 @@ export function computeStateDeltas(prev: GameState, next: GameState): StateDelta
 
   if (agedUp) {
     floatingItems.push({
-      label: `Aniversário · ${next.character.age} ${next.character.age === 1 ? 'ano' : 'anos'}`,
+      label: 'Aniversário',
       tone: 'gold',
     });
   }
@@ -96,7 +96,14 @@ export function computeStateDeltas(prev: GameState, next: GameState): StateDelta
     if (floatingItems.length >= 4) break;
     floatingItems.push({
       label: `${change.diff > 0 ? '+' : ''}${change.diff} ${ATTR_SHORT_LABELS[change.key]}`,
-      tone: change.diff > 0 ? 'positive' : 'negative',
+      tone:
+        change.key === 'saude'
+          ? 'health'
+          : change.key === 'felicidade'
+          ? 'happiness'
+          : change.key === 'inteligencia'
+          ? 'intelligence'
+          : 'reputation',
     });
   }
 
@@ -128,7 +135,7 @@ export interface LifeStageMeta {
  * Pure helper computing structured dossier ribbon metadata for VidaTab.
  */
 export function computeLifeStageMeta(state: GameState): LifeStageMeta {
-  const { character, police, organizations, membership } = state;
+  const { character, police } = state;
   const age = character.age;
   let stageLabel = 'Jovem Adulto';
   if (age >= 60) stageLabel = 'Veterano';

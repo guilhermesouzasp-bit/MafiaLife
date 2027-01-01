@@ -23,6 +23,15 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 export const EventModal: React.FC<EventModalProps> = ({ event, age, onChoose }) => {
+  const titleLength = event.title.length;
+  const titleFontSize =
+    titleLength > 52
+      ? 'clamp(0.68rem, 3vw, 0.9rem)'
+      : titleLength > 40
+        ? 'clamp(0.74rem, 3.3vw, 1rem)'
+        : titleLength > 28
+          ? 'clamp(0.86rem, 3.9vw, 1.2rem)'
+          : undefined;
   return (
     <div
       className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm"
@@ -46,7 +55,7 @@ export const EventModal: React.FC<EventModalProps> = ({ event, age, onChoose }) 
               </span>
             </div>
 
-            <h2 id="event-modal-title" className="font-display text-lg sm:text-2xl font-bold text-[#F4F1EA] text-balance leading-snug">
+            <h2 id="event-modal-title" data-testid="event-modal-title" style={{ fontSize: titleFontSize }} className="font-display text-lg sm:text-2xl font-bold text-[#F4F1EA] leading-tight whitespace-nowrap overflow-hidden">
               {event.title}
             </h2>
           </div>
@@ -70,7 +79,7 @@ export const EventModal: React.FC<EventModalProps> = ({ event, age, onChoose }) 
                   <Crosshair className="w-3 h-3 shrink-0" />
                   <span>Alvo Marcado</span>
                 </div>
-                <div className="font-display text-sm sm:text-base font-bold text-[#F4F1EA] leading-tight break-words">
+                <div className="font-display text-[clamp(0.72rem,3.4vw,1rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
                   {event.targetName || 'Alvo Desconhecido'}
                 </div>
                 {event.targetRoleLabel && (
@@ -90,34 +99,50 @@ export const EventModal: React.FC<EventModalProps> = ({ event, age, onChoose }) 
               <span>Escolha sua ação:</span>
             </div>
             {event.choices.map((choice, idx) => (
-              <button
+              <div
                 key={choice.id}
-                type="button"
-                onClick={() => onChoose(idx)}
-                className="btn-tactile w-full text-left px-3.5 py-3 rounded-xl border border-white/12 bg-[#181820]/95 hover:bg-[#24181D] hover:border-[#D4AF37]/55 hover:shadow-md cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
+                className="rounded-xl border border-white/12 bg-[#181820]/95 overflow-hidden"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs sm:text-sm font-medium text-[#F4F1EA] group-hover:text-[#F3D878] transition-colors leading-snug">
-                    {choice.label}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-xs text-[#8E8A82] group-hover:text-[#D4AF37] shrink-0 transition-colors">
-                    <span>Decidir</span>
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
-                  </span>
-                </div>
+                <div className="px-3.5 py-3 space-y-2">
+                {/* Decisão escrita em cima, centralizada no card */}
+                <p className="text-center text-xs sm:text-sm font-medium text-[#F4F1EA] leading-snug break-words">
+                  {choice.label}
+                </p>
+                {/* Ganho e porcentagem de êxito lado a lado, separados por
+                    uma barra reta vertical no meio */}
                 {choice.failChance !== undefined && (
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px]">
-                    <span className="font-semibold text-red-400">
-                      {Math.round((1 - choice.failChance) * 100)}% de êxito estimado
-                    </span>
-                    {choice.effects.cash !== undefined && choice.effects.cash > 0 && (
-                      <span className="font-mono-num font-semibold text-emerald-400">
-                        +{formatCurrency(choice.effects.cash)}
-                      </span>
+                  <div className="flex items-center justify-center gap-3 text-[11px] text-center">
+                    {choice.effects.cash !== undefined && choice.effects.cash !== 0 && (
+                      <>
+                        <p
+                          className={`font-mono-num font-semibold ${
+                            choice.effects.cash > 0 ? 'text-emerald-400' : 'text-red-400'
+                          }`}
+                        >
+                          {choice.effects.cash > 0 ? 'Ganho' : 'Perda'} de{' '}
+                          {formatCurrency(Math.abs(choice.effects.cash))}
+                        </p>
+                        <span aria-hidden="true" className="h-4 w-px shrink-0 bg-white/30" />
+                      </>
                     )}
+                    <p className="font-semibold text-red-400">
+                      {Math.round((1 - choice.failChance) * 100)}% de êxito estimado
+                    </p>
                   </div>
                 )}
-              </button>
+                </div>
+                {/* Decidir mesclado ao card: barra embaixo cobrindo toda a
+                    largura do layout, em contraste com o card */}
+                <button
+                  type="button"
+                  data-testid="event-decide-bar"
+                  onClick={() => onChoose(idx)}
+                  className="btn-tactile flex w-full items-center justify-center gap-1 border-t border-white/15 bg-[#0B0B10] hover:bg-[#060609] px-4 py-2.5 text-xs font-bold text-[#F5D77A] cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#F5D77A]"
+                >
+                  <span>Decidir</span>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              </div>
             ))}
           </div>
         </div>

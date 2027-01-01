@@ -104,12 +104,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 't
 
                 <div className="pt-3 border-t border-white/10 space-y-2">
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-[#D4AF37]">
-                    Gerar Arquivo APK pelo Celular
+                    Gerar Arquivo do Aplicativo pelo Celular
                   </div>
                   <p className="text-xs text-[#C5C0B8]">
                     Copie o endereço abaixo, acesse{' '}
                     <strong className="text-[#F4F1EA]">pwabuilder.com</strong> no navegador do
-                    celular, cole o link e toque em <strong className="text-[#D4AF37]">Package for Stores → Android</strong> para baixar o APK pronto.
+                    celular, cole o link e toque em <strong className="text-[#D4AF37]">Package for Stores → Android</strong> para baixar o arquivo do aplicativo pronto.
                   </p>
                   <button
                     type="button"
@@ -158,7 +158,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 't
         >
           <span className="flex items-center gap-3">
             <Download className="w-4 h-4 shrink-0" />
-            <span>Instalar App no Celular</span>
+            <span>Instalar Aplicativo no Celular</span>
           </span>
           <span className="text-xs text-[#E5C96E]">Instalar</span>
         </button>
@@ -173,7 +173,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 't
         className="btn-tactile flex-1 min-w-0 sm:min-w-[160px] inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-3 rounded-xl border border-[#D4AF37]/55 bg-[#1B170D]/90 backdrop-blur-md hover:bg-[#272011] hover:border-[#D4AF37]/80 text-[#F3D878] text-sm font-semibold text-center leading-tight cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
       >
         <Download className="w-4 h-4 shrink-0" />
-        <span>Instalar App</span>
+        <span>Instalar Aplicativo</span>
       </button>
     );
   }
@@ -215,7 +215,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 't
         >
           <span className="flex items-center gap-3">
             <Smartphone className="w-4 h-4 text-[#D4AF37] shrink-0" />
-            <span>Instalar no Celular / APK</span>
+            <span>Instalar o Aplicativo no Celular</span>
           </span>
           <span className="text-xs text-[#D4AF37]">Como instalar</span>
         </button>

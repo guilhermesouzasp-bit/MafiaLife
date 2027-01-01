@@ -4,7 +4,6 @@ import { Car, Clock, DoorOpen, KeyRound, ShieldAlert, X, Zap } from 'lucide-reac
 import { formatCurrency } from '../../game/engine';
 import {
   CAR_THEFT_TARGETS,
-  PETTY_CRIME_CONFIGS,
   computeCrimePayout,
   type CarTheftTarget,
 } from '../../game/minigames';
@@ -111,7 +110,10 @@ function buildTangledCablePath(
 interface CarTheftModalProps {
   orgName?: string;
   tributeRate?: number;
+  /** Fugir depois de começar (tem consequência de fuga). */
   onCancel: () => void;
+  /** Fechar no X antes de começar: só não iniciar, sem consequência. */
+  onCloseWithoutStarting?: () => void;
   onComplete: (result: {
     success: boolean;
     caughtByPolice: boolean;
@@ -131,6 +133,7 @@ export const CarTheftModal: React.FC<CarTheftModalProps> = ({
   orgName,
   tributeRate = 0,
   onCancel,
+  onCloseWithoutStarting,
   onComplete,
 }) => {
   const [selectedCar, setSelectedCar] = useState<CarTheftTarget | null>(null);
@@ -365,7 +368,7 @@ export const CarTheftModal: React.FC<CarTheftModalProps> = ({
               <h2 className="font-display text-sm font-bold text-[#F4F1EA] leading-tight">
                 Roubo de Carros
               </h2>
-              <p className="text-[11px] text-[#A6A199] leading-tight truncate">
+              <p className="text-[11px] text-[#A6A199] leading-tight break-words">
                 {status === 'select'
                   ? 'Escolha o veículo alvo em New Nort'
                   : selectedCar
@@ -374,6 +377,17 @@ export const CarTheftModal: React.FC<CarTheftModalProps> = ({
               </p>
             </div>
           </div>
+          {status === 'select' && (
+            <button
+              type="button"
+              aria-label="Fechar"
+              data-testid="car-theft-close-btn"
+              onClick={() => (onCloseWithoutStarting ?? onCancel)()}
+              className="w-9 h-9 shrink-0 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#17171E] text-[#C5C0B8] hover:border-[#D4AF37]/60 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* STAGE 1: Vehicle Selection with Real Isometric Images */}
@@ -399,7 +413,7 @@ export const CarTheftModal: React.FC<CarTheftModalProps> = ({
                     />
                   </div>
                   <div className="space-y-0.5 min-w-0">
-                    <div className="text-xs font-bold text-[#F4F1EA] leading-tight truncate">
+                    <div className="text-xs font-bold text-[#F4F1EA] leading-tight break-words">
                       {car.name}
                     </div>
                     <div className="text-[10px] text-[#9C978E] leading-tight">
@@ -438,7 +452,7 @@ export const CarTheftModal: React.FC<CarTheftModalProps> = ({
                 />
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="text-xs font-bold text-[#F4F1EA] truncate">
+                <div className="text-xs font-bold text-[#F4F1EA] leading-tight break-words">
                   {selectedCar.name} {selectedCar.year}
                 </div>
                 <div className="text-[11px] font-mono-num text-emerald-400 font-semibold">

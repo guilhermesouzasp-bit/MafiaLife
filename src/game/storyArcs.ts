@@ -227,7 +227,7 @@ export const STORY_ARCS: StoryArcDefinition[] = [
           arcTitle: 'Romance Proibido',
           arcStage: 2,
           arcTotalStages: 3,
-          narrative: `Um fotógrafo de tabloide e um olheiro da ${rivalOrg.name} flagraram vocês saindo juntos de um teatro no centro. O assunto pode virar escândalo ainda nesta rodada.`,
+          narrative: `Um fotógrafo de tabloide e um olheiro da ${rivalOrg.name} flagraram vocês saindo juntos de um teatro no centro. O assunto pode virar escândalo ainda este mês.`,
           choices: [
             {
               id: 'subornar_olheiro',
@@ -417,12 +417,12 @@ export const STORY_ARCS: StoryArcDefinition[] = [
         arcTitle: 'Operação Dossiê Oculto',
         arcStage: 3,
         arcTotalStages: 3,
-        narrative: `Chegou a rodada do parecer final sobre a Operação Dossiê Oculto. O juiz avalia se arquiva definitivamente os autos ou autoriza buscas aprofundadas.`,
+        narrative: `Chegou o dia do parecer final sobre a Operação Dossiê Oculto. O juiz avalia se arquiva definitivamente os autos ou autoriza buscas aprofundadas.`,
         choices: [
           {
             id: 'encerrar_discreto',
             label: 'Acompanhar o arquivamento com discrição',
-            detail: 'Sair limpo e manter perfil baixo nas rodadas seguintes',
+            detail: 'Sair limpo e manter perfil baixo nos próximos meses',
             outcomeText:
               'Por falta de provas consistentes, o processo foi arquivado definitivamente! Sua ficha permanece intacta e a pressão policial despencou.',
             effects: {

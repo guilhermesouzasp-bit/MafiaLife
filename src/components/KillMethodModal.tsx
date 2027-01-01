@@ -52,7 +52,8 @@ export const KillMethodModal: React.FC<KillMethodModalProps> = ({
   const [selectedId, setSelectedId] = useState<KillMethodId>('tiros');
 
   const selectedMethod = KILL_METHODS.find((m) => m.id === selectedId) || KILL_METHODS[0];
-  const canAffordSelected = availableFunds >= selectedMethod.cost;
+  // Método gratuito é sempre executável, mesmo com saldo negativo.
+  const canAffordSelected = selectedMethod.cost <= 0 || availableFunds >= selectedMethod.cost;
 
   const modal = (
     <div
@@ -124,7 +125,7 @@ export const KillMethodModal: React.FC<KillMethodModalProps> = ({
             {KILL_METHODS.map((method) => {
               const Icon = METHOD_ICONS[method.id];
               const active = selectedId === method.id;
-              const affordable = availableFunds >= method.cost;
+              const affordable = method.cost <= 0 || availableFunds >= method.cost;
               const statLabel =
                 method.scaleStat === 'inteligencia'
                   ? 'Inteligência'
@@ -168,15 +169,12 @@ export const KillMethodModal: React.FC<KillMethodModalProps> = ({
                         {method.stealthLabel}
                       </span>
                       {method.cost > 0 && (
-                        <span className="text-[#D4AF37] font-bold">
+                        <span className="text-emerald-400 font-bold">
                           {formatCurrency(method.cost)}
                         </span>
                       )}
                     </div>
                   </div>
-                  <p className="text-[11px] text-[#A8A39B] mt-1 leading-snug">
-                    {method.shortDesc}
-                  </p>
                   <div className="mt-1.5 text-[10px] text-[#8E8A82] font-mono-num">
                     Escala com: <span className="text-[#E4E0D8]">{statLabel}</span>
                     {method.suspicionModifier > 0

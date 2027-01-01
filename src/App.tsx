@@ -17,7 +17,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { DEFAULT_AVATAR, LAWYER_OPTIONS } from './game/constants';
+import { DEFAULT_AVATAR, LAWYER_OPTIONS, migrateLawyerTier } from './game/constants';
 import { getNewNortDistrictById, NEW_NORT_CITY_NAME } from './game/newNortMapData';
 import {
   advanceOneMonth,
@@ -32,6 +32,7 @@ import {
   formatCurrency,
   formatPrisonRemaining,
   getCharacterCargoLabel,
+  getRecidivismInfo,
   importGameJson,
   loadAllSavedGames,
   loadGame,
@@ -49,16 +50,10 @@ import {
   selectSavedGame,
 } from './game/engine';
 import { BoxingMatchOutcome, getGymStrengthInfo, isNavTabVisibleForAge } from './game/minigames';
-import {
-  performDiplomacyAction,
-  performMoleAction,
-  performPrisonExtraAction,
-  performSecurityAction,
-  performStreetLoanAction,
-  travelToNewNortDistrict,
-} from './game/sandbox';
+import { performPrisonExtraAction, travelToNewNortDistrict } from './game/sandbox';
 import {
   isSoundMuted,
+  LISTENING_MUSIC_DURATION_MS,
   playActivitySound,
   playAdvanceMonth,
   playBirthdayFanfare,
@@ -73,6 +68,7 @@ import {
   playHeartChime,
   playModalOpen,
   playPoliceSiren,
+  playPrisonCellDoor,
   playPromotionFanfare,
   playPurchaseChime,
   playSuccess,
@@ -95,6 +91,7 @@ import { KillMethodModal } from './components/KillMethodModal';
 import { BoxingMinigameModal } from './components/minigames/BoxingMinigameModal';
 import { MafiaChoiceModal } from './components/MafiaChoiceModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { FullscreenButton } from './components/FullscreenButton';
 import { ProfileModal } from './components/ProfileModal';
 import { SaveModal } from './components/SaveModal';
 import { TestModeModal } from './components/TestModeModal';
@@ -109,6 +106,7 @@ import { OrganizacaoTab } from './components/tabs/OrganizacaoTab';
 import { PoliciaTab } from './components/tabs/PoliciaTab';
 import { TerritoriosTab } from './components/tabs/TerritoriosTab';
 import { VidaTab } from './components/tabs/VidaTab';
+import { splitValueText, VALUE_TONE_CLASS } from './game/timelineFormat';
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'vida', label: 'Vida', icon: User },
@@ -118,6 +116,37 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ 
   { id: 'policia', label: 'Jurídico', icon: ShieldAlert },
   { id: 'estatisticas', label: 'Estatísticas', icon: BarChart3 },
 ];
+
+
+function renderFeedbackText(text: string): React.ReactNode {
+  return splitValueText(text).map((part, idx) =>
+    part.tone ? (
+      <span key={idx} className={`font-bold ${VALUE_TONE_CLASS[part.tone]}`}>{part.text}</span>
+    ) : (
+      <React.Fragment key={idx}>{part.text}</React.Fragment>
+    )
+  );
+}
+
+/** Última frase da conversa com relação/confiança, para o card temporário padrão. */
+function buildConversationNoticeText(
+  closingLine: string | undefined,
+  relationDelta: number,
+  trustDelta: number,
+  prefix?: string
+): string {
+  const deltas: string[] = [];
+  if (relationDelta !== 0) {
+    deltas.push(`${relationDelta > 0 ? '+' : ''}${relationDelta} Relação`);
+  }
+  if (trustDelta !== 0) {
+    deltas.push(`${trustDelta > 0 ? '+' : ''}${trustDelta} Confiança`);
+  }
+  const deltaText = deltas.length > 0 ? deltas.join(' · ') : 'Relação e confiança sem mudança';
+  // Procurar romance e fazer amizade: a última frase do personagem não
+  // entra na notificação; só o resultado e relação/confiança.
+  return `${prefix ? `${prefix} ` : ''}${closingLine ? `“${closingLine}” ` : ''}${deltaText}`;
+}
 
 const PRISON_LOCKED_TABS: ReadonlySet<NavTab> = new Set([
   'financas',
@@ -160,6 +189,7 @@ export default function App() {
     text: string;
     ok: boolean;
     actor?: NoticeActor;
+    aboveModal?: boolean;
   } | null>(null);
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -175,7 +205,11 @@ export default function App() {
   const [cashPulse, setCashPulse] = useState<{ key: number; dir: 'up' | 'down' } | null>(null);
   const [plusBurstKey, setPlusBurstKey] = useState<number>(0);
   const [calendarTransition, setCalendarTransition] = useState<CalendarTransitionState | null>(null);
-  const [activityClock, setActivityClock] = useState<{ active: boolean; label?: string } | null>(null);
+  const [activityClock, setActivityClock] = useState<{
+    active: boolean;
+    label?: string;
+    variant?: 'clock' | 'vinyl';
+  } | null>(null);
   const [pendingTrial, setPendingTrial] = useState<{
     data: CourtroomTrialCutsceneData;
     nextState: GameState;
@@ -184,11 +218,13 @@ export default function App() {
   } | null>(null);
 
   const prevAliveStateRef = useRef<{ id: string; alive: boolean } | null>(null);
-  const prevImprisonedRef = useRef<{ id: string; imprisoned: boolean } | null>(null);
+  const prevImprisonedRef = useRef<{ id: string; imprisoned: boolean; prisonDays: number; detained: boolean } | null>(null);
   const attrDeltaTimerRef = useRef<number | null>(null);
   const cashPulseTimerRef = useRef<number | null>(null);
   const activityClockTimerRef = useRef<number | null>(null);
   const deltaCounterRef = useRef<number>(0);
+  const noticeDragRef = useRef<{ pointerId: number; startX: number } | null>(null);
+  const [noticeDragX, setNoticeDragX] = useState(0);
 
   // Trigger death sound immediately when the active character transitions from alive -> dead
   // Trigger attached police siren MP3 strictly when the player is arrested (false -> true)
@@ -207,13 +243,31 @@ export default function App() {
     prevAliveStateRef.current = { id: charKey, alive: gameState.character.alive };
 
     const isImprisoned = Boolean(gameState.police?.imprisoned);
+    const prisonDays = gameState.police?.prisonDaysLeft || 0;
     const prevImp = prevImprisonedRef.current;
-    if (prevImp && prevImp.id === charKey && !prevImp.imprisoned && isImprisoned) {
+    const activeCase = gameState.police?.activeCase;
+    const arrestedCommittingCrime = Boolean(
+      activeCase?.detainedAwaitingTrial || activeCase?.mandatoryTrial || activeCase?.caughtInTheAct,
+    );
+    if (
+      prevImp && prevImp.id === charKey && arrestedCommittingCrime &&
+      !prevImp.detained && (isImprisoned || activeCase?.detainedAwaitingTrial)
+    ) {
+      // Preso cometendo crime (flagrante ou fiança revogada): sirene real.
       playPoliceSiren();
+    } else if (prevImp && prevImp.id === charKey && !prevImp.imprisoned && isImprisoned) {
+      // Condenado/cumprindo pena: porta de cela.
+      playPrisonCellDoor();
+    } else if (
+      prevImp && prevImp.id === charKey && prevImp.imprisoned && isImprisoned &&
+      prevImp.prisonDays <= 0 && prisonDays > 0
+    ) {
+      // Detido aguardando julgamento foi condenado no Jurídico.
+      playPrisonCellDoor();
     } else if (!isImprisoned && prevImp?.imprisoned) {
       stopPoliceSiren();
     }
-    prevImprisonedRef.current = { id: charKey, imprisoned: isImprisoned };
+    prevImprisonedRef.current = { id: charKey, imprisoned: isImprisoned, prisonDays, detained: arrestedCommittingCrime };
   }, [gameState]);
 
   // Support ?autostart=1 for immediate play entry
@@ -273,6 +327,8 @@ export default function App() {
           (activeTab === 'financas' || activeTab === 'patrimonio' || activeTab === 'negocios')))
     ) {
       setActiveTab('vida');
+    } else if (gameState.police.activeCase?.mandatoryTrial && activeTab !== 'policia') {
+      setActiveTab('policia');
     } else if (gameState.police.imprisoned && PRISON_LOCKED_TABS.has(activeTab)) {
       setActiveTab('policia');
     }
@@ -291,6 +347,8 @@ export default function App() {
 
   // Auto-dismiss centered notification after 4.5 seconds
   useEffect(() => {
+    setNoticeDragX(0);
+    noticeDragRef.current = null;
     if (!feedback) return;
     const timer = window.setTimeout(() => {
       setFeedback(null);
@@ -317,17 +375,20 @@ export default function App() {
     pendingEventBoxingChoice,
   ]);
 
-  const showNotice = useCallback((text: string, ok = true, actor?: NoticeActor) => {
-    setFeedback({ id: Date.now(), text, ok, actor });
-  }, []);
+  const showNotice = useCallback(
+    (text: string, ok = true, actor?: NoticeActor, aboveModal = false) => {
+      setFeedback({ id: Date.now(), text, ok, actor, aboveModal });
+    },
+    []
+  );
 
   const notifyForResult = useCallback(
-    (nextState: GameState, text: string, ok = true, actor?: NoticeActor) => {
+    (nextState: GameState, text: string, ok = true, actor?: NoticeActor, aboveModal = false) => {
       if (!nextState.character.alive || nextState.pendingEvent) {
         setFeedback(null);
         return;
       }
-      showNotice(text, ok, actor);
+      showNotice(text, ok, actor, aboveModal);
     },
     [showNotice]
   );
@@ -380,6 +441,9 @@ export default function App() {
 
   const handleSelectTab = useCallback(
     (tab: NavTab) => {
+      if (gameState?.police.activeCase?.mandatoryTrial && tab !== 'policia') {
+        return;
+      }
       if (gameState?.police.imprisoned && PRISON_LOCKED_TABS.has(tab)) {
         return;
       }
@@ -450,7 +514,7 @@ export default function App() {
     setScreenPhase('playing');
     setShowTestEditor(false);
     setFeedback(null);
-    showNotice('Modo RPG TESTE ativo! Abra Configurações no topo para acessar o Editor RPG TESTE.', true);
+    showNotice('Modo de Teste ativo! Abra Configurações no topo para acessar o Editor de Teste.', true);
   }, [showNotice]);
 
   const handleImportJson = useCallback((rawText: string): boolean => {
@@ -491,14 +555,13 @@ export default function App() {
       !gameState ||
       gameState.pendingEvent ||
       gameState.pendingMafiaChoice ||
-      !gameState.character.alive
+      !gameState.character.alive ||
+      gameState.police.activeCase?.mandatoryTrial
     ) {
       return;
     }
     setFeedback(null);
     setPlusBurstKey((k) => k + 1);
-    const prevImprisoned = gameState.police.imprisoned;
-    const prevFugitive = gameState.police.fugitive;
     const fromRound = gameState.roundNumber ?? gameState.sandbox?.roundNumber ?? Math.max(1, (gameState.fortnightsElapsed || 0) + 1);
     const { nextState } = advanceOneMonth(gameState);
     const toRound = nextState.roundNumber ?? nextState.sandbox?.roundNumber ?? fromRound + 1;
@@ -509,6 +572,31 @@ export default function App() {
     });
     playCalendarFlip();
     setGameState(nextState);
+    // Julgamento automático de processo vencido: cena do juiz falando a sentença.
+    if (nextState.pendingTrialCutscene) {
+      const cutscene = nextState.pendingTrialCutscene;
+      const judgeContact = nextState.police.politicalContacts?.find((contact) => contact.id === 'juiz');
+      setPendingTrial({
+        data: {
+          judgeName: judgeContact?.name || 'Arthur Nóbrega',
+          charge: cutscene.charge,
+          charges: cutscene.charges,
+          lawyerName: cutscene.lawyerName,
+          acquitted: cutscene.acquitted,
+          sentencedLife: cutscene.sentencedLife,
+          assetsConfiscated: cutscene.assetsConfiscated,
+          verdictMessage: cutscene.verdictMessage,
+          penaltyLabel: cutscene.penaltyLabel,
+          bailGranted: cutscene.bailGranted,
+          bailAmount: cutscene.bailAmount,
+          recidivistSameCrime: cutscene.recidivistSameCrime ?? null,
+          organizedCrime: Boolean(cutscene.organizedCrime),
+        },
+        nextState: { ...nextState, pendingTrialCutscene: null },
+        message: cutscene.verdictMessage,
+        success: cutscene.acquitted,
+      });
+    }
     setActiveTab('vida');
     setMobileMenuOpen(false);
     const diff = triggerDeltaEffects(gameState, nextState);
@@ -518,12 +606,18 @@ export default function App() {
       if (nextState.pendingMafiaChoice || nextState.pendingEvent) {
         playEventPopup();
       }
-    } else if (diff.agedUp) {
-      playBirthdayFanfare();
     } else {
-      playAdvanceMonth();
+      // Comércio que não pagou a proteção: sem notificação temporária.
+      // O atraso vira status permanente acima dos atributos na Vida
+      // enquanto durar (VidaTab), além do registro na linha do tempo.
+      if (diff.agedUp) {
+        playBirthdayFanfare();
+      } else {
+        playAdvanceMonth();
+      }
     }
-  }, [gameState, triggerDeltaEffects]);
+  }, [gameState, showNotice, triggerDeltaEffects]);
+
 
   const handleChooseMafia = useCallback(
     (orgId: string) => {
@@ -544,7 +638,6 @@ export default function App() {
       const ev = gameState.pendingEvent;
       const wasBirthday17 = ev?.id === 'aniversario_17_loja_roupas';
       const prevCash = gameState.finances.cash;
-      const prevImprisoned = gameState.police.imprisoned;
       const { nextState, outcomeText } = resolveEventChoice(gameState, choiceIdx, Math.random, killMethod);
       setGameState(nextState);
       triggerDeltaEffects(gameState, nextState);
@@ -705,7 +798,7 @@ export default function App() {
         <FloatingDeltas items={floatingDeltas} />
 
         {/* Top Character Status Header (Vertical Portrait Glassmorphic Aligned) */}
-        <header className="sticky top-0 z-30 noir-glass border-b border-white/10 px-2 min-h-[54px] py-1 flex items-center">
+        <header data-testid="character-header" className="sticky top-0 z-30 noir-glass border-b border-white/10 px-2 min-h-[66px] pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-2.5 flex items-center">
           <div className="w-full flex items-center justify-between gap-1.5 min-w-0">
             {/* Clickable Portrait + Name / Cargo·Family / District */}
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -738,7 +831,7 @@ export default function App() {
                     playModalOpen();
                     setShowProfileModal(true);
                   }}
-                  className="font-display font-bold text-[13px] text-[#F4F1EA] leading-none text-left hover:text-[#F7DC7F] transition-colors cursor-pointer whitespace-nowrap truncate"
+                  className="font-display font-bold text-[13px] text-[#F4F1EA] leading-none text-left hover:text-[#F7DC7F] transition-colors cursor-pointer whitespace-nowrap break-words"
                 >
                   {character.firstName} {character.lastName}
                 </button>
@@ -845,7 +938,12 @@ export default function App() {
                     if (!res.nextState.police.imprisoned) {
                       playCrimeAction();
                     }
-                  } else {
+                  }
+                  const musicStyleLabel =
+                    res.success && act.type === 'dev_music'
+                      ? playActivitySound(act.type)
+                      : undefined;
+                  if (res.success && act.type !== 'petty_crime' && act.type !== 'dev_music' && !(!gameState.pendingEvent && res.nextState.pendingEvent)) {
                     playActivitySound(act.type);
                   }
 
@@ -855,6 +953,7 @@ export default function App() {
                     act.type === 'boxing_match' ||
                     act.type === 'play_chess' ||
                     act.type === 'youth_boxing' ||
+                    act.type === 'manage_extortion' ||
                     act.type === 'school_pe_sports';
                   const hasPendingEvent = Boolean(res.nextState.pendingEvent);
                   const isDead = !res.nextState.character.alive;
@@ -868,11 +967,29 @@ export default function App() {
                     setActiveTab('policia');
                     triggerDeltaEffects(prevState, res.nextState);
                     notifyForResult(res.nextState, res.message, res.success);
+                  } else if (
+                    act.type === 'manage_extortion' &&
+                    act.operation === 'end' &&
+                    res.success
+                  ) {
+                    // Comércio que não paga mais: só a notificação e de
+                    // volta para a Vida, sem tela de resultado. Trocar de
+                    // aba desmonta Atividades e fecha o modal de extorsão.
+                    setActiveTab('vida');
+                    triggerDeltaEffects(prevState, res.nextState);
+                    notifyForResult(res.nextState, res.message, res.success);
                   } else if (res.success && !isBodyOrCombatAction && !hasPendingEvent && !isDead) {
                     if (activityClockTimerRef.current) {
                       window.clearTimeout(activityClockTimerRef.current);
                     }
-                    setActivityClock({ active: true });
+                    setActivityClock({
+                      active: true,
+                      variant: act.type === 'dev_music' ? 'vinyl' : 'clock',
+                      label:
+                        act.type === 'dev_music'
+                          ? `Ouvindo Música${musicStyleLabel ? ` · ${musicStyleLabel}` : ''}`
+                          : undefined,
+                    });
                     const savedNextState = res.nextState;
                     const savedMessage = res.message;
                     activityClockTimerRef.current = window.setTimeout(() => {
@@ -881,7 +998,7 @@ export default function App() {
                       triggerDeltaEffects(prevState, savedNextState);
                       notifyForResult(savedNextState, savedMessage, true);
                       activityClockTimerRef.current = null;
-                    }, 2000);
+                    }, act.type === 'dev_music' ? LISTENING_MUSIC_DURATION_MS : 2000);
                   } else {
                     triggerDeltaEffects(prevState, res.nextState);
                     notifyForResult(res.nextState, res.message, res.success);
@@ -935,7 +1052,32 @@ export default function App() {
                       };
                     }
                   }
-                  notifyForResult(res.nextState, res.message, res.success, actor);
+                  const conversation =
+                    'conversation' in act ? act.conversation : undefined;
+                  if (conversation && res.success) {
+                    // Fim de conversa de romance/amizade: sem a última frase
+                    // na notificação, só resultado e relação/confiança.
+                    const prefix =
+                      act.type === 'date_new' && actor
+                        ? `Você começou a namorar ${actor.name}.`
+                        : act.type === 'make_friend' && actor
+                          ? `Você fez amizade com ${actor.name}.`
+                          : undefined;
+                    notifyForResult(
+                      res.nextState,
+                      buildConversationNoticeText(
+                        undefined,
+                        res.feedback?.relationDelta ?? conversation.relationDelta,
+                        res.feedback?.trustDelta ?? conversation.trustDelta,
+                        prefix
+                      ),
+                      conversation.relationDelta + conversation.trustDelta >= 0,
+                      actor,
+                      true
+                    );
+                  } else {
+                    notifyForResult(res.nextState, res.message, res.success, actor);
+                  }
                   return {
                     success: res.success,
                     message: res.message,
@@ -977,14 +1119,6 @@ export default function App() {
                   } else if (res.success) {
                     playSuccess();
                   }
-                  notifyForResult(res.nextState, res.message, res.success);
-                }}
-                onSecurityAction={(tierId) => {
-                  const res = performSecurityAction(gameState, tierId);
-                  setGameState(res.nextState);
-                  triggerDeltaEffects(gameState, res.nextState);
-                  if (!res.success) playError();
-                  else playSuccess();
                   notifyForResult(res.nextState, res.message, res.success);
                 }}
                 onPrisonExtraAction={(act) => {
@@ -1048,38 +1182,43 @@ export default function App() {
                   playModalOpen();
                   setShowProfileModal(true);
                 }}
-                onMoleAction={(act) => {
-                  const res = performMoleAction(gameState, act);
-                  setGameState(res.nextState);
-                  triggerDeltaEffects(gameState, res.nextState);
-                  if (!res.success) playError();
-                  else playSuccess();
-                  notifyForResult(res.nextState, res.message, res.success);
-                }}
-                onDiplomacyAction={(act) => {
-                  const res = performDiplomacyAction(gameState, act);
-                  setGameState(res.nextState);
-                  triggerDeltaEffects(gameState, res.nextState);
-                  if (!res.success) playError();
-                  else playSuccess();
-                  const rival = res.nextState.organizations.find((o) => o.id === act.targetOrgId);
-                  const actor = rival?.leaderAvatar
-                    ? { name: rival.leader, avatar: rival.leaderAvatar, gender: 'M' as const, age: 52 }
-                    : undefined;
-                  notifyForResult(res.nextState, res.message, res.success, actor);
-                }}
-                onAbandonFamily={() => {
-                  const res = performActivity(gameState, { type: 'abandon_crime' });
+                onInteractMember={(act) => {
+                  const res = performRelationshipAction(gameState, act);
                   setGameState(res.nextState);
                   triggerDeltaEffects(gameState, res.nextState);
                   if (!res.success) {
                     playError();
-                  } else if (!gameState.pendingEvent && res.nextState.pendingEvent) {
-                    playEventPopup();
+                  } else if (act.type === 'intimidate' || act.type === 'fight' || act.type === 'kill') {
+                    if (!res.nextState.police.imprisoned) playCrimeAction();
+                  } else if (act.type === 'ask_money' && (res.feedback?.cashGain ?? 0) > 0) {
+                    playCashGain();
+                  } else if (act.type === 'give_money') {
+                    playCashSpend();
                   } else {
-                    playCrimeAction();
+                    playHeartChime();
                   }
-                  notifyForResult(res.nextState, res.message, res.success);
+                  const rel =
+                    res.nextState.relationships.find((relationship) => relationship.id === act.personId) ||
+                    act.personSnapshot;
+                  const actor = rel
+                    ? { name: rel.name, avatar: rel.avatar, gender: rel.gender, age: rel.age, alive: rel.alive }
+                    : undefined;
+                  if (act.conversation && res.success) {
+                    notifyForResult(
+                      res.nextState,
+                      buildConversationNoticeText(
+                        act.conversation.closingLine,
+                        res.feedback?.relationDelta ?? act.conversation.relationDelta,
+                        res.feedback?.trustDelta ?? act.conversation.trustDelta
+                      ),
+                      act.conversation.relationDelta + act.conversation.trustDelta >= 0,
+                      actor,
+                      true
+                    );
+                  } else {
+                    notifyForResult(res.nextState, res.message, res.success, actor);
+                  }
+                  return { success: res.success, message: res.message, feedback: res.feedback };
                 }}
               />
             )}
@@ -1107,30 +1246,6 @@ export default function App() {
                   else if (res.nextState.finances.cash > gameState.finances.cash) playCashGain();
                   else if (res.nextState.finances.cash < gameState.finances.cash) playPurchaseChime();
                   else playSuccess();
-                  notifyForResult(res.nextState, res.message, res.success);
-                }}
-                onStreetLoanBorrow={(lenderId, amount) => {
-                  const res = performStreetLoanAction(gameState, {
-                    type: 'borrow_street',
-                    lenderId,
-                    amount,
-                  });
-                  setGameState(res.nextState);
-                  triggerDeltaEffects(gameState, res.nextState);
-                  if (!res.success) playError();
-                  else playCashGain();
-                  notifyForResult(res.nextState, res.message, res.success);
-                }}
-                onStreetLoanRepay={(loanId, amount) => {
-                  const res = performStreetLoanAction(gameState, {
-                    type: 'repay_street',
-                    loanId,
-                    amount,
-                  });
-                  setGameState(res.nextState);
-                  triggerDeltaEffects(gameState, res.nextState);
-                  if (!res.success) playError();
-                  else playPurchaseChime();
                   notifyForResult(res.nextState, res.message, res.success);
                 }}
               />
@@ -1167,6 +1282,55 @@ export default function App() {
                 onPoliceAction={(act) => {
                   const activeCase = gameState.police.activeCase;
                   const res = performPoliceAction(gameState, act);
+                  if (act.type === 'prison_parole') {
+                    // Só abre a cena do juiz quando o pedido foi de fato
+                    // julgado: concedido (saiu da prisão) ou negado pelo
+                    // juiz. Pedido ainda indisponível ou em espera entre
+                    // pedidos segue direto para a notificação com o motivo.
+                    const paroleOutcome = (
+                      res.nextState.police as {
+                        paroleOutcome?: { granted: boolean } | null;
+                      }
+                    ).paroleOutcome;
+                    const paroleGranted = Boolean(
+                      paroleOutcome?.granted ??
+                        (res.success && !res.nextState.police.imprisoned)
+                    );
+                    const paroleDenied = Boolean(
+                      paroleOutcome
+                        ? !paroleOutcome.granted
+                        : !res.success &&
+                            res.nextState.police.imprisoned &&
+                            /negou a condicional/i.test(res.message)
+                    );
+                    if (paroleGranted || paroleDenied) {
+                      const judgeContact = gameState.police.politicalContacts?.find(
+                        (contact) => contact.id === 'juiz'
+                      );
+                      setFeedback(null);
+                      setPendingTrial({
+                        data: {
+                          judgeName: judgeContact?.name || 'Arthur Nóbrega',
+                          charge: activeCase?.charge || 'Liberdade condicional',
+                          lawyerName:
+                            LAWYER_OPTIONS[migrateLawyerTier(gameState.police.lawyerTier)]
+                              .name,
+                          acquitted: false,
+                          sentencedLife: Boolean(gameState.police.isLifeSentence),
+                          assetsConfiscated: false,
+                          verdictMessage: res.message,
+                          penaltyLabel: paroleGranted
+                            ? 'Liberdade Condicional'
+                            : 'Condicional Negada',
+                          parole: { granted: paroleGranted },
+                        },
+                        nextState: res.nextState,
+                        message: res.message,
+                        success: res.success,
+                      });
+                      return;
+                    }
+                  }
                   if (act.type === 'face_trial' && activeCase) {
                     const acquitted = res.success;
                     const bailGranted = Boolean(!acquitted && res.nextState.police.activeCase?.bailGrantedByJudge);
@@ -1184,7 +1348,11 @@ export default function App() {
                       data: {
                         judgeName: judgeContact?.name || 'Arthur Nóbrega',
                         charge: activeCase.charge,
-                        lawyerName: LAWYER_OPTIONS[gameState.police.lawyerTier].name,
+                        charges:
+                          activeCase.charges && activeCase.charges.length > 0
+                            ? activeCase.charges.map((item) => item.charge)
+                            : [activeCase.charge],
+                        lawyerName: LAWYER_OPTIONS[migrateLawyerTier(gameState.police.lawyerTier)].name,
                         acquitted,
                         sentencedLife,
                         assetsConfiscated: Boolean(!acquitted && !bailGranted && activeCase.isOrganizedCrime),
@@ -1196,6 +1364,13 @@ export default function App() {
                           : formatPrisonRemaining(totalDays, false),
                         bailGranted,
                         bailAmount: bailGranted ? res.nextState.police.activeCase?.bailAmount : undefined,
+                        recidivistSameCrime: getRecidivismInfo(
+                          gameState.police.criminalRecord,
+                          activeCase.charges && activeCase.charges.length > 0
+                            ? activeCase.charges.map((item) => item.charge)
+                            : [activeCase.charge]
+                        ).sameCrime,
+                        organizedCrime: Boolean(activeCase.isOrganizedCrime),
                       },
                       nextState: res.nextState,
                       message: res.message,
@@ -1227,7 +1402,7 @@ export default function App() {
                     if (activityClockTimerRef.current) {
                       window.clearTimeout(activityClockTimerRef.current);
                     }
-                    setActivityClock({ active: true, label: `Viajando para ${district.name}...` });
+                    setActivityClock({ active: true, label: `Viajando para ${district.name}` });
                     const savedNextState = res.nextState;
                     const savedMessage = res.message;
                     activityClockTimerRef.current = window.setTimeout(() => {
@@ -1242,28 +1417,13 @@ export default function App() {
                   }
                 }}
                 onDistrictAction={(action, district) => {
-                  if (action === 'war') {
-                    const res = performDiplomacyAction(gameState, {
-                      type: 'declare_war',
-                      targetOrgId: district.ownerOrgId,
-                    });
-                    setGameState(res.nextState);
-                    if (res.success) playSuccess();
-                    else playError();
-                    notifyForResult(res.nextState, res.message, res.success);
-                    return;
-                  }
                   const normName = district.name.toLowerCase();
-                  const matchedTerritory =
-                    gameState.territories.find(
-                      (t) =>
-                        t.id === district.id ||
-                        t.name.toLowerCase() === normName ||
-                        t.dominantOrgId === district.ownerOrgId
-                    ) || gameState.territories[0];
+                  const matchedTerritory = gameState.territories.find(
+                    (t) => t.id === district.id || t.name.toLowerCase() === normName
+                  );
                   if (!matchedTerritory) {
                     playError();
-                    showNotice('Nenhum território disponível para esta operação.', false);
+                    showNotice('Distrito indisponível para esta operação.', false);
                     return;
                   }
                   const res = performTerritoryAction(gameState, {
@@ -1301,15 +1461,39 @@ export default function App() {
           !pendingEventKillChoice &&
           !pendingEventBoxingChoice &&
           Boolean(gameState?.character.alive) && (
-          <div className="pointer-events-none fixed top-[56px] left-1/2 -translate-x-1/2 w-full max-w-[520px] px-3 pt-1 z-[70] flex justify-center">
+          <div className={`pointer-events-none fixed top-[calc(env(safe-area-inset-top,0px)+72px)] left-1/2 -translate-x-1/2 w-full max-w-[520px] px-3 pt-1 flex justify-center ${feedback.aboveModal ? 'z-[120]' : 'z-[70]'}`}>
             <div
               key={feedback.id}
               role={feedback.ok ? 'status' : 'alert'}
               data-testid="centered-notification"
+              data-swipe-dismiss="true"
+              style={{ transform: `translateX(${noticeDragX}px)`, opacity: Math.max(0.25, 1 - Math.abs(noticeDragX) / 220), touchAction: 'pan-y' }}
+              onPointerDown={(event) => {
+                noticeDragRef.current = { pointerId: event.pointerId, startX: event.clientX };
+                event.currentTarget.setPointerCapture?.(event.pointerId);
+              }}
+              onPointerMove={(event) => {
+                const drag = noticeDragRef.current;
+                if (!drag || drag.pointerId !== event.pointerId) return;
+                setNoticeDragX(event.clientX - drag.startX);
+              }}
+              onPointerUp={(event) => {
+                const drag = noticeDragRef.current;
+                noticeDragRef.current = null;
+                if (drag && Math.abs(event.clientX - drag.startX) >= 80) {
+                  setFeedback(null);
+                } else {
+                  setNoticeDragX(0);
+                }
+              }}
+              onPointerCancel={() => {
+                noticeDragRef.current = null;
+                setNoticeDragX(0);
+              }}
               className={`pointer-events-auto animate-modal-pop w-full overflow-hidden rounded-2xl border shadow-[0_14px_40px_rgba(0,0,0,0.8)] ${
                 feedback.ok
                   ? 'border-[#D4AF37]/60 bg-[#14120E]/98 text-[#F4F1EA]'
-                  : 'border-[#B91C1C]/85 bg-[#211014]/98 text-red-50'
+                  : 'border-[#B91C1C]/85 bg-[#211014]/98 text-[#F4F1EA]'
               }`}
             >
               <div className="h-px w-full noir-gold-hairline opacity-60" />
@@ -1375,13 +1559,13 @@ export default function App() {
                   {feedback.actor && (
                     <div
                       data-testid="notice-actor-name"
-                      className="font-display text-xs font-bold text-[#D4AF37] leading-tight"
+                      className="font-display text-xs font-bold text-[#F4F1EA] leading-tight"
                     >
                       {feedback.actor.name}
                     </div>
                   )}
                   <p className="text-xs sm:text-[13px] leading-relaxed break-words">
-                    {feedback.text}
+                    {renderFeedbackText(feedback.text)}
                   </p>
                 </div>
                 <button
@@ -1414,7 +1598,7 @@ export default function App() {
           {/* Left flanking shortcuts */}
           <div className="flex items-center gap-1 flex-1 justify-around">
             {leftShortcuts.map((t) => {
-              const isPrisonLocked = police.imprisoned && PRISON_LOCKED_TABS.has(t.id);
+              const isPrisonLocked = (police.imprisoned && PRISON_LOCKED_TABS.has(t.id)) || (Boolean(police.activeCase?.mandatoryTrial) && t.id !== 'policia');
               const Icon = isPrisonLocked ? Lock : t.icon;
               const active = activeTab === t.id;
               return (
@@ -1469,7 +1653,7 @@ export default function App() {
                 type="button"
                 data-testid="advance-month-btn"
                 onClick={handleAdvanceTime}
-                disabled={!character.alive || Boolean(gameState.pendingMafiaChoice)}
+                disabled={!character.alive || Boolean(gameState.pendingMafiaChoice) || Boolean(police.activeCase?.mandatoryTrial)}
                 aria-label="Avançar 1 rodada"
                 title="Avançar 1 rodada"
                 className="btn-tactile group relative w-14 h-14 rounded-full overflow-hidden bg-gradient-to-b from-[#C42525] via-[#9E1A1A] to-[#6E1010] hover:from-[#D62B2B] hover:to-[#871414] disabled:opacity-50 border-2 border-[#E5C158] shadow-[0_0_24px_rgba(212,175,55,0.28),0_8px_22px_rgba(153,27,27,0.65)] flex items-center justify-center text-[#F4F1EA] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
@@ -1482,6 +1666,35 @@ export default function App() {
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-2 top-0.5 h-3.5 rounded-full bg-gradient-to-b from-white/25 to-transparent"
                 />
+                <svg
+                  aria-hidden="true"
+                  data-testid="advance-month-ocean-waves"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-7 w-full"
+                  viewBox="0 0 112 28"
+                  preserveAspectRatio="none"
+                >
+                  <g className="plus-ocean-wave plus-ocean-wave-back">
+                    <path
+                      d="M-56 12 Q-42 4 -28 12 T0 12 T28 12 T56 12 T84 12 T112 12 T140 12 T168 12 V28 H-56 Z"
+                      fill="rgba(20,184,166,0.34)"
+                    />
+                  </g>
+                  <g className="plus-ocean-wave plus-ocean-wave-front">
+                    <path
+                      d="M-56 18 Q-42 11 -28 18 T0 18 T28 18 T56 18 T84 18 T112 18 T140 18 T168 18 V28 H-56 Z"
+                      fill="rgba(8,145,178,0.42)"
+                    />
+                    <path
+                      d="M-56 18 Q-42 11 -28 18 T0 18 T28 18 T56 18 T84 18 T112 18 T140 18 T168 18"
+                      fill="none"
+                      stroke="rgba(245,215,122,0.75)"
+                      strokeWidth="1.4"
+                    />
+                  </g>
+                  <circle cx="20" cy="23" r="1.6" fill="rgba(255,248,230,0.55)" className="plus-ocean-bubble" />
+                  <circle cx="38" cy="25" r="1.1" fill="rgba(255,248,230,0.45)" className="plus-ocean-bubble plus-ocean-bubble-late" />
+                  <circle cx="86" cy="24" r="1.4" fill="rgba(255,248,230,0.5)" className="plus-ocean-bubble" />
+                </svg>
                 <Plus
                   key={`icon-${plusBurstKey}`}
                   className={`relative z-10 w-8 h-8 text-[#FFF8E6] stroke-[2.85] drop-shadow-[0_1px_3px_rgba(0,0,0,0.55)] transition-transform duration-200 group-hover:scale-110 group-hover:rotate-90 ${
@@ -1495,7 +1708,7 @@ export default function App() {
           {/* Right flanking shortcuts */}
           <div className="flex items-center gap-1 flex-1 justify-around">
             {rightShortcuts.map((t) => {
-              const isPrisonLocked = police.imprisoned && PRISON_LOCKED_TABS.has(t.id);
+              const isPrisonLocked = (police.imprisoned && PRISON_LOCKED_TABS.has(t.id)) || (Boolean(police.activeCase?.mandatoryTrial) && t.id !== 'policia');
               const isFinanceLocked = t.id === 'financas' && !isAdult;
               const isLocked = isPrisonLocked || isFinanceLocked;
               const Icon = isLocked ? Lock : t.icon;
@@ -1579,7 +1792,7 @@ export default function App() {
               <div className="grid grid-cols-2 gap-2">
                 {visibleNavItems.map((item) => {
                   const isFinanceLocked = item.id === 'financas' && !isAdult;
-                  const isPrisonLocked = police.imprisoned && PRISON_LOCKED_TABS.has(item.id);
+                  const isPrisonLocked = (police.imprisoned && PRISON_LOCKED_TABS.has(item.id)) || (Boolean(police.activeCase?.mandatoryTrial) && item.id !== 'policia');
                   const Icon = isFinanceLocked || isPrisonLocked ? Lock : item.icon;
                   const active = activeTab === item.id;
                   const hasAlert =
@@ -1595,7 +1808,7 @@ export default function App() {
                         isPrisonLocked
                           ? 'Indisponível enquanto cumpre pena'
                           : isFinanceLocked
-                          ? 'Disponível a partir dos 18 anos'
+                          ? 'Disponível na maioridade'
                           : undefined
                       }
                       onClick={() => handleSelectTab(item.id)}
@@ -1620,7 +1833,7 @@ export default function App() {
                         <span className="leading-tight break-words">{item.label}</span>
                       </span>
                       {isFinanceLocked && !isPrisonLocked && (
-                        <span className="text-[10px] font-mono-num text-[#8E8A82] shrink-0">18 anos</span>
+                        <span className="text-[10px] font-mono-num text-[#8E8A82] shrink-0">Maioridade</span>
                       )}
                       {!isFinanceLocked && !isPrisonLocked && hasAlert && (
                         <span className="text-[10px] font-mono-num font-bold text-[#F3D878] shrink-0">!</span>
@@ -1820,6 +2033,7 @@ export default function App() {
         {showTutorial && character.alive && (
           <TutorialOverlay
             key={tutorialRunId}
+            onAdvanceRound={handleAdvanceTime}
             onClose={() => {
               setShowTutorial(false);
               try {
@@ -1848,6 +2062,67 @@ export default function App() {
           data-blocking-overlay="true"
           className="animate-backdrop-in fixed inset-0 z-[98] bg-black/35 backdrop-blur-md flex flex-col items-center justify-center gap-3 p-4"
         >
+          {activityClock.variant === 'vinyl' ? (
+            <div
+              data-testid="music-vinyl-turntable"
+              className="animate-modal-pop relative w-52 max-w-[78vw] aspect-[4/3] flex items-center justify-center"
+              role="img"
+              aria-label="Disco de vinil girando na vitrola"
+            >
+              <svg viewBox="0 0 220 165" className="w-full h-full drop-shadow-[0_18px_28px_rgba(0,0,0,0.72)]">
+                <defs>
+                  <linearGradient id="vinyl-wood" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#5A3420" />
+                    <stop offset="48%" stopColor="#38200F" />
+                    <stop offset="100%" stopColor="#211207" />
+                  </linearGradient>
+                  <radialGradient id="vinyl-disc" cx="38%" cy="32%" r="72%">
+                    <stop offset="0%" stopColor="#3A3A40" />
+                    <stop offset="42%" stopColor="#111114" />
+                    <stop offset="78%" stopColor="#050506" />
+                    <stop offset="100%" stopColor="#1B1B20" />
+                  </radialGradient>
+                  <radialGradient id="vinyl-label" cx="38%" cy="30%" r="75%">
+                    <stop offset="0%" stopColor="#F3D878" />
+                    <stop offset="58%" stopColor="#C49A2C" />
+                    <stop offset="100%" stopColor="#7A5510" />
+                  </radialGradient>
+                </defs>
+                <rect x="8" y="18" width="204" height="132" rx="14" fill="url(#vinyl-wood)" stroke="#D4AF37" strokeOpacity="0.45" strokeWidth="2" />
+                <rect x="17" y="27" width="186" height="114" rx="10" fill="none" stroke="#000000" strokeOpacity="0.38" />
+                <path d="M18 48 C62 40, 118 54, 202 43" fill="none" stroke="#8A5A33" strokeOpacity="0.28" strokeWidth="3" />
+                <path d="M18 126 C70 118, 132 132, 202 121" fill="none" stroke="#8A5A33" strokeOpacity="0.22" strokeWidth="3" />
+                <g className="animate-vinyl-spin">
+                  <circle cx="92" cy="84" r="57" fill="url(#vinyl-disc)" stroke="#000000" strokeWidth="2" />
+                  {[51, 45, 39, 33].map((radius) => (
+                    <circle
+                      key={radius}
+                      cx="92"
+                      cy="84"
+                      r={radius}
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeOpacity={radius === 45 ? 0.16 : 0.09}
+                      strokeWidth="1.2"
+                    />
+                  ))}
+                  <path d="M52 55 A49 49 0 0 1 96 35" fill="none" stroke="#FFFFFF" strokeOpacity="0.34" strokeWidth="4" strokeLinecap="round" />
+                  <path d="M132 113 A49 49 0 0 1 90 133" fill="none" stroke="#D4AF37" strokeOpacity="0.2" strokeWidth="3" strokeLinecap="round" />
+                  <circle cx="92" cy="84" r="20" fill="url(#vinyl-label)" stroke="#5C3D08" strokeWidth="1.5" />
+                  <circle cx="92" cy="84" r="14.5" fill="none" stroke="#5C3D08" strokeOpacity="0.45" />
+                  <circle cx="104" cy="74" r="2.4" fill="#3A2115" opacity="0.72" />
+                </g>
+                <circle cx="92" cy="84" r="3.2" fill="#F4F1EA" stroke="#7A5510" strokeWidth="1" />
+                <circle cx="184" cy="43" r="13" fill="#17171E" stroke="#D4AF37" strokeOpacity="0.65" strokeWidth="2" />
+                <circle cx="184" cy="43" r="5" fill="#D4AF37" />
+                <path d="M184 43 L139 94" stroke="#E7D8A8" strokeWidth="5" strokeLinecap="round" />
+                <path d="M184 43 L139 94" stroke="#6B5320" strokeWidth="1.6" strokeLinecap="round" />
+                <path d="M139 94 L128 104" stroke="#F4F1EA" strokeWidth="6" strokeLinecap="round" />
+                <circle cx="34" cy="136" r="4" fill="#D4AF37" opacity="0.85" />
+                <rect x="168" y="126" width="28" height="8" rx="4" fill="#17171E" stroke="#D4AF37" strokeOpacity="0.45" />
+              </svg>
+            </div>
+          ) : (
           <div className="animate-modal-pop relative w-28 h-28 flex items-center justify-center">
             <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-[0_0_24px_rgba(0,0,0,0.65)]">
               <circle
@@ -1910,6 +2185,7 @@ export default function App() {
               <circle cx="50" cy="50" r="4" fill="#D4AF37" />
             </svg>
           </div>
+          )}
           {activityClock.label && (
             <p
               data-testid="activity-clock-label"
@@ -1921,6 +2197,7 @@ export default function App() {
         </div>
       )}
       <OfflineIndicator />
+      <FullscreenButton />
     </VirtualKeyboardProvider>
   );
 }

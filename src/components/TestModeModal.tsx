@@ -9,6 +9,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  ScrollText,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { DevManualModal } from './DevManualModal';
+import { UpdateLogsPanel } from './UpdateLogsPanel';
 import { BookReadingModal } from './minigames/BookReadingModal';
 import { BoxingMinigameModal } from './minigames/BoxingMinigameModal';
 import { CargoNegotiationModal } from './minigames/CargoNegotiationModal';
@@ -25,7 +27,7 @@ import { ChessMinigameModal } from './minigames/ChessMinigameModal';
 import { DiceBetModal } from './minigames/DiceBetModal';
 import { DocumentFraudModal } from './minigames/DocumentFraudModal';
 import { GymBenchModal } from './minigames/GymBenchModal';
-import { PickpocketMinigameModal } from './minigames/PickpocketMinigameModal';
+import { ExtortionMinigameModal } from './minigames/ExtortionMinigameModal';
 import { PoliceEscapeModal } from './minigames/PoliceEscapeModal';
 import { PrisonCafeteriaModal } from './minigames/PrisonCafeteriaModal';
 import { PrisonWorkshopModal } from './minigames/PrisonWorkshopModal';
@@ -36,7 +38,6 @@ import {
   BUSINESS_TEMPLATES,
   DEFAULT_AVATAR,
   ILLNESS_CATALOG,
-  LAWYER_OPTIONS,
   MAFIA_RANKS,
   PROPERTY_CATALOG,
   VEHICLE_CATALOG,
@@ -59,12 +60,7 @@ import {
   PETTY_CRIME_CONFIGS,
   getGymStrengthInfo,
 } from '../game/minigames';
-import {
-  PRISON_FACTIONS,
-  SECURITY_TIERS,
-  ensureSandboxState,
-  spawnMoleInvestigation,
-} from '../game/sandbox';
+import { PRISON_FACTIONS, ensureSandboxState } from '../game/sandbox';
 import { playSuccess, playUiClick } from '../game/sound';
 import {
   AccountantBenefitsLevel,
@@ -72,11 +68,9 @@ import {
   Business,
   BusinessCategory,
   GameState,
-  LawyerTier,
   MafiaRank,
   PrisonFactionId,
   RelationshipRole,
-  SecurityTierId,
 } from '../game/types';
 
 interface TestModeModalProps {
@@ -85,10 +79,10 @@ interface TestModeModalProps {
   onClose: () => void;
 }
 
-type EditorTab = 'personagem' | 'financas' | 'mafia' | 'policia' | 'relacoes' | 'sandbox' | 'minigames';
+type EditorTab = 'personagem' | 'financas' | 'mafia' | 'policia' | 'relacoes' | 'sandbox' | 'minigames' | 'logs';
 
 type TestMiniGameId =
-  | 'pickpocket'
+  | 'extortion'
   | 'document_fraud'
   | 'car_theft'
   | 'cargo_negotiation'
@@ -111,6 +105,7 @@ const EDITOR_TABS: Array<{ id: EditorTab; label: string; icon: React.ComponentTy
   { id: 'relacoes', label: 'Relações & Mundo', icon: Heart },
   { id: 'sandbox', label: 'Sandbox', icon: Sparkles },
   { id: 'minigames', label: 'Mini-Games', icon: Gamepad2 },
+  { id: 'logs', label: 'Logs', icon: ScrollText },
 ];
 
 export const TestModeModal: React.FC<TestModeModalProps> = ({
@@ -151,17 +146,15 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
     const orgName = currentOrg?.name;
 
     switch (activeTestGame) {
-      case 'pickpocket':
+      case 'extortion':
         return (
-          <PickpocketMinigameModal
-            playerAvatar={character.avatar}
-            targetOrgName={orgName}
-            baseReward={PETTY_CRIME_CONFIGS.furto.reward}
+          <ExtortionMinigameModal
+            orgName={orgName}
             tributeRate={tributeRate}
-            onClose={() => closeTestGame('Teste encerrado: Batedor de Carteiras.')}
+            onClose={() => closeTestGame('Teste encerrado: Extorsão.')}
             onComplete={(outcome) =>
               closeTestGame(
-                `Batedor de Carteiras finalizado — ${outcome.success ? 'Sucesso' : outcome.caughtByPolice ? 'Preso' : 'Fuga'} (multiplicador ${outcome.payoutMultiplier.toFixed(2)}x).`
+                `Extorsão finalizada — ${outcome.success ? 'Proteção firmada' : outcome.caughtByPolice ? 'Preso' : 'Sem acordo'}.`
               )
             }
           />
@@ -202,9 +195,11 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
             baseReward={PETTY_CRIME_CONFIGS.contrabando.reward}
             tributeRate={tributeRate}
             onClose={() => closeTestGame('Teste encerrado: Desvio de Carga no Cais.')}
-            onComplete={({ payoutMultiplier }) =>
+            onComplete={({ payoutMultiplier, caughtByPolice }) =>
               closeTestGame(
-                `Desvio de Carga finalizado — multiplicador ${payoutMultiplier.toFixed(2)}x.`
+                caughtByPolice
+                  ? 'Desvio de Carga finalizado — polícia interceptou e prendeu em flagrante.'
+                  : `Desvio de Carga finalizado — multiplicador ${payoutMultiplier.toFixed(2)}x.`
               )
             }
           />
@@ -220,7 +215,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
             onClose={() => closeTestGame('Teste encerrado: Invasão a Cofre Privado.')}
             onComplete={(summary) =>
               closeTestGame(
-                `Cofre Privado finalizado — ${summary.pinsUnlocked}/${summary.totalPins} códigos${summary.caughtByPolice ? ' (Polícia chegou)' : ''} · multiplicador ${summary.payoutMultiplier.toFixed(2)}x.`
+                `Cofre Privado finalizado — ${summary.pinsUnlocked}/${summary.totalPins} códigos${summary.fledLate ? ' (fuga no limite, processo aberto)' : summary.caughtByPolice ? ' (preso em flagrante)' : ''} · multiplicador ${summary.payoutMultiplier.toFixed(2)}x.`
               )
             }
           />
@@ -362,7 +357,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
               >
                 Modo Teste · Controle Total
               </h2>
-              <p className="text-[11px] text-[#C5B996] truncate">
+              <p className="text-[11px] text-[#C5B996] break-words">
                 Sandbox · Rodada {state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1)}
               </p>
             </div>
@@ -398,7 +393,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
         )}
 
         {/* Section Tabs */}
-        <div className="px-3 sm:px-5 py-2 border-b border-white/10 bg-[#14141A] grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
+        <div className="px-3 sm:px-5 py-2 border-b border-white/10 bg-[#14141A] grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5">
           {EDITOR_TABS.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -452,15 +447,22 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                     />
                   </label>
                   <label className="space-y-1 block">
-                    <span className="text-[#A6A199]">Mapa / Cidade Natal</span>
+                    <span className="text-[#A6A199]">Cidade (única do jogo)</span>
                     <select
-                      value={character.birthCity}
-                      onChange={(e) => patch((d) => { d.character.birthCity = e.target.value; })}
+                      value={
+                        EXCLUSIVE_GAME_MAPS.some((m) => m.cityName === character.birthCity)
+                          ? character.birthCity
+                          : EXCLUSIVE_GAME_MAPS[0].cityName
+                      }
+                      onChange={(e) => patch((d) => {
+                        d.character.birthCity = e.target.value;
+                        d.character.country = e.target.value;
+                      })}
                       className="w-full rounded-md bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#F4F1EA]"
                     >
                       {EXCLUSIVE_GAME_MAPS.map((m) => (
                         <option key={m.key} value={m.cityName}>
-                          {m.cityName} ({m.code})
+                          {m.cityName}
                         </option>
                       ))}
                     </select>
@@ -470,7 +472,14 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                     <span className="text-[#A6A199]">Distrito em New Nort</span>
                     <select
                       data-testid="test-select-district"
-                      value={ensureSandboxState(state).currentDistrict || 'corino'}
+                      value={
+                        NEW_NORT_DISTRICTS.find(
+                          (dist) =>
+                            dist.id === ensureSandboxState(state).currentDistrict ||
+                            dist.name.toLowerCase() ===
+                              String(ensureSandboxState(state).currentDistrict || '').toLowerCase()
+                        )?.id || 'corino'
+                      }
                       onChange={(e) => {
                         const val = e.target.value;
                         patch((d) => {
@@ -481,7 +490,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                     >
                       {NEW_NORT_DISTRICTS.map((dist) => (
                         <option key={dist.id} value={dist.id}>
-                          {dist.name}
+                          {dist.name} — {dist.ownerOrgName}
                         </option>
                       ))}
                     </select>
@@ -766,7 +775,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                   >
                     {PROPERTY_CATALOG.map((p, i) => (
                       <option key={p.variantId} value={i}>
-                        {p.name} ({p.garageCapacity}v · {formatCurrency(p.value)})
+                        {p.name} ({p.garageCapacity} {p.garageCapacity === 1 ? 'vaga' : 'vagas'} · {formatCurrency(p.value)})
                       </option>
                     ))}
                   </select>
@@ -807,11 +816,11 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                     {finances.properties.map((p) => (
                       <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-[#111117] px-3 py-2 border border-white/8">
                         <span className="font-semibold text-[#F4F1EA]">
-                          {p.name} ({p.garageCapacity}v)
+                          {p.name} ({p.garageCapacity} {p.garageCapacity === 1 ? 'vaga' : 'vagas'})
                         </span>
                         <div className="flex items-center gap-2">
                           <label className="flex items-center gap-1 text-[#A6A199]">
-                            Cond:
+                            Condição:
                             <input
                               type="number"
                               min={0}
@@ -931,7 +940,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                         </span>
                         <div className="flex items-center gap-2">
                           <label className="flex items-center gap-1 text-[#A6A199]">
-                            Cond:
+                            Condição:
                             <input
                               type="number"
                               min={0}
@@ -1041,7 +1050,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                               b.illicitFront ? 'bg-[#991B1B] text-[#F4F1EA]' : 'bg-[#22222C] text-[#C5C0B8]'
                             }`}
                           >
-                            {b.illicitFront ? 'Fachada ON' : 'Fachada OFF'}
+                            {b.illicitFront ? 'Fachada Ativada' : 'Fachada Desativada'}
                           </button>
                           <button
                             type="button"
@@ -1247,7 +1256,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
 
               <section className="rounded-lg border border-white/10 bg-[#17171E] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-display text-sm font-bold text-[#D4AF37]">Territórios ({state.territories.length})</h3>
+                  <h3 className="font-display text-sm font-bold text-[#D4AF37]">Distritos de New Nort ({NEW_NORT_DISTRICTS.length})</h3>
                   <div className="flex gap-2">
                     <button
                       type="button"
@@ -1264,7 +1273,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                       }}
                       className="px-2.5 py-1 rounded bg-[#D4AF37] text-[#09090B] font-bold cursor-pointer"
                     >
-                      Dominar Todos 100%
+                      Dominar Todos os Territórios (100%)
                     </button>
                     <button
                       type="button"
@@ -1277,39 +1286,23 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                     </button>
                   </div>
                 </div>
+                <p className="text-[11px] text-[#9C978E] leading-relaxed">
+                  New Nort é a única cidade do jogo, dividida nos cinco distritos atuais abaixo.
+                  Os botões acima ajustam o controle e as disputas territoriais registrados na
+                  partida de teste.
+                </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {state.territories.map((t) => (
-                    <div key={t.id} className="rounded bg-[#111117] border border-white/8 p-3 space-y-2">
-                      <div className="font-semibold text-[#F4F1EA]">{t.name}</div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <label className="space-y-0.5 block">
-                          <span className="text-[11px] text-[#A6A199]">Controle: {t.playerControl}%</span>
-                          <input
-                            type="range"
-                            min={0}
-                            max={100}
-                            value={t.playerControl}
-                            onChange={(e) => patch((d) => {
-                              const target = d.territories.find((x) => x.id === t.id);
-                              if (target) target.playerControl = Number(e.target.value);
-                            })}
-                            className="w-full accent-[#D4AF37]"
-                          />
-                        </label>
-                        <label className="space-y-0.5 block">
-                          <span className="text-[11px] text-[#A6A199]">Disputa: {t.disputeLevel}%</span>
-                          <input
-                            type="range"
-                            min={0}
-                            max={100}
-                            value={t.disputeLevel}
-                            onChange={(e) => patch((d) => {
-                              const target = d.territories.find((x) => x.id === t.id);
-                              if (target) target.disputeLevel = Number(e.target.value);
-                            })}
-                            className="w-full accent-[#991B1B]"
-                          />
-                        </label>
+                  {NEW_NORT_DISTRICTS.map((dist) => (
+                    <div key={dist.id} className="rounded bg-[#111117] border border-white/8 p-3 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[#F4F1EA]">{dist.name}</span>
+                        <span className="text-[11px] font-semibold text-[#D4AF37]">
+                          {dist.ownerOrgName}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#9C978E] leading-snug">{dist.specialty}</div>
+                      <div className="text-[11px] text-[#8E8A82]">
+                        Economia: {dist.economy} · Segurança: {dist.security}
                       </div>
                     </div>
                   ))}
@@ -1335,6 +1328,12 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                         d.police.suspicion = 0;
                         d.police.activeCase = null;
                         d.police.prisonDaysLeft = 0;
+                        d.police.prisonSentenceTotalDays = 0;
+                        d.police.paroleActive = false;
+                        d.police.paroleDaysLeft = 0;
+                        d.police.paroleRoundsLeft = 0;
+                        d.police.paroleSentenceTotalDays = 0;
+                        d.police.paroleRevokedNoParole = false;
                         d.police.criminalRecord = [];
                       });
                     }}
@@ -1432,7 +1431,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                     />
                   </label>
                   <label className="space-y-1 block">
-                    <span className="text-[#A6A199]">Bom Comport. (0–100)</span>
+                    <span className="text-[#A6A199]">Conduta ({police.prisonGoodBehavior >= 85 ? 'Excelente' : police.prisonGoodBehavior >= 60 ? 'Boa' : 'Ruim'})</span>
                     <input
                       type="number"
                       min={0}
@@ -1456,21 +1455,54 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                   </label>
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                  {[
+                    { label: 'Conduta Ruim', value: 35 },
+                    { label: 'Conduta Boa', value: 70 },
+                    { label: 'Conduta Excelente', value: 92 },
+                  ].map((item) => (
+                    <button key={item.label} type="button" onClick={() => patch((d) => { d.police.prisonGoodBehavior = item.value; })} className="px-2.5 py-1.5 rounded bg-[#22222C] hover:bg-[#2B2B38] text-[#E4E0D8] cursor-pointer">
+                      {item.label}
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => patch((d) => {
+                    const remaining = Math.max(90, d.police.prisonDaysLeft || 180);
+                    d.police.imprisoned = false;
+                    d.police.paroleActive = true;
+                    d.police.paroleDaysLeft = remaining;
+                    d.police.paroleRoundsLeft = Math.ceil(remaining / 30);
+                    d.police.paroleSentenceTotalDays = Math.max(remaining, d.police.prisonSentenceTotalDays || remaining);
+                    d.police.paroleRevokedNoParole = false;
+                    d.police.prisonDaysLeft = remaining;
+                  })} className="px-2.5 py-1.5 rounded bg-[#22222C] hover:bg-[#2B2B38] text-[#E4E0D8] cursor-pointer">
+                    Ativar Liberdade Condicional
+                  </button>
+                  <button type="button" onClick={() => patch((d) => {
+                    const remaining = Math.max(90, d.police.paroleDaysLeft || d.police.prisonDaysLeft || 180);
+                    d.police.imprisoned = true;
+                    d.police.paroleActive = false;
+                    d.police.paroleDaysLeft = 0;
+                    d.police.paroleRoundsLeft = 0;
+                    d.police.paroleSentenceTotalDays = 0;
+                    d.police.paroleRevokedNoParole = true;
+                    d.police.prisonDaysLeft = remaining;
+                    d.police.prisonSentenceTotalDays = remaining;
+                  })} className="px-2.5 py-1.5 rounded bg-[#22222C] hover:bg-[#2B2B38] text-[#E4E0D8] cursor-pointer">
+                    Revogar Condicional e Cumprir 100%
+                  </button>
+                  <button type="button" onClick={() => patch((d) => { d.police.paroleRevokedNoParole = false; })} className="px-2.5 py-1.5 rounded bg-[#22222C] hover:bg-[#2B2B38] text-[#E4E0D8] cursor-pointer">
+                    Liberar Nova Condicional
+                  </button>
+                </div>
+
                 <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                  <label className="flex items-center gap-2">
-                    <span className="text-[#A6A199]">Advogado:</span>
-                    <select
-                      value={police.lawyerTier}
-                      onChange={(e) => patch((d) => { d.police.lawyerTier = e.target.value as LawyerTier; })}
-                      className="rounded bg-[#101015] border border-white/12 px-2 py-1 text-[#F4F1EA]"
-                    >
-                      {(Object.keys(LAWYER_OPTIONS) as LawyerTier[]).map((tier) => (
-                        <option key={tier} value={tier}>
-                          {LAWYER_OPTIONS[tier].name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <p className="text-[11px] text-[#9C978E] leading-relaxed">
+                    <span className="text-[#A6A199] font-semibold">Advogado:</span> personagens com
+                    grau de formação e honorários por rodada, sem idade no painel e sem informação
+                    abaixo do nome. Somente um pode estar contratado por vez; o mesmo advogado só
+                    pode ser recontratado na rodada seguinte. Extorsão já operada mostra somente
+                    “Você já operou nesta rodada. Gerencie as proteções ativas.”
+                  </p>
                   <button
                     type="button"
                     onClick={() => patch((d) => {
@@ -1559,7 +1591,7 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-red-700/60 bg-red-950/40 text-red-200 font-semibold cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    Reiniciar RPG Teste
+                    Reiniciar Vida de Teste
                   </button>
                 </div>
               </section>
@@ -1713,43 +1745,31 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                   </div>
                 </section>
 
-                {/* Segurança Pessoal */}
+                {/* Facção Prisional (segurança pessoal desativada por enquanto) */}
                 <section className="rounded-lg border border-white/10 bg-[#17171E] p-4 space-y-3">
-                  <h3 className="font-display text-sm font-bold text-[#D4AF37]">Segurança &amp; Facção Prisional</h3>
-                  <div className="grid grid-cols-2 gap-3">
-                    <label className="space-y-1 block">
-                      <span className="text-[#A6A199]">Nível de Segurança</span>
-                      <select
-                        value={sb.securityTier}
-                        onChange={(e) => patch((d) => {
-                          ensureSandboxState(d).securityTier = e.target.value as SecurityTierId;
-                        })}
-                        className="w-full rounded bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#F4F1EA]"
-                      >
-                        {SECURITY_TIERS.map((sec) => (
-                          <option key={sec.id} value={sec.id}>
-                            {sec.name} ({sec.protectionPct}%)
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="space-y-1 block">
-                      <span className="text-[#A6A199]">Facção na Prisão</span>
-                      <select
-                        value={sb.prisonExtra.faction}
-                        onChange={(e) => patch((d) => {
-                          ensureSandboxState(d).prisonExtra.faction = e.target.value as PrisonFactionId;
-                        })}
-                        className="w-full rounded bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#F4F1EA]"
-                      >
-                        {PRISON_FACTIONS.map((pf) => (
-                          <option key={pf.id} value={pf.id}>
-                            {pf.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
+                  <h3 className="font-display text-sm font-bold text-[#D4AF37]">Facção Prisional</h3>
+                  <label className="space-y-1 block">
+                    <span className="text-[#A6A199]">Facção na Prisão</span>
+                    <select
+                      value={sb.prisonExtra.faction}
+                      onChange={(e) => patch((d) => {
+                        ensureSandboxState(d).prisonExtra.faction = e.target.value as PrisonFactionId;
+                      })}
+                      className="w-full rounded bg-[#101015] border border-white/12 px-2.5 py-1.5 text-[#F4F1EA]"
+                    >
+                      {PRISON_FACTIONS.map((pf) => (
+                        <option key={pf.id} value={pf.id}>
+                          {pf.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="text-[11px] text-[#9C978E] leading-relaxed">
+                    Segurança pessoal e guarda-costas estão desativados por enquanto, assim como
+                    a diplomacia entre famílias, as guerras de rua e a investigação interna. As outras famílias ficam na Diplomacia, na
+                    Família. Não existe opção de abandonar a família, empréstimo com agiota nem
+                    sistema de repercussões.
+                  </p>
                 </section>
 
                 {/* Atalho de Operações & Relacionamentos */}
@@ -1786,54 +1806,6 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                   </div>
                 </section>
 
-                {/* X-9 & Infiltrado */}
-                <section className="rounded-lg border border-white/10 bg-[#17171E] p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-display text-sm font-bold text-[#D4AF37]">X-9 &amp; Infiltrado</h3>
-                    <div className="flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playSuccess();
-                          patch((d) => { spawnMoleInvestigation(d); });
-                        }}
-                        className="px-2.5 py-1 rounded bg-[#991B1B] text-[#F4F1EA] font-semibold cursor-pointer"
-                      >
-                        Gerar X-9
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => patch((d) => {
-                          const targetSb = ensureSandboxState(d);
-                          targetSb.mole.active = false;
-                          targetSb.mole.exposureRisk = 0;
-                          targetSb.mole.suspects = [];
-                        })}
-                        className="px-2.5 py-1 rounded bg-[#22222C] text-[#E4E0D8] cursor-pointer"
-                      >
-                        Limpar
-                      </button>
-                    </div>
-                  </div>
-                  <label className="space-y-1 block">
-                    <div className="flex justify-between">
-                      <span className="text-[#A6A199]">Risco de Vazamento</span>
-                      <span className="font-mono-num text-red-300 font-bold">
-                        {sb.mole.exposureRisk}/100
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={sb.mole.exposureRisk}
-                      onChange={(e) => patch((d) => {
-                        ensureSandboxState(d).mole.exposureRisk = Number(e.target.value);
-                      })}
-                      className="w-full accent-[#991B1B]"
-                    />
-                  </label>
-                </section>
               </div>
             );
           })()}
@@ -1849,18 +1821,18 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                 title: 'Crimes',
                 subtitle: 'Todos os mini-games de ações ilegais usando a família e o tributo atual.',
                 games: [
-                  { id: 'pickpocket', label: 'Batedor de Carteiras', desc: 'Furto em primeira pessoa' },
+                  { id: 'extortion', label: 'Extorsão', desc: 'Proteção de comércios do bairro · no jogo, só a partir de Soldado' },
                   { id: 'document_fraud', label: 'Fraude Documental', desc: 'Falsificação e selo de cartório' },
                   { id: 'car_theft', label: 'Roubo de Carros', desc: 'Escolha de alvo e ligação direta' },
                   { id: 'cargo_negotiation', label: 'Desvio de Carga no Cais', desc: 'Negociação clandestina de lote' },
-                  { id: 'safe_crack', label: 'Invasão a Cofre Privado', desc: 'Abertura por disco e resumo financeiro' },
+                  { id: 'safe_crack', label: 'Invasão a Cofre Privado', desc: 'Abertura por disco e resumo financeiro · no jogo, só a partir de Soldado' },
                 ],
               },
               {
                 title: 'Desenvolvimento e Combate',
                 subtitle: 'Treinos mentais, físicos e ringue de boxe com sua força atual.',
                 games: [
-                  { id: 'book_reading', label: 'Leitura de Livro', desc: 'Livro em 3D com animação de páginas' },
+                  { id: 'book_reading', label: 'Leitura de Livro', desc: 'Livro tridimensional com animação de páginas' },
                   { id: 'chess', label: 'Xadrez', desc: 'Partida tática para inteligência' },
                   { id: 'gym_bench', label: 'Supino', desc: 'Treino de força na academia' },
                   { id: 'boxing', label: 'Luta de Boxe', desc: 'Combate com esquiva, guarda e contra-ataque' },
@@ -1870,15 +1842,16 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
                 title: 'Presídio e Operações',
                 subtitle: 'Mini-games internos da penitenciária, fuga e patrulha da família.',
                 games: [
-                  { id: 'prison_workshop', label: 'Oficina da Penitenciária', desc: 'Quebrar pedras para boa conduta' },
-                  { id: 'prison_cafeteria', label: 'Refeitório do Presídio', desc: 'Servir pratos no refeitório' },
+                  { id: 'prison_workshop', label: 'Oficina da Penitenciária', desc: 'Primeira pessoa no padrão do boxe; conduta Ruim, Boa ou Excelente' },
+                  { id: 'prison_cafeteria', label: 'Refeitório do Presídio', desc: 'Primeira pessoa no padrão do boxe, servindo a bandeja' },
                   { id: 'police_escape', label: 'Plano de Fuga do Presídio', desc: 'Escolha de rotas de evasão' },
                   { id: 'rank_operation', label: 'Operação de Entrega', desc: 'Patrulha de avenida da família' },
                 ],
               },
               {
                 title: 'Cassino',
-                subtitle: 'Aposta rápida nos dados sem alterar seu saldo real.',
+                subtitle:
+                  'Dados e roleta tridimensionais e o caça-níquel bidimensional fazem parte do cassino. Neste laboratório, o teste direto disponível sem alterar seu saldo real é o de dados.',
                 games: [
                   { id: 'dice_bet', label: 'Dados do Cassino', desc: 'Escolha o número de 1 a 6' },
                 ],
@@ -1943,12 +1916,14 @@ export const TestModeModal: React.FC<TestModeModalProps> = ({
               </div>
             );
           })()}
+
+          {tab === 'logs' && <UpdateLogsPanel />}
         </div>
 
         {/* Footer */}
         <div className="px-4 sm:px-6 py-3 border-t border-white/10 bg-[#14141A] flex items-center justify-between gap-3">
           <span className="text-[11px] text-[#9C978E]">
-            Alterações salvas automaticamente no slot isolado de RPG TESTE (seu jogo normal permanece intacto).
+            Alterações salvas automaticamente no slot isolado da vida de teste (seu jogo normal permanece intacto).
           </span>
           <button
             type="button"

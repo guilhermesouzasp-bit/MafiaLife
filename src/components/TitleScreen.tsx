@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight, FolderOpen, Play, Plus, Trash2 } from 'lucide-react';
 import { GameState } from '../game/types';
-import { getOrgRankLabel } from '../game/constants';
+import { GAME_VERSION_LABEL, getOrgRankLabel } from '../game/constants';
 import { formatCurrency, calculateNetWorth } from '../game/engine';
 import { AvatarPortrait } from './AvatarPortrait';
 import { OrgFlag } from './OrgFlag';
@@ -305,7 +305,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </h1>
 
               <p className="text-xs sm:text-sm text-[#B8B3AA] leading-relaxed max-w-sm mx-auto">
-                Comece em New Nort como Associado de Rua ou Herdeiro e construa seu império rodada após rodada entre Orkle, Nort Dange, Corino, Bronx e Atlantic.
+                Comece em New Nort como Associado e construa seu império rodada após rodada entre Orkle, Nort Dange, Corino, Bronx e Atlantic.
               </p>
             </div>
           </div>
@@ -396,7 +396,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                             className="shrink-0 ring-1 ring-[#D4AF37]/45"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="text-sm font-display font-bold text-[#F4F1EA] leading-snug break-words">
+                            <div className="text-[clamp(0.78rem,3.8vw,0.875rem)] font-display font-bold text-[#F4F1EA] leading-snug whitespace-nowrap">
                               {save.character.firstName} {save.character.lastName}
                             </div>
                             <div className="text-[11px] text-[#A8A39B] mt-0.5 flex flex-wrap items-center gap-1.5 leading-snug">
@@ -499,6 +499,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       <footer className="relative z-10 px-4 py-4 sm:px-8 text-center text-[11px] text-[#7D7870]">
         <span>Salvamento automático local ativo · 100% offline no navegador</span>
         <span className="hidden sm:inline"> · Enter ou Espaço para iniciar</span>
+        <span data-testid="game-version" className="text-[#A68B3C]">
+          {' '}
+          · Mafia Life {GAME_VERSION_LABEL}
+        </span>
       </footer>
     </main>
   );

@@ -1,59 +1,53 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
-  Award,
   Biohazard,
   BookOpen,
   Brain,
   Briefcase,
   Car,
   Check,
-  CheckCircle2,
   ChevronDown,
-  Clock,
   Crosshair,
-  Crown,
   Dices,
   Dumbbell,
-  Flame,
-  Hammer,
   Heart,
+  Hammer,
   HeartPulse,
   Lock,
-  MessageCircle,
   Music,
-  ShieldAlert,
-  ShieldCheck,
   Skull,
   Smile,
   Sparkles,
   Stethoscope,
   Swords,
   UserPlus,
-  Users,
   UtensilsCrossed,
+  Users,
   Wind,
   X,
-  XCircle,
 } from 'lucide-react';
 import {
   DOCTOR_PROFILES,
+  FEMALE_NAMES,
+  LAST_NAMES,
+  MALE_NAMES,
+  PERSONALITIES,
   PSYCHOLOGIST_PROFILES,
-  RANK_OPERATION_PROFILE,
   getHealthPlan,
   getMedicalSpecialist,
+  generateNpcAvatar,
   getOrgRankLabel,
 } from '../../game/constants';
+import { assignNpcProfession } from '../../game/interactions';
 import {
   ensureHealthState,
   ensureLifestylePlans,
   formatCurrency,
-  formatPrisonRemaining,
   getActivityMonthlyCount,
   getDoctorConsultationCost,
-  getParoleEligibility,
   getPsychologistConsultationCost,
   getSchoolClassForView,
+  canPerformPettyCrime,
 } from '../../game/engine';
 import { getSchoolPeriodInfo } from '../../game/grammar';
 import {
@@ -62,12 +56,16 @@ import {
   MAX_STRENGTH_SCORE,
   PETTY_CRIME_CONFIGS,
   PettyCrimeId,
+  SAFE_LOOT_MAX_MULTIPLIER,
+  SAFE_LOOT_MIN_MULTIPLIER,
   computeCrimePayout,
   getGymStrengthInfo,
   isReadingUnlockedForAge,
 } from '../../game/minigames';
 import { playUiClick } from '../../game/sound';
+import { EXTORTION_MAX_DEMAND, EXTORTION_MIN_DEMAND } from '../../game/extortion';
 import {
+  ExtortionProtection,
   GameState,
   KillMethodId,
   MafiaRank,
@@ -76,9 +74,9 @@ import {
   PrisonContrabandId,
   PrisonFactionId,
   RelationshipPerson,
-  SecurityTierId,
 } from '../../game/types';
 import { AvatarPortrait } from '../AvatarPortrait';
+import { ConversationModal, ConversationPersonView } from '../ConversationModal';
 import { SelectedCharacterTarget } from '../CharacterSheetModal';
 import { BookReadingModal } from '../minigames/BookReadingModal';
 import { BoxingMinigameModal } from '../minigames/BoxingMinigameModal';
@@ -88,17 +86,18 @@ import { ChessMinigameModal } from '../minigames/ChessMinigameModal';
 import { DiceBetModal } from '../minigames/DiceBetModal';
 import { DocumentFraudModal } from '../minigames/DocumentFraudModal';
 import { GymBenchModal } from '../minigames/GymBenchModal';
-import { PickpocketMinigameModal } from '../minigames/PickpocketMinigameModal';
-import { PrisonCafeteriaModal } from '../minigames/PrisonCafeteriaModal';
-import { PrisonWorkshopModal } from '../minigames/PrisonWorkshopModal';
+import { ExtortionMinigameModal } from '../minigames/ExtortionMinigameModal';
 import { SafeCrackModal } from '../minigames/SafeCrackModal';
 import { OrgFlag } from '../OrgFlag';
-import { SecurityHabitsPanel } from '../sandbox/SandboxLifestylePanels';
+import { PrisonCafeteriaModal } from '../minigames/PrisonCafeteriaModal';
+import { PrisonWorkshopModal } from '../minigames/PrisonWorkshopModal';
+import { RouletteBetModal } from '../minigames/RouletteBetModal';
+import { SlotMachineBetModal } from '../minigames/SlotMachineBetModal';
+import { RouletteBet, SLOT_SYMBOLS, SlotSymbolId } from '../../game/casinoGames';
 import { RelacionamentosTab, RelActionPayload } from './RelacionamentosTab';
 
 export type ActivityCategoryId =
   | 'desenvolvimento'
-  | 'presidio'
   | 'bem_estar'
   | 'relacionamentos'
   | 'crimes'
@@ -136,7 +135,7 @@ interface AtividadesTabProps {
           perfectReps?: number;
           ratingLabel?: string;
         }
-      | { type: 'practice_prestige' }
+      | { type: 'prison_lecture' }
       | { type: 'relax_happiness' }
       | { type: 'dev_hobby' }
       | { type: 'dev_music' }
@@ -187,13 +186,28 @@ interface AtividadesTabProps {
           minigameMultiplier?: number;
           suspicionMultiplier?: number;
           caughtByPolice?: boolean;
+          policeOutcome?: 'flagrante' | 'processo';
           minigameSucceeded?: boolean;
           baseRewardOverride?: number;
           crimeLabelOverride?: string;
+          extortionProtection?: ExtortionProtection;
         }
-      | { type: 'gamble'; stake: number; chosenNumber?: number; rolledNumber?: number }
-      | { type: 'abandon_crime' }
+      | {
+          type: 'gamble';
+          stake: number;
+          chosenNumber?: number;
+          rolledNumber?: number;
+          casinoGame?: 'dados' | 'roleta' | 'caca_niquel';
+          rouletteBet?: RouletteBet;
+          rouletteDrawnNumber?: number;
+          slotSymbols?: [SlotSymbolId, SlotSymbolId, SlotSymbolId];
+        }
       | { type: 'flee_crime'; crimeType: 'furto' | 'fraude' | 'roubo_carro' | 'contrabando' | 'assalto' }
+      | {
+          type: 'manage_extortion';
+          protectionId: string;
+          operation: 'increase' | 'decrease' | 'end' | 'threaten' | 'assault';
+        }
   ) => void;
   onOrgAction: (
     action:
@@ -219,7 +233,6 @@ interface AtividadesTabProps {
       | { type: 'prison_work_program'; stonesBroken?: number; perfectStrikes?: number }
       | { type: 'prison_serve_food'; servedPlates?: number; targetPlates?: number; spills?: number }
   ) => void;
-  onSecurityAction?: (tierId: SecurityTierId) => void;
   onPrisonExtraAction?: (
     action:
       | { type: 'join_prison_faction'; factionId: PrisonFactionId }
@@ -229,7 +242,6 @@ interface AtividadesTabProps {
   ) => void;
 }
 
-const CASINO_STAKE_PRESETS = [500, 1000, 5000, 25000];
 
 export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   state,
@@ -237,11 +249,10 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   onCategoryChange,
   onAction,
   onOrgAction,
-  onPoliceAction,
   onRelAction,
   onSelectPerson,
   onSelectSpecialist,
-  onSecurityAction,
+  onPoliceAction,
   onPrisonExtraAction,
 }) => {
   const [activeCategory, setActiveCategoryState] = useState<ActivityCategoryId>(
@@ -259,19 +270,33 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const categoryMenuRef = useRef<HTMLDivElement | null>(null);
   const [wellnessSubTab, setWellnessSubTab] = useState<'medicos' | 'psicologos'>('medicos');
-  const [betStake, setBetStake] = useState(1000);
   const [showBookModal, setShowBookModal] = useState(false);
   const [showChessModal, setShowChessModal] = useState(false);
   const [showGymModal, setShowGymModal] = useState(false);
   const [showBoxingModal, setShowBoxingModal] = useState(false);
   const [showDiceModal, setShowDiceModal] = useState(false);
+  const [showRouletteModal, setShowRouletteModal] = useState(false);
+  const [showSlotMachineModal, setShowSlotMachineModal] = useState(false);
   const [showSafeCrackModal, setShowSafeCrackModal] = useState(false);
-  const [showPickpocketModal, setShowPickpocketModal] = useState(false);
+  const [showExtortionModal, setShowExtortionModal] = useState(false);
   const [showDocumentFraudModal, setShowDocumentFraudModal] = useState(false);
   const [showCarTheftModal, setShowCarTheftModal] = useState(false);
   const [showCargoModal, setShowCargoModal] = useState(false);
-  const [showWorkshopModal, setShowWorkshopModal] = useState(false);
-  const [showCafeteriaModal, setShowCafeteriaModal] = useState(false);
+  const [showPrisonWorkshopModal, setShowPrisonWorkshopModal] = useState(false);
+  const [showPrisonCafeteriaModal, setShowPrisonCafeteriaModal] = useState(false);
+  const [casinoHowToPlay, setCasinoHowToPlay] = useState<'dados' | 'roleta' | 'caca_niquel' | null>(null);
+  const [pendingConversation, setPendingConversation] = useState<{
+    kind: 'date_new' | 'make_friend';
+    person: ConversationPersonView;
+    candidate: {
+      name: string;
+      gender: 'M' | 'F';
+      age: number;
+      personality: string;
+      profession: string;
+      avatar: ConversationPersonView['avatar'];
+    };
+  } | null>(null);
 
   const { character, police, membership, organizations, finances } = state;
   const isAdult = character.age >= 18;
@@ -283,6 +308,40 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
     (r) => r.alive && (r.role === 'Namorada' || r.role === 'Esposa')
   );
   const isDoneThisMonth = (key: string) => getActivityMonthlyCount(state, key) >= 1;
+  const pickName = (names: string[]) => names[Math.floor(Math.random() * names.length)];
+  const startRomanceConversation = () => {
+    const age = Math.max(18, character.age + Math.floor(Math.random() * 5 - 3));
+    const candidate = {
+      name: `${pickName(FEMALE_NAMES)} ${pickName(LAST_NAMES)}`,
+      gender: 'F' as const,
+      age,
+      personality: pickName(PERSONALITIES),
+      profession: assignNpcProfession('Namorada', age, 'F'),
+      avatar: generateNpcAvatar('F'),
+    };
+    setPendingConversation({
+      kind: 'date_new',
+      candidate,
+      person: { ...candidate, role: 'Aliado', subtitle: candidate.profession },
+    });
+  };
+  const startFriendshipConversation = () => {
+    const gender: 'M' | 'F' = Math.random() > 0.5 ? 'F' : 'M';
+    const age = Math.max(5, character.age + Math.floor(Math.random() * 6 - 3));
+    const candidate = {
+      name: `${pickName(gender === 'F' ? FEMALE_NAMES : MALE_NAMES)} ${pickName(LAST_NAMES)}`,
+      gender,
+      age,
+      personality: pickName(PERSONALITIES),
+      profession: assignNpcProfession('Amigo(a)', age, gender),
+      avatar: generateNpcAvatar(gender),
+    };
+    setPendingConversation({
+      kind: 'make_friend',
+      candidate,
+      person: { ...candidate, role: 'Aliado', subtitle: candidate.profession },
+    });
+  };
   const currentOrg = membership ? organizations.find((o) => o.id === membership.orgId) || null : null;
   const currentRankLabel = membership ? getOrgRankLabel(membership.rank, membership.orgId) : '';
   const strengthInfo = getGymStrengthInfo(character.strengthScore || 0);
@@ -309,7 +368,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     { id: 'desenvolvimento', label: 'Atividades', icon: Sparkles },
-    ...(police.imprisoned ? [{ id: 'presidio' as const, label: 'Presídio', icon: Lock }] : []),
     { id: 'bem_estar', label: 'Bem-estar', icon: HeartPulse },
     { id: 'relacionamentos', label: 'Relacionamentos', icon: Heart },
     ...(showCrimesCategory ? [{ id: 'crimes' as const, label: 'Crimes', icon: Skull }] : []),
@@ -338,7 +396,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
 
   const renderCategorySelector = (imprisonedMode: boolean) => {
     const effectiveId: ActivityCategoryId = imprisonedMode
-      ? activeCategory === 'presidio' || activeCategory === 'relacionamentos'
+      ? activeCategory === 'relacionamentos'
         ? activeCategory
         : 'desenvolvimento'
       : activeCategory;
@@ -369,7 +427,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                 currentCat.id === 'crimes' ? 'text-red-400' : 'text-[#D4AF37]'
               }`}
             />
-            <span className="font-display text-sm font-bold text-[#F4F1EA] truncate">
+            <span className="font-display text-sm font-bold text-[#F4F1EA] break-words">
               {currentCat.label}
             </span>
           </span>
@@ -390,9 +448,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               const Icon = cat.icon;
               const isAllowed =
                 !imprisonedMode ||
-                cat.id === 'desenvolvimento' ||
-                cat.id === 'presidio' ||
-                cat.id === 'relacionamentos';
+                cat.id === 'desenvolvimento' || cat.id === 'relacionamentos';
               const isActive = effectiveId === cat.id;
               const isCrime = cat.id === 'crimes';
               return (
@@ -434,7 +490,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                         }`}
                       />
                     )}
-                    <span className="truncate">{cat.label}</span>
+                    <span className="break-words">{cat.label}</span>
                   </span>
                   {isActive && <Check className="w-4 h-4 text-[#D4AF37] shrink-0" />}
                 </button>
@@ -447,103 +503,62 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
   };
 
   const effectiveCategory: ActivityCategoryId = police.imprisoned
-    ? activeCategory === 'presidio' || activeCategory === 'relacionamentos'
+    ? activeCategory === 'relacionamentos'
       ? activeCategory
       : 'desenvolvimento'
     : activeCategory;
-  const donePrisonActivities = police.prisonActivitiesDoneThisMonth || [];
-  const nearRelease = police.imprisoned && !police.isLifeSentence && police.prisonDaysLeft <= 30;
-  const workshopDone = donePrisonActivities.includes('prison_work_program');
-  const cafeteriaDone = donePrisonActivities.includes('prison_serve_food');
-  const paroleElig = police.imprisoned ? getParoleEligibility(state) : null;
 
   return (
     <div className="space-y-3.5 sm:space-y-5">
       {/* Category Dropdown Selector */}
       {renderCategorySelector(police.imprisoned)}
 
-      {/* ==================== CATEGORIA: PRESÍDIO ==================== */}
-      {effectiveCategory === 'presidio' && police.imprisoned && paroleElig && (
-        <div className="space-y-4" data-testid="prison-activities-panel">
-          <section className="rounded-xl border border-amber-700/45 bg-[#171410] p-4 sm:p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-                <h2 className="font-display text-sm sm:text-base font-bold text-[#F4F1EA]">
-                  Presídio
-                </h2>
-              </div>
-              <span className="font-mono-num text-xs font-semibold text-amber-300">
-                {police.isLifeSentence
-                  ? 'Prisão Perpétua'
-                  : `Restam ${formatPrisonRemaining(police.prisonDaysLeft, police.isLifeSentence)}`}
-              </span>
-            </div>
-
-            <p className="text-xs text-[#C5C0B8] leading-relaxed">
-              {police.isLifeSentence
-                ? 'Você cumpre Prisão Perpétua. As opções de trabalho e lazer permitidas ficam na categoria Atividades.'
-                : nearRelease
-                ? 'Falta apenas 1 rodada para o fim da sua pena. As atividades internas estão encerradas enquanto aguarda a liberação.'
-                : 'Acompanhe sua situação na penitenciária. As opções de trabalho e lazer permitidas ficam na categoria Atividades.'}
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
-              <div className="rounded-lg border border-white/10 bg-[#141418] p-3 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#9C978E]">Pena Cumprida</span>
-                  <span className="font-mono-num font-bold text-[#F4F1EA]">
-                    {police.isLifeSentence ? 'Perpétua' : `${paroleElig.servedPct}%/${paroleElig.requiredPct}%`}
-                  </span>
-                </div>
-                {!police.isLifeSentence && (
-                  <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-amber-400"
-                      style={{ width: `${Math.min(100, Math.max(0, paroleElig.servedPct))}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="rounded-lg border border-white/10 bg-[#141418] p-3 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#9C978E]">Boa Conduta</span>
-                  <span className="font-mono-num font-bold text-emerald-400">
-                    {paroleElig.goodBehavior}%/{paroleElig.minGoodBehavior}%
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-emerald-400"
-                    style={{ width: `${Math.min(100, Math.max(0, paroleElig.goodBehavior))}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-white/10 bg-[#141418] p-3 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#9C978E]">Respeito</span>
-                  <span className="font-mono-num font-bold text-[#D4AF37]">
-                    {police.prisonRespect}/100
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[#D4AF37]"
-                    style={{ width: `${Math.min(100, Math.max(0, police.prisonRespect))}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
-      )}
-
       {/* ==================== CATEGORIA: DESENVOLVIMENTO ==================== */}
       {effectiveCategory === 'desenvolvimento' && (
         <div className="space-y-3.5 sm:space-y-5">
           <section className="rounded-xl border border-white/10 bg-[#121216] p-3.5 sm:p-5 space-y-3">
+            {police.imprisoned && police.prisonDaysLeft > 0 && (
+              <section data-testid="atividades-prison-work" className="space-y-2.5">
+                <div className="flex items-center gap-2.5 pt-0.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shrink-0 whitespace-nowrap">
+                    <Hammer className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>Trabalho no Presídio</span>
+                  </span>
+                  <div className="h-px flex-1 bg-white/10" />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    data-testid="open-prison-workshop-btn"
+                    disabled={(police.prisonActivitiesDoneThisMonth || []).includes('prison_work_program') || police.prisonDaysLeft <= 30}
+                    onClick={() => { playUiClick(); setShowPrisonWorkshopModal(true); }}
+                    className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                  >
+                    <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2 whitespace-nowrap">
+                      <Hammer className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>Oficina da Penitenciária</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="open-prison-cafeteria-btn"
+                    disabled={(police.prisonActivitiesDoneThisMonth || []).includes('prison_serve_food') || police.prisonDaysLeft <= 30}
+                    onClick={() => { playUiClick(); setShowPrisonCafeteriaModal(true); }}
+                    className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                  >
+                    <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2 whitespace-nowrap">
+                      <UtensilsCrossed className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>Refeitório do Presídio</span>
+                    </span>
+                  </button>
+                </div>
+                {police.prisonDaysLeft <= 30 && !police.isLifeSentence && (
+                  <p className="text-[11px] text-[#9C978E] leading-snug">
+                    Falta apenas uma rodada para o fim da sua pena. As atividades internas estão encerradas enquanto você aguarda a liberação.
+                  </p>
+                )}
+              </section>
+            )}
 
             {character.age <= 3 ? (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -588,77 +603,63 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               </div>
             ) : isAdult ? (
               <div className="space-y-4">
-                {/* Divisória: SOCIAL */}
-                <section
-                  data-testid="atividades-group-social"
-                  className={`space-y-2.5 ${police.imprisoned ? 'opacity-55' : ''}`}
-                >
-                  <div className="flex items-center gap-2.5 pt-0.5">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shrink-0">
-                      {police.imprisoned ? (
-                        <Lock className="w-3.5 h-3.5 text-[#9C978E]" />
-                      ) : (
+                {/* Divisória: SOCIAL (invisível enquanto estiver preso) */}
+                {!police.imprisoned && (
+                  <section
+                    data-testid="atividades-group-social"
+                    className="space-y-2.5"
+                  >
+                    <div className="flex items-center gap-2.5 pt-0.5">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shrink-0">
                         <Users className="w-3.5 h-3.5 text-[#D4AF37]" />
-                      )}
-                      <span>Social</span>
-                    </span>
-                    <div className="h-px flex-1 bg-white/10" />
-                    <span className="font-mono-num text-[11px] text-[#9C978E] shrink-0">
-                      {police.imprisoned ? 'Inativo no presídio' : '3'}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                    <button
-                      type="button"
-                      data-testid="dev-date-new-btn"
-                      disabled={police.imprisoned || hasActivePartner || isDoneThisMonth('date_new')}
-                      onClick={() => onRelAction({ type: 'date_new' })}
-                      className="text-left p-3.5 rounded-lg border border-rose-500/30 bg-[#1C1418] hover:border-rose-400/60 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                    >
-                      <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
-                        <Heart className="w-4 h-4 text-rose-400 shrink-0" />
-                        <span>Procurar Romance</span>
+                        <span>Social</span>
                       </span>
-                    </button>
+                      <div className="h-px flex-1 bg-white/10" />
+                      <span className="font-mono-num text-[11px] text-[#9C978E] shrink-0">
+                        {'2'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      <button
+                        type="button"
+                        data-testid="dev-date-new-btn"
+                        disabled={hasActivePartner || isDoneThisMonth('date_new')}
+                        onClick={startRomanceConversation}
+                        className="text-left p-3.5 rounded-lg border border-rose-500/30 bg-[#1C1418] hover:border-rose-400/60 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      >
+                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
+                          <Heart className="w-4 h-4 text-rose-400 shrink-0" />
+                          <span>Procurar Romance</span>
+                        </span>
+                      </button>
 
-                    <button
-                      type="button"
-                      data-testid="dev-make-friend-btn"
-                      disabled={police.imprisoned || isDoneThisMonth('make_friend')}
-                      onClick={() => onRelAction({ type: 'make_friend' })}
-                      className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                    >
-                      <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
-                        <UserPlus className="w-4 h-4 text-sky-400 shrink-0" />
-                        <span>Fazer Amizade</span>
-                      </span>
-                    </button>
+                      <button
+                        type="button"
+                        data-testid="dev-make-friend-btn"
+                        disabled={isDoneThisMonth('make_friend')}
+                        onClick={startFriendshipConversation}
+                        className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      >
+                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
+                          <UserPlus className="w-4 h-4 text-sky-400 shrink-0" />
+                          <span>Fazer Amizade</span>
+                        </span>
+                      </button>
 
-                    <button
-                      type="button"
-                      data-testid="practice-prestige-btn"
-                      disabled={police.imprisoned || isDoneThisMonth('practice_prestige')}
-                      onClick={() => onAction({ type: 'practice_prestige' })}
-                      className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                    >
-                      <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
-                        <Users className="w-4 h-4 text-sky-400 shrink-0" />
-                        <span>Círculos Sociais</span>
-                      </span>
-                    </button>
-                  </div>
-                </section>
+                    </div>
+                  </section>
+                )}
 
                 {/* Divisória: LAZER & MENTE */}
                 <section data-testid="atividades-group-lazer" className="space-y-2.5">
                   <div className="flex items-center gap-2.5 pt-0.5">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shrink-0">
                       <BookOpen className="w-3.5 h-3.5 text-[#D4AF37]" />
-                      <span>Lazer &amp; Mente</span>
+                      <span>Lazer e Mente</span>
                     </span>
                     <div className="h-px flex-1 bg-white/10" />
                     <span className="font-mono-num text-[11px] text-[#9C978E] shrink-0">
-                      {police.imprisoned ? '4' : '5'}
+                      {'5'}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -728,6 +729,21 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                         <span>Dormir</span>
                       </span>
                     </button>
+
+                    {police.imprisoned && (
+                      <button
+                        type="button"
+                        data-testid="prison-lecture-btn"
+                        disabled={isDoneThisMonth('prison_lecture') || (police.prisonDaysLeft <= 30 && !police.isLifeSentence)}
+                        onClick={() => onAction({ type: 'prison_lecture' })}
+                        className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      >
+                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
+                          <Users className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span>Ir à Palestra</span>
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </section>
 
@@ -780,59 +796,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                   </section>
                 )}
 
-                {police.imprisoned && (
-                  <section data-testid="atividades-group-presidio-work" className="space-y-2.5">
-                    <div className="flex items-center gap-2.5 pt-0.5">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shrink-0">
-                        <Hammer className="w-3.5 h-3.5 text-[#D4AF37]" />
-                        <span>Trabalho no Presídio</span>
-                      </span>
-                      <div className="h-px flex-1 bg-white/10" />
-                      <span className="font-mono-num text-[11px] text-[#9C978E] shrink-0">2</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        data-testid="open-prison-workshop-btn"
-                        disabled={workshopDone || nearRelease}
-                        onClick={() => {
-                          playUiClick();
-                          setShowWorkshopModal(true);
-                        }}
-                        className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                      >
-                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2 whitespace-nowrap">
-                          {workshopDone ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                          ) : (
-                            <Hammer className="w-4 h-4 text-emerald-400 shrink-0" />
-                          )}
-                          <span>Oficina da Penitenciária</span>
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        data-testid="open-prison-cafeteria-btn"
-                        disabled={cafeteriaDone || nearRelease}
-                        onClick={() => {
-                          playUiClick();
-                          setShowCafeteriaModal(true);
-                        }}
-                        className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                      >
-                        <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2 whitespace-nowrap">
-                          {cafeteriaDone ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                          ) : (
-                            <UtensilsCrossed className="w-4 h-4 text-emerald-400 shrink-0" />
-                          )}
-                          <span>Refeitório do Presídio</span>
-                        </span>
-                      </button>
-                    </div>
-                  </section>
-                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5" data-testid="youth-dynamics-section">
@@ -870,7 +833,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                   type="button"
                   data-testid="dev-make-friend-btn"
                   disabled={police.imprisoned || isDoneThisMonth('make_friend')}
-                  onClick={() => onRelAction({ type: 'make_friend' })}
+                  onClick={startFriendshipConversation}
                   className="text-left p-3.5 rounded-lg border border-white/10 bg-[#17171D] hover:border-[#D4AF37]/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                 >
                   <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
@@ -884,7 +847,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                     type="button"
                     data-testid="dev-date-new-btn"
                     disabled={police.imprisoned || hasActivePartner || isDoneThisMonth('date_new')}
-                    onClick={() => onRelAction({ type: 'date_new' })}
+                    onClick={startRomanceConversation}
                     className="text-left p-3.5 rounded-lg border border-rose-500/30 bg-[#1C1418] hover:border-rose-400/60 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                   >
                     <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA] inline-flex items-center gap-2">
@@ -1206,7 +1169,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                               >
                                 {psy.name}
                               </button>
-                              <span className="font-mono-num text-[11px] font-bold text-[#D4AF37] shrink-0">
+                              <span className="font-mono-num text-[11px] font-bold text-emerald-400 shrink-0">
                                 {cost === 0 ? '$0' : formatCurrency(cost)}
                               </span>
                             </div>
@@ -1252,10 +1215,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               </>
           </section>
 
-          <SecurityHabitsPanel
-            state={state}
-            onSelectSecurity={(tierId) => onSecurityAction?.(tierId)}
-          />
         </div>
       )}
 
@@ -1283,14 +1242,31 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
             const crimeItems = (['furto', 'fraude', 'roubo_carro', 'contrabando', 'assalto'] as PettyCrimeId[])
               .map((id) => {
                 const cfg = PETTY_CRIME_CONFIGS[id];
-                const minBase = id === 'roubo_carro'
+                // Extorsão: o valor exibido é a faixa exigível por rodada.
+                const minBase = id === 'furto'
+                  ? EXTORTION_MIN_DEMAND
+                  : id === 'roubo_carro'
                   ? Math.min(...CAR_THEFT_TARGETS.map((c) => c.baseReward))
+                  : id === 'assalto'
+                  ? Math.round(cfg.reward * SAFE_LOOT_MIN_MULTIPLIER)
                   : cfg.reward;
-                const maxBase = id === 'roubo_carro'
+                const maxBase = id === 'furto'
+                  ? EXTORTION_MAX_DEMAND
+                  : id === 'roubo_carro'
                   ? Math.max(...CAR_THEFT_TARGETS.map((c) => c.baseReward))
+                  : id === 'assalto'
+                  ? Math.round(cfg.reward * SAFE_LOOT_MAX_MULTIPLIER)
                   : cfg.reward;
-                const minNet = computeCrimePayout(minBase, cfg.minMult, tributeRate).netProfit;
-                const maxNet = computeCrimePayout(maxBase, cfg.maxMult, tributeRate).netProfit;
+                const minNet = computeCrimePayout(
+                  minBase,
+                  id === 'furto' ? 1 : cfg.minMult,
+                  tributeRate
+                ).netProfit;
+                const maxNet = computeCrimePayout(
+                  maxBase,
+                  id === 'furto' ? 1 : cfg.maxMult,
+                  tributeRate
+                ).netProfit;
                 const repPoints = Math.max(cfg.orgRepGain, cfg.personalRepGain);
                 return {
                   id,
@@ -1305,7 +1281,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
 
             const handleOpenCrime = (id: PettyCrimeId) => {
               if (id === 'furto') {
-                setShowPickpocketModal(true);
+                setShowExtortionModal(true);
                 return;
               }
               if (id === 'fraude') {
@@ -1326,16 +1302,16 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
             return (
               <div data-testid={membership && currentOrg ? 'family-crimes-section' : 'street-crimes-section'}>
                 <div className="px-4 py-3 border-b border-white/8 bg-[#15151C] flex items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-2 min-w-0 text-xs font-bold text-[#F4F1EA] whitespace-nowrap truncate">
+                  <div className="inline-flex items-center gap-2 min-w-0 text-xs font-bold text-[#F4F1EA] whitespace-nowrap break-words">
                     {membership && currentOrg ? (
                       <>
                         <OrgFlag orgId={currentOrg.id} countryCode={currentOrg.countryCode} size="xs" />
-                        <span className="truncate">{currentOrg.name}</span>
+                        <span className="break-words">{currentOrg.name}</span>
                       </>
                     ) : (
                       <>
                         <Crosshair className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                        <span className="truncate">Crimes de Rua</span>
+                        <span className="break-words">Crimes de Rua</span>
                       </>
                     )}
                   </div>
@@ -1346,32 +1322,56 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
 
                 <div className="divide-y divide-white/6">
                   {crimeItems.map((op) => {
-                    const crimeDone = isDoneThisMonth(`petty_crime:${op.id}`);
+                    // Extorsão fica ativa mesmo depois de usada, para gerenciar
+                    // as proteções ativas; extorquir comércio novo só na próxima
+                    // rodada (botões dos comércios novos ficam inativos no modal).
+                    const crimeDone =
+                      op.id !== 'furto' && isDoneThisMonth(`petty_crime:${op.id}`);
+                    // Extorsão já usada na rodada: o cartão continua ativo
+                    // para gerenciar (título, risco e ícone vermelhos
+                    // ligados); valor dourado e reputação verde ficam
+                    // inativos, mas mantêm as cores nativas.
+                    const extortionUsed =
+                      op.id === 'furto' && isDoneThisMonth('petty_crime:furto');
+                    const rankLocked = !canPerformPettyCrime(state, op.id);
+                    const hasProtections = (state.extortionProtections ?? []).some((p) => !p.broken);
+                    const manageOnly = rankLocked && op.id === 'furto' && hasProtections;
+                    const locked = rankLocked && !manageOnly;
                     return (
                       <button
                         key={op.id}
                         type="button"
                         data-testid={`petty-crime-btn-${op.id}`}
-                        disabled={crimeDone}
+                        disabled={crimeDone || locked}
                         onClick={() => handleOpenCrime(op.id)}
                         className="w-full px-4 py-3 bg-[#121216] hover:bg-white/[0.04] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer text-left space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2 whitespace-nowrap">
-                          <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#F4F1EA] min-w-0 truncate">
+                          <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#F4F1EA] min-w-0 break-words">
                             {op.id === 'roubo_carro' ? (
                               <Car className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
                             ) : (
                               <Crosshair className="w-3.5 h-3.5 text-[#B91C1C] shrink-0" />
                             )}
-                            <span className="truncate">{op.title}</span>
+                            <span className="break-words">{op.title}</span>
                           </span>
-                          <span className="font-mono-num text-[11px] font-bold text-[#D4AF37] shrink-0">
+                          <span
+                            data-testid={extortionUsed ? 'extortion-card-reward-inactive' : undefined}
+                            className={`font-mono-num text-[11px] font-bold shrink-0 ${
+                              extortionUsed ? 'text-[#D4AF37] opacity-45' : 'text-[#D4AF37]'
+                            }`}
+                          >
                             {op.reward}
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-2 text-[11px] whitespace-nowrap">
-                          <span className="text-[#9C978E] truncate">{op.risk}</span>
-                          <span className="font-semibold text-emerald-400 shrink-0">
+                          <span className="text-[#9C978E] break-words">{locked ? 'A partir de Soldado' : manageOnly ? 'Gerenciar proteções ativas' : op.risk}</span>
+                          <span
+                            data-testid={extortionUsed ? 'extortion-card-reputation-inactive' : undefined}
+                            className={`font-semibold shrink-0 ${
+                              extortionUsed ? 'text-emerald-400 opacity-45' : 'text-emerald-400'
+                            }`}
+                          >
                             +{op.repPoints} Reputação
                           </span>
                         </div>
@@ -1391,24 +1391,26 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
           data-testid="cassino-section"
           className="rounded-xl border border-[#D4AF37]/30 bg-gradient-to-b from-[#17140E] to-[#121216] p-4 sm:p-5 space-y-4"
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
               <Dices className="w-5 h-5 text-[#D4AF37] shrink-0" />
-              <div className="min-w-0">
-                <h2 className="font-display text-sm sm:text-base font-bold text-[#F4F1EA]">
-                  Cassino Clandestino
-                </h2>
-                <p className="text-[11px] text-[#A6A199]">
-                  Acerte o número do dado (1 a 6) e receba o dobro da sua aposta.
-                </p>
-              </div>
+              <h2 className="font-display text-sm sm:text-base font-bold text-[#F4F1EA] whitespace-nowrap">
+                Cassino Clandestino
+              </h2>
             </div>
             <div className="text-right shrink-0">
-              <div className="text-[10px] text-[#9C978E]">Em Mãos</div>
-              <div className="font-mono-num text-xs sm:text-sm font-bold text-[#D4AF37]">
+              <div className="text-[10px] text-[#9C978E] whitespace-nowrap">Em Mãos</div>
+              <div className="font-mono-num text-xs sm:text-sm font-bold text-[#D4AF37] whitespace-nowrap">
                 {formatCurrency(finances.cash)}
               </div>
             </div>
+          </div>
+
+          <div className="rounded-xl border border-[#D4AF37]/25 bg-[#141109] px-3.5 py-3 space-y-1.5">
+            <p className="text-xs font-semibold text-[#F5D77A] whitespace-nowrap">Mesas da Casa</p>
+            <p className="text-[11px] leading-relaxed text-[#C8C3BA]">
+              Dados, Roleta Europeia e Caça-Níquel, com regras e prêmios exibidos em cada mesa.
+            </p>
           </div>
 
           {police.imprisoned ? (
@@ -1416,54 +1418,213 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               O acesso ao cassino fica bloqueado enquanto você estiver preso.
             </p>
           ) : (
-            <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#E4E0D8]">
-                  Mesa de Dados · Prêmio em Dobro
-                </span>
-                <span className="font-mono-num text-xs font-bold text-emerald-400">
-                  Retorno: {formatCurrency(betStake * 2)}
-                </span>
-              </div>
+            <>
+              <div className="grid grid-cols-1 gap-3">
+                <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#E4E0D8] whitespace-nowrap">Mesa de Dados</span>
+                    <span className="font-mono-num text-xs font-bold text-[#D4AF37] whitespace-nowrap" data-testid="casino-dice-prize-label">
+                      Prêmio em Dobro
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="open-dice-bet-btn"
+                    onClick={() => setCasinoHowToPlay('dados')}
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-xs sm:text-sm font-bold text-[#09090B] cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    <Dices className="w-4 h-4 shrink-0" />
+                    <span>Jogar Dados</span>
+                  </button>
+                </div>
 
-              <div className="space-y-1.5">
-                <div className="text-[11px] text-[#9C978E]">Escolha o valor da aposta:</div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {CASINO_STAKE_PRESETS.map((val) => {
-                    const selected = betStake === val;
-                    return (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => {
-                          playUiClick();
-                          setBetStake(val);
-                        }}
-                        className={`py-2 px-3 rounded-lg border font-mono-num text-xs font-bold transition-colors cursor-pointer ${
-                          selected
-                            ? 'border-[#D4AF37] bg-[#262012] text-[#F5D061]'
-                            : 'border-white/10 bg-[#17171E] text-[#C5C0B8] hover:border-white/25'
-                        }`}
-                      >
-                        {formatCurrency(val)}
-                      </button>
-                    );
-                  })}
+                <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#E4E0D8] whitespace-nowrap">Roleta Europeia</span>
+                    <span className="font-mono-num text-xs font-bold text-[#EF4444] whitespace-nowrap" data-testid="casino-roulette-prize-label">
+                      Retorno em Dobro
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="open-roulette-bet-btn"
+                    onClick={() => setCasinoHowToPlay('roleta')}
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-xs sm:text-sm font-bold text-[#F4F1EA] cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    <Dices className="w-4 h-4 shrink-0" />
+                    <span>Jogar Roleta</span>
+                  </button>
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-[#101015] p-3.5 sm:p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#E4E0D8] whitespace-nowrap">Caça-Níquel</span>
+                    <span className="font-mono-num text-xs font-bold text-[#14B8A6] whitespace-nowrap" data-testid="casino-slot-prize-label">
+                      Trinca Premiada
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="open-slot-machine-bet-btn"
+                    onClick={() => setCasinoHowToPlay('caca_niquel')}
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#0F766E] hover:bg-[#14B8A6] text-xs sm:text-sm font-bold text-[#F4F1EA] cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    <Dices className="w-4 h-4 shrink-0" />
+                    <span>Jogar Caça-Níquel</span>
+                  </button>
                 </div>
               </div>
-
-              <button
-                type="button"
-                data-testid="open-dice-bet-btn"
-                onClick={() => setShowDiceModal(true)}
-                className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-xs sm:text-sm font-bold text-[#09090B] cursor-pointer transition-colors"
-              >
-                <Dices className="w-4 h-4 shrink-0" />
-                <span>Jogar Dados ({formatCurrency(betStake)} → {formatCurrency(betStake * 2)})</span>
-              </button>
-            </div>
+            </>
           )}
         </section>
+      )}
+
+      {casinoHowToPlay && isAdult && !police.imprisoned && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="casino-how-to-play-title"
+          data-testid="casino-how-to-play"
+          className="fixed inset-0 z-[80] bg-black/90 flex items-center justify-center p-3"
+        >
+          <div className="animate-modal-pop w-full max-w-[min(96vw,450px)] max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-[#D4AF37]/45 noir-surface p-4 shadow-2xl space-y-3.5">
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+              <h3
+                id="casino-how-to-play-title"
+                className="font-display text-sm sm:text-base font-bold text-[#F4F1EA] whitespace-nowrap"
+              >
+                Como jogar
+              </h3>
+              <button
+                type="button"
+                data-testid="casino-how-to-play-close"
+                aria-label="Fechar como jogar"
+                onClick={() => setCasinoHowToPlay(null)}
+                className="p-1.5 rounded-lg text-[#A6A199] hover:text-[#F4F1EA] hover:bg-white/10 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {(() => {
+              const howTo = {
+                dados: {
+                  name: 'Mesa de Dados',
+                  accent: '#D4AF37',
+                  intro: 'Escolha um número de um a seis e lance o dado.',
+                  steps: [
+                    'Escolha o valor da aposta dentro da mesa.',
+                    'Escolha um número de um a seis.',
+                    'Lance o dado e torça pelo seu número.',
+                  ],
+                  prizes: [
+                    { label: 'Número exato', value: 'Prêmio em Dobro' },
+                    { label: 'Outro número', value: 'Perde a Aposta' },
+                  ],
+                  note: 'Se cair exatamente o número escolhido, a mesa paga o prêmio em dobro. Se cair outro número, você perde o valor apostado.',
+                },
+                roleta: {
+                  name: 'Roleta Europeia',
+                  accent: '#B91C1C',
+                  intro: 'Aposte em vermelho, preto, par, ímpar ou em um número exato de zero a trinta e seis.',
+                  steps: [
+                    'Escolha o valor da aposta dentro da mesa.',
+                    'Escolha onde apostar: cor, paridade ou número exato.',
+                    'Gire a roleta e acompanhe a bolinha.',
+                  ],
+                  prizes: [
+                    { label: 'Vermelho ou Preto', value: 'Duas Vezes' },
+                    { label: 'Par ou Ímpar', value: 'Duas Vezes' },
+                    { label: 'Número exato', value: 'Trinta e Seis Vezes' },
+                    { label: 'Zero verde', value: 'Cor e Paridade Perdem' },
+                  ],
+                  note: 'Cor e paridade retornam duas vezes a aposta. Número exato retorna trinta e seis vezes. O zero verde faz cor e paridade perderem.',
+                },
+                caca_niquel: {
+                  name: 'Caça-Níquel',
+                  accent: '#14B8A6',
+                  intro: 'Três cilindros giram e param nos símbolos da linha central.',
+                  steps: [
+                    'Escolha o valor da aposta dentro da máquina.',
+                    'Acione os três cilindros.',
+                    'Confira os símbolos parados na linha central.',
+                  ],
+                  prizes: SLOT_SYMBOLS.map((symbol) => ({
+                    label: `Trinca de ${symbol.label}`,
+                    value: `${symbol.tripleMultiplier} vezes`,
+                  })),
+                  note: 'Três símbolos iguais na linha central retornam o valor da tabela. Qualquer par devolve exatamente o valor apostado. Três símbolos diferentes perdem a aposta.',
+                },
+              }[casinoHowToPlay];
+              return (
+                <div className="space-y-4" data-testid="casino-how-to-play-body">
+                  <div
+                    className="rounded-xl border px-4 py-3.5 text-center space-y-1.5"
+                    style={{ borderColor: `${howTo.accent}66`, background: `linear-gradient(180deg, ${howTo.accent}1F, rgba(16,16,21,0.9))` }}
+                  >
+                    <p className="font-display text-base font-bold text-[#F4F1EA] whitespace-nowrap">{howTo.name}</p>
+                    <p className="text-xs leading-relaxed text-[#C8C3BA]">{howTo.intro}</p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] whitespace-nowrap" style={{ color: howTo.accent }}>
+                      Como Funciona
+                    </p>
+                    <div className="rounded-xl border border-white/10 bg-[#121218] divide-y divide-white/6 overflow-hidden">
+                      {howTo.steps.map((step, index) => (
+                        <div key={step} className="flex items-center gap-3 px-3.5 py-2.5">
+                          <span
+                            className="w-6 h-6 rounded-full border flex items-center justify-center font-mono-num text-[11px] font-bold shrink-0"
+                            style={{ borderColor: `${howTo.accent}88`, color: howTo.accent }}
+                          >
+                            {index + 1}
+                          </span>
+                          <span className="text-xs leading-relaxed text-[#E4E0D8]">{step}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] whitespace-nowrap" style={{ color: howTo.accent }}>
+                      {casinoHowToPlay === 'caca_niquel' ? 'Tabela de Prêmios da Trinca' : 'Prêmios'}
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5" data-testid="casino-how-to-play-paytable">
+                      {howTo.prizes.map((prize) => (
+                        <div key={prize.label} className="rounded-lg border border-white/10 bg-[#15151C] px-2.5 py-2 space-y-0.5">
+                          <p className="text-[11px] font-semibold text-[#E4E0D8] leading-tight">{prize.label}</p>
+                          <p className="font-mono-num text-[11px] font-bold whitespace-nowrap" style={{ color: howTo.accent }}>
+                            {prize.value}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <p className="rounded-xl border border-white/8 bg-[#101015] px-3.5 py-3 text-xs leading-relaxed text-[#C8C3BA]">
+                    {howTo.note}
+                  </p>
+                </div>
+              );
+            })()}
+
+            <button
+              type="button"
+              data-testid="casino-how-to-play-start"
+              onClick={() => {
+                const game = casinoHowToPlay;
+                setCasinoHowToPlay(null);
+                if (game === 'dados') setShowDiceModal(true);
+                if (game === 'roleta') setShowRouletteModal(true);
+                if (game === 'caca_niquel') setShowSlotMachineModal(true);
+              }}
+              className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-xs sm:text-sm font-bold text-[#09090B] cursor-pointer transition-colors whitespace-nowrap"
+            >
+              <Dices className="w-4 h-4 shrink-0" />
+              <span>Começar</span>
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Mini-game de Leitura 3D (4+ anos) */}
@@ -1549,11 +1710,40 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
       {showDiceModal && isAdult && !police.imprisoned && (
         <DiceBetModal
           cash={state.finances.cash}
-          initialStake={betStake}
           onClose={() => setShowDiceModal(false)}
           onResolveBet={(stake, chosenNumber, rolledNumber) => {
-            setBetStake(stake);
             onAction({ type: 'gamble', stake, chosenNumber, rolledNumber });
+          }}
+        />
+      )}
+
+      {showRouletteModal && isAdult && !police.imprisoned && (
+        <RouletteBetModal
+          cash={state.finances.cash}
+          onClose={() => setShowRouletteModal(false)}
+          onResolveBet={(stake, result) => {
+            onAction({
+              type: 'gamble',
+              stake,
+              casinoGame: 'roleta',
+              rouletteBet: result.bet,
+              rouletteDrawnNumber: result.drawnNumber,
+            });
+          }}
+        />
+      )}
+
+      {showSlotMachineModal && isAdult && !police.imprisoned && (
+        <SlotMachineBetModal
+          cash={state.finances.cash}
+          onClose={() => setShowSlotMachineModal(false)}
+          onResolveBet={(stake, result) => {
+            onAction({
+              type: 'gamble',
+              stake,
+              casinoGame: 'caca_niquel',
+              slotSymbols: result.symbols,
+            });
           }}
         />
       )}
@@ -1588,6 +1778,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
         <CarTheftModal
           orgName={currentOrg?.name}
           tributeRate={currentOrg ? FAMILY_CRIME_TRIBUTE_RATE : 0}
+          onCloseWithoutStarting={() => setShowCarTheftModal(false)}
           onCancel={() => {
             setShowCarTheftModal(false);
             onAction({ type: 'flee_crime', crimeType: 'roubo_carro' });
@@ -1609,19 +1800,23 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
         />
       )}
 
-      {/* Mini-game de Batedor de Carteiras (Primeira Pessoa) */}
-      {showPickpocketModal && !police.imprisoned && (
-        <PickpocketMinigameModal
-          playerAvatar={character.avatar}
-          targetOrgName={currentOrg?.name}
-          baseReward={PETTY_CRIME_CONFIGS.furto.reward}
+      {/* Mini-game de Extorsão de comércios (proteção recorrente) */}
+      {showExtortionModal && !police.imprisoned && (
+        <ExtortionMinigameModal
+          newExtortionBlocked={isDoneThisMonth('petty_crime:furto') || !canPerformPettyCrime(state, 'furto')}
+          newExtortionBlockedReason={!canPerformPettyCrime(state, 'furto') ? 'Extorsão nova só a partir de Soldado. Gerencie as proteções ativas.' : undefined}
+          orgName={currentOrg?.name}
           tributeRate={currentOrg ? FAMILY_CRIME_TRIBUTE_RATE : 0}
+          protections={state.extortionProtections ?? []}
+          onManageProtection={(protectionId, operation) =>
+            onAction({ type: 'manage_extortion', protectionId, operation })
+          }
           onClose={() => {
-            setShowPickpocketModal(false);
-            onAction({ type: 'flee_crime', crimeType: 'furto' });
+            // Fechar no X é só não iniciar a extorsão: sem fuga e sem consequência.
+            setShowExtortionModal(false);
           }}
           onComplete={(outcome) => {
-            setShowPickpocketModal(false);
+            setShowExtortionModal(false);
             if (!outcome.success && !outcome.caughtByPolice) {
               onAction({ type: 'flee_crime', crimeType: 'furto' });
               return;
@@ -1634,13 +1829,16 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               suspicionMultiplier: outcome.suspicionMultiplier,
               caughtByPolice: outcome.caughtByPolice,
               minigameSucceeded: outcome.success,
+              baseRewardOverride: outcome.baseReward,
+              crimeLabelOverride: outcome.crimeLabel,
+              extortionProtection: outcome.protection,
             });
           }}
         />
       )}
 
       {/* Mini-game de Cofre Giratório (Invasão a Cofre Privado) */}
-      {showSafeCrackModal && !police.imprisoned && (
+      {showSafeCrackModal && !police.imprisoned && canPerformPettyCrime(state, 'assalto') && (
         <SafeCrackModal
           title="Invasão a Cofre Privado"
           subtitle={`Gire o disco e trave os 3 códigos antes da polícia chegar (${currentOrg?.name || 'Ruas'}).`}
@@ -1659,7 +1857,11 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               targetOrgId: currentOrg?.id,
               minigameMultiplier: summary.payoutMultiplier,
               suspicionMultiplier: summary.suspicionMultiplier,
+              baseRewardOverride: Math.round(
+                PETTY_CRIME_CONFIGS.assalto.reward * summary.lootMultiplier
+              ),
               caughtByPolice: Boolean(summary.caughtByPolice),
+              policeOutcome: summary.policeOutcome,
               minigameSucceeded: !summary.caughtByPolice && summary.pinsUnlocked >= summary.totalPins,
             });
           }}
@@ -1678,7 +1880,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
             setShowCargoModal(false);
             onAction({ type: 'flee_crime', crimeType: 'contrabando' });
           }}
-          onComplete={({ payoutMultiplier, suspicionMultiplier }) => {
+          onComplete={({ payoutMultiplier, suspicionMultiplier, caughtByPolice, policeOutcome }) => {
             setShowCargoModal(false);
             onAction({
               type: 'petty_crime',
@@ -1686,33 +1888,60 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
               targetOrgId: currentOrg?.id,
               minigameMultiplier: payoutMultiplier,
               suspicionMultiplier,
-              minigameSucceeded: true,
+              caughtByPolice,
+              policeOutcome,
+              minigameSucceeded: !caughtByPolice,
             });
-          }}
-        />
-      )}
-      {/* Mini-games do Presídio */}
-      {showWorkshopModal && police.imprisoned && (
-        <PrisonWorkshopModal
-          onCancel={() => setShowWorkshopModal(false)}
-          onComplete={({ stonesBroken, perfectStrikes }) => {
-            setShowWorkshopModal(false);
-            onPoliceAction?.({ type: 'prison_work_program', stonesBroken, perfectStrikes });
           }}
         />
       )}
 
-      {showCafeteriaModal && police.imprisoned && (
+      {showPrisonWorkshopModal && police.imprisoned && (
+        <PrisonWorkshopModal
+          onCancel={() => setShowPrisonWorkshopModal(false)}
+          onComplete={({ stonesBroken, perfectStrikes }) => {
+            setShowPrisonWorkshopModal(false);
+            onPoliceAction?.({ type: 'prison_work_program', stonesBroken, perfectStrikes });
+          }}
+        />
+      )}
+      {showPrisonCafeteriaModal && police.imprisoned && (
         <PrisonCafeteriaModal
-          onCancel={() => setShowCafeteriaModal(false)}
+          onCancel={() => setShowPrisonCafeteriaModal(false)}
           onComplete={({ servedPlates, targetPlates, spills }) => {
-            setShowCafeteriaModal(false);
-            onPoliceAction?.({
-              type: 'prison_serve_food',
-              servedPlates,
-              targetPlates,
-              spills,
-            });
+            setShowPrisonCafeteriaModal(false);
+            onPoliceAction?.({ type: 'prison_serve_food', servedPlates, targetPlates, spills });
+          }}
+        />
+      )}
+
+      {pendingConversation && (
+        <ConversationModal
+          person={pendingConversation.person}
+          context={pendingConversation.kind === 'date_new' ? 'romance' : 'friendship'}
+          onClose={() => setPendingConversation(null)}
+          onFinish={(outcome) => {
+            const pending = pendingConversation;
+            setPendingConversation(null);
+            if (pending.kind === 'date_new') {
+              onRelAction({
+                type: 'date_new',
+                candidate: {
+                  name: pending.candidate.name,
+                  age: pending.candidate.age,
+                  personality: pending.candidate.personality,
+                  profession: pending.candidate.profession,
+                  avatar: pending.candidate.avatar,
+                },
+                conversation: outcome,
+              });
+            } else {
+              onRelAction({
+                type: 'make_friend',
+                candidate: pending.candidate,
+                conversation: outcome,
+              });
+            }
           }}
         />
       )}

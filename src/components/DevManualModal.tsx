@@ -21,7 +21,6 @@ import {
   GIFT_CATALOG,
   INITIAL_ORGANIZATIONS,
   KILL_METHODS,
-  LAWYER_OPTIONS,
   MAFIA_RANKS,
   MAFIA_TRIBUTE_RATE,
   PROPERTY_CATALOG,
@@ -44,8 +43,9 @@ import {
   computeCrimePayout,
 } from '../game/minigames';
 import { NEW_NORT_DISTRICTS } from '../game/newNortMapData';
-import { PRISON_FACTIONS, SECURITY_TIERS } from '../game/sandbox';
+import { PRISON_FACTIONS } from '../game/sandbox';
 import { playUiClick } from '../game/sound';
+import { UpdateLogsPanel } from './UpdateLogsPanel';
 import { EventEffects, GameState } from '../game/types';
 import { CAR_THEFT_TARGETS } from './minigames/CarTheftModal';
 
@@ -54,15 +54,15 @@ interface DevManualModalProps {
   onClose: () => void;
 }
 
-type ManualTab = 'regras' | 'mafia' | 'catalogos' | 'eventos';
+type ManualTab = 'regras' | 'mafia' | 'catalogos' | 'eventos' | 'logs';
 
 const ACTIVE_CRIMES_ORDERED = [
   {
     name: PETTY_CRIME_CONFIGS.furto.label,
-    reward: `${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.furto.reward, PETTY_CRIME_CONFIGS.furto.minMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}–${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.furto.reward, PETTY_CRIME_CONFIGS.furto.maxMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}`,
+    reward: '$1.000–$10.000 por rodada de proteção',
     risk: PETTY_CRIME_CONFIGS.furto.riskLabel,
     repGain: `+${PETTY_CRIME_CONFIGS.furto.orgRepGain} Reputação`,
-    summary: 'Primeira pessoa no bolso traseiro; desvie das bordas e recue quando o alvo olhar.',
+    summary: 'Liberada só a partir de Soldado. Escolha o comércio, defina primeiro o valor entre $1.000 e $10.000 e depois converse, ameace ou agrida até a dona ou o dono aceitar a proteção recorrente. O comércio que aceita fica fixado na Extorsão, com barra de tensão no gerenciamento; tensão alta pode quebrar o acordo, deixar pagamento em atraso e gerar denúncia à polícia, com processo e perda de reputação. No gerenciamento, Cancelar e Aplicar dividem o mesmo botão clicado.',
   },
   {
     name: PETTY_CRIME_CONFIGS.fraude.label,
@@ -83,21 +83,21 @@ const ACTIVE_CRIMES_ORDERED = [
     reward: `${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.contrabando.reward, PETTY_CRIME_CONFIGS.contrabando.minMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}–${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.contrabando.reward, PETTY_CRIME_CONFIGS.contrabando.maxMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}`,
     risk: PETTY_CRIME_CONFIGS.contrabando.riskLabel,
     repGain: `+${PETTY_CRIME_CONFIGS.contrabando.orgRepGain} Reputação`,
-    summary: 'Negociação tensa de carga clandestina com balança e limite de risco.',
+    summary: 'Negociação tensa de carga clandestina com balança e limite de risco. Há 5% de chance de a polícia interceptar a negociação e prender você em flagrante.',
   },
   {
     name: PETTY_CRIME_CONFIGS.assalto.label,
     reward: `${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.assalto.reward, PETTY_CRIME_CONFIGS.assalto.minMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}–${formatCurrency(computeCrimePayout(PETTY_CRIME_CONFIGS.assalto.reward, PETTY_CRIME_CONFIGS.assalto.maxMult, FAMILY_CRIME_TRIBUTE_RATE).netProfit)}`,
     risk: PETTY_CRIME_CONFIGS.assalto.riskLabel,
     repGain: `+${PETTY_CRIME_CONFIGS.assalto.orgRepGain} Reputação`,
-    summary: `Dial com estetoscópio, ${SAFE_CRACK_DURATION_SEC} segundos iniciais (+${SAFE_CRACK_PIN_BONUS_SEC} segundos por trava) e prisão se zerar.`,
+    summary: `Liberada só a partir de Soldado. Dial com estetoscópio, ${SAFE_CRACK_DURATION_SEC} segundos iniciais (+${SAFE_CRACK_PIN_BONUS_SEC} segundos por trava). Se o tempo zerar, prisão em flagrante e julgamento; fugir faltando pouco tempo deixa provas e abre processo.`,
   },
 ];
 
 const OBSOLETE_STAGE_PATTERN =
-  /bebê|infância|adolescência|pai mafioso|família civil|estudante|com emprego/i;
+  /bebê|infância|adolescência|pai mafioso|família civil|vida civil|adulto civil|estudante|com emprego/i;
 const OBSOLETE_EVENT_ID_PATTERN =
-  /^(bebe_|inf_|ado_|escola_|universidade_|carreira_|emprego_|faculdade_|aniversario_17|proc_tpl_(bebe_|crianca_|preadol_|adol_|civil_carreira|civil_job_))/i;
+  /^(bebe_|inf_|ado_|escola_|universidade_|carreira_|emprego_|faculdade_|aniversario_17|civil_|proc_tpl_(bebe_|crianca_|preadol_|adol_|civil_))/i;
 
 function formatEffectsSummary(effects?: EventEffects): string {
   if (!effects) return 'Sem alterações numéricas diretas';
@@ -115,11 +115,15 @@ function formatEffectsSummary(effects?: EventEffects): string {
   if (effects.inteligencia) {
     parts.push(`Inteligência ${effects.inteligencia > 0 ? '+' : ''}${effects.inteligencia}`);
   }
-  if (effects.reputacao) {
-    parts.push(`Reputação ${effects.reputacao > 0 ? '+' : ''}${effects.reputacao}`);
-  }
-  if (effects.lealdade) {
-    parts.push(`Lealdade ${effects.lealdade > 0 ? '+' : ''}${effects.lealdade}`);
+  const reputationDelta =
+    (effects.reputacao || 0) +
+    (effects.lealdade
+      ? effects.reputacao
+        ? Math.round(effects.lealdade * 0.5)
+        : effects.lealdade
+      : 0);
+  if (reputationDelta) {
+    parts.push(`Reputação ${reputationDelta > 0 ? '+' : ''}${reputationDelta}`);
   }
   if (effects.suspicion) {
     parts.push(`Suspeita ${effects.suspicion > 0 ? '+' : ''}${effects.suspicion}`);
@@ -182,6 +186,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
       .filter((entry) => {
         if (OBSOLETE_STAGE_PATTERN.test(entry.stageLabel)) return false;
         if (OBSOLETE_EVENT_ID_PATTERN.test(entry.templateKey)) return false;
+        if (entry.event.requiresNoOrg) return false;
         if (entry.event.maxAge !== undefined && entry.event.maxAge < 18) return false;
         return true;
       })
@@ -220,8 +225,6 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
     });
   }, [activeDecisionEvents, eventQuery, stageFilter]);
 
-  const lawyerEntries = Object.entries(LAWYER_OPTIONS);
-
   const modal = (
     <div
       role="dialog"
@@ -246,9 +249,6 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
               >
                 Manual Completo do Jogo
               </h2>
-              <p className="text-[11px] text-[#C5B996] break-words">
-                Versão atual de New Nort · regras, distritos, mini-games, catálogos e {activeDecisionEvents.length} eventos ativos
-              </p>
             </div>
           </div>
 
@@ -268,6 +268,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
             { id: 'regras' as ManualTab, label: 'Regras e Sistemas', icon: ShieldAlert },
             { id: 'mafia' as ManualTab, label: 'Máfia e Execuções', icon: Crown },
             { id: 'catalogos' as ManualTab, label: 'Catálogos e Mini-Games', icon: Database },
+            { id: 'logs' as ManualTab, label: 'Logs', icon: ScrollText },
             {
               id: 'eventos' as ManualTab,
               label: `Eventos Ativos (${activeDecisionEvents.length})`,
@@ -305,23 +306,22 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
             <div className="space-y-4">
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37]">
-                  1. Início Solo, Rodadas e Estrutura Atual
+                  1. Início e Rodadas
                 </h3>
                 <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
                   <li>
                     <strong>Avanço por rodada:</strong> Cada toque no botão principal avança{' '}
-                    <strong>1 rodada</strong> em <strong>New Nort</strong>. Quando um evento de decisão ou
-                    tela de morte surge na rodada, qualquer notificação ainda aberta é encerrada na hora.
+                    <strong>1 rodada</strong> em <strong>New Nort</strong>. Surge pelo menos um evento a cada rodada. Quando um evento de decisão ou
+                    tela de morte surge na rodada, qualquer notificação ainda aberta é encerrada na hora. A notificação temporária também pode ser removida arrastando para o lado.
                   </li>
                   <li>
-                    <strong>Começo sem vínculos:</strong> Toda nova vida começa completamente sozinha
-                    (sem esposa, filhos ou pais), com <strong>Saúde, Felicidade e Inteligência em 100</strong>,{' '}
+                    <strong>Família de sangue:</strong> Toda nova vida surge com pais, irmãos e avós
+                    semelhantes ao personagem, com <strong>Saúde em 100</strong>, <strong>Felicidade de pelo menos 30</strong> e <strong>Inteligência de pelo menos 10</strong>,{' '}
                     <strong>Reputação em 0</strong> e <strong>Notoriedade em 0</strong>.
                   </li>
                   <li>
                     <strong>Cargo inicial único:</strong> Todo personagem começa diretamente como{' '}
-                    <strong>Associado</strong> (Caixa $500), sem seleção de origem
-                    de nascimento e sem patente de Cidadão.
+                    <strong>Associado</strong> (Caixa $500).
                   </li>
                   <li>
                     <strong>Família definida pelo Distrito:</strong> Você não escolhe a família em uma
@@ -330,11 +330,20 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   </li>
                   <li>
                     <strong>Tutorial reiniciado:</strong> Toda vez que você cria uma nova vida, o tutorial
-                    interativo reinicia do passo 1.
+                    interativo reinicia do passo 1. A última etapa do tutorial é passar uma rodada.
                   </li>
                   <li>
-                    <strong>Sistemas removidos:</strong> Educação, faculdades, carreiras profissionais
-                    e o antigo menu de Agiota e Dívidas de Rua não fazem parte da versão atual.
+                    <strong>Créditos de som:</strong> Sino de boxe: "Boxing Bell.wav" por Benboncan
+                    (Freesound), licença Creative Commons Attribution 4.0. Sirene e porta de cela são gravações reais livres. Martelo do juiz: “Judge Hammer Courtroom”, de Moulaythami (Freesound), domínio público.
+                  </li>
+                  <li>
+                    <strong>Valor bruto:</strong> Notificação e linha do tempo informam somente o ganho líquido e o tributo; o valor bruto do ganho não é informado.
+                  </li>
+                  <li>
+                    <strong>Social:</strong> Procurar Romance e Fazer Amizade são as atividades sociais. A última frase do personagem nesses encontros não entra na notificação; aparecem o resultado e relação e confiança.
+                  </li>
+                  <li>
+                    <strong>Diplomacia na Família:</strong> As outras famílias de New Nort ficam na Diplomacia, no menu Família.
                   </li>
                   <li>
                     <strong>Sucessão:</strong> Caso forme família e tenha filhos vivos durante a partida,
@@ -349,11 +358,12 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   <span>2. Mapa de New Nort e os 5 Distritos</span>
                 </h3>
                 <p className="text-xs text-[#C5C0B8] leading-relaxed">
-                  O mapa ocupa a área inteira do painel com balões interativos para ações como{' '}
-                  <strong>Fazer Viagem</strong> (exibe animação de relógio indicando o deslocamento
-                  entre distritos), <strong>Investir</strong>, <strong>Fortificar</strong> e{' '}
-                  <strong>Declarar Guerra</strong>. Distritos ainda restritos para Associados ficam
-                  visíveis com cadeado até liberar o cargo <strong>{TERRITORY_MIN_RANK}</strong>.
+                  New Nort é a única cidade do jogo: não existem outras cidades nem territórios
+                  com nomes antigos. O mapa ocupa a área inteira do painel com balões interativos
+                  para ações como <strong>Fazer Viagem</strong> (exibe animação de relógio indicando
+                  o deslocamento entre distritos), <strong>Investir</strong> e{' '}
+                  <strong>Fortificar</strong>. Distritos ainda restritos para Associados ficam visíveis com
+                  cadeado até liberar o cargo <strong>{TERRITORY_MIN_RANK}</strong>.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                   {NEW_NORT_DISTRICTS.map((dist) => (
@@ -386,12 +396,11 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
 
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37]">
-                  3. Atributos, Atividades e Relacionamentos
+                  3. Atributos e Relacionamentos
                 </h3>
                 <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
                   <li>
-                    <strong>4 Atributos Principais:</strong> Saúde, Felicidade, Inteligência e Reputação
-                    (unificada com Lealdade). O retrato reage dinamicamente à Saúde e à Felicidade.
+                    <strong>4 Atributos Principais:</strong> Saúde, Felicidade, Inteligência e Reputação. O retrato reage dinamicamente à Saúde e à Felicidade.
                   </li>
                   <li>
                     <strong>Falhas em crimes e Reputação:</strong> Falhar em um crime ou ser preso
@@ -409,10 +418,11 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   <li>
                     <strong>Relacionamentos:</strong> Cada personagem exibe os atributos um abaixo do
                     outro, incluindo o atributo <strong>Riqueza</strong>. Deixar contatos sem interação por
-                    várias rodadas reduz o vínculo progressivamente. Conflitos e Riscos ficam lado a
-                    lado, com <em>Romper Vínculo</em> separado abaixo. O botão{' '}
-                    <strong>Pedir em Casamento</strong> permanece visível na tela, porém temporariamente
-                    inativo e sem valor exibido.
+                    várias rodadas reduz o vínculo progressivamente. A seção <em>Conflito e Risco</em>{' '}
+                    reúne as ações de conflito em botões lado a lado, com <em>Romper Vínculo</em>{' '}
+                    separado abaixo, em largura total. O botão{' '}
+                    <strong>Pedir em Casamento</strong> fica em Interações Sociais, no mesmo tamanho
+                    dos outros botões, e só aparece para a namorada do jogador.
                   </li>
                   <li>
                     <strong>Saúde e Bem-estar:</strong> Consulte médicos e psicólogos no menu{' '}
@@ -421,40 +431,16 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                 </ul>
               </section>
 
-              <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
-                <h3 className="font-display text-sm font-bold text-[#D4AF37] inline-flex items-center gap-1.5">
-                  <Shield className="w-4 h-4" />
-                  <span>4. Segurança Pessoal ({SECURITY_TIERS.length} Níveis)</span>
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {SECURITY_TIERS.map((tier) => (
-                    <div
-                      key={tier.id}
-                      className="rounded-lg border border-white/10 bg-[#121218] p-2.5 space-y-0.5"
-                    >
-                      <div className="flex items-center justify-between gap-2 font-bold text-[#F4F1EA]">
-                        <span>{tier.name}</span>
-                        <span className="font-mono-num text-[11px] text-[#D4AF37]">
-                          {tier.protectionPct}% ·{' '}
-                          {tier.monthlyCost > 0 ? `${formatCurrency(tier.monthlyCost)} por rodada` : 'Grátis'}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#9C978E] leading-snug">{tier.summary}</p>
-                    </div>
-                  ))}
-                </div>
-              </section>
 
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37] inline-flex items-center gap-1.5">
                   <Scale className="w-4 h-4" />
-                  <span>5. Sistema Jurídico e Prisão por Rodadas</span>
+                  <span>4. Jurídico e Prisão por Rodadas</span>
                 </h3>
                 <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
                   <li>
                     <strong>Pena em rodadas:</strong> Toda sentença e aviso de prisão usa{' '}
-                    <strong>rodadas</strong> (sem referência a meses). As atividades de visita e comando
-                    de dentro da cela foram removidas.
+                    <strong>rodadas</strong>.
                   </li>
                   <li>
                     <strong>Choque de prisão e sirene:</strong> Ser preso aplica{' '}
@@ -462,14 +448,20 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     sirene policial <strong>exclusivamente no momento da prisão</strong>.
                   </li>
                   <li>
-                    <strong>Liberdade condicional:</strong> Quando ainda não está disponível, o botão
-                    permanece inativo e tocar nele exibe o aviso explicando o motivo.
+                    <strong>Liberdade condicional:</strong> O mínimo começa em <strong>70%</strong> da pena cumprida em qualquer prisão. Com advogado contratado, cada rodada de honorários pagos reduz esse mínimo em 5 pontos, até o piso do advogado: Rafael Mendes 62%, Beatriz Almeida 55%, Tomás Ribeiro 48%, Helena Vasconcellos 42%, Augusto Ferraz 36% e Valentina Moretti, Doutor - PhD, <strong>30%</strong>. A chance aparece como porcentagem base mais <strong>+X% Advogado</strong>. Pedir a condicional abre a cena do juiz concedendo ou negando. A conduta é Ruim, Boa ou Excelente. Crime durante a condicional revoga o benefício, impede nova condicional e exige cumprir 100% da pena restante.
                   </li>
                   <li>
-                    <strong>Advogados e fiança:</strong> Escolha entre o advogado econômico ou o
-                    especialista (honorários por rodada) para ampliar a defesa no tribunal. A fiança
-                    só fica disponível após o julgamento, caso o juiz conceda esse direito na
-                    sentença. Todo crime que resultar em prisão é levado a julgamento.
+                    <strong>Palestra e leitura no presídio:</strong> Preso, em <strong>Lazer e Mente</strong>, a opção <strong>Ir à Palestra</strong> de assistência aumenta a conduta, a felicidade e a inteligência uma vez por rodada. Ler livro preso também aumenta a conduta.
+                  </li>
+                  <li>
+                    <strong>Advogados e fiança:</strong> Os advogados são personagens com grau de formação e honorários por rodada para
+                    ampliar a defesa no tribunal, sem idade no painel e sem informação abaixo do nome.
+                    Somente um advogado pode estar contratado por vez; outros candidatos só
+                    aparecem depois de rescindir o contrato atual, e o mesmo advogado só pode ser
+                    recontratado na rodada seguinte. A fiança só fica disponível após o julgamento, caso o
+                    juiz conceda esse direito na sentença. Quem já tem condenações anteriores é
+                    reincidente e tem chance menor de conseguir fiança, principalmente repetindo
+                    o mesmo crime. Todo crime que resultar em prisão é levado a julgamento. A partir de <strong>50 de notoriedade</strong>, a Família coloca um advogado para acompanhar processo e prisão; de 50 a 100, quanto maior a notoriedade, maior o nível desse advogado, até Valentina Moretti. Enquanto houver prazo para pagar a fiança, a Vida mostra a notificação permanente <strong>Você está sendo monitorado pela polícia</strong>.
                   </li>
                 </ul>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
@@ -483,6 +475,40 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     </div>
                   ))}
                 </div>
+              </section>
+              <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
+                <h3 className="font-display text-sm font-bold text-[#D4AF37]">
+                  5. Patrimônio, Roupas e Negócios
+                </h3>
+                <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
+                  <li>
+                    <strong>Patrimônio:</strong> Casas, Veículos e Roupas mostram somente o que
+                    pertence ao jogador. Em Veículos, o valor do veículo e a manutenção por
+                    rodada ficam cada um em uma linha; na garagem dentro da casa, os dois
+                    continuam em cards lado a lado.
+                  </li>
+                  <li>
+                    <strong>Roupa e reputação:</strong> Roupa concede atributo somente na
+                    compra. Na <strong>Maison Bellini Alta Costura</strong>, a partir de{' '}
+                    <strong>$7.800</strong>, a reputação é no máximo <strong>+3</strong> por
+                    peça: Sobretudo da Máfia Siciliana +1, Smoking de Gala Imperial +2 e
+                    Terno de Seda Don Corleone +3. Depois da compra, vestir ou trocar de
+                    roupa não concede nem retira atributo. As demais roupas não concedem
+                    reputação.
+                  </li>
+                  <li>
+                    <strong>Guarda-roupa vazio:</strong> Sem nenhuma roupa comprada, o
+                    Patrimônio em Roupas avisa que você não possui roupas e indica a Loja.
+                  </li>
+                  <li>
+                    <strong>Negócios:</strong> Cada negócio mostra situação, financeiro por
+                    rodada, equipe e operação, contabilidade e fisco e as ações, com uma
+                    informação por linha e somente a descrição escrita de cada ramo, sem
+                    imagem. Lavar dinheiro aumenta a receita em 55% e exige contador
+                    contratado; o risco no fisco de New Nort aparece por rodada enquanto a
+                    operação estiver ativa.
+                  </li>
+                </ul>
               </section>
             </div>
           )}
@@ -511,7 +537,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                         Don: {cleanDonName(org.leader)}
                       </div>
                       <div className="text-[11px] text-[#C5C0B8]">
-                        Territórios: {org.territory} · Membros: {org.membersCount}
+                        Distritos de New Nort: {org.territory} · Membros: {org.membersCount}
                       </div>
                       <div className="text-[11px] text-[#9C978E]">{org.specialty}</div>
                     </div>
@@ -525,11 +551,10 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                         <th className="py-1.5 pr-3">Cargo</th>
                         <th className="py-1.5 pr-3">Rodadas</th>
                         <th className="py-1.5 pr-3">Reputação</th>
-                        <th className="py-1.5 pr-3">Lealdade</th>
                         <th className="py-1.5 pr-3">Notoriedade</th>
                         <th className="py-1.5 pr-3">Missões</th>
                         <th className="py-1.5 pr-3">Tributo</th>
-                        <th className="py-1.5">Ajuda Anual</th>
+                        <th className="py-1.5">Ganho por Rodada</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/6">
@@ -545,12 +570,11 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                               {req.minMonthsInOrg} rodadas
                             </td>
                             <td className="py-1.5 pr-3 font-mono-num">{req.minReputacao}</td>
-                            <td className="py-1.5 pr-3 font-mono-num">{req.minLoyalty}</td>
                             <td className="py-1.5 pr-3 font-mono-num">{req.minNotoriety}</td>
                             <td className="py-1.5 pr-3 font-mono-num">{req.minMissions}</td>
                             <td className="py-1.5 pr-3 font-mono-num">{tribute}%</td>
                             <td className="py-1.5 font-mono-num text-[#D4AF37]">
-                              {formatCurrency(req.stipend)}
+                              {formatCurrency(Math.round(req.stipend / 12))}
                             </td>
                           </tr>
                         );
@@ -561,10 +585,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
 
                 <ul className="space-y-1 list-disc pl-4 text-[11px] text-[#B8B3AA] leading-relaxed">
                   <li>
-                    Use o botão <strong>Pedir Promoção</strong> no menu da Família. Os requisitos
-                    exibidos são Tempo na Família, Reputação e Missões (o contador de Missões também
-                    contabiliza <strong>crimes concluídos</strong>; Notoriedade aparece em pontos
-                    0–100 junto aos <strong>Lucros da Família:</strong>).
+                    Use o botão <strong>Pedir Promoção</strong> no menu da Família. Os requisitos são Tempo na Família, Reputação, Notoriedade e Missões. O contador de Missões também contabiliza <strong>crimes concluídos</strong>.
                   </li>
                   <li>
                     <strong>Tributo da Família:</strong> Todo crime e missão da organização recolhe{' '}
@@ -576,12 +597,17 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     de <strong>Subchefe</strong>.
                   </li>
                   <li>
-                    O botão <strong>Abandonar Família</strong> fica no menu da Família e abre uma
-                    confirmação antes da saída: <em>&ldquo;Tem certeza disso? Deixar a Família pode provocar uma retaliação fatal...&rdquo;</em>
+                    Missões de execução também ficam ativas para <strong>Associado</strong>,
+                    além de Soldado e Caporegime; contratos de cúpula continuam restritos
+                    aos cargos maiores. Método de execução gratuito fica sempre disponível,
+                    mesmo com saldo negativo; método pago exige o valor em caixa e banco.
                   </li>
                   <li>
-                    Dentro da Família também existem sistemas de <strong>Investigação Interna (X-9)</strong>{' '}
-                    e <strong>Diplomacia e Guerras</strong> (tréguas, alianças e conflitos).
+                    Não existe opção de <strong>abandonar a família</strong>: o objetivo do jogo é
+                    viver uma vida de mafioso dentro da Família.
+                  </li>
+                  <li>
+                    As outras famílias ficam na <strong>Diplomacia</strong>, no menu Família. 
                   </li>
                 </ul>
               </section>
@@ -613,7 +639,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
               <section className="rounded-xl border border-red-900/50 bg-[#1B1114] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-red-300 inline-flex items-center gap-1.5">
                   <Skull className="w-4 h-4 text-red-400" />
-                  <span>Eliminação Interna e Métodos de Execução</span>
+                  <span>Eliminação e Execuções</span>
                 </h3>
                 <p className="text-xs text-red-100/90 leading-relaxed">
                   Eliminar membros da própria Família tem risco elevado (chance base de 14% contra o
@@ -630,11 +656,10 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     >
                       <div className="flex items-center justify-between gap-2 font-bold text-[#F4F1EA]">
                         <span>{m.label}</span>
-                        <span className="font-mono-num text-[10px] text-[#D4AF37]">
-                          {m.cost > 0 ? formatCurrency(m.cost) : 'Grátis'} · {m.stealthLabel}
+                        <span className="font-mono-num text-[10px]">
+                          <span className="text-emerald-400">{m.cost > 0 ? formatCurrency(m.cost) : 'Grátis'}</span> · {m.stealthLabel}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#A8A39B]">{m.shortDesc}</p>
                       <div className="text-[10px] font-mono-num text-[#8E8A82]">
                         Chance {m.successModifier >= 0 ? '+' : ''}
                         {Math.round(m.successModifier * 100)}% · Suspeita{' '}
@@ -746,22 +771,21 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   <li>
                     <strong>Luta de Boxe:</strong> Combate equilibrado por energia (estamina), guarda
                     com tempo de recarga, hematomas progressivos realistas, lutadores com anatomia
-                    orgânica e opções para sair ou encerrar a luta sem botão X.
+                    orgânica e opções para sair ou encerrar a luta sem botão de fechar.
                   </li>
                   <li>
-                    <strong>Leitura de Livros (3D):</strong> Livro modelado em 3D com capa dura,
-                    pilha de folhas dinâmica e animação realista de virar cada folha (1 clique = 1
-                    página) para evoluir Inteligência.
+                    <strong>Biblioteca:</strong> Os livros aparecem como capas em grade, com o título inteiro na capa, em fonte menor quando necessário e podendo passar de uma linha, autor na capa e páginas e inteligência abaixo, sem informação sobreposta. O menor livro tem 50 páginas. Ao escolher, o livro abre modelado em três dimensões, com páginas que viram, cada virada avançando várias páginas, e texto simulado em letra à mão, para evoluir Inteligência. Ler livro preso também aumenta a conduta.
                   </li>
                   <li>
                     <strong>Clube de Xadrez:</strong> Partidas completas em tabuleiro 8×8 contra 3
-                    níveis de IA (Amador do Bar, Enxadrista do Clube e Mestre de New Nort) para
+                    níveis de inteligência artificial (Amador do Bar, Enxadrista do Clube e Mestre de New Nort) para
                     evoluir <strong>Inteligência</strong>.
                   </li>
                   <li>
-                    <strong>Cassino (Dados Clandestinos) e Prisão:</strong> Apostas de dados 100%
-                    isentas de tributo da Máfia, além da oficina e refeitório dentro da prisão.
-                    Nenhum mini-game utiliza botão X no canto superior direito.
+                    <strong>Cassino e Prisão:</strong> O cassino reúne dados e roleta
+                    tridimensionais e o caça-níquel bidimensional, com apostas 100% isentas de tributo da Máfia,
+                    além da oficina e do refeitório dentro da prisão. Nenhum mini-game utiliza
+                    botão de fechar no canto superior direito.
                   </li>
                 </ul>
               </section>
@@ -777,7 +801,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                         <span className="break-words">
                           {p.name} ({p.garageCapacity} {p.garageCapacity === 1 ? 'vaga' : 'vagas'})
                         </span>
-                        <span className="font-mono-num text-[#D4AF37] shrink-0">
+                        <span className="font-mono-num text-emerald-400 shrink-0">
                           {formatCurrency(p.value)}
                         </span>
                       </div>
@@ -795,7 +819,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                         <span className="break-words">
                           {v.name} ({v.yearBuilt})
                         </span>
-                        <span className="font-mono-num text-[#D4AF37] shrink-0">
+                        <span className="font-mono-num text-emerald-400 shrink-0">
                           {formatCurrency(v.value)}
                         </span>
                       </div>
@@ -805,8 +829,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
 
                 <section className="rounded-xl border border-white/10 bg-[#16161E] p-3.5 space-y-2">
                   <h4 className="font-bold text-[#D4AF37]">
-                    Saúde e Bem-estar ({DOCTOR_PROFILES.length} Médicos ·{' '}
-                    {PSYCHOLOGIST_PROFILES.length} Psicólogos)
+                    Saúde e Bem-estar
                   </h4>
                   <div className="space-y-1 text-[11px] max-h-48 overflow-y-auto pr-1">
                     {DOCTOR_PROFILES.map((d) => (
@@ -838,7 +861,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     {GIFT_CATALOG.map((g) => (
                       <div key={g.id} className="flex justify-between gap-2">
                         <span className="break-words">{g.name}</span>
-                        <span className="font-mono-num text-[#D4AF37] shrink-0">
+                        <span className="font-mono-num text-emerald-400 shrink-0">
                           {formatCurrency(g.price)}
                         </span>
                       </div>
@@ -847,34 +870,19 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                 </section>
 
                 <section className="rounded-xl border border-white/10 bg-[#16161E] p-3.5 space-y-2 md:col-span-2">
-                  <h4 className="font-bold text-[#D4AF37]">
-                    Advogados ({lawyerEntries.length})
-                  </h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                    {lawyerEntries.map(([key, lw]) => (
-                      <div
-                        key={key}
-                        className="rounded-lg border border-white/8 bg-[#121218] p-2.5 space-y-0.5"
-                      >
-                        <div className="flex justify-between gap-2 font-semibold text-[#F4F1EA]">
-                          <span>{lw.name}</span>
-                          <span className="font-mono-num text-[#D4AF37] shrink-0">
-                            {lw.retainer > 0
-                              ? `${formatCurrency(lw.retainer)} por rodada`
-                              : 'Gratuito'}
-                          </span>
-                        </div>
-                        <div className="text-[10px] text-emerald-400">
-                          Bônus de defesa: +{lw.defenseBonus}%
-                        </div>
-                        <p className="text-[11px] text-[#9C978E] leading-snug">{lw.description}</p>
-                      </div>
-                    ))}
-                  </div>
+                  <h4 className="font-bold text-[#D4AF37]">Advogados</h4>
+                  <p className="text-[11px] leading-relaxed">
+                    Autoridades aparecem somente pelo nome, com o cargo em Cargo Público na ficha completa, como Eurico Nogueira, Desembargador. Os advogados são personagens, cada um com grau de formação e honorários por rodada,
+                    sem idade no painel e sem informação abaixo do nome. Somente um advogado pode
+                    estar contratado por vez; outros candidatos só aparecem depois de rescindir o
+                    contrato atual, e o mesmo só volta na rodada seguinte.
+                  </p>
                 </section>
               </div>
             </div>
           )}
+
+          {tab === 'logs' && <UpdateLogsPanel />}
 
           {/* TAB 4: EVENTOS ATIVOS DE DECISÃO */}
           {tab === 'eventos' && (
@@ -887,7 +895,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     data-testid="manual-events-search"
                     value={eventQuery}
                     onChange={(e) => setEventQuery(e.target.value)}
-                    placeholder="Buscar evento por título, texto, escolha ou código..."
+                    placeholder="Buscar evento por título, texto, escolha ou código"
                     className="w-full pl-8 pr-3 py-2 rounded-lg bg-[#16161E] border border-white/12 text-xs text-[#F4F1EA] placeholder:text-[#7F7A72]"
                   />
                 </div>
@@ -908,8 +916,8 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
 
               <div className="text-[11px] text-[#9C978E] font-mono-num">
                 Exibindo <strong className="text-[#D4AF37]">{filteredEvents.length}</strong> de{' '}
-                {activeDecisionEvents.length} eventos ativos da versão atual (eventos antigos de
-                infância, escola, faculdade e carreira foram omitidos).
+                {activeDecisionEvents.length} eventos ativos da versão atual, incluindo os
+                arcos narrativos com todas as etapas. Eventos que não existem mais não aparecem.
               </div>
 
               <div data-testid="manual-events-list" className="space-y-3">
@@ -926,7 +934,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                           <span className="font-mono-num text-[10px] px-1.5 py-0.5 rounded bg-white/8 text-[#9C978E]">
                             #{idx + 1}
                           </span>
-                          <h4 className="font-display text-sm font-bold text-[#F4F1EA] leading-tight">
+                          <h4 className="font-display text-sm font-bold text-[#F4F1EA] leading-tight break-words">
                             {ev.title}
                           </h4>
                         </div>

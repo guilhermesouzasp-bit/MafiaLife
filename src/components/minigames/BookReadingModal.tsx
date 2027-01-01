@@ -20,6 +20,62 @@ const PAGE_LINES_RIGHT = [88, 94, 80, 92, 86, 95, 76, 89, 82, 70];
 const PAGE_LINES_ALT = [84, 92, 79, 95, 88, 74, 90, 86, 80, 62];
 const FLIP_DURATION_MS = 480;
 
+// Escrita à mão ilegível: traços cursivos determinísticos que só simulam o
+// texto da página, sem leitura (letra de mão, como Guilherme pediu).
+const handwritingPath = (seed: number, widthPercent: number): string => {
+  let state = (seed * 2654435761) % 4294967296;
+  const next = () => {
+    state = (state * 1664525 + 1013904223) % 4294967296;
+    return state / 4294967296;
+  };
+  const baseY = 7.2;
+  let x = 0.6;
+  let d = `M ${x.toFixed(2)} ${baseY.toFixed(2)}`;
+  const limit = Math.max(18, widthPercent - 1.5);
+  while (x < limit) {
+    // palavra: sequência de humps/loops cursivos ligados, com respiro entre palavras
+    const letters = 2 + Math.floor(next() * 5);
+    for (let i = 0; i < letters && x < limit; i += 1) {
+      const w = 1.7 + next() * 1.8;
+      const tall = next() < 0.22;
+      const h = tall ? 4.6 + next() * 1.6 : 2.1 + next() * 1.7;
+      const dip = next() < 0.14 ? 1.5 : 0;
+      d += ` q ${(w * 0.28).toFixed(2)} ${(-h).toFixed(2)} ${(w * 0.55).toFixed(2)} ${(-h * 0.32).toFixed(2)}`;
+      d += ` q ${(w * 0.3).toFixed(2)} ${(h * 0.55 + dip).toFixed(2)} ${(w * 0.45).toFixed(2)} ${(h * 0.32 - dip).toFixed(2)}`;
+      x += w;
+    }
+    const gap = 1.6 + next() * 1.8;
+    x += gap;
+    if (x < limit) d += ` m ${gap.toFixed(2)} 0`;
+  }
+  return d;
+};
+const GlyphPageLines: React.FC<{ widths: number[]; seedBase: number }> = ({ widths, seedBase }) => (
+  <>
+    {widths.map((w, idx) => (
+      <svg
+        key={`${seedBase}-${idx}`}
+        aria-hidden="true"
+        data-testid="book-handwriting-line"
+        viewBox="0 0 100 10"
+        preserveAspectRatio="none"
+        className="block h-[9px] select-none"
+        style={{ width: '100%' }}
+      >
+        <path
+          d={handwritingPath(seedBase + idx * 17, w)}
+          fill="none"
+          stroke="rgba(74,59,40,0.62)"
+          strokeWidth="0.85"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+    ))}
+  </>
+);
+
+
 interface TurningLeaf {
   id: number;
   frontPage: number;
@@ -45,17 +101,17 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
     };
   }, []);
 
-  const isCompleted = selectedBook ? pagesRead >= selectedBook.pages : false;
+  const isCompleted = selectedBook ? pagesRead >= selectedBook.readingClicks : false;
   const displayedPage = selectedBook ? getBookDisplayedPage(selectedBook, pagesRead) : 1;
   const progressPct = selectedBook
-    ? Math.min(100, Math.round((pagesRead / selectedBook.pages) * 100))
+    ? Math.min(100, Math.round((pagesRead / selectedBook.readingClicks) * 100))
     : 0;
   const intelGain = selectedBook ? calculateBookIntelGain(selectedBook) : 0;
 
   // Dynamic thickness of stacked cream pages shifts naturally from right to left as user reads
-  const leftThickness = selectedBook ? Math.max(3, Math.round(3 + (pagesRead / selectedBook.pages) * 9)) : 3;
+  const leftThickness = selectedBook ? Math.max(3, Math.round(3 + (pagesRead / selectedBook.readingClicks) * 9)) : 3;
   const rightThickness = selectedBook
-    ? Math.max(3, Math.round(12 - (pagesRead / selectedBook.pages) * 9))
+    ? Math.max(3, Math.round(12 - (pagesRead / selectedBook.readingClicks) * 9))
     : 12;
 
   const handleSelectBook = (book: BookCatalogItem) => {
@@ -72,7 +128,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
     playPageFlip();
 
     const currentPage = getBookDisplayedPage(selectedBook, pagesRead);
-    const nextPagesRead = Math.min(selectedBook.pages, pagesRead + 1);
+    const nextPagesRead = Math.min(selectedBook.readingClicks, pagesRead + 1);
     const nextDisplayed = getBookDisplayedPage(selectedBook, nextPagesRead);
 
     // Spawn a real 3D flipping leaf so rapid taps still produce smooth overlapping leaves
@@ -96,7 +152,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
     timersRef.current.push(cleanupTimer);
 
     setPagesRead(nextPagesRead);
-    if (nextPagesRead >= selectedBook.pages) {
+    if (nextPagesRead >= selectedBook.readingClicks) {
       playSuccess();
     }
   };
@@ -114,10 +170,10 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
         <div className="px-4 py-3 border-b border-white/10 bg-[#15151C] flex items-center gap-2">
           <BookOpen className="w-4 h-4 text-[#D4AF37] shrink-0" />
           <div className="min-w-0">
-            <h2 className="font-display text-sm font-bold text-[#F4F1EA] leading-tight truncate">
+            <h2 className="font-display text-sm font-bold text-[#F4F1EA] leading-tight break-words">
               {selectedBook ? selectedBook.title : 'Biblioteca de New Nort'}
             </h2>
-            <p className="text-[11px] text-[#A6A199] leading-tight truncate">
+            <p className="text-[11px] text-[#A6A199] leading-tight break-words">
               {selectedBook
                 ? `${selectedBook.author} · ${selectedBook.category}`
                 : 'Escolha um livro para ler página por página'}
@@ -127,53 +183,65 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
 
         {/* Seleção de livro */}
         {!selectedBook && (
-          <div className="p-3.5 space-y-2.5" data-testid="book-shelf">
-            {books.map((book) => (
-              <button
-                key={book.id}
-                type="button"
-                data-testid={`book-option-${book.id}`}
-                onClick={() => handleSelectBook(book)}
-                className="btn-tactile w-full text-left rounded-xl border border-white/10 bg-[#17171F] hover:border-[#D4AF37]/60 overflow-hidden flex items-stretch cursor-pointer transition-colors"
-              >
-                <div
-                  className="w-3.5 shrink-0 relative"
-                  style={{ backgroundColor: book.spineColor || '#991B1B' }}
+          <div className="p-3.5" data-testid="book-shelf">
+            <div className="grid grid-cols-3 gap-3">
+              {books.map((book) => (
+                <button
+                  key={book.id}
+                  type="button"
+                  data-testid={`book-option-${book.id}`}
+                  onClick={() => handleSelectBook(book)}
+                  className="btn-tactile min-w-0 text-left cursor-pointer group"
                 >
-                  <div className="absolute inset-x-0 top-3 h-0.5 bg-[#D4AF37]/70" />
-                  <div className="absolute inset-x-0 bottom-3 h-0.5 bg-[#D4AF37]/70" />
-                </div>
-                <div className="p-3 flex-1 min-w-0 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="font-display text-sm font-bold text-[#F4F1EA] leading-snug">
-                      {book.title}
-                    </div>
-                    <div className="text-[11px] text-[#A6A199] mt-0.5">
-                      {book.author} · {book.pages} páginas
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="font-mono-num text-[11px] font-bold text-[#D4AF37]">
-                      +{book.intelGain} Inteligência
-                    </div>
-                    <div className="text-[10px] text-[#8E8A82]">{book.category}</div>
-                  </div>
-                </div>
-              </button>
-            ))}
-
+                  <span
+                    className="relative flex aspect-[3/4] w-full flex-col overflow-hidden rounded-r-md rounded-l-sm border shadow-[0_10px_18px_rgba(0,0,0,0.45)] transition-transform group-hover:-translate-y-0.5"
+                    style={{
+                      background: `linear-gradient(150deg, ${book.spineColor || '#4A1D1F'} 0%, #14100E 135%)`,
+                      borderColor: book.accentColor || '#D4AF37',
+                    }}
+                  >
+                    <span aria-hidden="true" className="absolute inset-y-0 left-0 w-2 bg-black/45" />
+                    <span aria-hidden="true" className="absolute inset-y-2 left-2.5 w-px" style={{ backgroundColor: book.accentColor || '#D4AF37' }} />
+                    <span className="relative flex h-full flex-col px-3 py-3 pl-4">
+                      <span className="text-[7px] font-bold uppercase tracking-[0.08em] leading-tight break-words" style={{ color: book.accentColor || '#D4AF37' }}>
+                        {book.category}
+                      </span>
+                      <span
+                        className="mt-1.5 font-display font-bold leading-[1.12] text-[#F7F0DD] break-words"
+                        style={{
+                          fontSize:
+                            book.title.length > 24
+                              ? 'clamp(0.52rem,2.6vw,0.68rem)'
+                              : book.title.length > 18
+                                ? 'clamp(0.58rem,2.9vw,0.76rem)'
+                                : 'clamp(0.64rem,3.2vw,0.84rem)',
+                        }}
+                      >
+                        {book.title}
+                      </span>
+                      <span aria-hidden="true" className="mt-auto mb-2 h-px w-8" style={{ backgroundColor: book.accentColor || '#D4AF37' }} />
+                      <span className="text-[8px] leading-tight text-[#E8DFC9] break-words">{book.author}</span>
+                    </span>
+                  </span>
+                  <span className="mt-1.5 block space-y-0.5 text-[10px] leading-tight text-[#A6A199]">
+                    <span className="block">{book.pages} páginas</span>
+                    <span className="block font-mono-num font-bold text-[#D4AF37]">+{book.intelGain} Inteligência</span>
+                  </span>
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               data-testid="book-cancel-btn"
               onClick={onClose}
-              className="btn-tactile w-full py-2.5 rounded-xl border border-white/12 bg-[#1A1A22] hover:bg-[#23232D] text-xs font-semibold text-[#C5C0B8] cursor-pointer"
+              className="btn-tactile mt-4 w-full min-h-11 py-2.5 rounded-xl border border-white/12 bg-[#1A1A22] hover:bg-[#23232D] text-xs font-semibold text-[#C5C0B8] cursor-pointer"
             >
               Voltar
             </button>
           </div>
         )}
 
-        {/* Leitura em livro 3D modelado com folhas animadas (1 clique = 1 página) */}
+        {/* Leitura em livro 3D modelado com folhas animadas; cada virada avança várias páginas */}
         {selectedBook && !isCompleted && (
           <div className="p-4 space-y-3.5" data-testid="book-reader-stage">
             <div className="space-y-1">
@@ -213,7 +281,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                 data-testid="book-open-spread-btn"
                 onClick={handleTurnPage}
                 aria-label={`Virar página (${displayedPage} de ${selectedBook.pages})`}
-                className="relative w-full max-w-[360px] h-[206px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded-lg"
+                className="relative w-full max-w-[360px] h-[228px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded-lg"
                 style={{
                   transformStyle: 'preserve-3d',
                   transform: 'rotateX(16deg) rotateZ(-0.5deg)',
@@ -298,7 +366,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
 
                 {/* Página esquerda base (fixa, com curvatura de lombada) */}
                 <div
-                  className="absolute top-[7px] bottom-[9px] left-[9px] rounded-l-md overflow-hidden p-3.5 pr-4 flex flex-col justify-between text-left"
+                  className="absolute top-[7px] bottom-[13px] left-[9px] rounded-l-md overflow-hidden p-3.5 pr-4 flex flex-col justify-between text-left"
                   style={{
                     width: 'calc(50% - 9px)',
                     background:
@@ -309,21 +377,15 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                   }}
                 >
                   <div className="space-y-2">
-                    <div className="text-[8px] font-bold uppercase tracking-[0.06em] text-[#7D5E2A] truncate">
+                    <div className="text-[8px] font-bold uppercase tracking-[0.06em] text-[#7D5E2A] break-words">
                       {selectedBook.category}
                     </div>
                     <div className="h-[1px] bg-[#9E8255]/30" />
-                    <div className="space-y-1.5 pt-0.5">
-                      {PAGE_LINES_LEFT.map((w, idx) => (
-                        <div
-                          key={`l-${idx}`}
-                          className="h-[4px] rounded-full bg-[#4A3B28]/24"
-                          style={{ width: `${w}%` }}
-                        />
-                      ))}
+                    <div className="space-y-1 pt-0.5">
+                      <GlyphPageLines widths={PAGE_LINES_LEFT} seedBase={11} />
                     </div>
                   </div>
-                  <div className="flex items-center justify-between pt-1">
+                  <div className="flex items-center justify-between pt-1 pb-1 shrink-0" data-testid="book-page-footer-left">
                     <span className="font-mono-num text-[9px] text-[#7B6649]">
                       {displayedPage > 1 ? displayedPage - 1 : ''}
                     </span>
@@ -335,7 +397,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
 
                 {/* Página direita base (próximo conteúdo visível por baixo da folha que vira) */}
                 <div
-                  className="absolute top-[7px] bottom-[9px] right-[9px] rounded-r-md overflow-hidden p-3.5 pl-4 flex flex-col justify-between text-left"
+                  className="absolute top-[7px] bottom-[13px] right-[9px] rounded-r-md overflow-hidden p-3.5 pl-4 flex flex-col justify-between text-left"
                   style={{
                     width: 'calc(50% - 9px)',
                     background:
@@ -346,21 +408,15 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                   }}
                 >
                   <div className="space-y-2">
-                    <div className="text-[8px] font-bold uppercase tracking-[0.12em] text-[#7D5E2A] truncate text-right">
+                    <div className="text-[8px] font-bold uppercase tracking-[0.12em] text-[#7D5E2A] break-words text-right">
                       {selectedBook.title}
                     </div>
                     <div className="h-[1px] bg-[#9E8255]/30" />
-                    <div className="space-y-1.5 pt-0.5">
-                      {(displayedPage % 2 === 0 ? PAGE_LINES_RIGHT : PAGE_LINES_ALT).map((w, idx) => (
-                        <div
-                          key={`r-${idx}`}
-                          className="h-[4px] rounded-full bg-[#4A3B28]/28"
-                          style={{ width: `${w}%` }}
-                        />
-                      ))}
+                    <div className="space-y-1 pt-0.5">
+                      <GlyphPageLines widths={(displayedPage % 2 === 0 ? PAGE_LINES_RIGHT : PAGE_LINES_ALT)} seedBase={47} />
                     </div>
                   </div>
-                  <div className="flex items-center justify-end pt-1">
+                  <div className="flex items-center justify-end pt-1 pb-1 shrink-0" data-testid="book-page-footer-right">
                     <span className="font-mono-num text-[9px] text-[#7B6649]">
                       {displayedPage}
                     </span>
@@ -395,7 +451,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                   <div
                     key={leaf.id}
                     data-testid="book-turning-leaf"
-                    className="pointer-events-none absolute top-[7px] bottom-[9px] right-[9px]"
+                    className="pointer-events-none absolute top-[7px] bottom-[13px] right-[9px]"
                     style={{
                       width: 'calc(50% - 9px)',
                       transformOrigin: 'left center',
@@ -420,21 +476,15 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                       }}
                     >
                       <div className="space-y-2">
-                        <div className="text-[8px] font-bold uppercase tracking-[0.12em] text-[#7D5E2A] truncate text-right">
+                        <div className="text-[8px] font-bold uppercase tracking-[0.12em] text-[#7D5E2A] break-words text-right">
                           {selectedBook.title}
                         </div>
                         <div className="h-[1px] bg-[#9E8255]/30" />
-                        <div className="space-y-1.5 pt-0.5">
-                          {PAGE_LINES_RIGHT.map((w, lIdx) => (
-                            <div
-                              key={`fl-${leaf.id}-${lIdx}`}
-                              className="h-[4px] rounded-full bg-[#4A3B28]/28"
-                              style={{ width: `${w}%` }}
-                            />
-                          ))}
+                        <div className="space-y-1 pt-0.5">
+                          <GlyphPageLines widths={PAGE_LINES_RIGHT} seedBase={83} />
                         </div>
                       </div>
-                      <div className="flex justify-end font-mono-num text-[9px] text-[#7B6649]">
+                      <div className="flex justify-end font-mono-num text-[9px] leading-none text-[#7B6649] pb-1 shrink-0">
                         {leaf.frontPage}
                       </div>
                     </div>
@@ -451,18 +501,12 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                       }}
                     >
                       <div className="space-y-2">
-                        <div className="text-[8px] font-bold uppercase tracking-[0.06em] text-[#7D5E2A] truncate">
+                        <div className="text-[8px] font-bold uppercase tracking-[0.06em] text-[#7D5E2A] break-words">
                           {selectedBook.category}
                         </div>
                         <div className="h-[1px] bg-[#9E8255]/30" />
-                        <div className="space-y-1.5 pt-0.5">
-                          {PAGE_LINES_LEFT.map((w, lIdx) => (
-                            <div
-                              key={`bl-${leaf.id}-${lIdx}`}
-                              className="h-[4px] rounded-full bg-[#4A3B28]/22"
-                              style={{ width: `${w}%` }}
-                            />
-                          ))}
+                        <div className="space-y-1 pt-0.5">
+                          <GlyphPageLines widths={PAGE_LINES_LEFT} seedBase={131} />
                         </div>
                       </div>
                       <div className="font-mono-num text-[9px] text-[#7B6649]">
@@ -482,7 +526,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="btn-tactile py-2.5 px-3 rounded-xl border border-white/12 bg-[#1A1A22] hover:bg-[#23232D] text-xs font-semibold text-[#C5C0B8] cursor-pointer"
+                className="btn-tactile w-full min-h-11 py-2.5 px-3 rounded-xl border border-white/12 bg-[#1A1A22] hover:bg-[#23232D] text-xs font-semibold text-[#C5C0B8] cursor-pointer"
               >
                 Desistir
               </button>
@@ -490,7 +534,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
                 type="button"
                 data-testid="book-turn-page-btn"
                 onClick={handleTurnPage}
-                className="btn-tactile inline-flex items-center justify-center gap-1 py-2.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE48] text-[#09090B] text-xs font-bold cursor-pointer"
+                className="btn-tactile w-full min-h-11 inline-flex items-center justify-center gap-1 py-2.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE48] text-[#09090B] text-xs font-bold cursor-pointer"
               >
                 <span>Virar Página</span>
                 <ChevronRight className="w-4 h-4 shrink-0" />
@@ -520,7 +564,7 @@ export const BookReadingModal: React.FC<BookReadingModalProps> = ({
               type="button"
               data-testid="book-finish-btn"
               onClick={() => onComplete(selectedBook)}
-              className="btn-tactile w-full py-2.5 px-4 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE48] text-[#09090B] text-xs font-bold cursor-pointer"
+              className="btn-tactile w-full min-h-11 py-2.5 px-4 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE48] text-[#09090B] text-xs font-bold cursor-pointer"
             >
               Concluir Leitura
             </button>

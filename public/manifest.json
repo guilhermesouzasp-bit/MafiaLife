@@ -1,12 +1,12 @@
 {
-  "id": "/",
+  "id": ".",
   "name": "Mafia Life: O Império do Crime",
   "short_name": "Mafia Life",
   "description": "RPG de simulação de vida e máfia. Construa sua história, controle negócios, enfrente a justiça e domine territórios.",
   "lang": "pt-BR",
   "dir": "ltr",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": ".",
+  "scope": ".",
   "display": "standalone",
   "orientation": "portrait-primary",
   "theme_color": "#09090B",
@@ -14,19 +14,19 @@
   "categories": ["games", "entertainment"],
   "icons": [
     {
-      "src": "/pwa-192x192.png",
+      "src": "pwa-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/pwa-512x512.png",
+      "src": "pwa-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/pwa-maskable-512x512.png",
+      "src": "pwa-maskable-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

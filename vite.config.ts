@@ -7,6 +7,9 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
+    // No GitHub Pages o jogo vive sob /MafiaLife/; o workflow de deploy
+    // define BASE_PATH. Em dev e em hospedagem na raiz, base continua "/".
+    base: process.env.BASE_PATH || '/',
     plugins: [
       react(),
       tailwindcss(),

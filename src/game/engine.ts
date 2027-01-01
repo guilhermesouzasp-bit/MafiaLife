@@ -1,5 +1,17 @@
 import { getNewNortDistrictById } from './newNortMapData';
+import {
+  RouletteBet,
+  SlotSymbolId,
+  resolveRouletteBet,
+  resolveSlotMachineBet,
+} from './casinoGames';
 import { sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from './timelineFormat';
+import {
+  advanceExtortionProtections,
+  clampExtortionDemand,
+  extortionTension,
+  stripExtortionBusinessCategory,
+} from './extortion';
 import {
   FAMILY_CRIME_TRIBUTE_RATE,
   PETTY_CRIME_CONFIGS,
@@ -10,19 +22,17 @@ import {
   ABUSIVE_LOAN_INTEREST_RATE,
   ACCOUNTANT_BENEFITS,
   ACCOUNTANT_TIERS,
-  ACHIEVEMENTS,
   AVATAR_SKIN_TONES,
   BIRTH_ERAS,
   BUSINESS_TEMPLATES,
-  CITIES_BY_COUNTRY,
   CLOTHING_CATALOG,
   CLOTHING_STORES,
+  clothingReputationBonusForOutfit,
   DEFAULT_AVATAR,
   DOCTOR_PROFILES,
   FEMALE_NAMES,
   FOOD_PLANS,
   GAME_START_YEAR,
-  GIFT_CATALOG,
   GYM_PLANS,
   HEALTH_PLANS,
   ILLNESS_CATALOG,
@@ -34,19 +44,18 @@ import {
   KILL_METHODS,
   LAST_NAMES,
   LAWYER_OPTIONS,
+  getLawyerProfile,
+  migrateLawyerTier,
   MAFIA_MISSIONS_BY_RANK,
   MAFIA_RANKS,
   MAFIA_TRIBUTE_RATE,
   MALE_NAMES,
   MAX_GAME_YEAR,
-  MEDICAL_SPECIALISTS,
   ACTIVE_SAVE_ID_KEY,
-  MIN_GAME_YEAR,
   MONTH_NAMES_FULL,
   NOMINEE_FEE_RATE,
   PERSONALITIES,
   PROPERTY_CATALOG,
-  PSYCHOLOGIST_PROFILES,
   RANK_REQUIREMENTS,
   SAVE_STORAGE_KEY,
   SAVES_LIST_STORAGE_KEY,
@@ -54,6 +63,8 @@ import {
   UNIVERSITY_COURSES,
   VEHICLE_CATALOG,
   generateNpcAvatar,
+  normalizeAvatarSkinTone,
+  normalizeHairStyleForGender,
   getDoctorProfileById,
   getFoodPlan,
   getGiftById,
@@ -63,7 +74,6 @@ import {
   getOrgRankLabel,
   getPsychologistProfileById,
 } from './constants';
-import { EXCLUSIVE_GAME_MAPS, getRandomGameMap } from './mapShapes';
 import { getEventTemplateKey, pickNextYearlyEvent } from './events';
 import {
   assignNpcProfession,
@@ -116,6 +126,7 @@ import {
   CharacterProfile,
   DynastyAncestor,
   EventEffects,
+  ExtortionProtection,
   FoodPlanId,
   GameEvent,
   GameState,
@@ -124,6 +135,8 @@ import {
   HealthState,
   KillMethodId,
   LawyerTier,
+  LegalCase,
+  LegalCharge,
   LifestylePlans,
   MafiaRank,
   MedicalSpecialtyId,
@@ -147,7 +160,6 @@ import {
   createDefaultSandboxState,
   ensureSandboxState,
   processSandboxMonth,
-  spawnMoleInvestigation,
 } from './sandbox';
 
 function createSeededSchoolRng(seedStr: string): () => number {
@@ -257,7 +269,7 @@ function buildSchoolClassForStage(
 
 export function ensureSchoolClass(
   state: GameState,
-  rng: () => number = Math.random
+  _rng: () => number = Math.random
 ): SchoolClassState | null {
   if (state.character.age < 4 || state.character.age > 17) {
     return null;
@@ -349,17 +361,12 @@ export function createEmptyInactivityTracker(): Record<keyof Attributes, number>
   };
 }
 
-/** Intervalo variável de meses sem eventos (2 a 6 meses) entre decisões narrativas */
-export const MIN_EVENT_COOLDOWN_MONTHS = 2;
-export const MAX_EVENT_COOLDOWN_MONTHS = 6;
+/** Pelo menos um evento a cada rodada: sem intervalo de espera entre decisões. */
+export const MIN_EVENT_COOLDOWN_MONTHS = 0;
+export const MAX_EVENT_COOLDOWN_MONTHS = 0;
 
-export function rollNextEventCooldownMonths(rng: () => number = Math.random): number {
-  const r = rng();
-  if (r < 0.3) return 2;
-  if (r < 0.62) return 3;
-  if (r < 0.8) return 4;
-  if (r < 0.92) return 5;
-  return 6;
+export function rollNextEventCooldownMonths(_rng: () => number = Math.random): number {
+  return 0;
 }
 
 /**
@@ -561,7 +568,10 @@ export function applyMonthlyAttributeTrends(
     const rawDelta = deltas[key];
     if (rawDelta === 0) return;
     const before = attr[key];
-    const after = applyDriftWithFloor(before, rawDelta, floor[key]);
+    let after = applyDriftWithFloor(before, rawDelta, floor[key]);
+    if (key === 'reputacao' && rawDelta > 0) {
+      after = cappedReputationValue(state, before, after - before);
+    }
     const actualDelta = after - before;
     attr[key] = after;
     if (actualDelta !== 0) {
@@ -744,6 +754,7 @@ export function clampAllGameStateBounds(state: GameState): GameState {
   }
 
   if (state.police) {
+    if (state.police.activeCase) normalizeLegalCase(state.police.activeCase);
     state.police.suspicion = clampSuspicion(state.police.suspicion, Boolean(state.police.fugitive));
     state.police.prisonRespect = clamp(state.police.prisonRespect ?? 0, 0, 100);
     state.police.prisonGoodBehavior = clamp(state.police.prisonGoodBehavior ?? 20, 0, 100);
@@ -817,6 +828,13 @@ export function canPerformTerritoryActions(state: GameState): boolean {
 }
 
 /** O jogador só passa a tomar decisões internas na Máfia/Família a partir de Caporegime (Capo). */
+export function canPerformPettyCrime(state: GameState, crimeType: PettyCrimeId): boolean {
+  const minRank = PETTY_CRIME_CONFIGS[crimeType].minRank;
+  if (!minRank) return true;
+  if (!state.membership) return false;
+  return MAFIA_RANKS.indexOf(state.membership.rank) >= MAFIA_RANKS.indexOf(minRank);
+}
+
 export function canMakeMafiaDecisions(state: GameState): boolean {
   if (!state.membership) return false;
   return MAFIA_RANKS.indexOf(state.membership.rank) >= MAFIA_RANKS.indexOf('Caporegime');
@@ -849,10 +867,70 @@ export function getFatherOrgId(state: GameState): string | null {
   return father?.orgId || null;
 }
 
+/**
+ * Teto de reputação e de missões no limite do requisito de promoção atual:
+ * atingiu o requisito da próxima promoção, não acumula além dele. Ao ser
+ * promovido, o teto passa a ser o requisito seguinte. Sem Família, o teto de
+ * reputação é o requisito para ingressar; no cargo máximo, volta a 100.
+ * O teto limita somente ganhos: valor já acima dele (save antigo ou ingresso
+ * na Família com reputação maior que o requisito de Soldado) nunca é reduzido.
+ */
+export function getPromotionCaps(state: GameState): {
+  reputationCap: number;
+  missionsCap: number | null;
+} {
+  if (!state.membership) {
+    return { reputationCap: MIN_ORG_JOIN_REPUTATION, missionsCap: null };
+  }
+  const curIdx = MAFIA_RANKS.indexOf(state.membership.rank);
+  const nextRank = MAFIA_RANKS[curIdx + 1];
+  if (!nextRank) return { reputationCap: 100, missionsCap: null };
+  const req = RANK_REQUIREMENTS[nextRank];
+  return { reputationCap: req.minReputacao, missionsCap: req.minMissions };
+}
+
+/** Aplica um ganho de reputação respeitando o teto da promoção atual. */
+export function cappedReputationValue(state: GameState, current: number, delta: number): number {
+  if (delta <= 0) return clamp(current + delta, 0, 100);
+  const { reputationCap } = getPromotionCaps(state);
+  return clamp(Math.min(current + delta, Math.max(current, reputationCap)), 0, 100);
+}
+
+/** Soma reputação (ganho ou perda) já com o teto e sincroniza lealdade. */
+export function gainReputation(state: GameState, delta: number): number {
+  const attr = state.character.attributes;
+  attr.reputacao = cappedReputationValue(state, attr.reputacao, delta);
+  attr.lealdade = attr.reputacao;
+  return attr.reputacao;
+}
+
+/**
+ * Roupa concede atributo somente na compra. Vestir, trocar ou sincronizar
+ * não concede nem retira reputação. Apenas zera o marcador antigo de bônus
+ * enquanto vestida, sem mexer no atributo já ganho em save antigo.
+ */
+export function syncClothingReputation(state: GameState, _previousOutfit?: AvatarOutfit): number {
+  state.clothingReputationBonus = 0;
+  return 0;
+}
+
+/** Aluguel por rodada: 5% do valor do imóvel, do carro ou da motocicleta. */
+export const RENTAL_RATE_PER_ROUND = 0.05;
+
+export function rentalCostPerRound(value: number): number {
+  return Math.max(0, Math.round((value || 0) * RENTAL_RATE_PER_ROUND));
+}
+
+/** Renda por rodada de imóvel próprio colocado para aluguel: 5% do valor. */
+export function propertyRentIncomePerRound(prop: { value: number }): number {
+  return rentalCostPerRound(prop.value);
+}
+
 export function addOrgReputation(state: GameState, _orgId: string, delta: number): number {
-  const next = clamp((state.character?.attributes?.reputacao ?? 0) + delta, 0, 100);
+  const next = cappedReputationValue(state, state.character?.attributes?.reputacao ?? 0, delta);
   if (state.character?.attributes) {
     state.character.attributes.reputacao = next;
+    state.character.attributes.lealdade = next;
   }
   const map: Record<string, number> = state.orgReputations ? { ...state.orgReputations } : {};
   for (const org of state.organizations || INITIAL_ORGANIZATIONS) {
@@ -893,23 +971,35 @@ export function calculateProjectedMonthlyExpenses(state: GameState): {
     state.police.lawyerTier !== 'publico'
       ? getLawyerRetainer(state.police.lawyerTier, state.police.imprisoned)
       : 0;
-  const livingCost = Math.round(
-    (state.police.imprisoned ? 600 : 2280 + state.finances.properties.length * 1600) / 12
-  );
   const plans = ensureLifestylePlans(state);
+  // Alimentação não aparece como linha própria: o valor do plano entra no
+  // custo de vida. Academia e plano de saúde seguem no estilo de vida.
+  const foodCost = state.police.imprisoned ? 0 : getFoodPlan(plans.foodPlanId).monthlyCost;
+  const livingCost =
+    Math.round(
+      (state.police.imprisoned ? 600 : 2280 + state.finances.properties.length * 1600) / 12
+    ) + foodCost;
   const lifestyleCost = state.police.imprisoned
     ? 0
-    : getFoodPlan(plans.foodPlanId).monthlyCost +
-      getGymPlan(plans.gymPlanId).monthlyCost +
+    : getGymPlan(plans.gymPlanId).monthlyCost +
       getHealthPlan(plans.healthPlanId).monthlyCost;
   const enrolledCourse =
     state.character.enrolledCourseId && !state.police.imprisoned && !state.police.fugitive
       ? UNIVERSITY_COURSES.find((c) => c.id === state.character.enrolledCourseId)
       : null;
   const tuition = enrolledCourse ? enrolledCourse.tuition : 0;
-  const propUpkeep = state.finances.properties.reduce((s, p) => s + p.annualUpkeep / 12, 0);
+  const propUpkeep = state.finances.properties.reduce(
+    (s, p) => s + (p.rentedFromStore ? (p.rentalCostPerRound ?? rentalCostPerRound(p.value)) : p.annualUpkeep / 12),
+    0
+  );
   const vehUpkeep = state.finances.vehicles.reduce(
-    (s, v) => s + (v.irreparable ? 0 : v.annualUpkeep / 12),
+    (s, v) =>
+      s +
+      (v.rentedFromStore
+        ? (v.rentalCostPerRound ?? rentalCostPerRound(v.value))
+        : v.irreparable
+          ? 0
+          : v.annualUpkeep / 12),
     0
   );
   const assetsUpkeep = Math.round(propUpkeep + vehUpkeep);
@@ -1011,7 +1101,7 @@ function rollLethalRisk(
       state,
       'vida',
       'Fim da Jornada',
-      `Aos ${state.character.age} anos, você faleceu. Causa: ${reason}`
+      `Você faleceu. Causa: ${reason}`
     );
     return true;
   }
@@ -1097,7 +1187,7 @@ export function formatPrisonRemaining(daysLeft: number, isLifeSentence?: boolean
 }
 
 export function getLawyerRetainer(tier: LawyerTier, imprisoned: boolean): number {
-  const base = LAWYER_OPTIONS[tier].retainer;
+  const base = LAWYER_OPTIONS[migrateLawyerTier(tier)].retainer;
   return imprisoned ? base * 2 : base;
 }
 
@@ -1114,9 +1204,68 @@ export interface ParoleEligibility {
   paroleBonus: number;
 }
 
+export type PrisonConductLabel = 'Ruim' | 'Boa' | 'Excelente';
+
+/** Conduta prisional em três faixas: ruim, boa ou excelente. */
+export function prisonConductLabel(goodBehavior: number): PrisonConductLabel {
+  if (goodBehavior >= 85) return 'Excelente';
+  if (goodBehavior >= 60) return 'Boa';
+  return 'Ruim';
+}
+
+export const PAROLE_BASE_REQUIRED_PCT = 70;
+export const PAROLE_LAWYER_FLOOR_PCT: Record<string, number> = {
+  adv_rafael_mendes: 62,
+  adv_beatriz_almeida: 55,
+  adv_tomas_ribeiro: 48,
+  adv_helena_vasconcellos: 42,
+  adv_augusto_ferraz: 36,
+  adv_valentina_moretti: 30,
+};
+
+/** Advogado colocado pela Família a partir de 50 de notoriedade. */
+export function getFamilyLawyerTier(state: GameState): LawyerTier | null {
+  const notoriety = state.membership?.notoriety ?? 0;
+  if (!state.membership || notoriety < 50) return null;
+  if (!(state.police.activeCase || state.police.imprisoned || state.police.paroleActive)) return null;
+  if (notoriety >= 95) return 'adv_valentina_moretti';
+  if (notoriety >= 90) return 'adv_augusto_ferraz';
+  if (notoriety >= 80) return 'adv_helena_vasconcellos';
+  if (notoriety >= 70) return 'adv_tomas_ribeiro';
+  if (notoriety >= 60) return 'adv_beatriz_almeida';
+  return 'adv_rafael_mendes';
+}
+
+/** Advogado que acompanha processo ou prisão: contratado ou da Família, o melhor. */
+export function getEffectiveLawyerTier(state: GameState): LawyerTier {
+  const contracted = migrateLawyerTier(state.police.lawyerTier);
+  const family = getFamilyLawyerTier(state);
+  if (!family) return contracted;
+  if (contracted === 'publico') return family;
+  return LAWYER_OPTIONS[family].defenseBonus > LAWYER_OPTIONS[contracted].defenseBonus ? family : contracted;
+}
+
+export function getParoleRequiredPct(state: GameState): number {
+  const stored = state.police.paroleRequiredPct ?? PAROLE_BASE_REQUIRED_PCT;
+  const effective = getEffectiveLawyerTier(state);
+  const floor = PAROLE_LAWYER_FLOOR_PCT[effective];
+  const bounded = floor ? Math.max(floor, stored) : stored;
+  return Math.min(PAROLE_BASE_REQUIRED_PCT, Math.max(30, bounded));
+}
+
+/** Uma rodada de honorários pagos (ou de advogado da Família) reduz o mínimo em 5. */
+export function advanceParoleLawyerThreshold(state: GameState): number {
+  if (!state.police.imprisoned) return getParoleRequiredPct(state);
+  const effective = getEffectiveLawyerTier(state);
+  const floor = PAROLE_LAWYER_FLOOR_PCT[effective];
+  if (!floor) return getParoleRequiredPct(state);
+  const current = getParoleRequiredPct(state);
+  state.police.paroleRequiredPct = Math.max(floor, current - 5);
+  return state.police.paroleRequiredPct;
+}
+
 export function getParoleEligibility(state: GameState): ParoleEligibility {
-  const severity = state.police.prisonCrimeSeverity || 2;
-  const requiredPct = severity === 1 ? 50 : severity === 2 ? 60 : 70;
+  const requiredPct = getParoleRequiredPct(state);
   const minGoodBehavior = 60;
   const totalDays = Math.max(
     1,
@@ -1129,8 +1278,16 @@ export function getParoleEligibility(state: GameState): ParoleEligibility {
   const paroleBonus = state.police.prisonParoleBonus ?? 0;
   const hasServedEnough = !state.police.isLifeSentence && servedPct >= requiredPct;
   const hasGoodBehavior = goodBehavior >= minGoodBehavior;
+  const detainedWithoutSentence = Boolean(
+    state.police.activeCase?.detainedAwaitingTrial || state.police.activeCase?.mandatoryTrial
+  );
   const eligible =
-    state.police.imprisoned && !state.police.isLifeSentence && hasServedEnough && hasGoodBehavior;
+    state.police.imprisoned &&
+    !detainedWithoutSentence &&
+    !state.police.isLifeSentence &&
+    hasServedEnough &&
+    hasGoodBehavior &&
+    !state.police.paroleRevokedNoParole;
 
   return {
     eligible,
@@ -1146,24 +1303,34 @@ export function getParoleEligibility(state: GameState): ParoleEligibility {
   };
 }
 
+/** Bônus de condicional do advogado contratado (defensor público não entra). */
+export function getLawyerParoleBonus(state: GameState): number {
+  const tier = getEffectiveLawyerTier(state);
+  if (tier === 'publico') return 0;
+  return LAWYER_OPTIONS[tier].defenseBonus / 100;
+}
+
 export function calculateParoleChance(state: GameState): number {
   const elig = getParoleEligibility(state);
   if (!elig.eligible) {
     return 0;
   }
 
-  const lawyer = LAWYER_OPTIONS[state.police.lawyerTier];
+  const lawyer = LAWYER_OPTIONS[getEffectiveLawyerTier(state)];
   const severity = state.police.prisonCrimeSeverity || 2;
   const extraServedMargin = Math.max(0, elig.servedPct - elig.requiredPct) / 100;
   const behaviorFactor = Math.max(0, elig.goodBehavior - 50) / 100;
   const bonusFactor = Math.min(35, elig.paroleBonus) / 100;
 
   const judgeBonus = getPoliticalTrialBonus(state) / 200;
+  // Advogado contratado durante a pena: quanto maior o nível, maior a chance.
+  const contractedLawyerBonus = getLawyerParoleBonus(state);
 
   if (severity === 3) {
     const raw =
       0.04 +
       (lawyer.defenseBonus / 100) * 0.14 +
+      contractedLawyerBonus * 0.18 +
       behaviorFactor * 0.16 +
       extraServedMargin * 0.25 +
       bonusFactor * 0.6 +
@@ -1175,6 +1342,7 @@ export function calculateParoleChance(state: GameState): number {
   const raw =
     severityBase +
     (lawyer.defenseBonus / 100) * 0.34 +
+    contractedLawyerBonus * 0.3 +
     behaviorFactor * 0.28 +
     extraServedMargin * 0.25 +
     bonusFactor * 0.75 +
@@ -1182,11 +1350,104 @@ export function calculateParoleChance(state: GameState): number {
   return Math.min(0.92, Math.max(0.12, Number(raw.toFixed(3))));
 }
 
+export function getParoleChanceBreakdown(state: GameState): { totalPct: number; lawyerBonusPct: number; basePct: number } {
+  const totalPct = Math.round(calculateParoleChance(state) * 100);
+  const lawyerBonusPct = Math.round(getLawyerParoleBonus(state) * 30);
+  return { totalPct, lawyerBonusPct, basePct: Math.max(0, totalPct - lawyerBonusPct) };
+}
+
+export interface ParoleStatus {
+  active: boolean;
+  daysLeft: number;
+  roundsLeft: number;
+  sentenceTotalDays: number;
+}
+
+/**
+ * Condicional ativa: o jogador está em liberdade, mas a pena restante não
+ * foi zerada — ela segue em `prisonDaysLeft` (e espelhada em
+ * `paroleDaysLeft`/`paroleRoundsLeft`) e diminui a cada rodada. Saves
+ * antigos sem esses campos simplesmente não têm condicional ativa.
+ */
+export function getParoleStatus(state: GameState): ParoleStatus {
+  const daysLeft = Math.max(
+    0,
+    state.police.paroleDaysLeft ?? (state.police.paroleActive ? state.police.prisonDaysLeft || 0 : 0)
+  );
+  const active = Boolean(state.police.paroleActive) && !state.police.imprisoned && daysLeft > 0;
+  return {
+    active,
+    daysLeft: active ? daysLeft : 0,
+    roundsLeft: active ? Math.max(1, Math.ceil(daysLeft / 30)) : 0,
+    sentenceTotalDays: active
+      ? Math.max(daysLeft, state.police.paroleSentenceTotalDays || state.police.prisonSentenceTotalDays || daysLeft)
+      : 0,
+  };
+}
+
+export function isOnParole(state: GameState): boolean {
+  return getParoleStatus(state).active;
+}
+
+/** Limpa os campos da condicional sem mexer na pena restante em prisonDaysLeft. */
+function clearParoleFields(state: GameState): void {
+  state.police.paroleActive = false;
+  state.police.paroleDaysLeft = 0;
+  state.police.paroleRoundsLeft = 0;
+  state.police.paroleSentenceTotalDays = 0;
+}
+
+/**
+ * Revoga a condicional: o jogador volta preso para cumprir a pena restante
+ * (que continua em `prisonDaysLeft`) e o processo novo segue o curso
+ * normal — se for condenado, a pena nova soma ao restante; se for
+ * absolvido, continua preso até terminar o restante.
+ */
+export function revokeParole(state: GameState, reason?: string): boolean {
+  const status = getParoleStatus(state);
+  if (!status.active) return false;
+  const remainingLabel = formatPrisonRemaining(status.daysLeft);
+  clearParoleFields(state);
+  state.police.paroleRevokedNoParole = true;
+  const wasImprisoned = state.police.imprisoned;
+  state.police.imprisoned = true;
+  state.police.prisonDaysLeft = status.daysLeft;
+  // A contagem para uma nova condicional recomeça do restante revogado.
+  state.police.prisonSentenceTotalDays = status.daysLeft;
+  state.police.prisonGoodBehavior = Math.min(state.police.prisonGoodBehavior ?? 20, 35);
+  state.police.prisonParoleBonus = 0;
+      state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+  state.police.prisonActivitiesDoneThisMonth = [];
+  applyImprisonmentHappinessShock(state, wasImprisoned);
+  addTimeline(
+    state,
+    'policia',
+    'Condicional Revogada',
+    reason
+      ? `Sua liberdade condicional foi revogada por ${reason}. Você voltou ao presídio para cumprir 100% da pena restante de ${remainingLabel}, sem nova liberdade condicional, e o processo novo segue para julgamento.`
+      : `Sua liberdade condicional foi revogada. Você voltou ao presídio para cumprir 100% da pena restante de ${remainingLabel}, sem nova liberdade condicional.`
+  );
+  return true;
+}
+
+/**
+ * Advogado encerrado nesta rodada só pode ser recontratado na rodada
+ * seguinte; qualquer outro advogado pode ser contratado de imediato.
+ */
+export function isLawyerRehireBlocked(state: GameState, tier: LawyerTier): boolean {
+  if (!tier || tier === 'publico') return false;
+  return (
+    state.police.lawyerRescindedTier === tier &&
+    (state.police.lawyerRescindedStep ?? -99) === (state.fortnightsElapsed || 0)
+  );
+}
+
 export function cloneState(state: GameState): GameState {
   return JSON.parse(JSON.stringify(state)) as GameState;
 }
 
 function spendFunds(state: GameState, amount: number): boolean {
+  if (!Number.isFinite(amount) || amount < 0) return false;
   const availCash = Math.max(0, state.finances.cash);
   const availBank = Math.max(0, state.finances.bankBalance);
   if (availCash + availBank < amount) {
@@ -1227,6 +1488,623 @@ export function addTimeline(
   }
 }
 
+
+// =============================================================================
+// Processo criminal acumulativo: crimes novos somam acusações ao processo
+// ativo em vez de substituí-lo. O juiz julga o conjunto de uma só vez.
+// =============================================================================
+
+/** Rodadas de preparo do detido em flagrante antes do julgamento automático. */
+export const TRIAL_PREP_ROUNDS = 2;
+/** Rodadas para pagar a fiança concedida antes de cumprir a pena automaticamente. */
+export const BAIL_PAYMENT_ROUNDS = 2;
+/** Rodadas para iniciar o julgamento de processo aberto sem prisão imediata. */
+export const OPEN_CASE_TRIAL_ROUNDS = 4;
+/** Chance de prisão em flagrante ao ser pego em um mini-game de crime. */
+export const MINIGAME_FLAGRANTE_CHANCE = 0.1;
+
+/**
+ * Ao ser pego em um mini-game de crime: 10% de prisão em flagrante (detido
+ * aguardando julgamento) e 90% de processo aberto sem prisão imediata.
+ */
+export function rollMinigameCaughtInTheAct(rng: () => number): boolean {
+  return rng() < MINIGAME_FLAGRANTE_CHANCE;
+}
+
+/** Une os nomes das acusações de forma legível: "A; B e C". */
+export function formatLegalChargeList(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join('; ')} e ${names[names.length - 1]}`;
+}
+
+function legalChargeFromCaseFields(c: LegalCase): LegalCharge {
+  return {
+    charge: c.charge,
+    severity: c.severity,
+    bailAmount: c.bailAmount,
+    isOrganizedCrime: c.isOrganizedCrime,
+    nonBailable: c.nonBailable,
+    isHeinous: c.isHeinous,
+    isHomicide: c.isHomicide,
+    isAggravated: c.isAggravated,
+    caughtInTheAct: c.caughtInTheAct,
+  };
+}
+
+/**
+ * Normaliza um processo (inclusive de save antigo, sem `charges`): garante a
+ * lista de acusações, sincroniza gravidade máxima, flags (OU de todas as
+ * acusações) e o texto legível em `charge`. Não recalcula `bailAmount` a
+ * partir das acusações para não desfazer redução de fiança já concedida por
+ * favor judicial; a soma é mantida na acumulação. Prazos ausentes ganham o
+ * padrão de duas rodadas, sem punição retroativa.
+ */
+export function normalizeLegalCase(c: LegalCase): LegalCase {
+  if (!Array.isArray(c.charges) || c.charges.length === 0) {
+    c.charges = [legalChargeFromCaseFields(c)];
+  }
+  const charges = c.charges;
+  const gravest = charges.reduce((best, ch) => (ch.severity > best.severity ? ch : best), charges[0]);
+  if (c.severity > gravest.severity) gravest.severity = c.severity;
+  const flagKeys = [
+    'isOrganizedCrime',
+    'nonBailable',
+    'isHeinous',
+    'isHomicide',
+    'isAggravated',
+    'caughtInTheAct',
+  ] as const;
+  for (const key of flagKeys) {
+    if (c[key] && !charges.some((ch) => ch[key])) gravest[key] = true;
+  }
+  c.severity = charges.reduce<1 | 2 | 3>((max, ch) => (ch.severity > max ? ch.severity : max), 1);
+  c.isOrganizedCrime = charges.some((ch) => ch.isOrganizedCrime);
+  c.nonBailable = charges.some((ch) => ch.nonBailable);
+  c.isHeinous = charges.some((ch) => ch.isHeinous);
+  c.isHomicide = charges.some((ch) => ch.isHomicide);
+  c.isAggravated = charges.some((ch) => ch.isAggravated);
+  c.caughtInTheAct = charges.some((ch) => ch.caughtInTheAct);
+  c.charge = formatLegalChargeList(charges.map((ch) => ch.charge));
+  if (c.bailGrantedByJudge && c.bailRoundsLeft === undefined) {
+    c.bailRoundsLeft = BAIL_PAYMENT_ROUNDS;
+  }
+  if (c.mandatoryTrial) {
+    c.detainedAwaitingTrial = true;
+    c.bailGrantedByJudge = false;
+    c.bailRoundsLeft = undefined;
+    c.trialPrepRoundsLeft = undefined;
+    c.trialRoundsLeft = undefined;
+    c.nonBailable = true;
+  }
+  if (c.detainedAwaitingTrial && !c.mandatoryTrial && c.trialPrepRoundsLeft === undefined) {
+    c.trialPrepRoundsLeft = TRIAL_PREP_ROUNDS;
+  }
+  if (!c.detainedAwaitingTrial && !c.bailGrantedByJudge && !c.mandatoryTrial && c.trialRoundsLeft === undefined) {
+    c.trialRoundsLeft = OPEN_CASE_TRIAL_ROUNDS;
+  }
+  return c;
+}
+
+/** Acusações do processo, já normalizadas (save antigo vira lista de uma). */
+export function getLegalCaseCharges(c: LegalCase): LegalCharge[] {
+  const copy: LegalCase = {
+    ...c,
+    charges: Array.isArray(c.charges) ? c.charges.map((ch) => ({ ...ch })) : undefined,
+  };
+  return normalizeLegalCase(copy).charges ?? [];
+}
+
+/** Nomes de todas as acusações do processo, na ordem em que foram acumuladas. */
+export function getLegalChargeNames(c: LegalCase): string[] {
+  return getLegalCaseCharges(c).map((ch) => ch.charge);
+}
+
+/**
+ * Detenção aguardando julgamento: o jogador fica preso (`imprisoned`), mas
+ * sem pena fictícia — `prisonDaysLeft` não é alterado (continua zero para
+ * quem não cumpre outra pena, e o avanço de rodada não o decrementa nem
+ * solta o detido). As atividades e a condicional do presídio ficam
+ * bloqueadas até a condenação; contratar advogado e ir a julgamento antes
+ * do prazo continuam disponíveis.
+ */
+function startDetentionAwaitingTrial(state: GameState, c: LegalCase): void {
+  c.detainedAwaitingTrial = true;
+  c.trialPrepRoundsLeft = TRIAL_PREP_ROUNDS;
+  const wasImprisoned = state.police.imprisoned;
+  state.police.imprisoned = true;
+  applyImprisonmentHappinessShock(state, wasImprisoned);
+}
+
+/** Solta o detido somente se ele não estiver cumprindo outra pena. */
+function releaseDetentionIfNoSentence(state: GameState): void {
+  if ((state.police.prisonDaysLeft || 0) <= 0 && !state.police.isLifeSentence) {
+    state.police.imprisoned = false;
+  }
+}
+
+/**
+ * Abre o processo ou acumula a nova acusação no processo ativo: gravidade é
+ * a máxima, fiança é a soma, força das provas é a maior mais bônus por
+ * acusação extra (teto de noventa e sete por cento) e as flags são o OU de
+ * todas. Se o processo já tinha fiança concedida e ainda não paga, novo
+ * crime nesse período revoga a fiança: o jogador é preso automaticamente e
+ * aguarda iniciar o julgamento do somatório, sem direito à fiança e com o
+ * resto do jogo inativo. Crime em flagrante detém o jogador aguardando
+ * julgamento com duas rodadas de preparo.
+ */
+export function addOrAccumulateCase(
+  state: GameState,
+  novoCaso: LegalCase,
+  options?: { committedNewCrime?: boolean }
+): LegalCase {
+  normalizeLegalCase(novoCaso);
+  // Processo novo durante a liberdade condicional revoga o benefício: volta
+  // preso para cumprir a pena restante e o processo novo segue normalmente.
+  const paroleWasRevoked = revokeParole(state, `novo processo de ${novoCaso.charge}`);
+  const existing = state.police.activeCase;
+  if (!existing) {
+    state.police.activeCase = novoCaso;
+    if (paroleWasRevoked) {
+      novoCaso.trialRoundsLeft = undefined;
+      startDetentionAwaitingTrial(state, novoCaso);
+    } else if (novoCaso.caughtInTheAct) {
+      novoCaso.trialRoundsLeft = undefined;
+      startDetentionAwaitingTrial(state, novoCaso);
+    } else if (novoCaso.trialRoundsLeft === undefined) {
+      novoCaso.trialRoundsLeft = OPEN_CASE_TRIAL_ROUNDS;
+    }
+    return novoCaso;
+  }
+  normalizeLegalCase(existing);
+  // Acusação passiva (denúncia do fisco, operação, evento) reabre o julgamento
+  // do conjunto, mas não revoga a fiança como reincidência: revogar, prender e
+  // obrigar o julgamento só quando o jogador comete outro crime no período.
+  const committedNewCrime = options?.committedNewCrime !== false;
+  const wasBailGranted = Boolean(existing.bailGrantedByJudge) && committedNewCrime;
+  const reopenTrial = Boolean(existing.bailGrantedByJudge) && !committedNewCrime;
+  const newCharges = novoCaso.charges ?? [];
+  existing.charges = [...(existing.charges ?? []), ...newCharges];
+  existing.bailAmount = Math.max(0, existing.bailAmount || 0) + Math.max(0, novoCaso.bailAmount || 0);
+  existing.evidenceStrength = Math.min(
+    97,
+    Math.max(existing.evidenceStrength || 0, novoCaso.evidenceStrength || 0) +
+      5 * Math.max(1, newCharges.length)
+  );
+  existing.interrogated = existing.interrogated || novoCaso.interrogated;
+  if (wasBailGranted) {
+    existing.bailGrantedByJudge = false;
+    existing.sentencedDays = undefined;
+    existing.sentencedLife = undefined;
+    existing.bailRoundsLeft = undefined;
+    existing.trialRoundsLeft = undefined;
+    existing.trialPrepRoundsLeft = undefined;
+    existing.bailRevokedByRecidivism = true;
+    existing.mandatoryTrial = true;
+    existing.nonBailable = true;
+  } else if (reopenTrial) {
+    existing.bailGrantedByJudge = false;
+    existing.sentencedDays = undefined;
+    existing.sentencedLife = undefined;
+    existing.bailRoundsLeft = undefined;
+    existing.trialRoundsLeft = OPEN_CASE_TRIAL_ROUNDS;
+  } else if (!existing.detainedAwaitingTrial && !novoCaso.caughtInTheAct) {
+    // Acusação nova em processo aberto reinicia o prazo de preparo.
+    existing.trialRoundsLeft = OPEN_CASE_TRIAL_ROUNDS;
+  }
+  normalizeLegalCase(existing);
+  if (wasBailGranted) {
+    existing.detainedAwaitingTrial = true;
+    const wasImprisoned = state.police.imprisoned;
+    state.police.imprisoned = true;
+    applyImprisonmentHappinessShock(state, wasImprisoned);
+  } else if (novoCaso.caughtInTheAct || paroleWasRevoked) {
+    existing.trialRoundsLeft = undefined;
+    startDetentionAwaitingTrial(state, existing);
+  }
+  return existing;
+}
+
+function rollChargeSentenceDays(
+  state: GameState,
+  charge: LegalCharge,
+  rng: () => number
+): { days: number; life: boolean } {
+  if (charge.isHomicide) {
+    const hasPriorHomicide = state.police.criminalRecord.some(
+      (rec) => rec.toLowerCase().includes('homicídio') || rec.toLowerCase().includes('assassinato')
+    );
+    if ((charge.isAggravated && rng() < 0.35) || hasPriorHomicide) {
+      return { days: 36500, life: true };
+    }
+    const years = 20 + Math.floor(rng() * 16);
+    return { days: years * 360, life: false };
+  }
+  if (charge.isHeinous) {
+    const years = 8 + Math.floor(rng() * 11);
+    return { days: years * 360, life: false };
+  }
+  if (charge.severity === 1) {
+    return { days: (6 + Math.floor(rng() * 7)) * 30, life: false };
+  }
+  if (charge.severity === 2) {
+    return { days: (14 + Math.floor(rng() * 13)) * 30, life: false };
+  }
+  return { days: (28 + Math.floor(rng() * 21)) * 30, life: false };
+}
+
+/**
+ * Julgamento do conjunto de acusações do processo ativo. A pena soma a pena
+ * de cada acusação (prisão perpétua domina o total), a chance de absolvição
+ * piora com mais acusações e a fiança é o total acumulado.
+ */
+export interface RecidivismInfo {
+  /** Condenações anteriores registradas na ficha. */
+  priorConvictions: number;
+  /** Crime atual já cometido antes, quando houver. */
+  sameCrime: string | null;
+}
+
+/** Reincidência a partir dos antecedentes: condenações anteriores e mesmo crime. */
+export function getRecidivismInfo(
+  criminalRecord: string[],
+  chargeNames: string[]
+): RecidivismInfo {
+  const records = (criminalRecord ?? []).filter(
+    (rec) => typeof rec === 'string' && !rec.startsWith('Ocorrência Juvenil')
+  );
+  const sameCrime =
+    chargeNames.find((name) =>
+      records.some((rec) => rec.toLowerCase().includes(name.toLowerCase()))
+    ) ?? null;
+  return { priorConvictions: records.length, sameCrime };
+}
+
+interface TrialResolution {
+  message: string;
+  success: boolean;
+  acquitted: boolean;
+  sentencedLife: boolean;
+  assetsConfiscated: boolean;
+  penaltyLabel: string;
+  bailGranted: boolean;
+  bailAmount?: number;
+  charge: string;
+  charges: string[];
+  lawyerName: string;
+  /** Crime repetido de condenação anterior, para a fala formal do juiz. */
+  recidivistSameCrime?: string | null;
+  /** Crime ligado à máfia, para a fala formal do juiz. */
+  organizedCrime?: boolean;
+}
+
+function resolveTrial(state: GameState, rng: () => number): TrialResolution {
+  const c = normalizeLegalCase(state.police.activeCase as LegalCase);
+  const charges = c.charges ?? [];
+  const chargeCount = Math.max(1, charges.length);
+  const recidivism = getRecidivismInfo(
+    state.police.criminalRecord,
+    charges.map((ch) => ch.charge)
+  );
+  const lawyer = LAWYER_OPTIONS[getEffectiveLawyerTier(state)];
+  const judgeBonus = getPoliticalTrialBonus(state);
+  const acquittalChance = Math.min(
+    0.92,
+    Math.max(
+      0.1 - Math.min(0.05, (chargeCount - 1) * 0.02),
+      (lawyer.defenseBonus + judgeBonus + state.character.attributes.reputacao * 0.3 - c.evidenceStrength * 0.5) /
+        100 +
+        0.28 -
+        (chargeCount - 1) * 0.07
+    )
+  );
+  if (!c.mandatoryTrial && !c.bailRevokedByRecidivism && rng() < acquittalChance) {
+    const wasDetained = Boolean(c.detainedAwaitingTrial);
+    state.police.activeCase = null;
+    if (wasDetained) releaseDetentionIfNoSentence(state);
+    state.police.suspicion = clampSuspicion(state.police.suspicion - 25, state.police.fugitive);
+    state.careerStats.lawsuitsWon += 1;
+    const remainingAfterAcquittal =
+      state.police.imprisoned && (state.police.prisonDaysLeft || 0) > 0
+        ? ` A absolvição não apaga a pena restante da condicional revogada: restam ${formatPrisonRemaining(state.police.prisonDaysLeft)} para cumprir.`
+        : '';
+    addTimeline(
+      state,
+      'policia',
+      'Absolvido no Tribunal',
+      (chargeCount > 1
+        ? `Sua defesa (${lawyer.name}) derrotou todas as acusações: ${c.charge}.`
+        : `Sua defesa (${lawyer.name}) derrotou a acusação de ${c.charge}.`) + remainingAfterAcquittal
+    );
+    checkAndUnlockAchievements(state);
+    return {
+      message: 'Você foi ABSOLVIDO pelo tribunal!',
+      success: true,
+      acquitted: true,
+      sentencedLife: false,
+      assetsConfiscated: false,
+      penaltyLabel: 'Absolvido',
+      bailGranted: false,
+      charge: c.charge,
+      charges: charges.map((ch) => ch.charge),
+      lawyerName: lawyer.name,
+    };
+  }
+
+  let sentencedLife = false;
+  let newDays = 0;
+  for (const charge of charges) {
+    const rolled = rollChargeSentenceDays(state, charge, rng);
+    if (rolled.life) sentencedLife = true;
+    newDays += rolled.days;
+  }
+  if (sentencedLife) newDays = 36500;
+
+  const priorFugitiveDays = state.police.fugitive ? Math.max(0, state.police.fugitiveDaysOwed || 0) : 0;
+  const totalDays = sentencedLife ? 36500 : (state.police.prisonDaysLeft || 0) + priorFugitiveDays + newDays;
+  const sentenceLabel = formatPrisonRemaining(newDays, sentencedLife);
+  const totalLabel = formatPrisonRemaining(totalDays, sentencedLife || state.police.isLifeSentence);
+
+  const detainedWithoutSentence =
+    Boolean(c.detainedAwaitingTrial) &&
+    (state.police.prisonDaysLeft || 0) <= 0 &&
+    !state.police.isLifeSentence;
+  const canGrantBail =
+    !c.mandatoryTrial &&
+    !c.bailRevokedByRecidivism &&
+    !sentencedLife &&
+    !c.isHomicide &&
+    !c.isHeinous &&
+    !c.nonBailable &&
+    (!state.police.imprisoned || detainedWithoutSentence) &&
+    !state.police.fugitive;
+  // Reincidente tem chance menor de fiança; repetir o mesmo crime pesa mais.
+  const recidivismBailPenalty =
+    Math.min(0.36, recidivism.priorConvictions * 0.12) +
+    (recidivism.sameCrime ? 0.08 : 0);
+  const bailGrantChance = canGrantBail
+    ? Math.max(
+        0.02,
+        (c.severity === 1 ? 0.6 : c.severity === 2 ? 0.45 : 0.28) -
+          (chargeCount - 1) * 0.05 -
+          recidivismBailPenalty +
+          lawyer.defenseBonus * 0.004
+      )
+    : 0;
+  if (canGrantBail && rng() < bailGrantChance) {
+    const wasDetained = Boolean(c.detainedAwaitingTrial);
+    // A sentença com fiança já inclui a pena restante da condicional.
+    clearParoleFields(state);
+    c.bailGrantedByJudge = true;
+    c.sentencedDays = totalDays;
+    c.sentencedLife = false;
+    c.bailRoundsLeft = BAIL_PAYMENT_ROUNDS;
+    c.detainedAwaitingTrial = false;
+    c.trialPrepRoundsLeft = undefined;
+    if (wasDetained) releaseDetentionIfNoSentence(state);
+    addTimeline(
+      state,
+      'policia',
+      'Sentença com Direito à Fiança',
+      `O juiz condenou você a ${sentenceLabel} por "${c.charge}", mas concedeu o direito de responder em liberdade mediante fiança de ${formatCurrency(c.bailAmount)}.`
+    );
+    return {
+      message: `Condenado a ${sentenceLabel} com direito à fiança de ${formatCurrency(c.bailAmount)}! Você tem duas rodadas para pagar ou cumprir a pena.`,
+      success: false,
+      acquitted: false,
+      sentencedLife: false,
+      assetsConfiscated: false,
+      penaltyLabel: sentenceLabel,
+      bailGranted: true,
+      bailAmount: c.bailAmount,
+      charge: c.charge,
+      charges: charges.map((ch) => ch.charge),
+      lawyerName: lawyer.name,
+      recidivistSameCrime: recidivism.sameCrime,
+      organizedCrime: Boolean(c.isOrganizedCrime),
+    };
+  }
+
+  // Condenação encerra qualquer condicional: a pena nova já somou o restante.
+  clearParoleFields(state);
+  state.police.criminalRecord.push(
+    sentencedLife
+      ? `${c.charge} (Prisão Perpétua)`
+      : priorFugitiveDays > 0
+      ? `${c.charge} (${sentenceLabel} + pena pendente = ${totalLabel})`
+      : `${c.charge} (${sentenceLabel})`
+  );
+  state.police.activeCase = null;
+  const wasImprisoned = state.police.imprisoned;
+  state.police.imprisoned = true;
+  if (sentencedLife) {
+    state.police.isLifeSentence = true;
+  }
+  applyImprisonmentHappinessShock(state, wasImprisoned);
+  state.police.fugitive = false;
+  state.police.fugitiveDaysOwed = 0;
+  state.police.suspicion = Math.min(100, state.police.suspicion);
+  state.police.prisonDaysLeft = totalDays;
+  state.police.prisonSentenceTotalDays = Math.max(
+    totalDays,
+    (state.police.prisonSentenceTotalDays || 0) + priorFugitiveDays + newDays
+  );
+  state.police.prisonCrimeSeverity = c.severity;
+  state.police.prisonGoodBehavior = priorFugitiveDays > 0 ? 10 : 20;
+  state.police.prisonParoleBonus = 0;
+      state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+  state.police.prisonActivitiesDoneThisMonth = [];
+  state.police.prisonConfiscated = false;
+  state.character.job = null;
+  state.character.jobAsCover = false;
+  state.careerStats.arrests += 1;
+  addTimeline(
+    state,
+    'policia',
+    sentencedLife ? 'Condenação: Prisão Perpétua' : 'Condenação Judicial',
+    sentencedLife
+      ? `Condenado à Prisão Perpétua por "${c.charge}".`
+      : priorFugitiveDays > 0
+      ? `Condenado a ${sentenceLabel} por "${c.charge}", somados à pena pendente da fuga (${formatPrisonRemaining(priorFugitiveDays)}). Total: ${totalLabel}.`
+      : `Condenado a ${sentenceLabel} por "${c.charge}".`
+  );
+
+  const trialDetails = {
+    success: false,
+    acquitted: false,
+    sentencedLife,
+    assetsConfiscated: Boolean(c.isOrganizedCrime),
+    penaltyLabel: sentencedLife ? 'Prisão Perpétua' : totalLabel,
+    bailGranted: false,
+    charge: c.charge,
+    charges: charges.map((ch) => ch.charge),
+    lawyerName: lawyer.name,
+    recidivistSameCrime: recidivism.sameCrime,
+    organizedCrime: Boolean(c.isOrganizedCrime),
+  };
+  if (c.isOrganizedCrime) {
+    confiscateOrganizedCrimeAssets(state, c.charge);
+    return {
+      ...trialDetails,
+      message: sentencedLife
+        ? `Condenado à Prisão Perpétua por crime ligado à máfia! Seus bens e conta bancária foram confiscados.`
+        : priorFugitiveDays > 0
+        ? `Condenado a ${totalLabel} (incluindo pena pendente da fuga) por crime ligado à máfia! Seus bens e conta bancária foram confiscados.`
+        : `Condenado a ${sentenceLabel} por crime ligado à máfia! Seus bens e conta bancária foram confiscados pela justiça.`,
+    };
+  }
+  return {
+    ...trialDetails,
+    message: sentencedLife
+      ? `Condenado à Prisão Perpétua por "${c.charge}".`
+      : priorFugitiveDays > 0
+      ? `Condenado a ${totalLabel} de prisão por "${c.charge}" (somada à pena anterior da fuga).`
+      : `Condenado a ${sentenceLabel} de prisão por "${c.charge}".`,
+  };
+}
+
+/** Cumpre a pena da sentença com fiança, por escolha ou por prazo vencido. */
+function applyPrisonSentenceFromBail(
+  state: GameState,
+  automatic: boolean
+): { message: string; success: boolean } {
+  const c = normalizeLegalCase(state.police.activeCase as LegalCase);
+  const totalDays = Math.max(30, c.sentencedDays || c.severity * 180);
+  const totalLabel = formatPrisonRemaining(totalDays, Boolean(c.sentencedLife));
+  clearParoleFields(state);
+  state.police.criminalRecord.push(`${c.charge} (${totalLabel})`);
+  state.police.activeCase = null;
+  const wasImprisoned = state.police.imprisoned;
+  state.police.imprisoned = true;
+  if (c.sentencedLife) state.police.isLifeSentence = true;
+  applyImprisonmentHappinessShock(state, wasImprisoned);
+  state.police.fugitive = false;
+  state.police.fugitiveDaysOwed = 0;
+  state.police.suspicion = Math.min(100, state.police.suspicion);
+  state.police.prisonDaysLeft = Math.max(state.police.prisonDaysLeft || 0, totalDays);
+  state.police.prisonSentenceTotalDays = Math.max(
+    state.police.prisonDaysLeft,
+    (state.police.prisonSentenceTotalDays || 0) + totalDays
+  );
+  state.police.prisonCrimeSeverity = c.severity;
+  state.police.prisonGoodBehavior = 20;
+  state.police.prisonParoleBonus = 0;
+      state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+  state.police.prisonActivitiesDoneThisMonth = [];
+  state.police.prisonConfiscated = false;
+  state.character.job = null;
+  state.character.jobAsCover = false;
+  state.careerStats.arrests += 1;
+  addTimeline(
+    state,
+    'policia',
+    automatic ? 'Fiança Não Paga no Prazo' : 'Condenação Judicial',
+    automatic
+      ? `O prazo para recolher a fiança de ${formatCurrency(c.bailAmount)} terminou sem pagamento. Você começou a cumprir a pena de ${totalLabel} por "${c.charge}".`
+      : `Você optou por cumprir pena de ${totalLabel} por "${c.charge}".`
+  );
+  if (c.isOrganizedCrime) {
+    confiscateOrganizedCrimeAssets(state, c.charge);
+  }
+  return {
+    message: automatic
+      ? `O prazo para pagar a fiança terminou. Você foi encaminhado ao presídio por ${totalLabel}.`
+      : `Encaminhado ao presídio por ${totalLabel}.`,
+    success: false,
+  };
+}
+
+/**
+ * Prazos do processo no avanço de rodada: preparo do detido em flagrante e
+ * pagamento da fiança concedida, cada um de até duas rodadas. Ao zerar, o
+ * julgamento acontece automaticamente ou a pena começa a ser cumprida.
+ */
+function processLegalCaseDeadlines(state: GameState, rng: () => number, logs: string[]): void {
+  const c = state.police.activeCase;
+  if (!c || !state.character.alive) return;
+  const deadlineWasUndefined =
+    (Boolean(c.bailGrantedByJudge) && c.bailRoundsLeft === undefined) ||
+    (Boolean(c.detainedAwaitingTrial) && c.trialPrepRoundsLeft === undefined) ||
+    (!c.bailGrantedByJudge && !c.detainedAwaitingTrial && c.trialRoundsLeft === undefined);
+  normalizeLegalCase(c);
+  if (c.mandatoryTrial) return;
+  if (deadlineWasUndefined) return;
+  if (c.bailGrantedByJudge) {
+    c.bailRoundsLeft = (c.bailRoundsLeft ?? BAIL_PAYMENT_ROUNDS) - 1;
+    if (c.bailRoundsLeft <= 0) {
+      logs.push(applyPrisonSentenceFromBail(state, true).message);
+    } else {
+      logs.push(
+        `Prazo para pagar a fiança: uma rodada.`
+      );
+    }
+    return;
+  }
+  if (c.detainedAwaitingTrial) {
+    c.trialPrepRoundsLeft = (c.trialPrepRoundsLeft ?? TRIAL_PREP_ROUNDS) - 1;
+    if (c.trialPrepRoundsLeft <= 0) {
+      logs.push('O prazo de preparo terminou e você foi levado a julgamento automaticamente.');
+      logs.push(resolveTrial(state, rng).message);
+    } else {
+      logs.push(
+        'Você está detido aguardando julgamento. Resta uma rodada de preparo antes do julgamento automático.'
+      );
+    }
+    return;
+  }
+  // Processo aberto sem prisão: quatro rodadas para iniciar o julgamento.
+  // Passado o prazo sem o jogador iniciar, na rodada seguinte o julgamento
+  // acontece automaticamente, com a cena do juiz falando a sentença.
+  const roundsLeft = c.trialRoundsLeft ?? OPEN_CASE_TRIAL_ROUNDS;
+  if (roundsLeft <= 0) {
+    const res = resolveTrial(state, rng);
+    state.pendingTrialCutscene = {
+      charge: res.charge,
+      charges: res.charges,
+      lawyerName: res.lawyerName,
+      acquitted: res.acquitted,
+      sentencedLife: res.sentencedLife,
+      assetsConfiscated: res.assetsConfiscated,
+      verdictMessage: res.message,
+      penaltyLabel: res.penaltyLabel,
+      bailGranted: res.bailGranted,
+      bailAmount: res.bailAmount,
+      recidivistSameCrime: res.recidivistSameCrime ?? null,
+      organizedCrime: Boolean(res.organizedCrime),
+    };
+    logs.push('O prazo do processo terminou e o julgamento foi realizado.');
+    logs.push(res.message);
+    return;
+  }
+  c.trialRoundsLeft = roundsLeft - 1;
+  if (c.trialRoundsLeft === 0) {
+    logs.push(
+      `Última rodada para ir a julgamento pelo processo de ${c.charge}.`
+    );
+  } else if (c.trialRoundsLeft === 1) {
+    logs.push(`Resta uma rodada para ir a julgamento pelo processo de ${c.charge}.`);
+  }
+}
+
 export function calculateBusinessAnnual(biz: Business): { revenue: number; expense: number; heat: number } {
   const levelMultiplier = 1 + (biz.level - 1) * 0.48;
   const staffRatio = biz.maxStaff > 0 ? 0.72 + (biz.staffCount / biz.maxStaff) * 0.68 : 1;
@@ -1242,8 +2120,14 @@ export function calculateBusinessAnnual(biz: Business): { revenue: number; expen
 }
 
 export function calculateNetWorth(state: GameState): number {
-  const propertiesVal = state.finances.properties.reduce((sum, p) => sum + p.value, 0);
-  const vehiclesVal = state.finances.vehicles.reduce((sum, v) => sum + v.value, 0);
+  const propertiesVal = state.finances.properties.reduce(
+    (sum, p) => sum + (p.rentedFromStore ? 0 : p.value),
+    0
+  );
+  const vehiclesVal = state.finances.vehicles.reduce(
+    (sum, v) => sum + (v.rentedFromStore ? 0 : v.value),
+    0
+  );
   const investmentsVal = state.finances.investments.reduce((sum, i) => sum + i.currentValue, 0);
   const businessVal = state.businesses.reduce((sum, b) => sum + b.value, 0);
   const debtVal = state.finances.debts.reduce((sum, d) => sum + d.principal, 0);
@@ -1259,6 +2143,9 @@ export function calculateNetWorth(state: GameState): number {
 }
 
 export function getCharacterCargoLabel(state: GameState): string {
+  if (state.police.activeCase?.detainedAwaitingTrial && state.police.imprisoned) {
+    return 'Detido';
+  }
   if (state.police.imprisoned) {
     return `Preso (${formatPrisonRemaining(state.police.prisonDaysLeft)})`;
   }
@@ -1323,23 +2210,7 @@ export function getRelationshipWealth(person: Pick<RelationshipPerson, 'id' | 'w
   return clamp(base + jitter, 5, 100);
 }
 
-const SOCIAL_SCENES_ADULT = [
-  'Você foi a um bar no centro tomar uma cerveja gelada com os amigos e rir das histórias antigas.',
-  'Você passou a noite em um salão de sinuca disputando partidas apertadas entre drinks e piadas.',
-  'Você se juntou a uma roda de conversa em um boteco da esquina e acabou fazendo ótimas conexões.',
-  'Você subiu até um terraço movimentado ao pôr do sol para brindar com conhecidos ao som de jazz.',
-  'Você passou a noite em uma lanchonete 24h tomando café forte e conversando bastante com a turma.',
-  'Você apareceu em um jantar improvisado na casa de conhecidos e saiu de lá com boas risadas.',
-  'Você entrou em um lounge enfumaçado para ouvir música ao vivo e conversar até tarde.',
-];
 
-const SOCIAL_SCENES_YOUTH = [
-  'Você passou a tarde na praça conversando com a turma e tomando refrigerante na banca.',
-  'Você foi ao fliperama com os colegas do bairro e virou a tarde quebrando recordes.',
-  'Você se reuniu com amigos na lanchonete para dividir batatas fritas e contar novidades da escola.',
-  'Você jogou uma partida animada na quadra da vizinhança e deu boas risadas com a galera.',
-  'Você foi à festa de aniversário de um conhecido e fez o tempo voar em boa companhia.',
-];
 
 const RELAX_SCENES = [
   'Você apagou cedo e dormiu oito horas seguidas sem interrupções.',
@@ -1530,6 +2401,89 @@ export function reconcileFamilyGenetics(
   return { fatherAvatar: fAvatar, motherAvatar: mAvatar, motherJumpedFence };
 }
 
+const BLOOD_FAMILY_ROLES = ['Pai', 'Mãe', 'Avô', 'Avó', 'Irmão'] as const;
+
+/**
+ * Garante a família de sangue de um save antigo que surgiu sem ela (início
+ * adulto de versões anteriores apagava os relacionamentos). Gera pai e/ou
+ * mãe (pelo menos um dos dois), irmãos e avós semelhantes ao personagem
+ * principal — mesmo sobrenome, traços herdados e idades coerentes. Quem já
+ * tem família de sangue não é tocado, então nunca duplica.
+ */
+export function ensureBloodFamily(state: GameState): boolean {
+  if (!Array.isArray(state.relationships)) state.relationships = [];
+  if (state.relationships.some((person) => BLOOD_FAMILY_ROLES.includes(person.role as never))) {
+    return false;
+  }
+  // Semente estável por vida: recarregar o mesmo save antigo gera a mesma família.
+  const seedSource = `${state.lifeId || ''}:${state.character.firstName}:${state.character.lastName}`;
+  let seed = 2166136261;
+  for (let i = 0; i < seedSource.length; i += 1) {
+    seed ^= seedSource.charCodeAt(i);
+    seed = Math.imul(seed, 16777619);
+  }
+  const rng = () => {
+    seed = Math.imul(seed ^ (seed >>> 15), 2246822519);
+    seed = Math.imul(seed ^ (seed >>> 13), 3266489917);
+    seed ^= seed >>> 16;
+    return (seed >>> 0) / 4294967296;
+  };
+
+  const lastName = state.character.lastName || 'Bellini';
+  const playerAge = Math.max(1, state.character.age || 24);
+  const playerAvatar: AvatarConfig = { ...DEFAULT_AVATAR, ...(state.character.avatar || {}) };
+  const pickName = (names: string[]) => `${names[Math.floor(rng() * names.length)]} ${lastName}`;
+  const similarAvatar = (gender: 'M' | 'F', elder: boolean): AvatarConfig => {
+    const raw = generateNpcAvatar(gender, rng);
+    return {
+      ...raw,
+      skinTone: rng() < 0.75 ? playerAvatar.skinTone : raw.skinTone,
+      hairColor: elder ? (rng() < 0.65 ? '#B5B2AC' : '#9CA3AF') : rng() < 0.6 ? playerAvatar.hairColor : raw.hairColor,
+      eyeColor: rng() < 0.6 ? playerAvatar.eyeColor : raw.eyeColor,
+      faceShape: rng() < 0.55 ? playerAvatar.faceShape : raw.faceShape,
+      agingLevel: elder ? 'veterano' : raw.agingLevel,
+    };
+  };
+  const makePerson = (
+    role: RelationshipPerson['role'],
+    gender: 'M' | 'F',
+    age: number,
+    relationBase: number,
+    trust: number,
+    elder = false
+  ): RelationshipPerson => ({
+    id: uid('rel', rng),
+    name: pickName(gender === 'F' ? FEMALE_NAMES : MALE_NAMES),
+    role,
+    gender,
+    age,
+    personality: PERSONALITIES[Math.floor(rng() * PERSONALITIES.length)],
+    profession: assignNpcProfession(role, age, gender, undefined, undefined, rng),
+    relation: relationBase + Math.floor(rng() * 16),
+    trust,
+    alive: true,
+    avatar: similarAvatar(gender, elder),
+  });
+
+  const motherAge = playerAge + 24 + Math.floor(rng() * 10);
+  const family: RelationshipPerson[] = [];
+  // Pelo menos um dos pais: a mãe sempre; o pai na maioria das vidas.
+  if (rng() >= 0.22) {
+    family.push(makePerson('Pai', 'M', playerAge + 26 + Math.floor(rng() * 12), 78, 80));
+  }
+  family.push(makePerson('Mãe', 'F', motherAge, 82, 85));
+  family.push(makePerson('Avô', 'M', motherAge + 24 + Math.floor(rng() * 10), 72, 78, true));
+  family.push(makePerson('Avó', 'F', motherAge + 22 + Math.floor(rng() * 9), 76, 82, true));
+  const siblingCount = rng() < 0.35 ? 2 : 1;
+  for (let i = 0; i < siblingCount; i += 1) {
+    const gender: 'M' | 'F' = rng() > 0.5 ? 'F' : 'M';
+    const age = Math.max(2, playerAge + Math.floor(rng() * 11) - 4);
+    family.push(makePerson('Irmão', gender, age, 65, 70));
+  }
+  state.relationships = [...family, ...state.relationships];
+  return true;
+}
+
 export function createNewLife(
   input: CreateCharacterInput,
   rng: () => number = Math.random,
@@ -1541,10 +2495,13 @@ export function createNewLife(
   const country = 'New Nort';
   const birthCity = 'New Nort';
 
-  const inteligencia = 100;
+  // Atributos iniciais: saúde sempre 100 ao surgir; felicidade aleatória
+  // com mínimo de 30 e inteligência aleatória com mínimo de 10. A
+  // reputação sempre começa em zero.
+  const inteligencia = 10 + Math.floor(rng() * 91);
   const reputacao = 0;
   const saude = 100;
-  const felicidade = 100;
+  const felicidade = 30 + Math.floor(rng() * 71);
 
   const playerAvatar: AvatarConfig = { ...DEFAULT_AVATAR, ...(input.avatar || {}), gender: 'M' };
 
@@ -1716,19 +2673,28 @@ export function createNewLife(
     }
   );
 
-  if (rng() > 0.35) {
-    const sGender: 'M' | 'F' = siblingIsFemale ? 'F' : 'M';
+  // Pelo menos um irmão ou irmã sempre; um segundo em parte das vidas.
+  const siblingCount = rng() < 0.35 ? 2 : 1;
+  for (let siblingIndex = 0; siblingIndex < siblingCount; siblingIndex += 1) {
+    const sGender: 'M' | 'F' =
+      siblingIndex === 0 ? (siblingIsFemale ? 'F' : 'M') : rng() > 0.5 ? 'F' : 'M';
+    const currentSiblingName =
+      siblingIndex === 0
+        ? siblingName
+        : `${(sGender === 'F' ? FEMALE_NAMES : MALE_NAMES)[Math.floor(rng() * (sGender === 'F' ? FEMALE_NAMES : MALE_NAMES).length)]} ${lastName}`;
     const siblingAge = 3 + Math.floor(rng() * 6);
     const rawSiblingAvatar = generateNpcAvatar(sGender, rng);
     const siblingAvatar: AvatarConfig = {
       ...rawSiblingAvatar,
-      skinTone: hasFather && rng() < 0.5 ? fatherAvatar.skinTone : motherAvatar.skinTone,
+      // Irmãos puxam o tom de pele do jogador; o sorteio preserva a sequência do gerador.
+      skinTone: hasFather && rng() < 0.5 ? playerAvatar.skinTone : playerAvatar.skinTone,
       hairColor: hasFather && rng() < 0.5 ? fatherAvatar.hairColor : motherAvatar.hairColor,
       eyeColor: hasFather && rng() < 0.5 ? fatherAvatar.eyeColor : motherAvatar.eyeColor,
+      faceShape: rng() < 0.55 ? playerAvatar.faceShape : rawSiblingAvatar.faceShape,
     };
     relationships.push({
       id: uid('rel', rng),
-      name: siblingName,
+      name: currentSiblingName,
       role: 'Irmão',
       gender: sGender,
       age: siblingAge,
@@ -1768,7 +2734,8 @@ export function createNewLife(
 
   const state: GameState = {
     lifeId: uid('life', rng),
-    version: 9,
+    version: 11,
+    extortionProtections: [],
     fortnightsElapsed: 0,
     roundNumber: 1,
     startingOrigin,
@@ -1783,6 +2750,7 @@ export function createNewLife(
     attributeInactivityMonths: createEmptyInactivityTracker(),
     clothingUnlocked: isSandboxAdult,
     ownedOutfits: [playerAvatar.outfit],
+    clothingReputationBonus: 0,
     character: {
       firstName,
       lastName,
@@ -1840,7 +2808,14 @@ export function createNewLife(
       activeCase: null,
       lawyerTier: 'publico',
       lawyerChangedThisMonth: false,
+      lawyerRescindedTier: null,
+      lawyerRescindedStep: -99,
       imprisoned: false,
+      paroleActive: false,
+      paroleDaysLeft: 0,
+      paroleRoundsLeft: 0,
+      paroleSentenceTotalDays: 0,
+      paroleOutcome: null,
       prisonDaysLeft: 0,
       prisonSentenceTotalDays: 0,
       prisonTotalDaysServed: 0,
@@ -1875,7 +2850,7 @@ export function createNewLife(
       generation,
     },
     pendingEvent: null,
-    monthsUntilNextEvent: 2,
+    monthsUntilNextEvent: 0,
     pendingMafiaChoice: false,
     currentSituationSummary: `Você nasceu em ${birthCity}, no seio da família ${lastName}.`,
     actionsTakenThisYear: 0,
@@ -1903,9 +2878,6 @@ export function createNewLife(
     state.character.age = sandboxStartAge;
     state.character.educationLevel = 'Ensino Médio';
     state.character.birthYear = (input.birthYear ?? matchedEra?.birthYear ?? 1972) - sandboxStartAge;
-    state.character.attributes.saude = 100;
-    state.character.attributes.felicidade = 100;
-    state.character.attributes.inteligencia = 100;
     state.character.attributes.reputacao = 0;
     state.character.attributes.lealdade = 0;
     state.finances.cash = originDef.startingCash + inheritanceCash;
@@ -1917,8 +2889,30 @@ export function createNewLife(
       streetRespect: originDef.startingRespect,
     };
 
-    // Player starts completely alone — no spouse, children, parents, or relatives
-    state.relationships = [];
+    // O jogador adulto surge com a família de sangue (pais, irmãos e avós),
+    // envelhecida junto com ele; sem esposa nem filhos no início.
+    const familyYears = Math.max(0, sandboxStartAge - 1);
+    state.relationships = state.relationships.map((person) => {
+      const agedAge = person.age + familyYears;
+      return {
+        ...person,
+        age: agedAge,
+        profession: assignNpcProfession(
+          person.role,
+          agedAge,
+          person.gender,
+          person.orgId ? state.organizations.find((o) => o.id === person.orgId)?.name : undefined,
+          person.mafiaRank,
+          rng,
+          person.orgId
+        ),
+        avatar: {
+          ...person.avatar,
+          agingLevel:
+            agedAge >= 58 ? 'veterano' : agedAge >= 42 ? 'maduro' : person.avatar.agingLevel,
+        },
+      };
+    });
     state.careerStats.marriages = 0;
     state.careerStats.childrenCount = 0;
 
@@ -1947,9 +2941,9 @@ export function createNewLife(
       };
 
       const startDistDef = getNewNortDistrictById(input.startingDistrict || 'corino');
-      const familyNote = ' Chegou à cidade completamente sozinho, sem esposa, filhos ou família.';
+      const familyNote = '';
       const fixedReason =
-        ' Decidiu entrar na máfia para construir o próprio império em New Nort.';
+        ' Entrou para a Família pelo dinheiro e pelo poder, decidido a construir o próprio império em New Nort.';
       state.currentSituationSummary = `Rodada 1 · Associado da ${chosenOrg.name} em ${startDistDef.name}, New Nort.`;
       addTimeline(
         state,
@@ -1986,16 +2980,14 @@ export function createNewLife(
           state.dynasty.inheritedEnemies = [rival.name];
         }
       }
-      if (rng() < 0.65) {
-        spawnMoleInvestigation(state, rng);
-      }
+      // Investigação interna desativada por enquanto: nenhum caso novo nasce na criação.
       const heirDistDef = getNewNortDistrictById(input.startingDistrict || 'corino');
       state.currentSituationSummary = `Rodada 1 · Herdeiro da ${chosenOrg.name} em ${heirDistDef.name}, New Nort.`;
       addTimeline(
         state,
         'organizacao',
         `Sua História até Aqui · ${heirDistDef.name}`,
-        `Nascido e criado em ${heirDistDef.name}, na cidade de New Nort. Começa sozinho, sem esposa, filhos ou parentes próximos, pronto para erguer o próprio nome na ${chosenOrg.name}.`,
+        `Nascido e criado em ${heirDistDef.name}, na cidade de New Nort. Cresceu ouvindo o nome da ${chosenOrg.name} dentro de casa e entrou para a Família pelo dinheiro e pelo poder, pronto para erguer o próprio nome.`,
         `+${formatCurrency(originDef.startingCash + originDef.startingBank)}`
       );
     } else {
@@ -2005,7 +2997,7 @@ export function createNewLife(
         state,
         'vida',
         `Sua História até Aqui · ${startDistDef.name}`,
-        `Nascido e criado em ${startDistDef.name}, na cidade de New Nort. Começa sua jornada completamente sozinho, sem ninguém ao lado.`,
+        `Nascido e criado em ${startDistDef.name}, na cidade de New Nort. Cansado de ver os outros mandarem na cidade, decidiu buscar dinheiro e poder por conta própria.`,
         `+${formatCurrency(originDef.startingCash)}`
       );
     }
@@ -2090,7 +3082,7 @@ function applyEffects(state: GameState, effects: EventEffects, rng: () => number
         : effects.lealdade
       : 0);
   if (unifiedRepDelta) {
-    attr.reputacao = clamp(attr.reputacao + unifiedRepDelta);
+    gainReputation(state, unifiedRepDelta);
   }
   attr.lealdade = attr.reputacao;
   if (effects.saude) attr.saude = clamp(attr.saude + effects.saude);
@@ -2127,7 +3119,9 @@ function applyEffects(state: GameState, effects: EventEffects, rng: () => number
     if (!state.ownedOutfits.includes(effects.grantOutfit)) {
       state.ownedOutfits.push(effects.grantOutfit);
     }
+    const outfitBeforeGrant = state.character.avatar.outfit;
     state.character.avatar.outfit = effects.grantOutfit;
+    syncClothingReputation(state, outfitBeforeGrant);
   }
 
   if (effects.joinOrgId && !state.membership) {
@@ -2169,6 +3163,7 @@ function applyEffects(state: GameState, effects: EventEffects, rng: () => number
     const idx = MAFIA_RANKS.indexOf(state.membership.rank);
     if (idx < MAFIA_RANKS.length - 1) {
       state.membership.rank = MAFIA_RANKS[idx + 1];
+      syncClothingReputation(state);
     }
   }
 
@@ -2226,7 +3221,7 @@ function applyEffects(state: GameState, effects: EventEffects, rng: () => number
   if (effects.addCharge) {
     const isOrg = Boolean(effects.chargeIsOrganizedCrime || state.membership);
     const sev: 1 | 2 | 3 = state.membership && MAFIA_RANKS.indexOf(state.membership.rank) >= 3 ? 3 : 2;
-    state.police.activeCase = {
+    addOrAccumulateCase(state, {
       id: uid('case', rng),
       charge: effects.addCharge,
       severity: sev,
@@ -2235,7 +3230,7 @@ function applyEffects(state: GameState, effects: EventEffects, rng: () => number
       bailAmount: sev === 3 ? 65000 : 25000,
       interrogated: false,
       fortnightsPending: 0,
-    };
+    }, { committedNewCrime: false });
   }
 
   if (effects.businessDeltaValue && state.businesses.length > 0) {
@@ -2266,6 +3261,8 @@ function applyEffects(state: GameState, effects: EventEffects, rng: () => number
   }
 
   if (effects.prisonDays && effects.prisonDays > 0) {
+    // Prisão nova durante a condicional revoga o benefício e soma ao restante.
+    revokeParole(state, 'nova prisão');
     const priorFugitiveDays = state.police.fugitive ? Math.max(0, state.police.fugitiveDaysOwed || 0) : 0;
     const totalAddedDays = effects.prisonDays + priorFugitiveDays;
     const wasImprisoned = state.police.imprisoned;
@@ -2282,6 +3279,7 @@ function applyEffects(state: GameState, effects: EventEffects, rng: () => number
     state.police.prisonCrimeSeverity = 3;
     state.police.prisonGoodBehavior = 20;
     state.police.prisonParoleBonus = 0;
+      state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
     state.police.prisonActivitiesDoneThisMonth = [];
     state.character.job = null;
     state.character.jobAsCover = false;
@@ -2391,7 +3389,6 @@ export function resolveEventChoice(
     const fatherOrgId = getFatherOrgId(state);
     const activeFamilyId = state.membership?.orgId || fatherOrgId;
     if (activeFamilyId) {
-      const familyOrg = state.organizations.find((o) => o.id === activeFamilyId);
       const tribute = Math.round(eff.cash * 0.3);
       const netCash = Math.max(0, eff.cash - tribute);
       effAdjusted = { ...eff, cash: netCash };
@@ -2400,7 +3397,11 @@ export function resolveEventChoice(
         state.membership.totalMafiaProfit = (state.membership.totalMafiaProfit ?? 0) + Math.round(eff.cash);
       }
       if (tribute > 0) {
-        eventTributeNote = ` (30% para ${familyOrg ? familyOrg.name : 'a Família'}: -${formatCurrency(tribute)})`;
+        // Só o ganho líquido e o tributo aparecem: valor bruto não é
+        // informado na notificação nem na linha do tempo.
+        eventTributeNote = ` Ganho: +${formatCurrency(netCash)} líquidos. 30% Tributo: -${formatCurrency(tribute)}.`;
+      } else if (netCash > 0) {
+        eventTributeNote = ` Ganho: +${formatCurrency(netCash)} líquidos.`;
       }
     }
   }
@@ -2529,7 +3530,7 @@ export function chooseStartingMafia(
     totalTributePaid: 0,
   };
   org.membersCount += 1;
-  state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 6);
+  gainReputation(state, 6);
   state.character.attributes.lealdade = clamp(state.character.attributes.lealdade + 6);
   state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + 5);
   state.pendingMafiaChoice = false;
@@ -2563,12 +3564,12 @@ export function buildSeventeenthBirthdayClothingEvent(state: GameState): GameEve
 
   const narrative =
     bornWithoutFather && mother && companion?.id === mother.id
-      ? `Ao completar 17 anos em ${city}, ${companionText} juntou economias com esforço para levar você até o centro e escolher um traje novo que marque sua entrada na vida adulta.`
-      : `Ao completar 17 anos em ${city}, ${companionText} convidou você para passear pelo centro e escolher um traje novo que combine com essa nova fase da sua vida.`;
+      ? `Nesta nova fase em ${city}, ${companionText} juntou economias com esforço para levar você até o centro e escolher um traje novo que marque sua entrada na vida adulta.`
+      : `Nesta nova fase em ${city}, ${companionText} convidou você para passear pelo centro e escolher um traje novo que combine com essa nova fase da sua vida.`;
 
   return {
     id: 'aniversario_17_loja_roupas',
-    title: 'Aniversário de 17 Anos',
+    title: 'Aniversário',
     category: 'vida',
     narrative,
     minAge: 17,
@@ -2627,7 +3628,6 @@ export function advanceOneMonth(
   state.monthlyLeisureUsed = false;
   state.monthlyFatherLessonUsed = false;
   state.monthlyYouthActionUsed = false;
-  state.police.lawyerChangedThisMonth = false;
   state.police.prisonActivitiesDoneThisMonth = [];
   const logs: string[] = [];
 
@@ -2643,8 +3643,6 @@ export function advanceOneMonth(
   }
 
   const age = state.character.age;
-  const currentYear = getCurrentYear(state.character);
-
   // Track exact months in organization
   if (state.membership) {
     state.membership.monthsInOrg = (state.membership.monthsInOrg || 0) + 1;
@@ -2677,10 +3675,10 @@ export function advanceOneMonth(
       addTimeline(
         state,
         'vida',
-        'Aniversário de 17 Anos',
-        'Você completou 17 anos e recebeu um convite para visitar o comércio tradicional do centro.'
+        'Aniversário',
+        'Você fez aniversário e recebeu um convite para visitar o comércio tradicional do centro.'
       );
-      logs.push('Você completou 17 anos!');
+      logs.push('Você fez aniversário!');
     } else if (age === 18) {
       state.clothingUnlocked = true;
       if (
@@ -2692,8 +3690,8 @@ export function advanceOneMonth(
       ) {
         state.character.educationLevel = 'Ensino Médio';
       }
-      logs.push('Você completou 18 anos! Chegou a hora de escolher qual máfia irá integrar.');
-      addTimeline(state, 'vida', 'Maioridade (18 anos)', 'Você completou 18 anos e agora responde plenamente por seus atos.');
+      logs.push('Você atingiu a maioridade! Chegou a hora de escolher qual máfia irá integrar.');
+      addTimeline(state, 'vida', 'Maioridade', 'Você atingiu a maioridade e agora responde plenamente por seus atos.');
       if (!state.membership && !state.police.imprisoned) {
         state.pendingMafiaChoice = true;
         state.pendingEvent = null;
@@ -2725,9 +3723,9 @@ export function advanceOneMonth(
           state,
           'relacionamentos',
           `Falecimento de ${formattedName}`,
-          `${formattedName} faleceu aos ${person.age} anos.`
+          `${formattedName} faleceu.`
         );
-        logs.push(`${formattedName} faleceu aos ${person.age} anos.`);
+        logs.push(`${formattedName} faleceu.`);
 
         if (
           (person.role === 'Pai' ||
@@ -2873,7 +3871,7 @@ export function advanceOneMonth(
       const paidMonthly = spendFunds(state, course.tuition);
       if (!paidMonthly) {
         state.character.coursePerformance = clamp((state.character.coursePerformance ?? 60) - 6);
-        logs.push(`Taxa da faculdade (${formatCurrency(course.tuition)}/rodada) em atraso! Sem avanço acadêmico nesta rodada.`);
+        logs.push(`Taxa da faculdade (${formatCurrency(course.tuition)} por rodada) em atraso! Sem avanço acadêmico nesta rodada.`);
       } else {
         universityTuitionPaidThisMonth = course.tuition;
         universityCourseNamePaid = course.name;
@@ -2911,7 +3909,7 @@ export function advanceOneMonth(
               state.character.attributes.felicidade + (withHonors ? 12 : 8)
             );
             if (withHonors) {
-              state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 4);
+              gainReputation(state, 4);
             }
             addTimeline(
               state,
@@ -2927,7 +3925,50 @@ export function advanceOneMonth(
   }
 
   // 2. Prison 1-month (30-day) countdown & Good Behavior progress
-  if (state.police.imprisoned) {
+  // Detido aguardando julgamento sem outra pena não tem pena para decrementar
+  // nem é solto por este bloco; o prazo de preparo é tratado no fim da rodada.
+  const detainedWithoutSentence =
+    Boolean(state.police.activeCase?.detainedAwaitingTrial) &&
+    (state.police.prisonDaysLeft || 0) <= 0 &&
+    !state.police.isLifeSentence;
+  // Liberdade condicional: a pena restante diminui uma rodada por avanço,
+  // mesmo em liberdade. Ao zerar, a condicional está cumprida de vez.
+  const paroleStatus = getParoleStatus(state);
+  if (paroleStatus.active) {
+    const remainingDays = Math.max(0, paroleStatus.daysLeft - 30);
+    state.police.prisonTotalDaysServed += Math.min(30, paroleStatus.daysLeft);
+    if (remainingDays <= 0) {
+      clearParoleFields(state);
+      state.police.paroleRevokedNoParole = false;
+      state.police.prisonDaysLeft = 0;
+      state.police.prisonSentenceTotalDays = 0;
+      state.police.prisonParoleBonus = 0;
+      state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+      state.police.prisonActivitiesDoneThisMonth = [];
+      state.police.underInvestigation = false;
+      state.police.suspicion = Math.max(10, state.police.suspicion - 35);
+      state.police.prisonGoodBehavior = 20;
+      addTimeline(
+        state,
+        'policia',
+        'Condicional Cumprida e Direitos Renovados',
+        'Você cumpriu integralmente a pena restante em liberdade condicional e teve seus direitos de cidadão restaurados.'
+      );
+      logs.push('Você cumpriu a liberdade condicional e renovou seus direitos civis.');
+    } else {
+      state.police.paroleDaysLeft = remainingDays;
+      state.police.paroleRoundsLeft = Math.ceil(remainingDays / 30);
+      state.police.prisonDaysLeft = remainingDays;
+      logs.push(
+        `Liberdade condicional em curso: restam ${formatPrisonRemaining(remainingDays)} de pena.`
+      );
+    }
+  }
+  if (state.police.imprisoned && !detainedWithoutSentence) {
+    const familyLawyer = getFamilyLawyerTier(state);
+    if (familyLawyer && getEffectiveLawyerTier(state) === familyLawyer && migrateLawyerTier(state.police.lawyerTier) !== familyLawyer) {
+      advanceParoleLawyerThreshold(state);
+    }
     if (!state.police.isLifeSentence) {
       state.police.prisonDaysLeft = Math.max(0, state.police.prisonDaysLeft - 30);
     }
@@ -2939,13 +3980,20 @@ export function advanceOneMonth(
     if (state.fortnightsElapsed % 2 === 0) {
       state.character.attributes.felicidade = clamp(state.character.attributes.felicidade - 3);
     }
-    if (!state.police.isLifeSentence && state.police.prisonDaysLeft === 0) {
+    if (
+      !state.police.isLifeSentence &&
+      state.police.prisonDaysLeft === 0 &&
+      !state.police.activeCase?.detainedAwaitingTrial
+    ) {
       state.police.imprisoned = false;
       state.police.isLifeSentence = false;
       state.police.fugitive = false;
       state.police.fugitiveDaysOwed = 0;
+      clearParoleFields(state);
+      state.police.paroleRevokedNoParole = false;
       state.police.prisonSentenceTotalDays = 0;
       state.police.prisonParoleBonus = 0;
+      state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
       state.police.prisonActivitiesDoneThisMonth = [];
       state.police.underInvestigation = false;
       state.police.suspicion = Math.max(10, state.police.suspicion - 35);
@@ -3028,6 +4076,100 @@ export function advanceOneMonth(
     }
   }
 
+  // Proteção recorrente de comércios extorquidos: paga por rodada, com
+  // medo arrefecendo, rancor subindo em valor abusivo e risco de o
+  // comércio quebrar ou denunciar (ver extortion.ts).
+  if (state.extortionProtections && state.extortionProtections.length > 0) {
+    const extortionMonth = advanceExtortionProtections(state.extortionProtections, rng);
+    state.extortionProtections = extortionMonth.protections;
+    if (extortionMonth.totalPaid > 0) {
+      stepIncome += extortionMonth.totalPaid;
+      summaryItems.push({
+        id: 'extortion_protection',
+        label: `Proteção de Comércios (${extortionMonth.payments.length} ${extortionMonth.payments.length === 1 ? 'comércio' : 'comércios'})`,
+        detail: extortionMonth.payments
+          .map((payment) => `${payment.protection.businessName} (${formatCurrency(payment.amount)})`)
+          .slice(0, 3)
+          .join(' · '),
+        amount: extortionMonth.totalPaid,
+        category: 'mafia',
+      });
+      for (const payment of extortionMonth.payments) {
+        addTimeline(
+          state,
+          'crime',
+          `Proteção Recebida · ${payment.protection.businessName}`,
+          `${payment.protection.ownerName} pagou ${formatCurrency(payment.amount)} pela proteção do comércio ${payment.protection.businessName} nesta rodada.`
+        );
+      }
+      logs.push(
+        `Proteção de comércios rendeu ${formatCurrency(extortionMonth.totalPaid)} nesta rodada.`
+      );
+    }
+    for (const broken of extortionMonth.brokenNow) {
+      addTimeline(
+        state,
+        'crime',
+        `Comércio Quebrou · ${broken.businessName}`,
+        `O comércio ${broken.businessName}, de ${broken.ownerName}, não aguentou pagar ${formatCurrency(broken.monthlyAmount)} por rodada e fechou as portas. A proteção recorrente acabou.`
+      );
+      logs.push(`O comércio ${broken.businessName} quebrou, fechou as portas e parou de pagar proteção.`);
+    }
+    for (const overdue of extortionMonth.overdueNow) {
+      addTimeline(
+        state,
+        'crime',
+        `Pagamento em Atraso · ${overdue.businessName}`,
+        `${overdue.ownerName} quebrou o acordo de proteção do comércio ${overdue.businessName} e não pagou ${formatCurrency(overdue.monthlyAmount)} nesta rodada. A tensão do acordo chegou ao limite.`
+      );
+      logs.push(
+        `Pagamento em atraso: ${overdue.businessName} não pagou a proteção nesta rodada e quebrou o acordo.`
+      );
+    }
+    for (const denounced of extortionMonth.denouncedNow) {
+      state.police.suspicion = clampSuspicion(state.police.suspicion + 18, state.police.fugitive);
+      // A denúncia abre processo de extorsão (ou acumula a acusação desse
+      // comércio no processo ativo, sem duplicar a mesma acusação) e a
+      // exposição custa reputação. Só notificação e processo: nenhuma
+      // tela nova fica pendente por causa do comércio.
+      const extortionCharge = `Extorsão contra ${denounced.businessName}`;
+      const alreadyCharged = state.police.activeCase
+        ? getLegalChargeNames(state.police.activeCase).includes(extortionCharge)
+        : false;
+      const wasOnParole = isOnParole(state);
+      if (!alreadyCharged && state.character.age >= 18) {
+        addOrAccumulateCase(
+          state,
+          {
+            id: uid('case', rng),
+            charge: extortionCharge,
+            severity: 2,
+            isOrganizedCrime: Boolean(state.membership),
+            evidenceStrength: Math.min(90, 58 + Math.round(extortionTension(denounced) * 0.3)),
+            bailAmount: 24000,
+            interrogated: false,
+            fortnightsPending: 0,
+          },
+          { committedNewCrime: false }
+        );
+      }
+      addOrgReputation(state, state.membership?.orgId || '', -4);
+      const paroleNote =
+        wasOnParole && state.police.imprisoned
+          ? ' A denúncia também revogou sua liberdade condicional.'
+          : '';
+      addTimeline(
+        state,
+        'policia',
+        `Denúncia de Extorsão · ${denounced.businessName}`,
+        `${denounced.ownerName}, dono do comércio ${denounced.businessName}, cansou de pagar ${formatCurrency(denounced.monthlyAmount)} por rodada e denunciou a extorsão à polícia. A proteção recorrente acabou, um processo de extorsão foi aberto contra você e sua reputação sofreu com a exposição.${paroleNote}`
+      );
+      logs.push(
+        `${denounced.ownerName} denunciou a extorsão do comércio ${denounced.businessName} à polícia. Processo de extorsão aberto.${paroleNote}`
+      );
+    }
+  }
+
   const survivingBusinesses: Business[] = [];
   let bizMonthNetTotal = 0;
   let bizCounted = 0;
@@ -3037,10 +4179,11 @@ export function advanceOneMonth(
     if (state.fortnightsElapsed % 3 === 0) {
       biz.condition = clamp(biz.condition - 1, 25, 100);
     }
-    // Accountant loyalty drift & Receita Federal audit risk when Fachada Ativa is enabled
+    // Accountant loyalty drift & New Nort tax audit risk when Fachada Ativa is enabled
     if (biz.accountant) {
-      const tierDef = ACCOUNTANT_TIERS[biz.accountant.tier];
-      const benDef = ACCOUNTANT_BENEFITS[biz.accountant.benefitsLevel];
+      const tierDef = ACCOUNTANT_TIERS[biz.accountant.tier] ?? Object.values(ACCOUNTANT_TIERS)[0];
+      const benDef =
+        ACCOUNTANT_BENEFITS[biz.accountant.benefitsLevel] ?? Object.values(ACCOUNTANT_BENEFITS)[0];
       const salaryBonus = Math.round(((biz.accountant.monthlySalary - tierDef.monthlySalary) / tierDef.monthlySalary) * 30);
       const targetLoyalty = clamp(52 + benDef.loyaltyTargetBonus + salaryBonus, 15, 100);
       if (biz.accountant.loyalty < targetLoyalty) {
@@ -3067,32 +4210,31 @@ export function advanceOneMonth(
       );
     }
 
-    // Receita Federal denunciation & business closure if accountant does poor work on Fachada Ativa
+    // Denúncia do fisco de New Nort & business closure if accountant does poor work on Fachada Ativa
     if (biz.illicitFront) {
       const receitaRisk = calculateReceitaRisk(biz) * getPoliticalReceitaMultiplier(state);
       if (rng() < receitaRisk) {
         state.police.suspicion = clampSuspicion(state.police.suspicion + 28, state.police.fugitive);
-        if (!state.police.activeCase && !state.police.imprisoned) {
-          state.police.activeCase = {
-            id: uid('case', rng),
-            charge: `Denúncia da Receita Federal e caixa paralelo (${biz.name})`,
-            severity: 2,
-            isOrganizedCrime: Boolean(state.membership),
-            evidenceStrength: 78,
-            bailAmount: 36000,
-            interrogated: false,
-            fortnightsPending: 0,
-          };
-        }
-        const accLabel = biz.accountant ? `${biz.accountant.name} (lealdade ${biz.accountant.loyalty}%)` : 'sem contador';
+        // Nova denúncia acumula acusação no processo ativo, sem substituí-lo.
+        addOrAccumulateCase(state, {
+          id: uid('case', rng),
+          charge: `Denúncia do fisco de New Nort e caixa paralelo (${biz.name})`,
+          severity: 2,
+          isOrganizedCrime: Boolean(state.membership),
+          evidenceStrength: 78,
+          bailAmount: 36000,
+          interrogated: false,
+          fortnightsPending: 0,
+        }, { committedNewCrime: false });
+        const accLabel = biz.accountant ? `${biz.accountant.name} (confiança ${biz.accountant.loyalty}%)` : 'sem contador';
         addTimeline(
           state,
           'policia',
-          `Interdição da Receita Federal: ${biz.name}`,
-          `O trabalho deficiente do contador ${accLabel} expôs a operação de Lavar Dinheiro. A Receita Federal denunciou você e lacrou o estabelecimento!`
+          `Interdição do fisco de New Nort: ${biz.name}`,
+          `O trabalho deficiente do contador ${accLabel} expôs a operação de Lavar Dinheiro. O fisco de New Nort denunciou você e lacrou o estabelecimento!`
         );
-        logs.push(`Receita Federal lacrou ${biz.name} após falha contábil!`);
-        continue; // Business permanently closed by Receita Federal
+        logs.push(`O fisco de New Nort lacrou ${biz.name} após falha contábil!`);
+        continue; // Business permanently closed by the New Nort tax authority
       }
     }
     survivingBusinesses.push(biz);
@@ -3112,10 +4254,19 @@ export function advanceOneMonth(
   let rentMonthTotal = 0;
   let rentedCount = 0;
   let propUpkeepTotal = 0;
+  let rentalsPaidTotal = 0;
+  let rentalsPaidCount = 0;
   for (const prop of state.finances.properties) {
     prop.rentToggledThisMonth = false;
+    if (prop.rentedFromStore) {
+      const rentCost = prop.rentalCostPerRound ?? rentalCostPerRound(prop.value);
+      stepExpense += rentCost;
+      rentalsPaidTotal += rentCost;
+      rentalsPaidCount += 1;
+      continue;
+    }
     if (prop.forRent) {
-      const rMonth = prop.annualRentIncome / STEP_DIV;
+      const rMonth = propertyRentIncomePerRound(prop);
       stepIncome += rMonth;
       rentMonthTotal += rMonth;
       rentedCount += 1;
@@ -3147,7 +4298,7 @@ export function advanceOneMonth(
     if (roundedPropUpkeep > 0) {
       summaryItems.push({
         id: 'properties_upkeep',
-        label: `Manutenção de Imóveis (${state.finances.properties.length})`,
+        label: `Manutenção de Imóveis (${state.finances.properties.filter((p) => !p.rentedFromStore).length})`,
         detail: 'Conservação e taxas prediais',
         amount: -roundedPropUpkeep,
         category: 'despesa',
@@ -3159,6 +4310,13 @@ export function advanceOneMonth(
   let vehUpkeepTotal = 0;
   let activeVehCount = 0;
   for (const veh of state.finances.vehicles) {
+    if (veh.rentedFromStore) {
+      const rentCost = veh.rentalCostPerRound ?? rentalCostPerRound(veh.value);
+      stepExpense += rentCost;
+      rentalsPaidTotal += rentCost;
+      rentalsPaidCount += 1;
+      continue;
+    }
     const vUpkeep = veh.irreparable ? 0 : veh.annualUpkeep / STEP_DIV;
     stepExpense += vUpkeep;
     vehUpkeepTotal += vUpkeep;
@@ -3198,6 +4356,16 @@ export function advanceOneMonth(
     }
   }
 
+  if (rentalsPaidCount > 0 && rentalsPaidTotal > 0) {
+    summaryItems.push({
+      id: 'rentals_paid',
+      label: `Aluguéis Pagos (${rentalsPaidCount} ${rentalsPaidCount === 1 ? 'item alugado' : 'itens alugados'})`,
+      detail: 'Imóveis e veículos alugados na loja',
+      amount: -Math.round(rentalsPaidTotal),
+      category: 'despesa',
+    });
+  }
+
   let investmentDeltaTotal = 0;
   for (const inv of state.finances.investments) {
     const prevVal = inv.currentValue;
@@ -3234,14 +4402,21 @@ export function advanceOneMonth(
   let debtBankDebits = 0;
   const activeDebtsCount = state.finances.debts.length;
   for (const debt of state.finances.debts) {
-    const annualInterest = debt.principal * debt.interestRate;
-    const annualInstallment = debt.principal / Math.max(1, debt.yearsLeft) + annualInterest;
-    const stepPayment = Math.round(annualInstallment / STEP_DIV);
+    // Amortização pela fatia do principal nos meses restantes: o saldo zera
+    // no vencimento, sem perdão do resíduo.
+    if (!Number.isFinite(debt.monthsLeft) || (debt.monthsLeft as number) <= 0) {
+      debt.monthsLeft = Math.max(1, debt.yearsLeft * STEP_DIV);
+    }
+    const monthsLeft = Math.max(1, debt.monthsLeft as number);
+    const principalSlice = monthsLeft <= 1 ? debt.principal : debt.principal / monthsLeft;
+    const stepInterest = (debt.principal * debt.interestRate) / STEP_DIV;
+    const stepPayment = Math.round(principalSlice + stepInterest);
     state.finances.bankBalance -= stepPayment;
     debtBankDebits += stepPayment;
-    debt.principal = Math.max(0, Math.round(debt.principal + annualInterest / STEP_DIV - stepPayment));
-    if (yearWrapped) debt.yearsLeft -= 1;
-    if (debt.yearsLeft > 0 && debt.principal > 50) {
+    debt.principal = Math.max(0, Math.round(debt.principal - principalSlice));
+    debt.monthsLeft = monthsLeft - 1;
+    debt.yearsLeft = Math.max(0, Math.ceil((debt.monthsLeft as number) / STEP_DIV));
+    if (debt.principal > 50) {
       remainingDebts.push(debt);
     }
   }
@@ -3267,7 +4442,8 @@ export function advanceOneMonth(
   }
 
   // Monthly legal defense retainer billing (always billed monthly for adults 18+)
-  if (age >= 18 && state.police.lawyerTier !== 'publico') {
+  // Contratação já debitou a primeira rodada; não cobrar de novo no avanço seguinte.
+  if (age >= 18 && state.police.lawyerTier !== 'publico' && !state.police.lawyerChangedThisMonth) {
     const lawyerOpt = LAWYER_OPTIONS[state.police.lawyerTier];
     const lawyerMonthlyFee = getLawyerRetainer(state.police.lawyerTier, state.police.imprisoned);
     if (lawyerMonthlyFee > 0) {
@@ -3287,32 +4463,44 @@ export function advanceOneMonth(
           amount: -lawyerMonthlyFee,
           category: 'despesa',
         });
+        if (state.police.imprisoned) advanceParoleLawyerThreshold(state);
       } else {
+        state.police.lawyerRescindedTier = state.police.lawyerTier;
+        state.police.lawyerRescindedStep = state.fortnightsElapsed || 0;
         state.police.lawyerTier = 'publico';
         addTimeline(
           state,
           'policia',
           'Contrato Jurídico Encerrado',
-          `Sem saldo para cobrir os honorários por rodada de ${lawyerOpt.name} (${formatCurrency(lawyerMonthlyFee)}/rodada), sua defesa foi revertida para o Defensor Público.`
+          `Sem saldo para cobrir os honorários por rodada de ${lawyerOpt.name} (${formatCurrency(lawyerMonthlyFee)} por rodada), sua defesa foi revertida para o Defensor Público.`
         );
         logs.push(`Defesa jurídica revertida para Defensor Público por falta de saldo para honorários por rodada.`);
       }
     }
   }
 
+  state.police.lawyerChangedThisMonth = false;
+
   const livingCostAnnual =
     age < 18 ? 0 : state.police.imprisoned ? 600 : 2280 + state.finances.properties.length * 1600;
   const livingCostMonth = livingCostAnnual / STEP_DIV;
   stepExpense += livingCostMonth;
   const roundedLivingCost = Math.round(livingCostMonth);
-  if (roundedLivingCost > 0) {
-    summaryItems.push({
-      id: 'living_cost',
-      label: 'Custo de Vida',
-      detail: state.police.imprisoned ? 'Despesas básicas no presídio' : 'Moradia e despesas básicas',
-      amount: -roundedLivingCost,
-      category: 'despesa',
-    });
+  // O valor da alimentação entra nesta linha do fechamento, sem linha própria.
+  const livingCostItem: MonthlyFinancialLineItem | null =
+    roundedLivingCost > 0
+      ? {
+          id: 'living_cost',
+          label: 'Custo de Vida',
+          detail: state.police.imprisoned
+            ? 'Despesas básicas no presídio'
+            : 'Moradia e despesas básicas',
+          amount: -roundedLivingCost,
+          category: 'despesa',
+        }
+      : null;
+  if (livingCostItem) {
+    summaryItems.push(livingCostItem);
   }
 
   // Estilo de Vida mensal (Alimentação, Academia e Plano de Saúde — 18+ fora da prisão)
@@ -3340,13 +4528,19 @@ export function advanceOneMonth(
       );
     }
     stepExpense += activeFood.monthlyCost;
-    summaryItems.push({
-      id: 'lifestyle_food',
-      label: `Alimentação (${activeFood.name})`,
-      detail: 'Despesa de estilo de vida por rodada',
-      amount: -activeFood.monthlyCost,
-      category: 'despesa',
-    });
+    // Sem linha própria no fechamento: o plano segue valendo (efeitos e
+    // rebaixamento), mas o valor é somado ao Custo de Vida.
+    if (livingCostItem) {
+      livingCostItem.amount -= activeFood.monthlyCost;
+    } else {
+      summaryItems.push({
+        id: 'living_cost',
+        label: 'Custo de Vida',
+        detail: 'Moradia e despesas básicas',
+        amount: -activeFood.monthlyCost,
+        category: 'despesa',
+      });
+    }
 
     // Academia mensal (opcional)
     let activeGym = gymPlan;
@@ -3367,7 +4561,7 @@ export function advanceOneMonth(
           state,
           'financas',
           'Matrícula na Academia Cancelada',
-          `Sem saldo para cobrir ${gymPlan.name} (${formatCurrency(gymPlan.monthlyCost)}/rodada), sua academia foi cancelada.`
+          `Sem saldo para cobrir ${gymPlan.name} (${formatCurrency(gymPlan.monthlyCost)} por rodada), sua academia foi cancelada.`
         );
       }
     }
@@ -3394,7 +4588,7 @@ export function advanceOneMonth(
           state,
           'saude',
           'Plano de Saúde Cancelado',
-          `Sem saldo para cobrir ${healthPlan.name} (${formatCurrency(healthPlan.monthlyCost)}/rodada), seu plano foi suspenso.`
+          `Sem saldo para cobrir ${healthPlan.name} (${formatCurrency(healthPlan.monthlyCost)} por rodada), seu plano foi suspenso.`
         );
       }
     }
@@ -3616,6 +4810,7 @@ export function advanceOneMonth(
         state.police.prisonCrimeSeverity = 3;
         state.police.prisonGoodBehavior = 10;
         state.police.prisonParoleBonus = 0;
+      state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
         state.police.prisonActivitiesDoneThisMonth = [];
         state.police.suspicion = 100;
         state.careerStats.arrests += 1;
@@ -3674,7 +4869,7 @@ export function advanceOneMonth(
     const hasCover = !state.police.fugitive && Boolean(state.character.job && state.character.jobAsCover);
     const rankIdx = state.membership ? MAFIA_RANKS.indexOf(state.membership.rank) : -1;
 
-    if (!state.police.imprisoned && state.police.activeCase) {
+    if (!state.police.imprisoned && state.police.activeCase && !state.police.activeCase.bailGrantedByJudge) {
       state.police.activeCase.fortnightsPending += 1;
       if (state.police.activeCase.fortnightsPending >= 12 && rng() < 0.25) {
         const c = state.police.activeCase;
@@ -3696,6 +4891,7 @@ export function advanceOneMonth(
         state.police.prisonCrimeSeverity = c.severity;
         state.police.prisonGoodBehavior = 20;
         state.police.prisonParoleBonus = 0;
+      state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
         state.police.prisonActivitiesDoneThisMonth = [];
         state.character.job = null;
         state.character.jobAsCover = false;
@@ -3713,7 +4909,9 @@ export function advanceOneMonth(
         }
         logs.push(`Mandado cumprido: você foi preso por ${months} rodadas!`);
       }
-    } else if (!state.police.imprisoned && !state.police.fugitive && age >= 18 && state.fortnightsElapsed % 3 === 0) {
+    }
+    // Nova operação federal acumula acusação no processo ativo, sem substituí-lo.
+    if (!state.police.imprisoned && !state.police.fugitive && age >= 18 && state.fortnightsElapsed % 3 === 0) {
       const controlledCount = state.territories.filter((t) => t.playerControl >= 50).length;
       const topExposure =
         rankIdx >= 3 || controlledCount >= 2 || state.businesses.filter((b) => b.illicitFront).length >= 2;
@@ -3757,7 +4955,8 @@ export function advanceOneMonth(
         const charge = chargesList[Math.floor(rng() * chargesList.length)];
         const severity: 1 | 2 | 3 = isOrgCrime && (rankIdx >= 3 || state.police.suspicion >= 85) ? 3 : 2;
         const baseEvidence = Math.round(state.police.suspicion * 0.88 + (rankIdx >= 3 ? 10 : 0));
-        state.police.activeCase = {
+        const hadActiveCase = Boolean(state.police.activeCase);
+        addOrAccumulateCase(state, {
           id: uid('case', rng),
           charge,
           severity,
@@ -3766,15 +4965,21 @@ export function advanceOneMonth(
           bailAmount: severity === 3 ? 85000 : 28000,
           interrogated: false,
           fortnightsPending: 0,
-        };
+        }, { committedNewCrime: false });
         state.police.interrogationsCount += 1;
         addTimeline(
           state,
           'policia',
           'Operação Federal e Processo',
-          `A polícia reuniu provas contra você por "${charge}". Enfrente o julgamento na aba Jurídico.`
+          hadActiveCase
+            ? `A polícia reuniu novas provas contra você por "${charge}". A acusação foi acrescentada ao processo ativo e será julgada junto com as demais.`
+            : `A polícia reuniu provas contra você por "${charge}". Você responderá ao processo perante a Justiça.`
         );
-        logs.push(`Alerta máximo: processo criminal aberto por "${charge}"!`);
+        logs.push(
+          hadActiveCase
+            ? `Alerta máximo: nova acusação acrescentada ao processo por "${charge}"!`
+            : `Alerta máximo: processo criminal aberto por "${charge}"!`
+        );
       }
     }
   }
@@ -3799,9 +5004,9 @@ export function advanceOneMonth(
       state,
       'vida',
       'Fim da Jornada',
-      `Aos ${age} anos, você faleceu. Causa: ${state.character.deathReason}`
+      `Você faleceu. Causa: ${state.character.deathReason}`
     );
-    state.currentSituationSummary = `Sua vida terminou aos ${age} anos (${state.character.deathReason}).`;
+    state.currentSituationSummary = `Sua vida terminou (${state.character.deathReason}).`;
     checkAndUnlockAchievements(state);
     return { nextState: state, logs, summary };
   }
@@ -3818,7 +5023,7 @@ export function advanceOneMonth(
         state,
         'territorio',
         rivalSim.newConflict.title,
-        `${rivalSim.newConflict.description} Responda na aba Territórios.`
+        `${rivalSim.newConflict.description} Responda no Mapa.`
       );
       logs.push(`Alerta territorial: ${rivalSim.newConflict.title}.`);
     }
@@ -3855,7 +5060,7 @@ export function advanceOneMonth(
     }
   }
 
-  // 6. Sandbox monthly systems (Round counter, Security upkeep, Agiota, X-9, Vícios, Diplomacia, Gangue)
+  // 6. Sistemas mensais complementares (rodada, vícios e gangue; sistemas desativados não produzem efeitos)
   const sandboxTick = processSandboxMonth(state, rng);
   if (sandboxTick.logs.length > 0) {
     logs.push(...sandboxTick.logs);
@@ -3866,24 +5071,24 @@ export function advanceOneMonth(
       state,
       'vida',
       'Fim da Jornada',
-      `Aos ${age} anos, você faleceu. Causa: ${state.character.deathReason}`
+      `Você faleceu. Causa: ${state.character.deathReason}`
     );
-    state.currentSituationSummary = `Sua vida terminou aos ${age} anos (${state.character.deathReason}).`;
+    state.currentSituationSummary = `Sua vida terminou (${state.character.deathReason}).`;
     checkAndUnlockAchievements(state);
     clampAllGameStateBounds(state);
     return { nextState: state, logs, summary };
   }
 
+  // Prazos de preparo do detido e de pagamento da fiança vencem nesta rodada.
+  processLegalCaseDeadlines(state, rng, logs);
+
   const dateLabel = formatGameDate(state.character);
-  state.currentSituationSummary = logs.length > 0 ? logs.join(' ') : `${dateLabel} · ${age} ${age === 1 ? 'ano' : 'anos'}.`;
+  state.currentSituationSummary = logs.length > 0 ? logs.join(' ') : `${dateLabel}.`;
 
   checkAndUnlockAchievements(state);
   clampAllGameStateBounds(state);
   return { nextState: state, logs, summary };
 }
-
-/** Backwards-compatible export alias */
-export const advanceFifteenDays = advanceOneMonth;
 
 /** Advances a full year (12 x 1 mês). Useful for multi-year simulations and unit tests. */
 export function ageUpOneYear(
@@ -3928,7 +5133,7 @@ export function performActivity(
         perfectReps?: number;
         ratingLabel?: string;
       }
-    | { type: 'practice_prestige' }
+    | { type: 'prison_lecture' }
     | { type: 'medical_checkup'; specialtyId?: MedicalSpecialtyId; doctorId?: string }
     | { type: 'psychologist_visit'; psychologistId?: string }
     | {
@@ -3974,18 +5179,35 @@ export function performActivity(
         minigameMultiplier?: number;
         suspicionMultiplier?: number;
         caughtByPolice?: boolean;
+        /** Flagrante detém aguardando julgamento; processo reúne provas sem prisão imediata. */
+        policeOutcome?: 'flagrante' | 'processo';
         minigameSucceeded?: boolean;
         baseRewardOverride?: number;
         crimeLabelOverride?: string;
+        /** Proteção recorrente firmada na extorsão (somente crimeType 'furto'). */
+        extortionProtection?: ExtortionProtection;
       }
-    | { type: 'gamble'; stake: number; chosenNumber?: number; rolledNumber?: number }
+    | {
+        type: 'gamble';
+        stake: number;
+        chosenNumber?: number;
+        rolledNumber?: number;
+        casinoGame?: 'dados' | 'roleta' | 'caca_niquel';
+        rouletteBet?: RouletteBet;
+        rouletteDrawnNumber?: number;
+        slotSymbols?: [SlotSymbolId, SlotSymbolId, SlotSymbolId];
+      }
     | { type: 'dev_hobby' }
     | { type: 'dev_music' }
+    | {
+        type: 'manage_extortion';
+        protectionId: string;
+        operation: 'increase' | 'decrease' | 'end' | 'threaten' | 'assault';
+      }
     | { type: 'dev_meditate' }
     | { type: 'school_talk_teacher' }
     | { type: 'school_interact_student'; studentId: string; interaction: 'talk' | 'study' | 'hangout' }
     | { type: 'school_befriend_student'; studentId: string }
-    | { type: 'abandon_crime' }
     | { type: 'flee_crime'; crimeType: 'furto' | 'fraude' | 'roubo_carro' | 'contrabando' | 'assalto' },
   rng: () => number = Math.random
 ): { nextState: GameState; message: string; success: boolean } {
@@ -4078,16 +5300,23 @@ export function performActivity(
         const gradeGain = scaleGainByWear(3, usesBefore);
         attr.inteligencia = clamp(attr.inteligencia + gain);
         addSchoolGrade(gradeGain);
+        const conductNote = state.police.imprisoned
+          ? (() => {
+              state.police.prisonGoodBehavior = clamp((state.police.prisonGoodBehavior ?? 20) + 5);
+              state.police.prisonParoleBonus = Math.min(35, (state.police.prisonParoleBonus || 0) + 2);
+              return ` Ler preso melhorou sua conduta para ${prisonConductLabel(state.police.prisonGoodBehavior ?? 20)}.`;
+            })()
+          : '';
         addTimeline(
           state,
           'vida',
           `Leitura: ${book.title}`,
-          `Você concluiu a leitura de "${book.title}" (${book.author}, ${book.pages} páginas).`
+          `Você concluiu a leitura de "${book.title}" (${book.author}, ${book.pages} páginas).${conductNote}`
         );
         clampAllGameStateBounds(state);
         return {
           nextState: state,
-          message: `Você concluiu a leitura de "${book.title}"${wearSuffix}.`,
+          message: `Você concluiu a leitura de "${book.title}"${wearSuffix}.${conductNote}`,
           success: true,
         };
       }
@@ -4178,33 +5407,30 @@ export function performActivity(
         success: true,
       };
     }
-    case 'practice_prestige': {
-      if (alreadyDoneThisMonth('practice_prestige')) {
-        return { nextState: state, message: 'Você já participou de eventos sociais nesta rodada.', success: false };
+    case 'prison_lecture': {
+      if (!state.police.imprisoned) {
+        return { nextState: state, message: 'A palestra de assistência é somente para quem está preso.', success: false };
       }
-      const usesBefore = getActivityMonthlyCount(state, 'practice_prestige');
-      recordActivityUse('practice_prestige');
+      if (state.police.prisonDaysLeft <= 30 && !state.police.isLifeSentence) {
+        return { nextState: state, message: 'Falta apenas 1 rodada para sua soltura; as atividades do presídio estão inativas.', success: false };
+      }
+      if (alreadyDoneThisMonth('prison_lecture')) {
+        return { nextState: state, message: 'Você já foi à palestra de assistência nesta rodada.', success: false };
+      }
+      recordActivityUse('prison_lecture');
       state.monthlyDevActionsUsed = (state.monthlyDevActionsUsed || 0) + 1;
       markMonthlyActivity(state, 'hadLeisureOrSocial');
-      const roll = rng();
-      const rawGain = roll < 0.25 ? 4 : roll < 0.75 ? 6 : 8;
-      const gain = scaleGainByWear(rawGain, usesBefore);
-      attr.felicidade = clamp(attr.felicidade + gain);
+      state.police.prisonGoodBehavior = clamp((state.police.prisonGoodBehavior ?? 20) + 6);
+      state.police.prisonParoleBonus = Math.min(35, (state.police.prisonParoleBonus || 0) + 3);
+      attr.felicidade = clamp(attr.felicidade + 2);
+      attr.inteligencia = clamp(attr.inteligencia + 1);
+      const lectureText =
+        'Você participou da palestra de assistência do presídio, ouviu conselhos sobre a vida depois da pena e saiu com a cabeça mais no lugar.';
+      addTimeline(state, 'vida', 'Palestra de Assistência', lectureText);
       clampAllGameStateBounds(state);
-      const wearSuffix = getWearFeedbackSuffix(usesBefore);
-      const socialPool = state.character.age >= 18 ? SOCIAL_SCENES_ADULT : SOCIAL_SCENES_YOUTH;
-      const socialScene = socialPool[Math.floor(rng() * socialPool.length)];
-      addTimeline(state, 'vida', 'Círculos Sociais', socialScene);
-      if (gain === 0) {
-        return {
-          nextState: state,
-          message: `${socialScene} Sua presença ficou mais discreta nesta rodada.`,
-          success: true,
-        };
-      }
       return {
         nextState: state,
-        message: `${socialScene}${wearSuffix}`,
+        message: `${lectureText} Conduta ${prisonConductLabel(state.police.prisonGoodBehavior ?? 20)}.`,
         success: true,
       };
     }
@@ -4446,21 +5672,27 @@ export function performActivity(
         markMonthlyActivity(state, 'boostedReputation');
       }
       const wearMult = getActivityWearMultiplier(usesBefore);
+      const safeHealthDelta = Number.isFinite(activity.healthDelta)
+        ? Math.max(-30, Math.min(30, activity.healthDelta))
+        : 0;
+      const safeHappinessDelta = Number.isFinite(activity.happinessDelta)
+        ? Math.max(-30, Math.min(30, activity.happinessDelta))
+        : 0;
       const hDelta =
-        activity.healthDelta >= 0
-          ? scaleGainByWear(activity.healthDelta, usesBefore)
-          : activity.healthDelta;
+        safeHealthDelta >= 0 ? scaleGainByWear(safeHealthDelta, usesBefore) : safeHealthDelta;
       const hapDelta =
-        activity.happinessDelta >= 0
-          ? scaleGainByWear(activity.happinessDelta, usesBefore)
-          : activity.happinessDelta;
+        safeHappinessDelta >= 0
+          ? scaleGainByWear(safeHappinessDelta, usesBefore)
+          : safeHappinessDelta;
       const strGain = scaleGainByWear(activity.strengthGain, usesBefore);
       const repGain = scaleGainByWear(activity.reputationGain, usesBefore);
-      const cashGain = Math.round(activity.cashReward * Math.max(0.25, wearMult));
+      const cashGain = Number.isFinite(activity.cashReward)
+        ? Math.max(0, Math.min(50000, Math.round(activity.cashReward * Math.max(0.25, wearMult))))
+        : 0;
 
       attr.saude = clamp(attr.saude + hDelta);
       attr.felicidade = clamp(attr.felicidade + hapDelta);
-      attr.reputacao = clamp(attr.reputacao + repGain);
+      gainReputation(state, repGain);
       attr.lealdade = attr.reputacao;
       state.character.strengthScore = clamp(
         (state.character.strengthScore || 0) + strGain,
@@ -4907,7 +6139,7 @@ export function performActivity(
       const mult = Math.max(0.2, getActivityWearMultiplier(usesBefore));
       const tip = Math.round((35 + rng() * 55) * mult);
       state.finances.cash += tip;
-      attr.reputacao = clamp(attr.reputacao + scaleGainByWear(2, usesBefore));
+      gainReputation(state, scaleGainByWear(2, usesBefore));
       attr.lealdade = attr.reputacao;
       addTimeline(state, 'vida', 'Recados do Bairro', `Você ajudou comerciantes locais em entregas leves e recebeu ${formatCurrency(tip)}.`);
       return { nextState: state, message: `Recados do bairro concluídos (+${formatCurrency(tip)})${getWearFeedbackSuffix(usesBefore)}.`, success: true };
@@ -4925,7 +6157,7 @@ export function performActivity(
       markMonthlyActivity(state, 'trainedHealth');
       markMonthlyActivity(state, 'boostedReputation');
       attr.saude = clamp(attr.saude + scaleGainByWear(3, usesBefore));
-      attr.reputacao = clamp(attr.reputacao + scaleGainByWear(2, usesBefore));
+      gainReputation(state, scaleGainByWear(2, usesBefore));
       attr.lealdade = attr.reputacao;
       addTimeline(state, 'saude', 'Treino de Boxe Juvenil', 'Você treinou postura, guarda e resistência no ringue comunitário.');
       return { nextState: state, message: `Treino de boxe juvenil concluído!${getWearFeedbackSuffix(usesBefore)}`, success: true };
@@ -4945,7 +6177,7 @@ export function performActivity(
       const wage = Math.round((120 + rng() * 130) * mult);
       state.finances.cash += wage;
       attr.inteligencia = clamp(attr.inteligencia + scaleGainByWear(1, usesBefore));
-      attr.reputacao = clamp(attr.reputacao + scaleGainByWear(1, usesBefore));
+      gainReputation(state, scaleGainByWear(1, usesBefore));
       attr.lealdade = attr.reputacao;
       addTimeline(state, 'financas', 'Trabalho de Aprendiz', `Você atuou como ajudante em oficina e comércio local, recebendo ${formatCurrency(wage)}.`);
       return { nextState: state, message: `Trabalho de aprendiz concluído (+${formatCurrency(wage)})${getWearFeedbackSuffix(usesBefore)}.`, success: true };
@@ -4955,7 +6187,7 @@ export function performActivity(
         return { nextState: state, message: 'Não é possível matricular-se na faculdade estando preso.', success: false };
       }
       if (state.police.fugitive) {
-        return { nextState: state, message: 'Direitos de cidadão suspensos: foragidos não podem cursar faculdade. Entregue-se na aba Jurídico para renovar seus direitos.', success: false };
+        return { nextState: state, message: 'Direitos de cidadão suspensos: foragidos não podem cursar faculdade. Entregue-se à polícia para renovar seus direitos.', success: false };
       }
       if (state.character.age < 18) {
         return { nextState: state, message: 'A faculdade está disponível a partir dos 18 anos.', success: false };
@@ -4999,11 +6231,11 @@ export function performActivity(
         state,
         'vida',
         `Ingresso na Faculdade: ${course.name}`,
-        `Você se matriculou em ${course.name} (${course.durationMonths} rodadas · ${formatCurrency(course.tuition)}/rodada).`
+        `Você se matriculou em ${course.name} (${course.durationMonths} rodadas · ${formatCurrency(course.tuition)} por rodada).`
       );
       return {
         nextState: state,
-        message: `Matriculado em ${course.name} (${formatCurrency(course.tuition)}/rodada)! Avance ${course.durationMonths} rodadas para se formar.`,
+        message: `Matriculado em ${course.name} (${formatCurrency(course.tuition)} por rodada)! Avance ${course.durationMonths} rodadas para se formar.`,
         success: true,
       };
     }
@@ -5111,7 +6343,7 @@ export function performActivity(
         );
         return {
           nextState: state,
-          message: `Fachada ativa (${state.character.job.title}): reduz -${state.character.job.coverPower} suspeita/rodada e desvincula da máfia!`,
+          message: `Fachada ativa (${state.character.job.title}): reduz -${state.character.job.coverPower} suspeita por rodada e desvincula da máfia!`,
           success: true,
         };
       }
@@ -5130,6 +6362,9 @@ export function performActivity(
       return { nextState: state, message: `Você pediu demissão de ${title}.`, success: true };
     }
     case 'flee_crime': {
+      if (!canPerformPettyCrime(state, activity.crimeType)) {
+        return { nextState: state, message: 'Esta operação só é liberada a partir de Soldado.', success: false };
+      }
       const crimeMonthKey = `petty_crime:${activity.crimeType}`;
       recordActivityUse(crimeMonthKey);
       return {
@@ -5139,6 +6374,9 @@ export function performActivity(
       };
     }
     case 'petty_crime': {
+      if (!canPerformPettyCrime(state, activity.crimeType)) {
+        return { nextState: state, message: 'Esta operação só é liberada a partir de Soldado.', success: false };
+      }
       if (state.character.age < 12 || state.police.imprisoned) {
         return { nextState: state, message: 'Indisponível no momento.', success: false };
       }
@@ -5165,14 +6403,14 @@ export function performActivity(
         const severity: 1 | 2 | 3 =
           activity.crimeType === 'assalto' ? 3 : activity.crimeType === 'furto' ? 1 : 2;
         const bailByCrime: Record<PettyCrimeId, number> = {
-          furto: 5000,
+          furto: 9000,
           fraude: 14000,
           roubo_carro: 18000,
           contrabando: 22000,
           assalto: 35000,
         };
         const evidenceByCrime: Record<PettyCrimeId, number> = {
-          furto: 68,
+          furto: 72,
           fraude: 74,
           roubo_carro: 76,
           contrabando: 78,
@@ -5183,7 +6421,14 @@ export function performActivity(
 
         if (state.character.age >= 18) {
           const wasFugitive = Boolean(state.police.fugitive);
-          state.police.activeCase = {
+          // 90% abre processo sem prisão imediata; 10% é preso em flagrante.
+          const caughtInTheAct =
+            activity.policeOutcome === 'flagrante'
+              ? true
+              : activity.policeOutcome === 'processo'
+                ? false
+                : rollMinigameCaughtInTheAct(rng);
+          addOrAccumulateCase(state, {
             id: uid('case', rng),
             charge: cfg.label,
             severity,
@@ -5192,27 +6437,46 @@ export function performActivity(
             bailAmount: bailByCrime[activity.crimeType],
             nonBailable: false,
             isAggravated: wasFugitive,
-            caughtInTheAct: true,
+            caughtInTheAct,
             interrogated: true,
             fortnightsPending: 0,
-          };
+          });
+          if (caughtInTheAct) {
+            addTimeline(
+              state,
+              'policia',
+              wasFugitive ? `Foragido Detido em Flagrante · ${cfg.label}` : `Preso em Flagrante · ${cfg.label}`,
+              `A polícia deteve você em flagrante durante ${cfg.label.toLowerCase()}. Você ficou detido aguardando julgamento e precisa preparar a defesa e escolher um advogado.`
+            );
+            checkAndUnlockAchievements(state);
+            return {
+              nextState: state,
+              message: `Detido em flagrante em ${cfg.label}! Você tem duas rodadas para preparar a defesa antes do julgamento.`,
+              success: false,
+            };
+          }
+          const paroleRevokedNow = state.police.imprisoned && state.police.paroleRevokedNoParole;
           addTimeline(
             state,
             'policia',
-            wasFugitive ? `Foragido Detido em Flagrante · ${cfg.label}` : `Preso em Flagrante · ${cfg.label}`,
-            `A polícia deteve você em flagrante durante ${cfg.label.toLowerCase()}. Um processo criminal foi aberto e você aguarda julgamento.`
+            paroleRevokedNow ? `Condicional Revogada · ${cfg.label}` : `Processo Aberto · ${cfg.label}`,
+            paroleRevokedNow
+              ? `A polícia reuniu provas de ${cfg.label.toLowerCase()}, revogou sua liberdade condicional e você voltou preso. O processo novo segue para julgamento.`
+              : `A polícia reuniu provas de ${cfg.label.toLowerCase()} e abriu um processo contra você. Você continua em liberdade, mas responderá perante a Justiça.`
           );
           checkAndUnlockAchievements(state);
           return {
             nextState: state,
-            message: `Detido em flagrante em ${cfg.label}! Você deve ir a julgamento na aba Jurídico.`,
+            message: paroleRevokedNow
+              ? `Sua liberdade condicional foi revogada e você voltou preso. O processo de ${cfg.label} segue para julgamento.`
+              : `Processo aberto por ${cfg.label}. Você não foi preso, mas tem quatro rodadas para ir a julgamento.`,
             success: false,
           };
         }
 
         // Menor de idade: detenção policial e registro juvenil sem transferência para presídio adulto
         attr.felicidade = clamp(attr.felicidade - 12);
-        const fine = Math.min(state.finances.cash, activity.crimeType === 'assalto' ? 500 : 150);
+        const fine = Math.max(0, Math.min(state.finances.cash, activity.crimeType === 'assalto' ? 500 : 150));
         state.finances.cash -= fine;
         const curRoundJuv = state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1);
         state.police.criminalRecord.push(`Ocorrência Juvenil: ${cfg.label} (Rodada ${curRoundJuv})`);
@@ -5258,14 +6522,16 @@ export function performActivity(
           const severity: 1 | 2 | 3 =
             activity.crimeType === 'assalto' ? 3 : activity.crimeType === 'furto' ? 1 : 2;
           const bailByCrime: Record<PettyCrimeId, number> = {
-            furto: 5000,
+            furto: 9000,
             fraude: 14000,
             roubo_carro: 18000,
             contrabando: 22000,
             assalto: 35000,
           };
           const wasFugitive = Boolean(state.police.fugitive);
-          state.police.activeCase = {
+          // 90% abre processo sem prisão imediata; 10% é preso em flagrante.
+          const caughtInTheAct = rollMinigameCaughtInTheAct(rng);
+          addOrAccumulateCase(state, {
             id: uid('case', rng),
             charge: cfg.label,
             severity,
@@ -5274,19 +6540,37 @@ export function performActivity(
             bailAmount: bailByCrime[activity.crimeType],
             nonBailable: false,
             isAggravated: wasFugitive,
-            caughtInTheAct: true,
+            caughtInTheAct,
             interrogated: true,
             fortnightsPending: 0,
-          };
+          });
+          if (!caughtInTheAct) {
+            const paroleRevokedNow = state.police.imprisoned && state.police.paroleRevokedNoParole;
+            addTimeline(
+              state,
+              'policia',
+              paroleRevokedNow ? `Condicional Revogada · ${cfg.label}` : `Processo Aberto · ${cfg.label}`,
+              paroleRevokedNow
+                ? `A operação de ${cfg.label.toLowerCase()} deu errado, sua liberdade condicional foi revogada e você voltou preso. O processo novo segue para julgamento.`
+                : `A operação de ${cfg.label.toLowerCase()} deu errado e a polícia abriu um processo contra você. Você continua em liberdade, mas responderá perante a Justiça.`
+            );
+            return {
+              nextState: state,
+              message: paroleRevokedNow
+                ? `Sua liberdade condicional foi revogada e você voltou preso. O processo de ${cfg.label} segue para julgamento.`
+                : `A operação de ${cfg.label} falhou e um processo foi aberto contra você. Você tem quatro rodadas para ir a julgamento.`,
+              success: false,
+            };
+          }
           addTimeline(
             state,
             'policia',
             wasFugitive ? `Foragido Detido em ${cfg.label}` : `Flagrante em ${cfg.label}`,
-            'A polícia deteve você e abriu processo criminal para julgamento.'
+            'A polícia deteve você em flagrante. Você ficou detido aguardando julgamento e precisa preparar a defesa e escolher um advogado.'
           );
           return {
             nextState: state,
-            message: `A operação "${cfg.label}" falhou! Você deve ir a julgamento na aba Jurídico.`,
+            message: `A operação "${cfg.label}" falhou e você foi detido em flagrante! Você tem duas rodadas para preparar a defesa antes do julgamento.`,
             success: false,
           };
         }
@@ -5318,7 +6602,7 @@ export function performActivity(
       }
       state.finances.cash += crimeCut.netProfit;
       state.police.suspicion = clampSuspicion(state.police.suspicion + scaledHeat, state.police.fugitive);
-      const repGain = Math.max(cfg.personalRepGain, cfg.orgRepGain);
+      const repGain = Math.min(5, Math.max(cfg.personalRepGain, cfg.orgRepGain)); // teto do mini-game de crimes
       let orgRepInfo = '';
       if (repGain > 0) {
         const prevRep = attr.reputacao;
@@ -5329,19 +6613,46 @@ export function performActivity(
           orgRepInfo = ` · +${actualDelta} Reputação`;
         }
       }
-      const tributeLabel = targetOrg ? `30% para ${targetOrg.name}` : '30% para a Família';
+      const tributeLabel = '30% Tributo';
       const tributeInfo =
-        crimeCut.tribute > 0 ? ` (${tributeLabel}: -${formatCurrency(crimeCut.tribute)})` : '';
+        crimeCut.tribute > 0 ? ` · ${tributeLabel}: -${formatCurrency(crimeCut.tribute)}` : '';
       addTimeline(
         state,
         'crime',
         cfg.label,
-        `Operação concluída com sucesso (+${formatCurrency(crimeCut.netProfit)} líquidos)${tributeInfo}${orgRepInfo}.`
+        `Operação concluída com sucesso. +${formatCurrency(crimeCut.netProfit)}${tributeInfo}${orgRepInfo}.`
       );
+      // Extorsão firmada: registra a proteção recorrente que paga a cada rodada.
+      let protectionInfo = '';
+      if (activity.crimeType === 'furto' && activity.extortionProtection) {
+        const incoming = activity.extortionProtection;
+        const protection: ExtortionProtection = {
+          ...incoming,
+          monthlyAmount: clampExtortionDemand(incoming.monthlyAmount),
+          fear: clamp(Math.round(incoming.fear)),
+          resentment: clamp(Math.round(incoming.resentment)),
+          wealth: clamp(Math.round(incoming.wealth)),
+          businessName: stripExtortionBusinessCategory(incoming.businessName, incoming.businessType),
+          broken: false,
+          monthsPaid: 0,
+          overdueRounds: 0,
+        };
+        const existing = state.extortionProtections ?? [];
+        if (!existing.some((entry) => entry.id === protection.id)) {
+          state.extortionProtections = [...existing, protection];
+        }
+        addTimeline(
+          state,
+          'crime',
+          `Proteção Recorrente Firmada · ${protection.businessName}`,
+          `${protection.ownerName} aceitou pagar ${formatCurrency(protection.monthlyAmount)} por rodada pela proteção do comércio ${protection.businessName}.`
+        );
+        protectionInfo = ` Proteção recorrente de ${formatCurrency(protection.monthlyAmount)} por rodada firmada com ${protection.businessName}.`;
+      }
       checkAndUnlockAchievements(state);
       return {
         nextState: state,
-        message: `${cfg.label} bem-sucedido: +${formatCurrency(crimeCut.netProfit)}${tributeInfo}${orgRepInfo}!`,
+        message: `${cfg.label} bem-sucedido: +${formatCurrency(crimeCut.netProfit)}${tributeInfo}${orgRepInfo}!${protectionInfo}`,
         success: true,
       };
     }
@@ -5353,6 +6664,47 @@ export function performActivity(
       if (state.finances.cash < stake) {
         return { nextState: state, message: `Dinheiro vivo insuficiente (${formatCurrency(stake)}).`, success: false };
       }
+      // Cassino é isento de tributos da Máfia em todos os jogos.
+      if (activity.casinoGame === 'roleta' && activity.rouletteBet) {
+        const result = resolveRouletteBet(
+          stake,
+          activity.rouletteBet,
+          typeof activity.rouletteDrawnNumber === 'number' ? activity.rouletteDrawnNumber : rng
+        );
+        state.finances.cash += result.netDelta;
+        attr.felicidade = clamp(attr.felicidade + (result.won ? 7 : -4));
+        addTimeline(
+          state,
+          'vida',
+          'Roleta do Cassino',
+          `${result.summaryText} Resultado financeiro: ${result.netDelta >= 0 ? '+' : '-'}${formatCurrency(Math.abs(result.netDelta))}.`
+        );
+        return {
+          nextState: state,
+          message: `${result.summaryText} ${result.won ? `Você lucrou ${formatCurrency(result.netDelta)}.` : `Você perdeu ${formatCurrency(stake)}.`}`,
+          success: result.won,
+        };
+      }
+      if (activity.casinoGame === 'caca_niquel') {
+        const result = resolveSlotMachineBet(stake, activity.slotSymbols ?? rng);
+        state.finances.cash += result.netDelta;
+        attr.felicidade = clamp(attr.felicidade + (result.won ? 7 : result.refunded ? 1 : -4));
+        addTimeline(
+          state,
+          'vida',
+          'Caça-Níquel do Cassino',
+          `${result.summaryText} Resultado financeiro: ${result.netDelta >= 0 ? '+' : '-'}${formatCurrency(Math.abs(result.netDelta))}.`
+        );
+        return {
+          nextState: state,
+          message: result.won
+            ? `${result.summaryText} Você lucrou ${formatCurrency(result.netDelta)}.`
+            : result.refunded
+            ? result.summaryText
+            : `${result.summaryText} Você perdeu ${formatCurrency(stake)}.`,
+          success: result.won || result.refunded,
+        };
+      }
       if (typeof activity.chosenNumber === 'number') {
         const chosen = Math.max(1, Math.min(6, Math.round(activity.chosenNumber)));
         const rolled =
@@ -5360,7 +6712,6 @@ export function performActivity(
             ? Math.max(1, Math.min(6, Math.round(activity.rolledNumber)))
             : 1 + Math.floor(rng() * 6);
         if (rolled === chosen) {
-          // Cassino é isento de tributos da Máfia
           state.finances.cash += stake;
           attr.felicidade = clamp(attr.felicidade + 7);
           return {
@@ -5378,7 +6729,6 @@ export function performActivity(
         };
       }
       if (rng() < 0.46) {
-        // Cassino é isento de tributos da Máfia
         state.finances.cash += stake;
         attr.felicidade = clamp(attr.felicidade + 5);
         return {
@@ -5411,6 +6761,101 @@ export function performActivity(
       return {
         nextState: state,
         message: `${hobbyScene}${getWearFeedbackSuffix(usesBefore)}`,
+        success: true,
+      };
+    }
+    case 'manage_extortion': {
+      const protections = state.extortionProtections ?? [];
+      const protection = protections.find((entry) => entry.id === activity.protectionId && !entry.broken);
+      if (!protection) {
+        return { nextState: state, message: 'Esse comércio não está pagando proteção.', success: false };
+      }
+      if (activity.operation === 'end') {
+        state.extortionProtections = protections.filter((entry) => entry.id !== protection.id);
+        addTimeline(
+          state,
+          'crime',
+          `Proteção Encerrada · ${protection.businessName}`,
+          `Você encerrou a cobrança de proteção do comércio ${protection.businessName}. ${protection.ownerName} não paga mais.`
+        );
+        return {
+          nextState: state,
+          message: `Cobrança encerrada: ${protection.businessName} não paga mais proteção.`,
+          success: true,
+        };
+      }
+      if (activity.operation === 'threaten' || activity.operation === 'assault') {
+        const assault = activity.operation === 'assault';
+        const overdueRounds = protection.overdueRounds ?? 0;
+        protection.fear = clamp(protection.fear + (assault ? 24 : 14));
+        protection.resentment = clamp(protection.resentment + (assault ? 20 : 10));
+        if (assault) protection.wealth = clamp(protection.wealth - 3);
+        const resumeChance = Math.max(
+          0.08,
+          Math.min(0.92, 0.28 + protection.fear / 180 + (assault ? 0.18 : 0) - extortionTension(protection) / 260)
+        );
+        const resumed = overdueRounds > 0 && rng() < resumeChance;
+        if (resumed) protection.overdueRounds = 0;
+        state.extortionProtections = protections;
+        const ownerNoun = protection.ownerGender === 'F' ? 'a dona' : 'o dono';
+        addTimeline(
+          state,
+          'crime',
+          resumed
+            ? `Acordo Retomado · ${protection.businessName}`
+            : overdueRounds > 0
+              ? `Pagamento em Atraso · ${protection.businessName}`
+              : `Pressão na Proteção · ${protection.businessName}`,
+          resumed
+            ? `Depois da ${assault ? 'agressão' : 'ameaça'}, ${protection.ownerName} retomou o acordo e volta a pagar ${formatCurrency(protection.monthlyAmount)} por rodada pelo comércio ${protection.businessName}.`
+            : overdueRounds > 0
+              ? `Você ${assault ? 'agrediu' : 'ameaçou'} ${ownerNoun} do comércio ${protection.businessName}, mas o pagamento continua em atraso.`
+              : `Você ${assault ? 'agrediu' : 'ameaçou'} ${ownerNoun} do comércio ${protection.businessName} para manter o acordo de proteção.`
+        );
+        return {
+          nextState: state,
+          message: resumed
+            ? `${protection.businessName} retomou o acordo e volta a pagar ${formatCurrency(protection.monthlyAmount)} por rodada.`
+            : overdueRounds > 0
+              ? `${protection.businessName} continua com pagamento em atraso.`
+              : `Pressão aplicada em ${protection.businessName}. A tensão do acordo aumentou.`,
+          success: resumed || overdueRounds === 0,
+        };
+      }
+      const delta = activity.operation === 'increase' ? 500 : -500;
+      const nextAmount = clampExtortionDemand(protection.monthlyAmount + delta);
+      if (nextAmount === protection.monthlyAmount) {
+        return {
+          nextState: state,
+          message:
+            activity.operation === 'increase'
+              ? `A cobrança de ${protection.businessName} já está no valor máximo.`
+              : `A cobrança de ${protection.businessName} já está no valor mínimo.`,
+          success: false,
+        };
+      }
+      protection.monthlyAmount = nextAmount;
+      if (activity.operation === 'increase') {
+        protection.resentment = clamp(protection.resentment + 8);
+        protection.fear = clamp(protection.fear + 2);
+      } else {
+        protection.resentment = clamp(protection.resentment - 10);
+        protection.fear = clamp(protection.fear - 2);
+        // Aliviar a cobrança pode fazer quem estava em atraso retomar o acordo.
+        if ((protection.overdueRounds ?? 0) > 0 && extortionTension(protection) < 55) {
+          protection.overdueRounds = 0;
+        }
+      }
+      state.extortionProtections = protections;
+      addTimeline(
+        state,
+        'crime',
+        `Proteção Ajustada · ${protection.businessName}`,
+        `${protection.ownerName} agora paga ${formatCurrency(nextAmount)} por rodada pela proteção do comércio ${protection.businessName}.`
+      );
+      return {
+        nextState: state,
+        message: `${protection.businessName} agora paga ${formatCurrency(nextAmount)} por rodada.`,
         success: true,
       };
     }
@@ -5613,56 +7058,6 @@ export function performActivity(
       return {
         nextState: state,
         message: `Você fez amizade com ${student.name}! Agora vocês podem interagir em Relacionamentos.`,
-        success: true,
-      };
-    }
-    case 'abandon_crime': {
-      if (!state.membership) {
-        return { nextState: state, message: 'Você não pertence a nenhuma Família.', success: false };
-      }
-      const org = state.organizations.find((o) => o.id === state.membership?.orgId);
-      const orgName = org?.name || 'Família';
-      const orgRelMember = state.relationships.find(
-        (r) => r.alive && r.role === 'Membro da Organização' && r.orgId === org?.id
-      );
-      const callerName = orgRelMember?.name || org?.leader || 'Santino Moretti';
-      state.pendingEvent = {
-        id: 'abandono_familia_emboscada',
-        title: 'Uma Conversa Particular',
-        category: 'organizacao',
-        narrative: `O rumor de que você quer abandonar a ${orgName} chegou imediatamente aos ouvidos da cúpula. Ao cair da noite, ${callerName} telefonou em tom calmo dizendo que ninguém precisava brigar e chamou você para uma conversa particular nos fundos de um antigo depósito da Família.`,
-        choices: [
-          {
-            id: 'aceitar_conversa_abandono',
-            label: 'Ir conversar com ele',
-            detail: 'Atender ao chamado da Família',
-            outcomeText: `Assim que você cruzou a porta do depósito, dois homens trancaram a saída atrás de você. ${callerName} acendeu um cigarro, olhou nos seus olhos e disse com frieza: "Quem entra na Família só sai em um caixão." Os disparos encerraram sua história ali mesmo.`,
-            effects: {
-              lethalBetrayal: true,
-              deathReason: `Executado em uma emboscada por ${callerName} após tentar abandonar a ${orgName}.`,
-            },
-          },
-          {
-            id: 'tentar_recusar_conversa',
-            label: 'Desconfiar e tentar fugir da cidade',
-            detail: 'Recusar o convite e desaparecer',
-            outcomeText: `Você tentou arrumar uma mala às pressas, mas ao sair na rua dois sedãs escuros fecharam o quarteirão. ${callerName} desceu do banco traseiro com uma arma em mãos: "Você jurou sangue à ${orgName}. Não existe saída." Você foi executado antes de conseguir fugir.`,
-            effects: {
-              lethalBetrayal: true,
-              deathReason: `Executado pela ${orgName} ao tentar fugir depois de tentar abandonar a Família.`,
-            },
-          },
-        ],
-      };
-      addTimeline(
-        state,
-        'organizacao',
-        'Pedido para Abandonar Família',
-        `Você comunicou o desejo de abandonar a ${orgName}. Pouco depois, ${callerName} chamou você para uma conversa particular.`
-      );
-      return {
-        nextState: state,
-        message: `${callerName} chamou você para uma conversa particular sobre sua saída da Família.`,
         success: true,
       };
     }
@@ -6017,7 +7412,7 @@ export function performOrgAction(
   if (!state.character.alive) return { nextState: state, message: 'Personagem falecido.', success: false };
   if (state.character.age < 18) return { nextState: state, message: 'Disponível a partir dos 18 anos.', success: false };
   if (state.police.imprisoned) {
-    return { nextState: state, message: 'Ação bloqueada enquanto estiver preso. Utilize a aba Jurídico.', success: false };
+    return { nextState: state, message: 'Ação indisponível enquanto estiver preso.', success: false };
   }
 
   const attr = state.character.attributes;
@@ -6054,7 +7449,7 @@ export function performOrgAction(
         totalTributePaid: 0,
       };
       org.membersCount += 1;
-      attr.reputacao = clamp(attr.reputacao + 6);
+      gainReputation(state, 6);
       attr.lealdade = attr.reputacao;
       const entryRankLabel = getOrgRankLabel('Associado', org.id);
       addTimeline(
@@ -6108,7 +7503,7 @@ export function performOrgAction(
           return { nextState: state, message: state.character.deathReason || 'Você morreu durante a missão.', success: false };
         }
         if (rankIdx >= 2 && rng() < 0.45 && !state.police.fugitive) {
-          state.police.activeCase = {
+          addOrAccumulateCase(state, {
             id: uid('case', rng),
             charge: `${spec.title} em associação mafiosa`,
             severity: rankIdx >= 3 ? 3 : 2,
@@ -6117,9 +7512,9 @@ export function performOrgAction(
             bailAmount: rankIdx >= 3 ? 65000 : 25000,
             interrogated: true,
             fortnightsPending: 0,
-          };
+          });
           addTimeline(state, 'policia', `Flagrante: ${spec.title}`, 'Você caiu em escuta policial e agora responde a processo!');
-          return { nextState: state, message: `Operação interceptada pela polícia! Processo aberto na aba Jurídico.`, success: false };
+          return { nextState: state, message: `Operação interceptada pela polícia! Foi aberto um processo contra você.`, success: false };
         }
         addTimeline(state, 'organizacao', `Falha: ${spec.title}`, `Operação pela ${org.name} sofreu contratempo.`);
         return { nextState: state, message: `A missão "${spec.title}" falhou e gerou atenção policial.`, success: false };
@@ -6142,20 +7537,23 @@ export function performOrgAction(
         rateOverride: 0.3,
       });
       state.finances.cash += cut.netProfit;
-      state.membership.missionsCompleted += 1;
+      const { missionsCap } = getPromotionCaps(state);
+      if (missionsCap === null || state.membership.missionsCompleted < missionsCap) {
+        state.membership.missionsCompleted += 1;
+      }
       state.careerStats.mafiaMissions += 1;
-      attr.reputacao = clamp(attr.reputacao + spec.repGain + Math.round(spec.loyaltyGain * 0.5));
+      gainReputation(state, spec.repGain + Math.round(spec.loyaltyGain * 0.5));
       attr.lealdade = attr.reputacao;
       markMonthlyActivity(state, 'boostedReputation');
       org.power = clamp(org.power + 1);
       state.police.suspicion = clampSuspicion(state.police.suspicion + scaledHeat, state.police.fugitive);
-      const tributeLabel = cut.tribute > 0 ? ` (30% para a Família: -${formatCurrency(cut.tribute)})` : '';
+      const tributeLabel = cut.tribute > 0 ? ` · 30% Tributo: -${formatCurrency(cut.tribute)}` : '';
       const currentRankLabel = getOrgRankLabel(state.membership.rank, org.id);
       addTimeline(
         state,
         'organizacao',
         `${spec.title} (${org.name})`,
-        `Missão de ${currentRankLabel} cumprida com êxito. Lucro líquido de ${formatCurrency(cut.netProfit)}${tributeLabel}.`
+        `Missão de ${currentRankLabel} cumprida com êxito. +${formatCurrency(cut.netProfit)}${tributeLabel}.`
       );
       checkAndUnlockAchievements(state);
       return {
@@ -6211,6 +7609,7 @@ export function performOrgAction(
         };
       }
       state.membership.rank = nextRank;
+      syncClothingReputation(state);
       addTimeline(state, 'organizacao', `Promoção: ${nextRankLabel}`, `Você foi promovido a ${nextRankLabel} na ${org?.name}.`);
       checkAndUnlockAchievements(state);
       return { nextState: state, message: `Parabéns! Você foi promovido ao posto de ${nextRankLabel}! Novas operações criminosas desbloqueadas.`, success: true };
@@ -6232,6 +7631,7 @@ export function performOrgAction(
         org.leader = `${state.character.firstName} ${state.character.lastName}`;
         org.leaderAvatar = { ...state.character.avatar };
         state.membership.rank = 'Chefe';
+        syncClothingReputation(state);
         state.police.suspicion = clampSuspicion(state.police.suspicion + 18, state.police.fugitive);
         addTimeline(state, 'organizacao', `Novo ${topRankLabel} (${org.name})`, 'Você assumiu o comando supremo da Família!');
         checkAndUnlockAchievements(state);
@@ -6328,7 +7728,9 @@ export function performOrgAction(
             org.leader = `${state.character.firstName} ${state.character.lastName}`.trim();
             org.leaderAvatar = { ...state.character.avatar };
             state.membership.rank = 'Chefe';
-            attr.reputacao = clamp(attr.reputacao + 10);
+            syncClothingReputation(state);
+        syncClothingReputation(state);
+            gainReputation(state, 10);
             attr.lealdade = attr.reputacao;
             addTimeline(
               state,
@@ -6362,7 +7764,7 @@ export function performOrgAction(
               }
             }
           }
-          attr.reputacao = clamp(attr.reputacao + 12);
+          gainReputation(state, 12);
           attr.lealdade = attr.reputacao;
           addTimeline(
             state,
@@ -6399,7 +7801,7 @@ export function performOrgAction(
           };
         }
 
-        attr.reputacao = clamp(attr.reputacao + 6);
+        gainReputation(state, 6);
         attr.lealdade = attr.reputacao;
         addTimeline(
           state,
@@ -6579,7 +7981,6 @@ export function performBusinessAction(
         yearsOwned: 0,
         accountant: null,
         nomineeName,
-        image: tpl.image,
       };
       state.businesses.push(biz);
       state.careerStats.businessesBought += 1;
@@ -6629,6 +8030,7 @@ export function performBusinessAction(
       const biz = state.businesses.find((b) => b.id === action.bizId);
       if (!biz) return { nextState: state, message: 'Negócio não encontrado.', success: false };
       const tierDef = ACCOUNTANT_TIERS[action.tier];
+      if (!tierDef) return { nextState: state, message: 'Nível de contador inválido.', success: false };
       if (!spendFunds(state, tierDef.hiringFee)) {
         return { nextState: state, message: `Taxa de contratação insuficiente (${formatCurrency(tierDef.hiringFee)}).`, success: false };
       }
@@ -6668,7 +8070,7 @@ export function performBusinessAction(
       const ben = ACCOUNTANT_BENEFITS[action.benefitsLevel];
       return {
         nextState: state,
-        message: `Benefícios de ${biz.accountant.name} alterados para ${ben.label} (Lealdade: ${biz.accountant.loyalty}%).`,
+        message: `Benefícios de ${biz.accountant.name} alterados para ${ben.label} (Confiança: ${biz.accountant.loyalty}%).`,
         success: true,
       };
     }
@@ -6676,13 +8078,13 @@ export function performBusinessAction(
       const biz = state.businesses.find((b) => b.id === action.bizId);
       if (!biz || !biz.accountant) return { nextState: state, message: 'Contrate um contador primeiro.', success: false };
       if (biz.accountant.loyalty >= 100) {
-        return { nextState: state, message: `A lealdade de ${biz.accountant.name} já está em 100%.`, success: false };
+        return { nextState: state, message: `A confiança de ${biz.accountant.name} já está em 100%.`, success: false };
       }
       biz.accountant.monthlySalary = Math.round(biz.accountant.monthlySalary * 1.15);
       biz.accountant.loyalty = clamp(biz.accountant.loyalty + 14);
       return {
         nextState: state,
-        message: `Salário de ${biz.accountant.name} reajustado para ${formatCurrency(biz.accountant.monthlySalary)}/rodada (+14 Lealdade).`,
+        message: `Salário de ${biz.accountant.name} reajustado para ${formatCurrency(biz.accountant.monthlySalary)}/rodada (+14 Confiança).`,
         success: true,
       };
     }
@@ -6690,7 +8092,7 @@ export function performBusinessAction(
       const biz = state.businesses.find((b) => b.id === action.bizId);
       if (!biz || !biz.accountant) return { nextState: state, message: 'Contrate um contador primeiro.', success: false };
       if (biz.accountant.loyalty >= 100) {
-        return { nextState: state, message: `A lealdade de ${biz.accountant.name} já está em 100%.`, success: false };
+        return { nextState: state, message: `A confiança de ${biz.accountant.name} já está em 100%.`, success: false };
       }
       const bonusCost = biz.accountant.monthlySalary;
       if (!spendFunds(state, bonusCost)) {
@@ -6699,7 +8101,7 @@ export function performBusinessAction(
       biz.accountant.loyalty = clamp(biz.accountant.loyalty + 16);
       return {
         nextState: state,
-        message: `Bônus de ${formatCurrency(bonusCost)} pago a ${biz.accountant.name} (Lealdade: ${biz.accountant.loyalty}%).`,
+        message: `Bônus de ${formatCurrency(bonusCost)} pago a ${biz.accountant.name} (Confiança: ${biz.accountant.loyalty}%).`,
         success: true,
       };
     }
@@ -6731,7 +8133,7 @@ export function performBusinessAction(
       return {
         nextState: state,
         message: biz.illicitFront
-          ? `Lavar Dinheiro ativado em ${biz.name} (+48% receita). Mantenha a lealdade do contador alta contra a Receita Federal!`
+          ? `Lavar Dinheiro ativado em ${biz.name} (+55% receita). Mantenha a confiança do contador alta contra o fisco de New Nort!`
           : `Lavar Dinheiro desativado em ${biz.name}.`,
         success: true,
       };
@@ -6783,9 +8185,13 @@ export function performFinanceAction(
     | { type: 'buy_property'; propertyIndex: number; nomineeName?: string }
     | { type: 'sell_property'; propertyId: string }
     | { type: 'toggle_property_rent'; propertyId: string }
+    | { type: 'rent_property'; propertyIndex: number }
+    | { type: 'return_rented_property'; propertyId: string }
     | { type: 'repair_property'; propertyId: string }
     | { type: 'buy_vehicle'; vehicleIndex: number; garagePropertyId?: string }
     | { type: 'sell_vehicle'; vehicleId: string }
+    | { type: 'rent_vehicle'; vehicleIndex: number; garagePropertyId?: string }
+    | { type: 'return_rented_vehicle'; vehicleId: string }
     | { type: 'repair_vehicle'; vehicleId: string }
     | { type: 'move_vehicle_garage'; vehicleId: string; targetPropertyId: string }
     | { type: 'invest'; catalogId: string; amount: number }
@@ -6811,18 +8217,22 @@ export function performFinanceAction(
       if (state.police.fugitive) {
         return {
           nextState: state,
-          message: 'Direitos suspensos: foragidos não podem depositar dinheiro no banco. Entregue-se na aba Jurídico para regularizar.',
+          message: 'Direitos suspensos: foragidos não podem depositar dinheiro no banco. Entregue-se à polícia para regularizar sua situação.',
           success: false,
         };
       }
-      const amt = Math.min(state.finances.cash, Math.max(0, Math.round(action.amount)));
+      const amt = Number.isFinite(action.amount)
+        ? Math.min(Math.max(0, state.finances.cash), Math.max(0, Math.round(action.amount)))
+        : 0;
       if (amt <= 0) return { nextState: state, message: 'Dinheiro vivo insuficiente para depósito.', success: false };
       state.finances.cash -= amt;
       state.finances.bankBalance += amt;
       return { nextState: state, message: `Depositado ${formatCurrency(amt)} na conta bancária.`, success: true };
     }
     case 'withdraw': {
-      const amt = Math.min(Math.max(0, state.finances.bankBalance), Math.max(0, Math.round(action.amount)));
+      const amt = Number.isFinite(action.amount)
+        ? Math.min(Math.max(0, state.finances.bankBalance), Math.max(0, Math.round(action.amount)))
+        : 0;
       if (amt <= 0) return { nextState: state, message: 'Saldo bancário insuficiente para saque.', success: false };
       state.finances.bankBalance -= amt;
       state.finances.cash += amt;
@@ -6855,8 +8265,8 @@ export function performFinanceAction(
         return s + (m.revenue - m.expense) / 12;
       }, 0);
       const rentMonthly = state.finances.properties
-        .filter((p) => p.forRent)
-        .reduce((s, p) => s + p.annualRentIncome / 12, 0);
+        .filter((p) => p.forRent && !p.rentedFromStore)
+        .reduce((s, p) => s + propertyRentIncomePerRound(p), 0);
       const territoryMonthly = state.territories
         .filter((t) => t.playerControl >= 50)
         .reduce((s, t) => s + (t.potentialIncome * (t.playerControl / 100) * 0.26) / 12, 0);
@@ -6877,6 +8287,7 @@ export function performFinanceAction(
         principal: rawAmt,
         interestRate: ABUSIVE_LOAN_INTEREST_RATE,
         yearsLeft: loanYears,
+        monthsLeft: loanYears * 12,
         createdYear: currentYear,
         createdMonth: state.character.currentMonth,
       });
@@ -6928,6 +8339,9 @@ export function performFinanceAction(
       if (state.character.age < 18) return { nextState: state, message: 'Compra de imóveis disponível a partir dos 18 anos.', success: false };
       const tpl = PROPERTY_CATALOG[action.propertyIndex];
       if (!tpl) return { nextState: state, message: 'Imóvel inválido.', success: false };
+      if (state.finances.properties.some((p) => p.variantId === tpl.variantId)) {
+        return { nextState: state, message: `Você já possui ${tpl.name}. Não é possível comprar a mesma casa duas vezes.`, success: false };
+      }
       let totalCost = tpl.value;
       let nomineeName: string | undefined;
       if (state.police.fugitive) {
@@ -6993,6 +8407,20 @@ export function performFinanceAction(
     case 'toggle_property_rent': {
       const prop = state.finances.properties.find((p) => p.id === action.propertyId);
       if (!prop) return { nextState: state, message: 'Imóvel não encontrado.', success: false };
+      if (prop.rentedFromStore) {
+        return {
+          nextState: state,
+          message: `${prop.name} é um imóvel alugado na loja e não pode ser colocado para aluguel. Devolva o imóvel para encerrar o contrato.`,
+          success: false,
+        };
+      }
+      if (prop.forRent && prop.rentPlacedStep === (state.fortnightsElapsed || 0)) {
+        return {
+          nextState: state,
+          message: `${prop.name} foi colocado para aluguel nesta rodada. Tirar do aluguel ou vender só fica disponível na próxima rodada.`,
+          success: false,
+        };
+      }
       if (prop.rentToggledThisMonth) {
         return {
           nextState: state,
@@ -7012,17 +8440,91 @@ export function performFinanceAction(
       }
       prop.forRent = !prop.forRent;
       prop.rentToggledThisMonth = true;
+      prop.rentPlacedStep = prop.forRent ? state.fortnightsElapsed || 0 : undefined;
       return {
         nextState: state,
         message: prop.forRent
-          ? `${prop.name} colocado para aluguel (+${formatCurrency(Math.round(prop.annualRentIncome / 12))} por rodada).`
+          ? `${prop.name} colocado para aluguel (+${formatCurrency(propertyRentIncomePerRound(prop))} por rodada).`
           : `${prop.name} retirado do aluguel (uso próprio).`,
         success: true,
       };
     }
+    case 'rent_property': {
+      if (state.police.fugitive) {
+        return { nextState: state, message: 'Foragidos têm direitos civis suspensos e não podem assinar contrato de aluguel de imóvel.', success: false };
+      }
+      if (state.character.age < 18) return { nextState: state, message: 'Aluguel de imóveis disponível somente na maioridade.', success: false };
+      const tpl = PROPERTY_CATALOG[action.propertyIndex];
+      if (!tpl) return { nextState: state, message: 'Imóvel inválido.', success: false };
+      if (state.finances.properties.some((p) => p.variantId === tpl.variantId)) {
+        return { nextState: state, message: `Você já possui ${tpl.name}. Não é possível alugar a mesma casa.`, success: false };
+      }
+      const rentCost = rentalCostPerRound(tpl.value);
+      if (Math.max(0, state.finances.cash) + Math.max(0, state.finances.bankBalance) < rentCost) {
+        return {
+          nextState: state,
+          message: `Saldo insuficiente para o aluguel de ${tpl.name} (${formatCurrency(rentCost)} por rodada).`,
+          success: false,
+        };
+      }
+      state.finances.properties.push({
+        id: uid('prop'),
+        variantId: tpl.variantId,
+        agencyId: tpl.agencyId,
+        name: tpl.name,
+        type: tpl.type,
+        yearBuilt: tpl.yearBuilt,
+        eraMinYear: tpl.eraMinYear,
+        condition: 100,
+        forRent: false,
+        rentToggledThisMonth: false,
+        rentedFromStore: true,
+        rentalCostPerRound: rentCost,
+        rentalStartedStep: state.fortnightsElapsed || 0,
+        garageCapacity: tpl.garageCapacity,
+        styleDesc: tpl.styleDesc,
+        value: tpl.value,
+        annualUpkeep: tpl.annualUpkeep,
+        annualRentIncome: tpl.annualRentIncome,
+        image: tpl.image,
+      });
+      addTimeline(
+        state,
+        'financas',
+        `Imóvel Alugado: ${tpl.name}`,
+        `Contrato de aluguel firmado por ${formatCurrency(rentCost)} por rodada, cobrado a cada avanço de rodada.`
+      );
+      return {
+        nextState: state,
+        message: `${tpl.name} alugado por ${formatCurrency(rentCost)} por rodada. A cobrança acontece a cada avanço de rodada e o imóvel pode ser devolvido quando você quiser.`,
+        success: true,
+      };
+    }
+    case 'return_rented_property': {
+      const idx = state.finances.properties.findIndex((p) => p.id === action.propertyId);
+      if (idx === -1) return { nextState: state, message: 'Imóvel não encontrado.', success: false };
+      const prop = state.finances.properties[idx];
+      if (!prop.rentedFromStore) {
+        return { nextState: state, message: `${prop.name} é um imóvel próprio e não pode ser devolvido.`, success: false };
+      }
+      const parked = getPropertyGarageOccupancy(state, prop.id);
+      if (parked > 0) {
+        return {
+          nextState: state,
+          message: `Há ${parked} ${parked === 1 ? 'veículo guardado' : 'veículos guardados'} na garagem de ${prop.name}. Retire ou devolva ${parked === 1 ? 'o veículo' : 'os veículos'} antes de devolver o imóvel.`,
+          success: false,
+        };
+      }
+      state.finances.properties.splice(idx, 1);
+      addTimeline(state, 'financas', `Imóvel Devolvido: ${prop.name}`, 'Contrato de aluguel encerrado e imóvel devolvido à imobiliária.');
+      return { nextState: state, message: `${prop.name} devolvido. O contrato de aluguel foi encerrado.`, success: true };
+    }
     case 'repair_property': {
       const prop = state.finances.properties.find((p) => p.id === action.propertyId);
       if (!prop) return { nextState: state, message: 'Imóvel não encontrado.', success: false };
+      if (prop.rentedFromStore) {
+        return { nextState: state, message: `${prop.name} é um imóvel alugado na loja. A conservação é responsabilidade do proprietário.`, success: false };
+      }
       if (prop.condition >= 100) return { nextState: state, message: 'O imóvel já está com 100% de conservação.', success: false };
       const cost = Math.max(500, Math.round(((100 - prop.condition) / 100) * prop.value * 0.12));
       if (!spendFunds(state, cost)) {
@@ -7036,6 +8538,20 @@ export function performFinanceAction(
       const idx = state.finances.properties.findIndex((p) => p.id === action.propertyId);
       if (idx === -1) return { nextState: state, message: 'Imóvel não encontrado.', success: false };
       const prop = state.finances.properties[idx];
+      if (prop.rentedFromStore) {
+        return {
+          nextState: state,
+          message: `${prop.name} é um imóvel alugado na loja e não pode ser vendido. Devolva o imóvel para encerrar o contrato.`,
+          success: false,
+        };
+      }
+      if (prop.forRent && prop.rentPlacedStep === (state.fortnightsElapsed || 0)) {
+        return {
+          nextState: state,
+          message: `${prop.name} foi colocado para aluguel nesta rodada. Tirar do aluguel ou vender só fica disponível na próxima rodada.`,
+          success: false,
+        };
+      }
       const parked = getPropertyGarageOccupancy(state, prop.id);
       if (parked > 0) {
         return {
@@ -7081,7 +8597,7 @@ export function performFinanceAction(
         return {
           nextState: state,
           message: hasOnlyRentedWithSpace
-            ? 'Casas alugadas não podem receber veículos novos! Retire um imóvel do aluguel ou compre outra casa.'
+            ? 'Imóveis colocados para aluguel não podem receber veículos novos! Retire um imóvel do aluguel ou consiga outra casa.'
             : 'Todas as suas garagens estão lotadas! Compre um imóvel com mais vagas ou venda um veículo.',
           success: false,
         };
@@ -7089,7 +8605,7 @@ export function performFinanceAction(
       if (targetProp.forRent) {
         return {
           nextState: state,
-          message: `${targetProp.name} está alugada e não pode receber veículos novos. Retire do aluguel ou escolha outra casa.`,
+          message: `${targetProp.name} está colocado para aluguel e não pode receber veículos novos. Retire do aluguel ou escolha outra casa.`,
           success: false,
         };
       }
@@ -7144,6 +8660,9 @@ export function performFinanceAction(
     case 'repair_vehicle': {
       const veh = state.finances.vehicles.find((v) => v.id === action.vehicleId);
       if (!veh) return { nextState: state, message: 'Veículo não encontrado.', success: false };
+      if (veh.rentedFromStore) {
+        return { nextState: state, message: `${veh.name} é um veículo alugado na loja. A revisão é responsabilidade da locadora.`, success: false };
+      }
       if (veh.irreparable) {
         return {
           nextState: state,
@@ -7163,6 +8682,13 @@ export function performFinanceAction(
       const idx = state.finances.vehicles.findIndex((v) => v.id === action.vehicleId);
       if (idx === -1) return { nextState: state, message: 'Veículo não encontrado.', success: false };
       const veh = state.finances.vehicles[idx];
+      if (veh.rentedFromStore) {
+        return {
+          nextState: state,
+          message: `${veh.name} é um veículo alugado na loja e não pode ser vendido. Devolva o veículo para encerrar o contrato.`,
+          success: false,
+        };
+      }
       const resaleVal = veh.irreparable
         ? Math.max(400, Math.round(veh.value * 0.5))
         : Math.round(veh.value * (0.5 + 0.5 * (veh.condition / 100)));
@@ -7176,6 +8702,98 @@ export function performFinanceAction(
         success: true,
       };
     }
+    case 'rent_vehicle': {
+      if (state.police.fugitive) {
+        return { nextState: state, message: 'Foragidos têm direitos civis suspensos e não podem assinar contrato de aluguel de veículo.', success: false };
+      }
+      if (state.character.age < 18) return { nextState: state, message: 'Aluguel de veículos disponível somente na maioridade.', success: false };
+      if (state.finances.properties.length === 0) {
+        return {
+          nextState: state,
+          message: 'Sem casa não tem garagem! Compre ou alugue um imóvel primeiro para guardar veículos.',
+          success: false,
+        };
+      }
+      const tpl = VEHICLE_CATALOG[action.vehicleIndex];
+      if (!tpl) return { nextState: state, message: 'Veículo inválido.', success: false };
+      const targetProp = action.garagePropertyId
+        ? state.finances.properties.find((p) => p.id === action.garagePropertyId)
+        : state.finances.properties.find(
+            (p) => !p.forRent && getPropertyGarageOccupancy(state, p.id) < (p.garageCapacity || 1)
+          );
+      if (!targetProp) {
+        return {
+          nextState: state,
+          message: 'Todas as suas garagens estão lotadas ou colocadas para aluguel. Libere uma vaga antes de alugar um veículo.',
+          success: false,
+        };
+      }
+      if (targetProp.forRent) {
+        return {
+          nextState: state,
+          message: `${targetProp.name} está colocado para aluguel e não pode receber veículos. Escolha outra garagem.`,
+          success: false,
+        };
+      }
+      const usedInTarget = getPropertyGarageOccupancy(state, targetProp.id);
+      if (usedInTarget >= (targetProp.garageCapacity || 1)) {
+        return {
+          nextState: state,
+          message: `A garagem de ${targetProp.name} está cheia (${usedInTarget}/${targetProp.garageCapacity} vagas). Escolha outra casa.`,
+          success: false,
+        };
+      }
+      const rentCost = rentalCostPerRound(tpl.value);
+      if (Math.max(0, state.finances.cash) + Math.max(0, state.finances.bankBalance) < rentCost) {
+        return {
+          nextState: state,
+          message: `Saldo insuficiente para o aluguel de ${tpl.name} (${formatCurrency(rentCost)} por rodada).`,
+          success: false,
+        };
+      }
+      state.finances.vehicles.push({
+        id: uid('veh'),
+        variantId: tpl.variantId,
+        dealerId: tpl.dealerId,
+        vehicleKind: tpl.vehicleKind,
+        garagePropertyId: targetProp.id,
+        name: tpl.name,
+        category: tpl.category,
+        yearBuilt: tpl.yearBuilt,
+        eraMinYear: tpl.eraMinYear,
+        monthsOwned: 0,
+        condition: 100,
+        irreparable: false,
+        rentedFromStore: true,
+        rentalCostPerRound: rentCost,
+        rentalStartedStep: state.fortnightsElapsed || 0,
+        value: tpl.value,
+        annualUpkeep: tpl.annualUpkeep,
+        image: tpl.image,
+      });
+      addTimeline(
+        state,
+        'financas',
+        `Veículo Alugado: ${tpl.name}`,
+        `Contrato de aluguel firmado por ${formatCurrency(rentCost)} por rodada, cobrado a cada avanço de rodada. Guardado na garagem de ${targetProp.name}.`
+      );
+      return {
+        nextState: state,
+        message: `${tpl.name} alugado por ${formatCurrency(rentCost)} por rodada e guardado na garagem de ${targetProp.name}.`,
+        success: true,
+      };
+    }
+    case 'return_rented_vehicle': {
+      const idx = state.finances.vehicles.findIndex((v) => v.id === action.vehicleId);
+      if (idx === -1) return { nextState: state, message: 'Veículo não encontrado.', success: false };
+      const veh = state.finances.vehicles[idx];
+      if (!veh.rentedFromStore) {
+        return { nextState: state, message: `${veh.name} é um veículo próprio e não pode ser devolvido.`, success: false };
+      }
+      state.finances.vehicles.splice(idx, 1);
+      addTimeline(state, 'financas', `Veículo Devolvido: ${veh.name}`, 'Contrato de aluguel encerrado e veículo devolvido à locadora.');
+      return { nextState: state, message: `${veh.name} devolvido. O contrato de aluguel foi encerrado e a vaga da garagem foi liberada.`, success: true };
+    }
     case 'move_vehicle_garage': {
       const veh = state.finances.vehicles.find((v) => v.id === action.vehicleId);
       if (!veh) return { nextState: state, message: 'Veículo não encontrado.', success: false };
@@ -7184,7 +8802,7 @@ export function performFinanceAction(
       if (targetProp.forRent) {
         return {
           nextState: state,
-          message: `Não é possível transferir ${veh.name} para ${targetProp.name} porque este imóvel está alugado.`,
+          message: `Não é possível transferir ${veh.name} para ${targetProp.name} porque este imóvel está alugado para outra pessoa.`,
           success: false,
         };
       }
@@ -7261,12 +8879,11 @@ export function performFinanceAction(
         state.ownedOutfits = [state.character.avatar.outfit];
       }
       if (state.ownedOutfits.includes(item.outfitId)) {
-        state.character.avatar.outfit = item.outfitId;
         state.clothingUnlocked = true;
         return {
           nextState: state,
-          message: `Você já possui ${item.name} e vestiu o traje!`,
-          success: true,
+          message: `Você já possui ${item.name}. Use o botão Vestir para usar o traje.`,
+          success: false,
         };
       }
       if (!spendFunds(state, item.price)) {
@@ -7278,20 +8895,24 @@ export function performFinanceAction(
       }
       state.clothingUnlocked = true;
       state.ownedOutfits.push(item.outfitId);
-      state.character.avatar.outfit = item.outfitId;
-      state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + item.repBonus);
+      // Atributo de roupa somente na compra, uma única vez por peça.
       state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + item.happinessBonus);
-      markMonthlyActivity(state, 'boostedReputation');
+      const purchaseReputation = clothingReputationBonusForOutfit(item.outfitId);
+      const reputationBeforePurchase = state.character.attributes.reputacao;
+      if (purchaseReputation > 0) gainReputation(state, purchaseReputation);
+      const reputationGainedOnPurchase = state.character.attributes.reputacao - reputationBeforePurchase;
+      if (reputationGainedOnPurchase > 0) markMonthlyActivity(state, 'boostedReputation');
       markMonthlyActivity(state, 'hadLeisureOrSocial');
+      const wornBonus = reputationGainedOnPurchase;
       addTimeline(
         state,
         'financas',
         `Loja de Roupas: ${item.name}`,
-        `Adquirido em ${store?.name || 'Loja de Roupas'} por ${formatCurrency(item.price)} (+${item.repBonus} Reputação, +${item.happinessBonus} Felicidade).`
+        `Adquirido em ${store?.name || 'Loja de Roupas'} por ${formatCurrency(item.price)} (+${item.happinessBonus} Felicidade).${wornBonus > 0 ? ` +${wornBonus} de reputação pela compra.` : ''}`
       );
       return {
         nextState: state,
-        message: `${item.name} adquirido em ${store?.name || 'Loja de Roupas'} por ${formatCurrency(item.price)} e equipado no personagem!`,
+        message: `${item.name} adquirido em ${store?.name || 'Loja de Roupas'} por ${formatCurrency(item.price)}. Use o botão Vestir para usar o traje.${wornBonus > 0 ? ` +${wornBonus} de reputação pela compra.` : ''}`,
         success: true,
       };
     }
@@ -7313,12 +8934,20 @@ export function performFinanceAction(
           success: false,
         };
       }
+      const outfitBeforeEquip = state.character.avatar.outfit;
       state.character.avatar.outfit = action.outfitId;
+      const reputationDelta = syncClothingReputation(state, outfitBeforeEquip);
       const catalogMatch = CLOTHING_CATALOG.find((c) => c.outfitId === action.outfitId);
       clampAllGameStateBounds(state);
+      const reputationNote =
+        reputationDelta > 0
+          ? ` Reputação +${reputationDelta}.`
+          : reputationDelta < 0
+            ? ` Reputação ${reputationDelta} ao trocar de roupa.`
+            : '';
       return {
         nextState: state,
-        message: `Vestimenta equipada: ${catalogMatch?.name || action.outfitId}!`,
+        message: `Vestimenta equipada: ${catalogMatch?.name || action.outfitId}!${reputationNote}`,
         success: true,
       };
     }
@@ -7342,12 +8971,12 @@ export function performFinanceAction(
           state,
           'financas',
           `Alimentação: ${target.name}`,
-          `Categoria de alimentação alterada para ${target.name} (${formatCurrency(target.monthlyCost)}/rodada).`
+          `Categoria de alimentação alterada para ${target.name} (${formatCurrency(target.monthlyCost)} por rodada).`
         );
         clampAllGameStateBounds(state);
         return {
           nextState: state,
-          message: `Alimentação alterada para ${target.name} (${formatCurrency(target.monthlyCost)}/rodada).`,
+          message: `Alimentação alterada para ${target.name} (${formatCurrency(target.monthlyCost)} por rodada).`,
           success: true,
         };
       }
@@ -7362,12 +8991,12 @@ export function performFinanceAction(
           state,
           'saude',
           `Academia: ${target.name}`,
-          `Plano de academia atualizado para ${target.name} (${formatCurrency(target.monthlyCost)}/rodada).`
+          `Plano de academia atualizado para ${target.name} (${formatCurrency(target.monthlyCost)} por rodada).`
         );
         clampAllGameStateBounds(state);
         return {
           nextState: state,
-          message: `Academia alterada para ${target.name} (${formatCurrency(target.monthlyCost)}/rodada).`,
+          message: `Academia alterada para ${target.name} (${formatCurrency(target.monthlyCost)} por rodada).`,
           success: true,
         };
       }
@@ -7383,14 +9012,14 @@ export function performFinanceAction(
           'saude',
           `Plano de Saúde: ${target.name}`,
           target.unlocksSpecialists
-            ? `${target.name} contratado (${formatCurrency(target.monthlyCost)}/rodada). Especialistas liberados em Ir ao Médico!`
+            ? `${target.name} contratado (${formatCurrency(target.monthlyCost)} por rodada). Especialistas liberados em Ir ao Médico!`
             : `Plano de saúde cancelado. Apenas Clínico Geral disponível.`
         );
         clampAllGameStateBounds(state);
         return {
           nextState: state,
           message: target.unlocksSpecialists
-            ? `${target.name} contratado (${formatCurrency(target.monthlyCost)}/rodada)! Especialistas médicos desbloqueados.`
+            ? `${target.name} contratado (${formatCurrency(target.monthlyCost)} por rodada)! Especialistas médicos desbloqueados.`
             : `Plano de saúde cancelado. Apenas Clínico Geral disponível.`,
           success: true,
         };
@@ -7411,9 +9040,34 @@ export function performRelationshipAction(
         assaultMethod?: AssaultMethodId;
         bodyPart?: BodyPartId;
         amount?: number;
+        /** Personagem gerado da hierarquia, materializado na primeira interação. */
+        personSnapshot?: RelationshipPerson;
+        /** Resultado da conversa com escolhas (ação Conversar). */
+        conversation?: { relationDelta: number; trustDelta: number; closingLine: string };
       }
-    | { type: 'date_new' }
-    | { type: 'make_friend' }
+    | {
+        type: 'date_new';
+        candidate?: {
+          name: string;
+          age: number;
+          personality: string;
+          profession: string;
+          avatar: AvatarConfig;
+        };
+        conversation?: { relationDelta: number; trustDelta: number; closingLine: string };
+      }
+    | {
+        type: 'make_friend';
+        candidate?: {
+          name: string;
+          gender: 'M' | 'F';
+          age: number;
+          personality: string;
+          profession: string;
+          avatar: AvatarConfig;
+        };
+        conversation?: { relationDelta: number; trustDelta: number; closingLine: string };
+      }
     | { type: 'propose_marriage'; personId: string }
     | { type: 'have_child' }
     | { type: 'break_up'; personId: string },
@@ -7440,7 +9094,14 @@ export function performRelationshipAction(
     case 'intimidate':
     case 'fight':
     case 'kill': {
-      const p = state.relationships.find((r) => r.id === action.personId && r.alive);
+      let p = state.relationships.find((r) => r.id === action.personId && r.alive);
+      if (!p && action.personSnapshot && action.personSnapshot.id === action.personId) {
+        // Integrante gerado da hierarquia: entra para Relacionamentos na
+        // primeira interação, preservando família, cargo e retrato.
+        p = JSON.parse(JSON.stringify(action.personSnapshot)) as RelationshipPerson;
+        p.alive = true;
+        state.relationships.push(p);
+      }
       if (!p) return { nextState: state, message: 'Personagem indisponível ou falecido.', success: false };
       const pDisplayName = formatRelativeName(p);
 
@@ -7565,6 +9226,8 @@ export function performRelationshipAction(
         playerIntelligence: attr.inteligencia,
         playerBirthCity: state.character.birthCity,
         fatherOrgName: fatherOrg?.name,
+        playerOrgId: state.membership?.orgId,
+        playerMafiaRank: state.membership?.rank,
         giftItem: selectedGift,
         killMethod: action.type === 'kill' ? selectedKillMethod?.id : undefined,
         assaultMethod: action.type === 'fight' ? action.assaultMethod : undefined,
@@ -7572,6 +9235,22 @@ export function performRelationshipAction(
         amount: action.amount,
         rng,
       });
+
+      // Conversa com escolhas: os deltas e a fala final vêm das escolhas do
+      // jogador na cena de conversa, limitados a uma faixa segura.
+      if ((action.type === 'talk' || action.type === 'compliment') && action.conversation) {
+        const clampDelta = (value: number) =>
+          Math.max(-8, Math.min(10, Math.round(value || 0)));
+        resolved.relationDelta = clampDelta(action.conversation.relationDelta);
+        resolved.trustDelta = clampDelta(action.conversation.trustDelta);
+        resolved.dialogue = action.conversation.closingLine;
+        resolved.outcomeText =
+          action.type === 'compliment'
+            ? `Você elogiou ${p.name}.`
+            : `Você conversou com ${p.name}.`;
+        resolved.tone =
+          resolved.relationDelta > 0 ? 'positive' : resolved.relationDelta < 0 ? 'negative' : 'neutral';
+      }
 
       if (action.type === 'ask_money') {
         p.lastAskMoneyStep = state.fortnightsElapsed;
@@ -7611,7 +9290,7 @@ export function performRelationshipAction(
             ? Math.round(resolved.loyaltyDelta * 0.5)
             : resolved.loyaltyDelta
           : 0);
-      attr.reputacao = clamp(attr.reputacao + unifiedRelRep);
+      gainReputation(state, unifiedRelRep);
       attr.inteligencia = clamp(attr.inteligencia + resolved.intelligenceDelta);
       attr.lealdade = attr.reputacao;
 
@@ -7634,11 +9313,11 @@ export function performRelationshipAction(
         }
       }
 
-      if (resolved.charge && state.character.age >= 18 && !state.police.activeCase && !state.police.fugitive) {
+      if (resolved.charge && state.character.age >= 18) {
         const isHomicide = Boolean(resolved.isHomicide);
         const isHeinous = Boolean(resolved.isHeinous);
         const severity: 1 | 2 | 3 = isHomicide || isHeinous ? 3 : (resolved.severity ?? 2);
-        state.police.activeCase = {
+        addOrAccumulateCase(state, {
           id: uid('case', rng),
           charge: resolved.charge,
           severity,
@@ -7651,7 +9330,7 @@ export function performRelationshipAction(
           isHeinous,
           isHomicide,
           isAggravated: Boolean(resolved.isAggravated),
-        };
+        });
       }
 
       // Consequência familiar: agredir ou intimidar a mãe pode levar o pai ou irmão a dar uma lição no jogador
@@ -7695,6 +9374,8 @@ export function performRelationshipAction(
 
       const lethalDeathReason = resolved.diedSelfDefense
         ? `Morto em legítima defesa por ${killerSocialStatus}, ${p.name}.`
+        : (action.type === 'fight' || action.type === 'intimidate') && p.mafiaRank && originalRole !== 'Pai' && originalRole !== 'Mãe' && originalRole !== 'Irmão' && originalRole !== 'Avô' && originalRole !== 'Avó' && originalRole !== 'Filho(a)' && originalRole !== 'Namorada' && originalRole !== 'Esposa'
+        ? `Executado pela Família após ${action.type === 'fight' ? 'agredir' : 'intimidar'} ${p.name}, ${getOrgRankLabel(p.mafiaRank, p.orgId)} da Família. Nossa família não tolera afronta.`
         : resolved.killed
         ? `Morto em retaliação armada após executar ${killerSocialStatus}, ${p.name}.`
         : `Morto em confronto violento por ${killerSocialStatus}, ${p.name}.`;
@@ -7819,10 +9500,14 @@ export function performRelationshipAction(
         return { nextState: state, message: 'Você já procurou novas amizades nesta rodada.', success: false };
       }
       state.monthlyActivityCounts['make_friend'] = 1;
-      const g: 'M' | 'F' = rng() > 0.5 ? 'F' : 'M';
-      const name = `${g === 'F' ? FEMALE_NAMES[Math.floor(rng() * FEMALE_NAMES.length)] : MALE_NAMES[Math.floor(rng() * MALE_NAMES.length)]} ${LAST_NAMES[Math.floor(rng() * LAST_NAMES.length)]}`;
-      const friendAge = Math.max(5, state.character.age + Math.floor(rng() * 6 - 3));
-      const friendProfession = assignNpcProfession('Amigo(a)', friendAge, g, undefined, undefined, rng);
+      const candidate = action.candidate;
+      const g: 'M' | 'F' = candidate?.gender ?? (rng() > 0.5 ? 'F' : 'M');
+      const name =
+        candidate?.name ||
+        `${g === 'F' ? FEMALE_NAMES[Math.floor(rng() * FEMALE_NAMES.length)] : MALE_NAMES[Math.floor(rng() * MALE_NAMES.length)]} ${LAST_NAMES[Math.floor(rng() * LAST_NAMES.length)]}`;
+      const friendAge = candidate?.age ?? Math.max(5, state.character.age + Math.floor(rng() * 6 - 3));
+      const friendProfession =
+        candidate?.profession || assignNpcProfession('Amigo(a)', friendAge, g, undefined, undefined, rng);
       const friendId = uid('rel', rng);
       const friendMeetPool = state.character.age >= 18 ? FRIEND_MEET_ADULT : FRIEND_MEET_YOUTH;
       const friendScene = friendMeetPool[Math.floor(rng() * friendMeetPool.length)];
@@ -7832,10 +9517,10 @@ export function performRelationshipAction(
         role: 'Amigo(a)',
         gender: g,
         age: friendAge,
-        personality: PERSONALITIES[Math.floor(rng() * PERSONALITIES.length)],
+        personality: candidate?.personality || PERSONALITIES[Math.floor(rng() * PERSONALITIES.length)],
         profession: friendProfession,
-        relation: 62,
-        trust: 55,
+        relation: clamp(62 + (action.conversation?.relationDelta ?? 0), 35, 95),
+        trust: clamp(55 + (action.conversation?.trustDelta ?? 0), 30, 95),
         wealth: getRelationshipWealth({
           id: friendId,
           role: 'Amigo(a)',
@@ -7843,7 +9528,7 @@ export function performRelationshipAction(
           age: friendAge,
         }),
         alive: true,
-        avatar: generateNpcAvatar(g, rng),
+        avatar: candidate?.avatar || generateNpcAvatar(g, rng),
       });
       state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + 5);
       markMonthlyActivity(state, 'hadLeisureOrSocial');
@@ -7863,9 +9548,13 @@ export function performRelationshipAction(
         return { nextState: state, message: `Você já tem um relacionamento com ${formatRelativeName(existingPartner)}.`, success: false };
       }
       state.monthlyActivityCounts['date_new'] = 1;
-      const name = `${FEMALE_NAMES[Math.floor(rng() * FEMALE_NAMES.length)]} ${LAST_NAMES[Math.floor(rng() * LAST_NAMES.length)]}`;
-      const partnerAge = Math.max(18, state.character.age + Math.floor(rng() * 5 - 3));
-      const partnerProfession = assignNpcProfession('Namorada', partnerAge, 'F', undefined, undefined, rng);
+      const candidate = action.candidate;
+      const name =
+        candidate?.name ||
+        `${FEMALE_NAMES[Math.floor(rng() * FEMALE_NAMES.length)]} ${LAST_NAMES[Math.floor(rng() * LAST_NAMES.length)]}`;
+      const partnerAge = candidate?.age ?? Math.max(18, state.character.age + Math.floor(rng() * 5 - 3));
+      const partnerProfession =
+        candidate?.profession || assignNpcProfession('Namorada', partnerAge, 'F', undefined, undefined, rng);
       const partnerId = uid('rel', rng);
       const romanceScene = ROMANCE_MEET_SCENES[Math.floor(rng() * ROMANCE_MEET_SCENES.length)];
       state.relationships.push({
@@ -7874,10 +9563,10 @@ export function performRelationshipAction(
         role: 'Namorada',
         gender: 'F',
         age: partnerAge,
-        personality: PERSONALITIES[Math.floor(rng() * PERSONALITIES.length)],
+        personality: candidate?.personality || PERSONALITIES[Math.floor(rng() * PERSONALITIES.length)],
         profession: partnerProfession,
-        relation: 72,
-        trust: 65,
+        relation: clamp(72 + (action.conversation?.relationDelta ?? 0), 40, 95),
+        trust: clamp(65 + (action.conversation?.trustDelta ?? 0), 35, 95),
         wealth: getRelationshipWealth({
           id: partnerId,
           role: 'Namorada',
@@ -7885,7 +9574,7 @@ export function performRelationshipAction(
           age: partnerAge,
         }),
         alive: true,
-        avatar: generateNpcAvatar('F', rng),
+        avatar: candidate?.avatar || generateNpcAvatar('F', rng),
       });
       state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + 10);
       markMonthlyActivity(state, 'hadLeisureOrSocial');
@@ -8039,7 +9728,7 @@ export function performTerritoryAction(
       // Recusar trégua e pressionar
       territory.playerControl = clamp(territory.playerControl + 10);
       territory.disputeLevel = clamp(territory.disputeLevel + 10);
-      state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 3);
+      gainReputation(state, 3);
       state.activeRivalConflict = null;
       const discoveryNote = applyPrisonTerritoryDiscovery(state, 0.34, territory.name, rng);
       const msg = `Você recusou a trégua de ${rival?.name || 'rivais'} em ${territory.name} e avançou suas linhas (+10% controle).${discoveryNote}`;
@@ -8072,7 +9761,7 @@ export function performTerritoryAction(
     if (rng() < defendOdds) {
       territory.playerControl = clamp(territory.playerControl + 14);
       territory.disputeLevel = clamp(territory.disputeLevel - 10);
-      state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 4);
+      gainReputation(state, 4);
       state.police.suspicion = clampSuspicion(state.police.suspicion + 6, state.police.fugitive);
       if (state.dynasty) state.dynasty.streetRespect = clamp(state.dynasty.streetRespect + 3);
       if (territory.playerControl >= 55 && state.membership) {
@@ -8101,7 +9790,7 @@ export function performTerritoryAction(
     const minRankLabel = getOrgRankLabel(TERRITORY_MIN_RANK, state.membership?.orgId);
     return {
       nextState: state,
-      message: `Ações em Territórios são liberadas somente a partir do cargo ${minRankLabel} na Família.`,
+      message: `Ações nos distritos do Mapa são liberadas somente a partir do cargo ${minRankLabel} na Família.`,
       success: false,
     };
   }
@@ -8193,7 +9882,7 @@ export function performTerritoryAction(
     }
     case 'truce': {
       territory.disputeLevel = clamp(territory.disputeLevel - 24);
-      state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 2);
+      gainReputation(state, 2);
       markMonthlyActivity(state, 'boostedReputation');
       markMonthlyActivity(state, 'boostedLoyalty');
       const discoveryNote = applyPrisonTerritoryDiscovery(state, 0.24, territory.name, rng);
@@ -8206,10 +9895,10 @@ export function performPoliceAction(
   prevState: GameState,
   action:
     | { type: 'hire_lawyer'; tier: LawyerTier }
+    | { type: 'rescind_lawyer' }
     | { type: 'pay_bail' }
     | { type: 'accept_prison_sentence' }
     | { type: 'face_trial' }
-    | { type: 'bribe_reduce_suspicion' }
     | { type: 'surrender_to_police' }
     | { type: 'prison_good_behavior' }
     | { type: 'prison_work_program'; stonesBroken?: number; perfectStrikes?: number }
@@ -8224,39 +9913,92 @@ export function performPoliceAction(
 ): { nextState: GameState; message: string; success: boolean } {
   const state = cloneState(prevState);
   if (!state.character.alive) return { nextState: state, message: 'Personagem falecido.', success: false };
+  if (
+    action.type.startsWith('prison_') &&
+    action.type !== 'prison_escape' &&
+    state.police.activeCase?.detainedAwaitingTrial &&
+    (state.police.prisonDaysLeft || 0) <= 0
+  ) {
+    return {
+      nextState: state,
+      message:
+        'Você está detido aguardando julgamento. As atividades e a condicional do presídio só valem após uma condenação; prepare sua defesa com um advogado ou enfrente o julgamento.',
+      success: false,
+    };
+  }
 
   switch (action.type) {
     case 'hire_lawyer': {
-      if (state.police.lawyerTier === action.tier) {
-        return { nextState: state, message: 'Esta equipe jurídica já está contratada.', success: false };
+      const profile = getLawyerProfile(action.tier);
+      if (!profile) {
+        return { nextState: state, message: 'Advogado não encontrado.', success: false };
       }
-      if (state.police.lawyerChangedThisMonth) {
+      if (state.police.lawyerTier === action.tier) {
+        return { nextState: state, message: `${profile.name} já é o seu advogado contratado.`, success: false };
+      }
+      if (state.police.lawyerTier !== 'publico') {
+        const currentName = LAWYER_OPTIONS[state.police.lawyerTier].name;
         return {
           nextState: state,
-          message: 'A defesa jurídica só pode ser alterada 1 vez por rodada.',
+          message: `Você já tem ${currentName} contratado. Encerre o contrato atual antes de contratar outro advogado.`,
           success: false,
         };
       }
-      const opt = LAWYER_OPTIONS[action.tier];
+      if (isLawyerRehireBlocked(state, action.tier)) {
+        return {
+          nextState: state,
+          message: `O contrato com ${profile.name} foi encerrado nesta rodada. Esse mesmo advogado só pode ser contratado novamente na próxima rodada; outro advogado pode ser contratado agora.`,
+          success: false,
+        };
+      }
       const cost = getLawyerRetainer(action.tier, state.police.imprisoned);
       if (!spendFunds(state, cost)) {
         return {
           nextState: state,
-          message: `Honorários de ${formatCurrency(cost)}/rodada insuficientes${state.police.imprisoned ? ' (taxa prisional +100%)' : ''}.`,
+          message: `Honorários de ${formatCurrency(cost)} por rodada insuficientes${state.police.imprisoned ? ' (taxa prisional de cem por cento)' : ''}.`,
           success: false,
         };
       }
       state.police.lawyerTier = action.tier;
       state.police.lawyerChangedThisMonth = true;
       state.finances.lastYearExpenses = calculateProjectedMonthlyExpenses(state).total * 12;
+      addTimeline(
+        state,
+        'policia',
+        'Advogado Contratado',
+        `${profile.name} (${profile.knowledgeLabel.toLowerCase()}) passou a cuidar da sua defesa por ${formatCurrency(cost)} por rodada.`
+      );
       return {
         nextState: state,
-        message: `Contratado: ${opt.name}${cost > 0 ? ` (${formatCurrency(cost)}/rodada)` : ' (Gratuito)'}.`,
+        message: `Contrato assinado com ${profile.name}: ${formatCurrency(cost)} por rodada.`,
+        success: true,
+      };
+    }
+    case 'rescind_lawyer': {
+      if (state.police.lawyerTier === 'publico') {
+        return { nextState: state, message: 'Você não tem advogado particular contratado.', success: false };
+      }
+      const previousTier = state.police.lawyerTier;
+      const previousName = LAWYER_OPTIONS[previousTier].name;
+      state.police.lawyerRescindedTier = previousTier;
+      state.police.lawyerRescindedStep = state.fortnightsElapsed || 0;
+      state.police.lawyerTier = 'publico';
+      state.police.lawyerChangedThisMonth = true;
+      state.finances.lastYearExpenses = calculateProjectedMonthlyExpenses(state).total * 12;
+      addTimeline(
+        state,
+        'policia',
+        'Contrato de Advocacia Encerrado',
+        `O contrato com ${previousName} foi encerrado. Sua defesa voltou para o Defensor Público até você contratar outro advogado.`
+      );
+      return {
+        nextState: state,
+        message: `Contrato com ${previousName} encerrado. Outro advogado pode ser contratado agora; ${previousName} só pode voltar na próxima rodada.`,
         success: true,
       };
     }
     case 'pay_bail': {
-      const c = state.police.activeCase;
+      const c = state.police.activeCase ? normalizeLegalCase(state.police.activeCase) : null;
       if (!c) return { nextState: state, message: 'Não há processo ativo.', success: false };
       if (c.nonBailable) {
         return {
@@ -8275,7 +10017,9 @@ export function performPoliceAction(
       if (!spendFunds(state, c.bailAmount)) {
         return { nextState: state, message: `Fiança exige ${formatCurrency(c.bailAmount)}.`, success: false };
       }
+      const wasDetained = Boolean(c.detainedAwaitingTrial);
       state.police.activeCase = null;
+      if (wasDetained) releaseDetentionIfNoSentence(state);
       state.police.suspicion = clampSuspicion(state.police.suspicion - 20, state.police.fugitive);
       state.police.criminalRecord.push(`${c.charge} (Fiança paga: ${formatCurrency(c.bailAmount)})`);
       addTimeline(state, 'policia', 'Fiança Concedida e Paga', `Você pagou ${formatCurrency(c.bailAmount)} conforme sentença judicial e respondeu em liberdade.`);
@@ -8286,32 +10030,8 @@ export function performPoliceAction(
       if (!c || !c.bailGrantedByJudge) {
         return { nextState: state, message: 'Não há sentença aguardando decisão de fiança.', success: false };
       }
-      const totalDays = Math.max(30, c.sentencedDays || c.severity * 180);
-      const totalLabel = formatPrisonRemaining(totalDays, Boolean(c.sentencedLife));
-      state.police.criminalRecord.push(`${c.charge} (${totalLabel})`);
-      state.police.activeCase = null;
-      const wasImprisoned = state.police.imprisoned;
-      state.police.imprisoned = true;
-      if (c.sentencedLife) state.police.isLifeSentence = true;
-      applyImprisonmentHappinessShock(state, wasImprisoned);
-      state.police.fugitive = false;
-      state.police.fugitiveDaysOwed = 0;
-      state.police.suspicion = Math.min(100, state.police.suspicion);
-      state.police.prisonDaysLeft = totalDays;
-      state.police.prisonSentenceTotalDays = Math.max(totalDays, (state.police.prisonSentenceTotalDays || 0) + totalDays);
-      state.police.prisonCrimeSeverity = c.severity;
-      state.police.prisonGoodBehavior = 20;
-      state.police.prisonParoleBonus = 0;
-      state.police.prisonActivitiesDoneThisMonth = [];
-      state.police.prisonConfiscated = false;
-      state.character.job = null;
-      state.character.jobAsCover = false;
-      state.careerStats.arrests += 1;
-      addTimeline(state, 'policia', 'Condenação Judicial', `Você optou por cumprir pena de ${totalLabel} por "${c.charge}".`);
-      if (c.isOrganizedCrime) {
-        confiscateOrganizedCrimeAssets(state, c.charge);
-      }
-      return { nextState: state, message: `Encaminhado ao presídio por ${totalLabel}.`, success: false };
+      const res = applyPrisonSentenceFromBail(state, false);
+      return { nextState: state, message: res.message, success: res.success };
     }
     case 'face_trial': {
       const c = state.police.activeCase;
@@ -8323,170 +10043,8 @@ export function performPoliceAction(
           success: false,
         };
       }
-      const lawyer = LAWYER_OPTIONS[state.police.lawyerTier];
-      const judgeBonus = getPoliticalTrialBonus(state);
-      const acquittalChance = Math.min(
-        0.92,
-        Math.max(
-          0.1,
-          (lawyer.defenseBonus + judgeBonus + state.character.attributes.reputacao * 0.3 - c.evidenceStrength * 0.5) /
-            100 +
-            0.28
-        )
-      );
-      if (rng() < acquittalChance) {
-        state.police.activeCase = null;
-        state.police.suspicion = clampSuspicion(state.police.suspicion - 25, state.police.fugitive);
-        state.careerStats.lawsuitsWon += 1;
-        addTimeline(state, 'policia', 'Absolvido no Tribunal', `Sua defesa (${lawyer.name}) derrotou a acusação de ${c.charge}.`);
-        checkAndUnlockAchievements(state);
-        return { nextState: state, message: 'Você foi ABSOLVIDO pelo tribunal!', success: true };
-      }
-
-      let sentencedLife = false;
-      let newDays: number;
-      if (c.isHomicide) {
-        const hasPriorHomicide = state.police.criminalRecord.some((rec) =>
-          rec.toLowerCase().includes('homicídio') || rec.toLowerCase().includes('assassinato')
-        );
-        if ((c.isAggravated && rng() < 0.35) || hasPriorHomicide) {
-          sentencedLife = true;
-          newDays = 36500;
-        } else {
-          const years = 20 + Math.floor(rng() * 16); // 240–420 rodadas
-          newDays = years * 360;
-        }
-      } else if (c.isHeinous) {
-        const years = 8 + Math.floor(rng() * 11); // 96–216 rodadas
-        newDays = years * 360;
-      } else if (c.severity === 1) {
-        const rounds = 6 + Math.floor(rng() * 7); // 6–12 rodadas
-        newDays = rounds * 30;
-      } else if (c.severity === 2) {
-        const rounds = 14 + Math.floor(rng() * 13); // 14–26 rodadas
-        newDays = rounds * 30;
-      } else {
-        const rounds = 28 + Math.floor(rng() * 21); // 28–48 rodadas
-        newDays = rounds * 30;
-      }
-
-      const priorFugitiveDays = state.police.fugitive ? Math.max(0, state.police.fugitiveDaysOwed || 0) : 0;
-      const totalDays = sentencedLife ? 36500 : (state.police.prisonDaysLeft || 0) + priorFugitiveDays + newDays;
-      const sentenceLabel = formatPrisonRemaining(newDays, sentencedLife);
-      const totalLabel = formatPrisonRemaining(totalDays, sentencedLife || state.police.isLifeSentence);
-
-      const canGrantBail = !sentencedLife && !c.isHomicide && !c.isHeinous && !c.nonBailable && !state.police.imprisoned && !state.police.fugitive;
-      const bailGrantChance = canGrantBail
-        ? (c.severity === 1 ? 0.6 : c.severity === 2 ? 0.45 : 0.28) + lawyer.defenseBonus * 0.004
-        : 0;
-      if (canGrantBail && rng() < bailGrantChance) {
-        state.police.activeCase = {
-          ...c,
-          bailGrantedByJudge: true,
-          sentencedDays: totalDays,
-          sentencedLife: false,
-        };
-        addTimeline(
-          state,
-          'policia',
-          'Sentença com Direito à Fiança',
-          `O juiz condenou você a ${sentenceLabel} por "${c.charge}", mas concedeu direito à fiança de ${formatCurrency(c.bailAmount)}.`
-        );
-        return {
-          nextState: state,
-          message: `Condenado a ${sentenceLabel} com direito à fiança de ${formatCurrency(c.bailAmount)}! Escolha pagar ou cumprir pena.`,
-          success: false,
-        };
-      }
-
-      state.police.criminalRecord.push(
-        sentencedLife
-          ? `${c.charge} (Prisão Perpétua)`
-          : priorFugitiveDays > 0
-          ? `${c.charge} (${sentenceLabel} + pena pendente = ${totalLabel})`
-          : `${c.charge} (${sentenceLabel})`
-      );
-      state.police.activeCase = null;
-      const wasImprisoned = state.police.imprisoned;
-      state.police.imprisoned = true;
-      if (sentencedLife) {
-        state.police.isLifeSentence = true;
-      }
-      applyImprisonmentHappinessShock(state, wasImprisoned);
-      state.police.fugitive = false;
-      state.police.fugitiveDaysOwed = 0;
-      state.police.suspicion = Math.min(100, state.police.suspicion);
-      state.police.prisonDaysLeft = totalDays;
-      state.police.prisonSentenceTotalDays = Math.max(
-        totalDays,
-        (state.police.prisonSentenceTotalDays || 0) + priorFugitiveDays + newDays
-      );
-      state.police.prisonCrimeSeverity = c.severity;
-      state.police.prisonGoodBehavior = priorFugitiveDays > 0 ? 10 : 20;
-      state.police.prisonParoleBonus = 0;
-      state.police.prisonActivitiesDoneThisMonth = [];
-      state.police.prisonConfiscated = false;
-      state.character.job = null;
-      state.character.jobAsCover = false;
-      state.careerStats.arrests += 1;
-      addTimeline(
-        state,
-        'policia',
-        sentencedLife ? 'Condenação: Prisão Perpétua' : 'Condenação Judicial',
-        sentencedLife
-          ? `Condenado à Prisão Perpétua por "${c.charge}".`
-          : priorFugitiveDays > 0
-          ? `Condenado a ${sentenceLabel} por "${c.charge}", somados à pena pendente da fuga (${formatPrisonRemaining(priorFugitiveDays)}). Total: ${totalLabel}.`
-          : `Condenado a ${sentenceLabel} por "${c.charge}".`
-      );
-
-      if (c.isOrganizedCrime) {
-        confiscateOrganizedCrimeAssets(state, c.charge);
-        return {
-          nextState: state,
-          message: sentencedLife
-            ? `Condenado à Prisão Perpétua por crime ligado à máfia! Seus bens e conta bancária foram confiscados.`
-            : priorFugitiveDays > 0
-            ? `Condenado a ${totalLabel} (incluindo pena pendente da fuga) por crime ligado à máfia! Seus bens e conta bancária foram confiscados.`
-            : `Condenado a ${sentenceLabel} por crime ligado à máfia! Seus bens e conta bancária foram confiscados pela justiça.`,
-          success: false,
-        };
-      }
-      return {
-        nextState: state,
-        message: sentencedLife
-          ? `Condenado à Prisão Perpétua por "${c.charge}".`
-          : priorFugitiveDays > 0
-          ? `Condenado a ${totalLabel} de prisão por "${c.charge}" (somada à pena anterior da fuga).`
-          : `Condenado a ${sentenceLabel} de prisão por "${c.charge}".`,
-        success: false,
-      };
-    }
-    case 'bribe_reduce_suspicion': {
-      if (!state.membership) {
-        return {
-          nextState: state,
-          message: 'Extraviar dossiê está disponível somente para membros de uma Família.',
-          success: false,
-        };
-      }
-      if (state.police.imprisoned) return { nextState: state, message: 'Indisponível na prisão.', success: false };
-      if (state.police.fugitive) {
-        return {
-          nextState: state,
-          message: 'Foragidos permanecem procurados em 200% constantemente. Só é possível limpar a ficha entregando-se e cumprindo a pena.',
-          success: false,
-        };
-      }
-      if (state.police.suspicion <= 0) return { nextState: state, message: 'Sua suspeita policial já está em 0%.', success: false };
-      const cost = 15000;
-      if (!spendFunds(state, cost)) return { nextState: state, message: 'São necessários $15.000 para extraviar dossiês.', success: false };
-      if (rng() < 0.7) {
-        state.police.suspicion = clamp(state.police.suspicion - 28);
-        return { nextState: state, message: 'Arquivos foram extraviados discretamente (-28 Suspeita).', success: true };
-      }
-      state.police.suspicion = clamp(state.police.suspicion + 18);
-      return { nextState: state, message: 'A tentativa vazou e aumentou sua suspeita policial!', success: false };
+      const res = resolveTrial(state, rng);
+      return { nextState: state, message: res.message, success: res.success };
     }
     case 'surrender_to_police': {
       if (!state.police.fugitive || state.police.imprisoned) {
@@ -8502,6 +10060,7 @@ export function performPoliceAction(
       state.police.prisonSentenceTotalDays = owedDays;
       state.police.prisonGoodBehavior = 35;
       state.police.prisonParoleBonus = 0;
+      state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
       state.police.prisonActivitiesDoneThisMonth = [];
       state.police.suspicion = 80;
       addTimeline(
@@ -8526,7 +10085,7 @@ export function performPoliceAction(
         return { nextState: state, message: 'Você já registrou conduta exemplar nesta rodada. Avance 1 rodada.', success: false };
       }
       if (state.police.prisonGoodBehavior >= 100 && (state.police.prisonParoleBonus || 0) >= 35) {
-        return { nextState: state, message: 'Seu bom comportamento e bônus de condicional já estão no máximo.', success: false };
+        return { nextState: state, message: 'Sua conduta já está Excelente e o bônus de condicional está no máximo.', success: false };
       }
       state.police.lastBehaviorActionStep = state.fortnightsElapsed;
       state.police.prisonActivitiesDoneThisMonth = [...done, 'prison_good_behavior'];
@@ -8564,7 +10123,7 @@ export function performPoliceAction(
       markMonthlyActivity(state, 'trainedHealth');
       return {
         nextState: state,
-        message: `Oficina prisional concluída (${summary.ratingLabel}): +${formatCurrency(summary.cashEarned)}, +${summary.goodBehaviorGain}% bom comportamento${
+        message: `Oficina prisional concluída (${summary.ratingLabel}): +${formatCurrency(summary.cashEarned)}, conduta ${prisonConductLabel(state.police.prisonGoodBehavior ?? 20)}${
           reducedMonths > 0 ? ` e -${reducedMonths} ${reducedMonths === 1 ? 'rodada' : 'rodadas'} de pena` : ''
         }.`,
         success: true,
@@ -8596,7 +10155,7 @@ export function performPoliceAction(
       markMonthlyActivity(state, 'boostedLoyalty');
       return {
         nextState: state,
-        message: `Refeitório prisional concluído (${summary.ratingLabel}): +${summary.goodBehaviorGain}% bom comportamento, +${summary.respectGain} respeito${
+        message: `Refeitório prisional concluído (${summary.ratingLabel}): conduta ${prisonConductLabel(state.police.prisonGoodBehavior ?? 20)}, +${summary.respectGain} respeito${
           reducedMonths > 0 ? ` e -${reducedMonths} ${reducedMonths === 1 ? 'rodada' : 'rodadas'} de pena` : ''
         }.`,
         success: true,
@@ -8646,6 +10205,8 @@ export function performPoliceAction(
       };
     }
     case 'prison_parole': {
+      // Desfecho antigo não reabre a cena: só a audiência de agora registra.
+      state.police.paroleOutcome = null;
       if (!state.police.imprisoned) return { nextState: state, message: 'Você não está preso.', success: false };
       const elig = getParoleEligibility(state);
       if (!elig.eligible) {
@@ -8653,8 +10214,11 @@ export function performPoliceAction(
         if (!elig.hasServedEnough) {
           missing.push(`cumprir pelo menos ${elig.requiredPct}% da pena (atual: ${elig.servedPct}%)`);
         }
+        if (state.police.paroleRevokedNoParole) {
+          missing.push('cumprir 100% da pena, sem nova liberdade condicional após a revogação');
+        }
         if (!elig.hasGoodBehavior) {
-          missing.push(`alcançar bom comportamento de ${elig.minGoodBehavior}% (atual: ${elig.goodBehavior}%)`);
+          missing.push(`alcançar conduta Boa (atual: ${prisonConductLabel(elig.goodBehavior)})`);
         }
         return {
           nextState: state,
@@ -8671,26 +10235,72 @@ export function performPoliceAction(
       }
       state.police.lastParoleAttemptStep = state.fortnightsElapsed;
       const chance = calculateParoleChance(state);
+      const pct = Math.round(chance * 100);
+      const remainingDays = Math.max(0, state.police.prisonDaysLeft || 0);
+      const remainingRounds = Math.max(1, Math.ceil(remainingDays / 30));
       if (rng() < chance) {
+        // Concedida não zera a pena: o restante segue em prisonDaysLeft e
+        // diminui a cada rodada em liberdade; crime novo revoga.
         state.police.imprisoned = false;
         state.police.fugitive = false;
         state.police.fugitiveDaysOwed = 0;
-        state.police.prisonDaysLeft = 0;
-        state.police.prisonSentenceTotalDays = 0;
-        state.police.prisonParoleBonus = 0;
+        state.police.paroleActive = true;
+        state.police.paroleDaysLeft = remainingDays;
+        state.police.paroleRoundsLeft = remainingRounds;
+        state.police.paroleSentenceTotalDays = Math.max(
+          remainingDays,
+          state.police.prisonSentenceTotalDays || remainingDays
+        );
         state.police.prisonActivitiesDoneThisMonth = [];
-        addTimeline(state, 'policia', 'Liberdade Condicional', 'Seu pedido de liberdade condicional foi aceito pelo juiz e seus direitos civis foram renovados.');
-        return { nextState: state, message: 'Liberdade condicional concedida! Você está livre com direitos renovados.', success: true };
+        const message = `Liberdade condicional concedida! Você está livre, mas restam ${formatPrisonRemaining(remainingDays)} de pena em condicional.`;
+        state.police.paroleOutcome = {
+          granted: true,
+          message,
+          chancePct: pct,
+          daysLeft: remainingDays,
+          roundsLeft: remainingRounds,
+          step: state.fortnightsElapsed || 0,
+        };
+        addTimeline(
+          state,
+          'policia',
+          'Liberdade Condicional',
+          `Seu pedido de liberdade condicional foi aceito pelo juiz. Você saiu em liberdade com ${formatPrisonRemaining(remainingDays)} de pena restante para cumprir em condicional.`
+        );
+        return { nextState: state, message, success: true };
       }
-      const pct = Math.round(chance * 100);
+      const message = `O juiz negou a condicional (chance estimada: ${pct}%). Continue as atividades de reabilitação ou reforce sua defesa jurídica.`;
+      // Negada também registra o desfecho: a tela abre a cena do juiz mesmo
+      // com success falso, sem precisar inferir pelo texto da mensagem.
+      state.police.paroleOutcome = {
+        granted: false,
+        message,
+        chancePct: pct,
+        daysLeft: remainingDays,
+        roundsLeft: remainingRounds,
+        step: state.fortnightsElapsed || 0,
+      };
+      addTimeline(
+        state,
+        'policia',
+        'Condicional Negada',
+        `O juiz negou seu pedido de liberdade condicional. Restam ${formatPrisonRemaining(remainingDays)} de pena para cumprir.`
+      );
       return {
         nextState: state,
-        message: `O juiz negou a condicional (chance estimada: ${pct}%). Continue as atividades de reabilitação ou reforce sua defesa jurídica.`,
+        message,
         success: false,
       };
     }
     case 'prison_escape': {
       if (!state.police.imprisoned) return { nextState: state, message: 'Você não está preso.', success: false };
+      if (state.police.activeCase?.mandatoryTrial) {
+        return {
+          nextState: state,
+          message: 'Você está sob custódia aguardando o julgamento. Não há como fugir agora.',
+          success: false,
+        };
+      }
       const bonus = typeof action.escapeBonus === 'number' ? Math.max(0, Math.min(0.28, action.escapeBonus)) : 0;
       const escapeChance = Math.min(
         0.85,
@@ -8698,10 +10308,16 @@ export function performPoliceAction(
       );
       if (rng() < escapeChance) {
         const owed = Math.max(360, state.police.prisonDaysLeft);
+        if (state.police.activeCase?.detainedAwaitingTrial) {
+          state.police.activeCase.detainedAwaitingTrial = false;
+          state.police.activeCase.trialPrepRoundsLeft = undefined;
+        }
         state.police.imprisoned = false;
+        clearParoleFields(state);
         state.police.prisonDaysLeft = 0;
         state.police.prisonSentenceTotalDays = 0;
         state.police.prisonParoleBonus = 0;
+      state.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
         state.police.prisonActivitiesDoneThisMonth = [];
         state.police.fugitive = true;
         state.police.fugitiveDaysOwed = owed;
@@ -8829,8 +10445,15 @@ export function performPoliceAction(
         }
         contact.influence = clamp(contact.influence - 30);
         if (state.police.activeCase) {
+          normalizeLegalCase(state.police.activeCase);
           state.police.activeCase.evidenceStrength = Math.max(15, state.police.activeCase.evidenceStrength - 30);
-          state.police.activeCase.bailAmount = Math.max(5000, Math.round(state.police.activeCase.bailAmount * 0.55));
+          for (const charge of state.police.activeCase.charges ?? []) {
+            charge.bailAmount = Math.round(charge.bailAmount * 0.55);
+          }
+          state.police.activeCase.bailAmount = Math.max(
+            5000,
+            (state.police.activeCase.charges ?? []).reduce((sum, charge) => sum + charge.bailAmount, 0)
+          );
           addTimeline(state, 'policia', `Intervenção Judicial (${contact.name})`, 'Provas chave do processo foram anuladas e a fiança foi reduzida.');
           return {
             nextState: state,
@@ -8858,7 +10481,7 @@ export function performPoliceAction(
       }
       contact.influence = clamp(contact.influence - 30);
       state.police.politicalBusinessShieldMonths = Math.max(state.police.politicalBusinessShieldMonths || 0, 3);
-      state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 4);
+      gainReputation(state, 4);
       if (!state.police.fugitive) {
         state.police.suspicion = clamp(state.police.suspicion - 6);
       }
@@ -8969,36 +10592,24 @@ export function continueAsHeir(
   nextState.character.age = heirAge;
   nextState.character.educationLevel = 'Ensino Médio';
   nextState.clothingUnlocked = true;
+  nextState.clothingReputationBonus = 0;
 
   // Apply inherited street respect & organization reputation to the heir
   const repBoost = Math.round(nextStreetRespect * 0.22);
-  nextState.character.attributes.reputacao = clamp(nextState.character.attributes.reputacao + repBoost);
+  gainReputation(nextState, repBoost);
   if (prevOrg) {
     addOrgReputation(nextState, prevOrg.id, Math.min(55, 20 + Math.round(nextStreetRespect * 0.25)));
   }
 
-  // Carry over unpaid street loans (dynasty burden) & start fresh sandbox state
-  const inheritedSandbox = createDefaultSandboxState('herdeiro');
-  if (prevState.sandbox?.streetLoans?.length) {
-    inheritedSandbox.streetLoans = prevState.sandbox.streetLoans.map((l) => ({
-      ...l,
-      monthsOverdue: Math.max(0, l.monthsOverdue - 1),
-      lastPaidRound: 1,
-    }));
-  }
   nextState.startingOrigin = 'herdeiro';
   nextState.roundNumber = 1;
-  nextState.sandbox = inheritedSandbox;
+  nextState.sandbox = createDefaultSandboxState('herdeiro');
 
   addTimeline(
     nextState,
     'vida',
     `Legado da Dinastia ${nextState.dynasty.familyName} (Geração ${nextState.careerStats.generation})`,
-    `Você assumiu o sobrenome de ${fallenAncestor.fullName} com ${formatCurrency(inherited)} em herança e ${nextStreetRespect}/100 de respeito nas ruas.${
-      inheritedSandbox.streetLoans.length > 0
-        ? ` Atenção: ${inheritedSandbox.streetLoans.length} dívida(s) de rua vieram junto com o testamento.`
-        : ''
-    }`
+    `Você assumiu o sobrenome de ${fallenAncestor.fullName} com ${formatCurrency(inherited)} em herança e ${nextStreetRespect}/100 de respeito nas ruas.`
   );
 
   return nextState;
@@ -9031,10 +10642,18 @@ function migrateSaveState(parsed: GameState): GameState {
   if (parsed.finances?.vehicles) {
     parsed.finances.vehicles.forEach((v) => {
       if (v.monthsOwned === undefined) v.monthsOwned = 0;
+      if (v.rentedFromStore === undefined) v.rentedFromStore = false;
+      if (v.rentedFromStore) {
+        v.rentalCostPerRound = rentalCostPerRound(v.value);
+      }
     });
   }
   if (parsed.finances?.properties) {
     parsed.finances.properties.forEach((prop) => {
+      if (prop.rentedFromStore === undefined) prop.rentedFromStore = false;
+      if (prop.rentedFromStore) {
+        prop.rentalCostPerRound = rentalCostPerRound(prop.value);
+      }
       const tpl = PROPERTY_CATALOG.find(
         (t) => t.variantId === prop.variantId || (prop.image && t.image === prop.image)
       );
@@ -9042,6 +10661,9 @@ function migrateSaveState(parsed: GameState): GameState {
         prop.name = tpl.name;
         prop.type = tpl.type;
         prop.styleDesc = tpl.styleDesc;
+        // Imagem sempre a do catálogo atual: saves antigos guardavam o
+        // caminho da imagem anterior (ex.: casa com carro na garagem).
+        prop.image = tpl.image;
       }
     });
   }
@@ -9072,6 +10694,21 @@ function migrateSaveState(parsed: GameState): GameState {
   if (parsed.character.avatar) {
     parsed.character.avatar.gender = 'M';
   }
+  // Tons de pele removidos na décima quarta rodada (3, 4, 5 e 8) viram o
+  // tom mantido mais próximo em qualquer personagem guardado no save.
+  const normalizeSavedSkinTones = (value: unknown): void => {
+    if (!value || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      value.forEach(normalizeSavedSkinTones);
+      return;
+    }
+    const record = value as Record<string, unknown>;
+    if (typeof record.skinTone === 'string') {
+      record.skinTone = normalizeAvatarSkinTone(record.skinTone);
+    }
+    Object.values(record).forEach(normalizeSavedSkinTones);
+  };
+  normalizeSavedSkinTones(parsed);
 
   if (parsed.membership) {
     if (parsed.membership.monthsInOrg === undefined) {
@@ -9171,11 +10808,64 @@ function migrateSaveState(parsed: GameState): GameState {
     parsed.orgReputations = remapped;
   }
 
-  if (Array.isArray(parsed.territories)) {
-    parsed.territories = parsed.territories.map((t) => ({
-      ...t,
-      dominantOrgId: mapLegacyOrgId(t.dominantOrgId) || 'belladonna',
-    }));
+  // Territórios antigos de versões anteriores viram os cinco distritos
+  // atuais de New Nort, preservando o controle do jogador (o maior entre os
+  // territórios que caem no mesmo distrito).
+  const LEGACY_TERRITORY_DISTRICT: Record<string, string> = {
+    cais_norte: 'orkle',
+    centro_financeiro: 'corino',
+    colina_real: 'atlantic',
+    porto_velho: 'orkle',
+    bairro_dourado: 'corino',
+    vila_antiga: 'bronx',
+    zona_industrial: 'sabar',
+    distrito_sul: 'bronx',
+  };
+  const LEGACY_TERRITORY_NAME: Record<string, string> = {
+    'Cais do Norte': 'Orkle',
+    'Centro Financeiro': 'Corino',
+    'Colina Real': 'Atlantic',
+    'Porto Velho': 'Orkle',
+    'Bairro Dourado': 'Corino',
+    'Vila Antiga': 'Bronx',
+    'Zona Industrial': 'Nort Dange',
+    'Distrito Sul': 'Bronx',
+  };
+  const renameLegacyTerritory = (text: string): string => {
+    let out = text;
+    for (const [oldName, newName] of Object.entries(LEGACY_TERRITORY_NAME)) {
+      out = out.split(oldName).join(newName);
+    }
+    return out;
+  };
+  {
+    const savedTerritories = Array.isArray(parsed.territories) ? parsed.territories : [];
+    parsed.territories = INITIAL_TERRITORIES.map((district) => {
+      const merged = savedTerritories.filter(
+        (t) => (LEGACY_TERRITORY_DISTRICT[t.id] || t.id) === district.id
+      );
+      if (merged.length === 0) return { ...district };
+      return {
+        ...district,
+        playerControl: Math.max(...merged.map((t) => t.playerControl || 0)),
+        disputeLevel: Math.max(...merged.map((t) => t.disputeLevel || 0)),
+        influence: Math.max(district.influence, ...merged.map((t) => t.influence || 0)),
+      };
+    });
+    if (parsed.character?.homeTerritoryId) {
+      parsed.character.homeTerritoryId =
+        LEGACY_TERRITORY_DISTRICT[parsed.character.homeTerritoryId] ||
+        parsed.character.homeTerritoryId;
+    }
+    if (parsed.activeRivalConflict?.territoryId) {
+      parsed.activeRivalConflict.territoryId =
+        LEGACY_TERRITORY_DISTRICT[parsed.activeRivalConflict.territoryId] ||
+        parsed.activeRivalConflict.territoryId;
+      parsed.activeRivalConflict.title = renameLegacyTerritory(parsed.activeRivalConflict.title || '');
+      parsed.activeRivalConflict.description = renameLegacyTerritory(
+        parsed.activeRivalConflict.description || ''
+      );
+    }
   }
 
   if (Array.isArray(parsed.relationships)) {
@@ -9206,26 +10896,83 @@ function migrateSaveState(parsed: GameState): GameState {
         orgId,
         mafiaRank,
         profession,
-        avatar: r.avatar || generateNpcAvatar(gender),
+        avatar: (() => {
+          const avatar = r.avatar || generateNpcAvatar(gender);
+          return {
+            ...avatar,
+            gender,
+            hairStyle: normalizeHairStyleForGender(gender, avatar.hairStyle),
+            facialHair: gender === 'F' ? ('nenhum' as const) : avatar.facialHair,
+          };
+        })(),
       };
     });
+  }
+
+  // Proteções de extorsão de saves antigos viram pagadores fixos gerenciáveis:
+  // valores saneados e comércio repetido consolidado em um pagador só.
+  if (Array.isArray(parsed.extortionProtections)) {
+    const byBusiness = new Map<string, ExtortionProtection>();
+    for (const raw of parsed.extortionProtections) {
+      if (!raw || typeof raw.businessName !== 'string' || !raw.businessName) continue;
+      const protection: ExtortionProtection = {
+        ...raw,
+        id: typeof raw.id === 'string' && raw.id ? raw.id : `protecao_${byBusiness.size}`,
+        businessType: typeof raw.businessType === 'string' && raw.businessType ? raw.businessType : 'Comércio',
+        businessName: stripExtortionBusinessCategory(raw.businessName, raw.businessType),
+        ownerName: typeof raw.ownerName === 'string' && raw.ownerName ? raw.ownerName : 'Dono do comércio',
+        monthlyAmount: clampExtortionDemand(Number(raw.monthlyAmount) || 1000),
+        fear: clamp(Math.round(Number(raw.fear) || 0)),
+        resentment: clamp(Math.round(Number(raw.resentment) || 0)),
+        wealth: clamp(Math.round(Number(raw.wealth) || 0)),
+        personality: raw.personality || 'pragmatico',
+        broken: Boolean(raw.broken),
+        monthsPaid: Math.max(0, Math.round(Number(raw.monthsPaid) || 0)),
+        overdueRounds: raw.broken ? 0 : Math.max(0, Math.round(Number(raw.overdueRounds) || 0)),
+      };
+      const existing = byBusiness.get(protection.businessName);
+      if (!existing || (existing.broken && !protection.broken)) {
+        byBusiness.set(protection.businessName, protection);
+      }
+    }
+    parsed.extortionProtections = [...byBusiness.values()];
+  } else {
+    parsed.extortionProtections = [];
   }
 
   if (Array.isArray(parsed.businesses)) {
     parsed.businesses = parsed.businesses.map((b) => ({
       ...b,
       accountant: b.accountant ?? null,
-      image: BUSINESS_TEMPLATES.find((t) => t.category === b.category)?.image || b.image,
     }));
   }
 
   if (parsed.finances) {
+    if (!Array.isArray(parsed.finances.properties)) parsed.finances.properties = [];
+    if (!Array.isArray(parsed.finances.vehicles)) parsed.finances.vehicles = [];
+    if (!Array.isArray(parsed.finances.debts)) parsed.finances.debts = [];
+    if (!Array.isArray(parsed.finances.investments)) parsed.finances.investments = [];
+    if (!Number.isFinite(parsed.finances.cash)) parsed.finances.cash = 0;
+    if (!Number.isFinite(parsed.finances.bankBalance)) parsed.finances.bankBalance = 0;
     if (Array.isArray(parsed.finances.properties)) {
-      parsed.finances.properties = parsed.finances.properties.map((p, idx) => {
-        const fallback = PROPERTY_CATALOG[idx % PROPERTY_CATALOG.length];
-        const matched = PROPERTY_CATALOG.find((c) => c.variantId === p.variantId) || fallback;
+      // Itens removidos do catálogo convertem para o equivalente novo mais
+      // próximo, preservando valor, condição e vagas do save.
+      const LEGACY_PROPERTY_VARIANT: Record<string, string> = {
+        us_apto_pastilha_porto: 'casa_geminada_esquina_1968',
+        us_sobrado_tijolo: 'sobrado_colonial_sacada_1954',
+        us_cobertura_vista_porto: 'residencia_pedra_torreao_1978',
+        us_villa_mediterranea: 'palacete_neoclassico_1992',
+      };
+      parsed.finances.properties = parsed.finances.properties.map((p) => {
+        const fallback = [...PROPERTY_CATALOG].sort(
+          (a, b) => Math.abs(a.value - (p.value || 0)) - Math.abs(b.value - (p.value || 0))
+        )[0];
+        const legacyId = LEGACY_PROPERTY_VARIANT[p.variantId];
+        const matched =
+          PROPERTY_CATALOG.find((c) => c.variantId === (legacyId || p.variantId)) || fallback;
         return {
           ...p,
+          ...(legacyId ? { name: matched.name, type: matched.type } : {}),
           variantId: matched.variantId,
           agencyId: matched.agencyId,
           yearBuilt: matched.yearBuilt,
@@ -9240,11 +10987,24 @@ function migrateSaveState(parsed: GameState): GameState {
     }
     if (Array.isArray(parsed.finances.vehicles)) {
       const firstPropId = parsed.finances.properties[0]?.id || '';
-      parsed.finances.vehicles = parsed.finances.vehicles.map((v, idx) => {
-        const fallback = VEHICLE_CATALOG[idx % VEHICLE_CATALOG.length];
-        const matched = VEHICLE_CATALOG.find((c) => c.variantId === v.variantId) || fallback;
+      const LEGACY_VEHICLE_VARIANT: Record<string, string> = {
+        fusca_1968: 'perua_rural_1969',
+        kombi_furgao_1972: 'del_rey_guia_1985',
+        furgao_entrega_1982: 'del_rey_guia_1985',
+        picape_1961: 'cupe_gran_turismo_1991',
+        corolla_2006: 'cupe_gran_turismo_1991',
+        belair_1955: 'conversivel_riviera_1962',
+      };
+      parsed.finances.vehicles = parsed.finances.vehicles.map((v) => {
+        const fallback = [...VEHICLE_CATALOG].sort(
+          (a, b) => Math.abs(a.value - (v.value || 0)) - Math.abs(b.value - (v.value || 0))
+        )[0];
+        const legacyId = LEGACY_VEHICLE_VARIANT[v.variantId];
+        const matched =
+          VEHICLE_CATALOG.find((c) => c.variantId === (legacyId || v.variantId)) || fallback;
         return {
           ...v,
+          ...(legacyId ? { name: matched.name, category: matched.category } : {}),
           variantId: matched.variantId,
           dealerId: matched.dealerId,
           vehicleKind: v.vehicleKind ?? matched.vehicleKind,
@@ -9264,6 +11024,15 @@ function migrateSaveState(parsed: GameState): GameState {
     if (parsed.police.fugitive === undefined) parsed.police.fugitive = false;
     if (parsed.police.fugitiveDaysOwed === undefined) parsed.police.fugitiveDaysOwed = 0;
     if (parsed.police.lawyerChangedThisMonth === undefined) parsed.police.lawyerChangedThisMonth = false;
+    parsed.police.lawyerTier = migrateLawyerTier(parsed.police.lawyerTier as string | undefined);
+    // Save antigo sem registro de encerramento: nenhum advogado bloqueado.
+    if (parsed.police.lawyerRescindedTier === undefined) parsed.police.lawyerRescindedTier = null;
+    if (parsed.police.lawyerRescindedStep === undefined) parsed.police.lawyerRescindedStep = -99;
+    if (parsed.police.lawyerRescindedTier) {
+      parsed.police.lawyerRescindedTier = migrateLawyerTier(
+        parsed.police.lawyerRescindedTier as string
+      );
+    }
     if (parsed.police.prisonDaysLeft === undefined) {
       const oldYears = (rawPolice.prisonYearsLeft as number) ?? 0;
       parsed.police.prisonDaysLeft = oldYears * 360;
@@ -9279,6 +11048,33 @@ function migrateSaveState(parsed: GameState): GameState {
     }
     if (parsed.police.prisonGoodBehavior === undefined) parsed.police.prisonGoodBehavior = 20;
     if (parsed.police.prisonParoleBonus === undefined) parsed.police.prisonParoleBonus = 0;
+    if (parsed.police.paroleRequiredPct === undefined) parsed.police.paroleRequiredPct = PAROLE_BASE_REQUIRED_PCT;
+    // Save antigo sem condicional ativa ganha os campos zerados; save com
+    // condicional mantém o restante sincronizado entre dias e rodadas.
+    if (parsed.police.paroleActive === undefined) parsed.police.paroleActive = false;
+    if (parsed.police.paroleRevokedNoParole === undefined) parsed.police.paroleRevokedNoParole = false;
+    if (parsed.police.paroleDaysLeft === undefined) {
+      parsed.police.paroleDaysLeft = parsed.police.paroleActive
+        ? Math.max(0, parsed.police.prisonDaysLeft || 0)
+        : 0;
+    }
+    if (parsed.police.imprisoned || (parsed.police.paroleDaysLeft || 0) <= 0) {
+      parsed.police.paroleActive = false;
+      parsed.police.paroleDaysLeft = 0;
+      parsed.police.paroleRoundsLeft = 0;
+      parsed.police.paroleSentenceTotalDays = 0;
+    } else {
+      parsed.police.prisonDaysLeft = parsed.police.paroleDaysLeft;
+      parsed.police.paroleRoundsLeft = Math.ceil((parsed.police.paroleDaysLeft || 0) / 30);
+      if (parsed.police.paroleSentenceTotalDays === undefined) {
+        parsed.police.paroleSentenceTotalDays = Math.max(
+          parsed.police.paroleDaysLeft || 0,
+          parsed.police.prisonSentenceTotalDays || 0
+        );
+      }
+    }
+    // Cena de audiência salva no meio não reaparece ao recarregar.
+    parsed.police.paroleOutcome = null;
     if (!Array.isArray(parsed.police.prisonActivitiesDoneThisMonth)) {
       parsed.police.prisonActivitiesDoneThisMonth = [];
     }
@@ -9299,12 +11095,17 @@ function migrateSaveState(parsed: GameState): GameState {
       const ac = parsed.police.activeCase as unknown as Record<string, unknown>;
       if (ac.fortnightsPending === undefined) ac.fortnightsPending = ((ac.yearsPending as number) || 0) * 12;
       if (ac.isOrganizedCrime === undefined) ac.isOrganizedCrime = Boolean(parsed.membership);
+      // Save antigo: acusação única vira lista, fiança já concedida ganha duas
+      // rodadas a partir de agora e ninguém é detido retroativamente.
+      normalizeLegalCase(parsed.police.activeCase);
     }
   }
 
   if (Array.isArray(parsed.timeline)) {
     parsed.timeline = parsed.timeline.map((t) => ({
       ...t,
+      title: renameLegacyTerritory(t.title || ''),
+      description: renameLegacyTerritory(t.description || ''),
       day: 1,
       month: t.month || 1,
       year: Math.min(MAX_GAME_YEAR, Math.max(GAME_START_YEAR, t.year || GAME_START_YEAR)),
@@ -9320,6 +11121,7 @@ function migrateSaveState(parsed: GameState): GameState {
   if (!Array.isArray(parsed.ownedOutfits) || parsed.ownedOutfits.length === 0) {
     parsed.ownedOutfits = [parsed.character?.avatar?.outfit || 'terno'];
   }
+  parsed.clothingReputationBonus = 0;
   if (parsed.character && parsed.character.strengthScore === undefined) {
     parsed.character.strengthScore = 0;
   }
@@ -9339,8 +11141,16 @@ function migrateSaveState(parsed: GameState): GameState {
   }
   ensureOrgReputations(parsed);
   ensureSandboxState(parsed);
+  // Save de versão em que o jogador surgia sem família ganha a família de sangue.
+  ensureBloodFamily(parsed);
+  // Sistema de repercussões removido: saves antigos têm o campo limpo.
+  delete (parsed as unknown as Record<string, unknown>).consequences;
+  delete (parsed as unknown as Record<string, unknown>).consequencesResolved;
+  // Cena de julgamento salva no meio não reaparece ao recarregar; o veredito
+  // já foi aplicado, então o campo não fica preso no save.
+  delete (parsed as unknown as Record<string, unknown>).pendingTrialCutscene;
   clampAllGameStateBounds(parsed);
-  parsed.version = 10;
+  parsed.version = 11;
   return parsed;
 }
 
@@ -9374,7 +11184,7 @@ export function createTestLife(rng: () => number = Math.random): GameState {
     category: 'vida',
     title: 'Modo Teste Sandbox ativado',
     description:
-      'Personagem adulto iniciado sozinho com atributos 100 (Reputação 0), $250.000 em caixa e $100.000 no banco. Use Configurações para editar rodada, notoriedade, força, distrito, dinheiro, máfia, prisão ou relacionamentos.',
+      'Personagem adulto iniciado com sua família de sangue e atributos 100 (Reputação 0), $250.000 em caixa e $100.000 no banco. Use Configurações para editar rodada, notoriedade, força, distrito, dinheiro, máfia, prisão ou relacionamentos.',
     impact: 'Sandbox',
   });
   clampAllGameStateBounds(base);
@@ -9394,9 +11204,14 @@ export function loadAllSavedGames(): GameState[] {
     if (rawList) {
       const parsedList = JSON.parse(rawList);
       if (Array.isArray(parsedList)) {
-        const valid = parsedList
-          .filter(isValidParsedSave)
-          .map((item) => migrateSaveState(item));
+        const valid: GameState[] = [];
+        for (const item of parsedList.filter(isValidParsedSave)) {
+          try {
+            valid.push(migrateSaveState(item));
+          } catch {
+            // Um save inválido não derruba os demais.
+          }
+        }
         if (valid.length > 0) return valid;
       }
     }

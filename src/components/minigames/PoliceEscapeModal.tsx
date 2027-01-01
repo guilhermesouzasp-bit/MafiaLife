@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Compass, Radio, ShieldCheck, Siren, X } from 'lucide-react';
+import { Compass, Radio, ShieldCheck, Siren } from 'lucide-react';
 import {
   ESCAPE_ROUTE_LABELS,
   EscapeRouteKind,

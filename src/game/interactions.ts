@@ -36,7 +36,7 @@ export function formatCurrencyDigits(rawDigits: string): string {
 }
 
 /**
- * Converte dígitos brutos (centavos) para o valor numérico em reais/dólares do jogo.
+ * Converte dígitos brutos (centavos) para o valor numérico em cifrões ($) do jogo.
  * Ex: "100000" -> 1000, "25050" -> 250.5
  */
 export function parseCurrencyDigits(rawDigits: string): number {
@@ -105,6 +105,24 @@ const UNDERWORLD_PROFESSIONS = [
   'Logística Clandestina',
 ];
 
+const UNDERWORLD_PROFESSIONS_FEMALE = [
+  'Cobradora da Máfia',
+  'Operadora de Contrabando',
+  'Operadora de Jogos',
+  'Intermediária de Cargas',
+  'Agiota de Bairro',
+  'Logística Clandestina',
+];
+
+const ALLY_PROFESSIONS_FEMALE = [
+  'Despachante Aduaneira',
+  'Advogada Criminalista',
+  'Corretora de Imóveis',
+  'Contadora de Negócios',
+  'Gerente de Cassino',
+  'Comerciante Influente',
+];
+
 export function assignNpcProfession(
   role: RelationshipRole,
   age: number,
@@ -129,20 +147,24 @@ export function assignNpcProfession(
 
   if (role === 'Membro da Organização') {
     const rankLabel = getOrgRankLabel(mafiaRank || 'Soldado', orgId);
-    return orgName ? `${rankLabel} · ${orgName}` : pick(UNDERWORLD_PROFESSIONS);
+    return orgName
+      ? `${rankLabel} · ${orgName}`
+      : pick(gender === 'F' ? UNDERWORLD_PROFESSIONS_FEMALE : UNDERWORLD_PROFESSIONS);
   }
   if (role === 'Rival') {
-    return pick(UNDERWORLD_PROFESSIONS);
+    return pick(gender === 'F' ? UNDERWORLD_PROFESSIONS_FEMALE : UNDERWORLD_PROFESSIONS);
   }
   if (role === 'Aliado') {
-    return pick([
-      'Despachante Aduaneiro',
-      'Advogado Criminalista',
-      'Corretor de Imóveis',
-      'Contador de Negócios',
-      'Gerente de Cassino',
-      'Comerciante Influente',
-    ]);
+    return gender === 'F'
+      ? pick(ALLY_PROFESSIONS_FEMALE)
+      : pick([
+          'Despachante Aduaneiro',
+          'Advogado Criminalista',
+          'Corretor de Imóveis',
+          'Contador de Negócios',
+          'Gerente de Cassino',
+          'Comerciante Influente',
+        ]);
   }
   if (role === 'Avô') {
     return pick([
@@ -275,7 +297,9 @@ export function getProfessionMoneyRange(
     prof.includes('designer') ||
     prof.includes('farmacêutica') ||
     prof.includes('operador de jogos') ||
+    prof.includes('operadora de jogos') ||
     prof.includes('intermediário') ||
+    prof.includes('intermediária') ||
     prof.includes('logística clandestina')
   ) {
     return { min: 480, max: 1800 };
@@ -473,7 +497,7 @@ const PERSONALITY_MAP: Record<string, PersonalityProfile> = {
       '“Um gesto estratégico bem medido. Reconheço o valor e registro o saldo a seu favor.”',
     ],
     intimidateSuccessLines: [
-      '“Analisando o risco agora, ceder é a decisão racional. Você ganhou esta rodada.”',
+      '“Analisando o risco agora, ceder é a decisão racional. Você ganhou essa.”',
     ],
     intimidateFailLines: [
       '“Você está blefando e os números não estão do seu lado. Poupe seu fôlego.”',
@@ -849,6 +873,8 @@ export function resolveNpcInteraction(params: {
   playerIntelligence: number;
   playerBirthCity: string;
   fatherOrgName?: string;
+  playerOrgId?: string;
+  playerMafiaRank?: MafiaRank;
   giftItem?: GiftItemDef;
   killMethod?: KillMethodId;
   assaultMethod?: AssaultMethodId;
@@ -863,6 +889,8 @@ export function resolveNpcInteraction(params: {
     playerReputation,
     playerHealth,
     playerIntelligence,
+    playerOrgId,
+    playerMafiaRank,
     giftItem,
     killMethod,
     assaultMethod,
@@ -885,6 +913,30 @@ export function resolveNpcInteraction(params: {
     person.role === 'Filho(a)';
   const isPartnerRole = person.role === 'Namorada' || person.role === 'Esposa';
   const isCloseWarm = isFamilyRole || isPartnerRole;
+  const isFemale = person.gender === 'F';
+
+  // Coerência de gênero: falas genéricas de personalidade foram escritas no
+  // masculino; quando quem fala é uma mulher, a autorreferência acompanha.
+  const adaptLineForGender = (line: string): string =>
+    isFemale
+      ? line
+          .replace(/entre cavalheiros/g, 'entre gente séria')
+          .replace(/aprender a usar terno/g, 'aprender a me vestir com classe')
+          .replace(/\bmeu caro\b/g, 'minha cara')
+          .replace(/\bum aliado sincero\b/g, 'uma aliada sincera')
+          .replace(/\bObrigado\b/g, 'Obrigada')
+          .replace(/\bobrigado\b/g, 'obrigada')
+          .replace(/\bhonrado\b/g, 'honrada')
+          .replace(/\bsozinho\b/g, 'sozinha')
+          .replace(/\bencurralado\b/g, 'encurralada')
+          .replace(/\btranquilo\b/g, 'tranquila')
+          .replace(/\bdesesperado\b/g, 'desesperada')
+          .replace(/\bdesprevenido\b/g, 'desprevenida')
+          .replace(/\bbondoso\b/g, 'bondosa')
+          .replace(/\bhumilhado\b/g, 'humilhada')
+          .replace(/\bprovocado\b/g, 'provocada')
+      : line;
+  const pickLine = (lines: string[]): string => adaptLineForGender(pick(lines));
 
   const getRoleTalkLines = (): string[] => {
     switch (person.role) {
@@ -898,7 +950,7 @@ export function resolveNpcInteraction(params: {
       case 'Mãe':
         return [
           '“Ai, que bom te ver! Comeu direito hoje? Tá mais magro, não me engana.”',
-          '“Senta aqui um pouquinho, filho. Quero saber de tudo que aconteceu nessa rodada.”',
+          '“Senta aqui um pouquinho, filho. Quero saber de tudo que aconteceu ultimamente.”',
           '“Você some e deixa sua mãe preocupada! Mas vem cá, me conta as novidades.”',
           '“Passei horas fazendo comida boa. Fica mais um pouco pra gente conversar.”',
         ];
@@ -1050,7 +1102,7 @@ export function resolveNpcInteraction(params: {
     const trustGain = clampDelta(Math.max(2, Math.floor(profile.talkBonus * 0.6)));
     return {
       actionLabel: 'Conversar',
-      dialogue: pick(getRoleTalkLines()),
+      dialogue: pickLine(getRoleTalkLines()),
       outcomeText: isCloseWarm
         ? `Você colocou a conversa em ordem com ${displayName} e vocês deram boas risadas.`
         : `Você conversou com ${displayName} (${formatPersonalityForGender(person.personality, person.gender)}) e se aproximou mais.`,
@@ -1077,7 +1129,7 @@ export function resolveNpcInteraction(params: {
     if (suspiciousReject) {
       return {
         actionLabel: 'Elogiar',
-        dialogue: pick(profile.complimentLines),
+        dialogue: pickLine(profile.complimentLines),
         outcomeText: `${displayName} ficou com o pé atrás com o elogio.`,
         tone: 'neutral',
         relationDelta: 1,
@@ -1098,7 +1150,7 @@ export function resolveNpcInteraction(params: {
     }
     return {
       actionLabel: 'Elogiar',
-      dialogue: pick(getRoleComplimentLines()),
+      dialogue: pickLine(getRoleComplimentLines()),
       outcomeText: isCloseWarm
         ? `${displayName} abriu um sorrisão e adorou ouvir isso de você.`
         : `${displayName} curtiu muito o seu elogio.`,
@@ -1128,7 +1180,7 @@ export function resolveNpcInteraction(params: {
     const formattedPrice = `$${gift.price.toLocaleString('pt-BR')}`;
     return {
       actionLabel: `Presentear (${gift.name})`,
-      dialogue: pick(getRoleGiftLines()),
+      dialogue: pickLine(getRoleGiftLines()),
       outcomeText: isCloseWarm
         ? `Você deu ${gift.name} (${formattedPrice}) de presente para ${displayName}. Foi só sorriso!`
         : `Você presenteou ${displayName} com ${gift.name} (${formattedPrice}).`,
@@ -1212,17 +1264,19 @@ export function resolveNpcInteraction(params: {
     if (!accepted) {
       const refuseLines = isRomanticPartner
         ? [
-            '“Amor, nesta rodada meu orçamento está muito apertado. Queria poder ajudar, mas não consigo agora.”',
+            '“Amor, neste mês meu orçamento está muito apertado. Queria poder ajudar, mas não consigo agora.”',
             '“Eu gosto muito de você, mas prefiro não misturar nosso relacionamento com dívidas neste momento.”',
           ]
         : isGrandparents
           ? [
-              '“Minha aposentadoria nesta rodada foi toda para os remédios, meu neto. Na próxima eu ajudo.”',
-              '“Guarde bem o que ganha, querido. Hoje a caixinha dos avós está vazia.”',
+              '“Minha aposentadoria deste mês foi toda para os remédios, meu neto. No mês que vem eu ajudo.”',
+              person.role === 'Avó'
+              ? '“Guarde bem o que ganha, querido. Hoje a caixinha dos avós está vazia.”'
+              : '“Guarde bem o que ganha, meu neto. Hoje a caixinha dos avós está vazia.”',
             ]
         : isParents
           ? [
-              '“Hoje não dá, meu filho. As contas desta rodada estão apertadas e precisamos segurar os gastos.”',
+              '“Hoje não dá, meu filho. As contas deste mês estão apertadas e precisamos segurar os gastos.”',
               '“Você precisa aprender a controlar melhor o que tem. Desta vez não vou ajudar.”',
             ]
           : [
@@ -1265,7 +1319,7 @@ export function resolveNpcInteraction(params: {
     const acceptLines = isRomanticPartner
       ? [
           `“Aqui estão ${formatted}, amor. Estamos juntos nessa, use com cuidado.”`,
-          `“Separei ${formatted} para te ajudar nesta rodada. Sei que você vai dar a volta por cima.”`,
+          `“Separei ${formatted} para te ajudar agora. Sei que você vai dar a volta por cima.”`,
         ]
       : isGrandparents
         ? [
@@ -1329,7 +1383,7 @@ export function resolveNpcInteraction(params: {
           ]
         : isFamilyRole
           ? [
-              `“Ô, filho, não precisava! Muito obrigado mesmo por esses ${formatted}, viu?”`,
+              `“Ô, filho, não precisava! Muito ${isFemale ? 'obrigada' : 'obrigado'} mesmo por esses ${formatted}, viu?”`,
               `“Poxa, que ajuda boa! Esses ${formatted} vão desafogar bastante aqui em casa.”`,
               `“Você tem um coração enorme! Guarda bem que a família nunca esquece isso.”`,
             ]
@@ -1424,6 +1478,17 @@ export function resolveNpcInteraction(params: {
     person.role === 'Filho(a)';
 
   const getEmotionalIntimidateLines = (success: boolean): string[] => {
+    if (isMafiaPerson) {
+      return success
+        ? [
+            '“Entendido. Não vou esquecer desta conversa, nem do tom que você usou comigo.”',
+            '“Você manda hoje. Mas na Família, afronta guardada vira conta cobrada depois.”',
+          ]
+        : [
+            '“Abaixa o tom. Nem dentro da Família aceito ser tratado assim.”',
+            '“Você está confundindo cargo com impunidade. Cuidado com o próximo passo.”',
+          ];
+    }
     if (person.role === 'Mãe') {
       return success
         ? [
@@ -1453,15 +1518,107 @@ export function resolveNpcInteraction(params: {
       ];
     }
     if (person.role === 'Namorada' || person.role === 'Esposa') {
-      return [
-        '“Eu tinha medo de ver esse lado seu... Você não é mais a pessoa por quem eu me apaixonei.”',
-        '“Se é assim que você trata quem dorme do seu lado, acabou o respeito.”',
-      ];
+      return success
+        ? [
+            '“Eu tinha medo de ver esse lado seu... Você não é mais a pessoa por quem eu me apaixonei.”',
+            '“Para, por favor... Você está me assustando. Eu não reconheço você falando assim comigo.”',
+          ]
+        : [
+            '“Não levanta a voz pra mim! Se é assim que você trata quem dorme do seu lado, acabou o respeito.”',
+            '“Você não vai me intimidar dentro da nossa relação. Ou conversa como gente, ou eu vou embora.”',
+          ];
+    }
+    if (isFemale && !isDirectRelative) {
+      return success
+        ? [
+            '“Tá bom, tá bom... não precisa falar assim comigo. Eu faço o que você pediu, só me deixa em paz.”',
+            '“Você me assustou de verdade. Não quero problema com você.”',
+          ]
+        : [
+            '“Não fala assim comigo! Eu vou chamar a polícia se você não sair da minha frente agora.”',
+            '“Você acha que gritar com uma mulher te faz respeitado? Sai daqui antes que eu grite por ajuda.”',
+          ];
     }
     return success ? profile.intimidateSuccessLines : profile.intimidateFailLines;
   };
 
+  // Código da Família: homem de honra não tolera intimidação nem agressão. A
+  // consequência leva em conta o cargo da pessoa, se ela é da mesma Família
+  // do jogador e a posição do jogador na hierarquia. Afrontar a cúpula sem
+  // estar acima dela é sentença de morte; cargos menores retaliam de forma
+  // severa e proporcional. Familiares de sangue e parceiras seguem as
+  // reações emocionais próprias, não o código da Família.
+  const MAFIA_RANK_ORDER: MafiaRank[] = [
+    'Associado',
+    'Soldado',
+    'Caporegime',
+    'Subchefe',
+    'Conselheiro',
+    'Chefe',
+  ];
+  const targetRankIndex = person.mafiaRank ? MAFIA_RANK_ORDER.indexOf(person.mafiaRank) : -1;
+  const playerRankIndex = playerMafiaRank ? MAFIA_RANK_ORDER.indexOf(playerMafiaRank) : -1;
+  const isMafiaPerson =
+    !isDirectRelative &&
+    !isPartnerRole &&
+    (targetRankIndex >= 0 || person.role === 'Membro da Organização' || person.role === 'Rival');
+  const isCupula = targetRankIndex >= MAFIA_RANK_ORDER.indexOf('Caporegime');
+  const playerAboveTarget = playerRankIndex > targetRankIndex && targetRankIndex >= 0;
+  const sameFamily = Boolean(person.orgId && playerOrgId && person.orgId === playerOrgId);
+  const mafiaDeathChance = (kind: 'intimidate' | 'fight'): number => {
+    if (!isMafiaPerson) return 0;
+    if (playerAboveTarget) return kind === 'fight' ? 0.08 : 0.03;
+    if (isCupula) {
+      // Afrontar a cúpula é quase sempre sentença de morte. Só existe uma
+      // chance pequena de escapar quando há um motivo muito específico:
+      // vínculo excepcional de respeito e confiança com aquela pessoa, que
+      // pode interceder e poupar o jogador uma única vez.
+      const exceptionalBond = person.relation >= 85 && person.trust >= 85;
+      return exceptionalBond ? 0.8 : 0.97;
+    }
+    const base =
+      targetRankIndex >= MAFIA_RANK_ORDER.indexOf('Soldado')
+        ? kind === 'fight'
+          ? 0.55
+          : 0.35
+        : kind === 'fight'
+          ? 0.3
+          : 0.18;
+    return Math.min(0.95, base + (sameFamily ? 0.1 : 0));
+  };
+  const mafiaRankLabel = person.mafiaRank
+    ? getOrgRankLabel(person.mafiaRank, person.orgId)
+    : 'integrante da Família';
+  // Quem fala é a pessoa: mulher da Família nunca se chama de homem.
+  const mafiaMemberLabel = isFemale ? 'uma mulher da Família' : 'um homem da Família';
+
   if (action === 'intimidate') {
+    if (isMafiaPerson && !playerAboveTarget) {
+      return {
+        actionLabel: 'Intimidar',
+        dialogue: isCupula
+          ? `“Você ousa levantar a voz para ${mafiaRankLabel} da Família? Isso não é coragem, é a sua sentença de morte.”`
+          : `“Acha que ${mafiaMemberLabel} abaixa a cabeça para ameaça? Você acabou de assinar a própria sentença.”`,
+        outcomeText: isCupula
+          ? `Você tentou intimidar ${displayName}, ${mafiaRankLabel} da cúpula${sameFamily ? ' da sua própria Família' : ''}. Na máfia, afrontar a cúpula é inadmissível: a ordem de execução foi dada na hora.`
+          : `Você tentou intimidar ${displayName}, ${mafiaRankLabel}. Nossa família não tolera intimidação: a retaliação veio pesada e sem aviso.`,
+        tone: 'danger',
+        relationDelta: -70,
+        trustDelta: -70,
+        healthDelta: isCupula ? -65 : -35,
+        happinessDelta: -20,
+        reputationDelta: -15,
+        intelligenceDelta: 0,
+        loyaltyDelta: -40,
+        suspicionDelta: 0,
+        cashCost: 0,
+        killed: false,
+        turnedRival: true,
+        retaliationDeathChance: mafiaDeathChance('intimidate'),
+        timelineTitle: `Afronta à Família: intimidação contra ${displayName}`,
+        timelineCategory: 'organizacao',
+      };
+    }
     const playerPower = 0.42 + (playerReputation / 200) + (playerHealth / 320);
     const successChance = Math.min(0.88, Math.max(0.15, playerPower - profile.intimidateResist * 0.55));
     const ok = rng() < successChance;
@@ -1469,7 +1626,7 @@ export function resolveNpcInteraction(params: {
     if (ok) {
       return {
         actionLabel: 'Intimidar',
-        dialogue: pick(getEmotionalIntimidateLines(true)),
+        dialogue: pickLine(getEmotionalIntimidateLines(true)),
         outcomeText: isClose
           ? `Você intimidou ${displayName}. O clima na família ficou pesado e ninguém esquece algo assim.`
           : `Você impôs medo a ${displayName}, ganhando respeito nas ruas às custas do vínculo.`,
@@ -1492,7 +1649,7 @@ export function resolveNpcInteraction(params: {
     }
     return {
       actionLabel: 'Intimidar',
-      dialogue: pick(getEmotionalIntimidateLines(false)),
+      dialogue: pickLine(getEmotionalIntimidateLines(false)),
       outcomeText: `${displayName} não recuou e enfrentou sua ameaça de peito aberto.`,
       tone: 'negative',
       relationDelta: -26,
@@ -1513,6 +1670,36 @@ export function resolveNpcInteraction(params: {
   }
 
   if (action === 'fight') {
+    if (isMafiaPerson && !playerAboveTarget) {
+      const methodLabel =
+        ASSAULT_METHODS.find((m) => m.id === assaultMethod)?.label || 'Agressão';
+      return {
+        actionLabel: `${person.gender === 'F' ? 'Agredi-la' : 'Agredi-lo'} (${methodLabel})`,
+        dialogue: isCupula
+          ? `“Você levantou a mão para ${mafiaRankLabel} da Família?! Ninguém faz isso e continua respirando.”`
+          : `“Você bateu em ${mafiaMemberLabel} e achou que ia ficar por isso mesmo? A Família cobra com sangue.”`,
+        outcomeText: isCupula
+          ? `Você agrediu ${displayName}, ${mafiaRankLabel} da cúpula${sameFamily ? ' da sua própria Família' : ''}. Na nossa família isso é inadmissível: os homens da Família executaram você sem julgamento.`
+          : `Você agrediu ${displayName}, ${mafiaRankLabel}. Nossa família não tolera agressão: a resposta foi uma retaliação brutal, proporcional ao cargo ${isFemale ? 'dela' : 'dele'}.`,
+        tone: 'danger',
+        relationDelta: -80,
+        trustDelta: -80,
+        healthDelta: isCupula ? -75 : -45,
+        happinessDelta: -25,
+        reputationDelta: -20,
+        intelligenceDelta: 0,
+        loyaltyDelta: -50,
+        suspicionDelta: 0,
+        cashCost: 0,
+        killed: false,
+        turnedRival: true,
+        retaliationDeathChance: mafiaDeathChance('fight'),
+        isAggravated: true,
+        severity: 3,
+        timelineTitle: `Afronta à Família: agressão contra ${displayName}`,
+        timelineCategory: 'organizacao',
+      };
+    }
     const methodDef = ASSAULT_METHODS.find((m) => m.id === assaultMethod) || ASSAULT_METHODS[2];
     const partDef = bodyPart ? BODY_PARTS.find((b) => b.id === bodyPart) : undefined;
     const partSuffix = partDef ? ` ${partDef.prepLabel}` : '';
@@ -1523,6 +1710,12 @@ export function resolveNpcInteraction(params: {
     const isClose = isDirectRelative || isPartnerRole;
 
     const getAssaultDialogue = (): string[] => {
+      if (isMafiaPerson) {
+        return [
+          `“Você levantou a mão para ${mafiaMemberLabel}. Isso fica registrado, e a conta vem.”`,
+          '“Pode me bater hoje por causa do seu cargo. Amanhã, quem cobra sou eu.”',
+        ];
+      }
       if (isMother) {
         return [
           '“Como você pôde bater na sua mãe? Isso nem o diabo permite... Eu te criei com todo o meu amor!”',
@@ -1549,9 +1742,20 @@ export function resolveNpcInteraction(params: {
         ];
       }
       if (person.role === 'Irmão') {
+        return isFemale
+          ? [
+              '“Você bateu na sua própria irmã?! Covarde! Nunca mais chegue perto de mim!”',
+              '“Como você teve coragem de levantar a mão pra mim? Eu vou contar pra todo mundo o que você fez!”',
+            ]
+          : [
+              '“Você endoidou de vez? Bater no próprio sangue? Vou quebrar a sua cara!”',
+              '“Covarde! Nunca pensei que você fosse capaz de me agredir desse jeito!”',
+            ];
+      }
+      if (isFemale) {
         return [
-          '“Você endoidou de vez? Bater no próprio sangue? Vou quebrar a sua cara!”',
-          '“Covarde! Nunca pensei que você fosse capaz de me agredir desse jeito!”',
+          '“Você me bateu?! Socorro! Alguém chama a polícia, esse homem me agrediu!”',
+          '“Covarde! Bater em mulher é fácil, né? Você vai responder por isso!”',
         ];
       }
       return profile.fightLoseLines.concat(profile.fightWinLines);
@@ -1591,7 +1795,7 @@ export function resolveNpcInteraction(params: {
 
     return {
       actionLabel: `${verbAction} (${methodDef.label}${partSuffix})`,
-      dialogue: pick(getAssaultDialogue()),
+      dialogue: pickLine(getAssaultDialogue()),
       outcomeText: policeCalled
         ? `Você ${methodDef.pastVerb} em ${displayName}${partSuffix}. Em choque, ${displayName} chamou a polícia!`
         : `Você ${methodDef.pastVerb} em ${displayName}${partSuffix}. A mágoa e a tensão ficaram enormes.`,
@@ -1607,7 +1811,7 @@ export function resolveNpcInteraction(params: {
       cashCost: 0,
       killed: false,
       turnedRival: !isDirectRelative,
-      retaliationDeathChance: isFather ? 0.04 : 0.015 * profile.fightAggression,
+      retaliationDeathChance: isMafiaPerson ? mafiaDeathChance('fight') : isFather ? 0.04 : 0.015 * profile.fightAggression,
       charge: chargeText,
       policeCalled,
       isHeinous,
@@ -1709,7 +1913,17 @@ export function resolveNpcInteraction(params: {
         ? '“Meu filho... que Deus te perdoe pelo que você fez comigo...”'
         : person.role === 'Pai'
           ? '“O próprio filho... eu não acredito no monstro que eu criei...”'
-          : pick(profile.killLastWords),
+          : isPartnerRole
+            ? '“Amor... por quê? Eu confiei em você até o fim...”'
+            : person.role === 'Irmão'
+              ? isFemale
+                ? '“Irmão... você fez isso com a sua própria irmã...”'
+                : '“Irmão... a gente cresceu junto... por quê...”'
+              : person.role === 'Avó' || person.role === 'Avô'
+                ? '“Meu neto... que Deus tenha piedade da sua alma...”'
+                : person.role === 'Filho(a)'
+                  ? '“Pai... eu só queria que você ficasse comigo...”'
+                  : pickLine(profile.killLastWords),
     outcomeText: caught
       ? `${displayName} foi ${method.pastTenseVerb}. A polícia foi acionada imediatamente e abriu inquérito por crime hediondo inafiançável.`
       : `${displayName} foi ${method.pastTenseVerb}. As ruas comentaram o crime e a polícia abriu investigação.`,

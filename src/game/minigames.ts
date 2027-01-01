@@ -1,3 +1,4 @@
+import { assetPath } from './assetPath';
 import { AvatarConfig, NavTab } from './types';
 
 export interface BookCatalogItem {
@@ -14,7 +15,8 @@ export interface BookCatalogItem {
 }
 
 /**
- * 1 clique = 1 página lida (readingClicks === pages) para leitura fluida no livro aberto 2D.
+ * O menor livro tem 50 páginas. Cada virada de folha avança várias páginas
+ * (readingClicks é o número de viradas), para a leitura continuar fluida.
  */
 export const BOOKS_CATALOG: BookCatalogItem[] = [
   {
@@ -22,7 +24,7 @@ export const BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'principe',
     title: 'O Príncipe das Sombras',
     author: 'Niccolò Ferraro',
-    pages: 12,
+    pages: 50,
     readingClicks: 12,
     category: 'Estratégia Política',
     intelGain: 2,
@@ -34,7 +36,7 @@ export const BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'arte_guerra',
     title: 'A Arte do Cerco Urbano',
     author: 'Mestre Sun-Tzu',
-    pages: 16,
+    pages: 62,
     readingClicks: 16,
     category: 'Tática & Poder',
     intelGain: 3,
@@ -46,7 +48,7 @@ export const BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'capital_sombra',
     title: 'O Capital Oculto',
     author: 'Doutor Henrique Vasconcelos',
-    pages: 20,
+    pages: 74,
     readingClicks: 20,
     category: 'Finanças & Império',
     intelGain: 3,
@@ -58,13 +60,18 @@ export const BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'codigo_honra',
     title: 'O Código do Silêncio',
     author: 'Don Salvatore Conti',
-    pages: 24,
+    pages: 86,
     readingClicks: 24,
     category: 'Código da Máfia',
     intelGain: 4,
     accentColor: '#1E3A8A',
     spineColor: '#172554',
   },
+  { id: 'contabilidade_das_ruas', coverKey: 'capital_sombra', title: 'A Contabilidade das Ruas', author: 'Elias Prado', pages: 56, readingClicks: 14, category: 'Finanças & Império', intelGain: 3, accentColor: '#0F766E', spineColor: '#134E4A' },
+  { id: 'manual_do_negociador', coverKey: 'principe', title: 'Manual do Negociador', author: 'Clara Vasques', pages: 62, readingClicks: 16, category: 'Estratégia Política', intelGain: 3, accentColor: '#7C2D12', spineColor: '#431407' },
+  { id: 'mapas_de_new_nort', coverKey: 'arte_guerra', title: 'Mapas Secretos de New Nort', author: 'Tomás Ribeiro', pages: 68, readingClicks: 18, category: 'Tática & Poder', intelGain: 3, accentColor: '#365314', spineColor: '#1A2E05' },
+  { id: 'lei_e_bastidores', coverKey: 'codigo_honra', title: 'A Lei e os Bastidores', author: 'Helena Vasconcellos', pages: 74, readingClicks: 20, category: 'Código da Máfia', intelGain: 4, accentColor: '#581C87', spineColor: '#3B0764' },
+  { id: 'cronicas_do_seculo', coverKey: 'principe', title: 'Crônicas do Século Vinte', author: 'Augusto Ferraz', pages: 80, readingClicks: 22, category: 'História & Poder', intelGain: 4, accentColor: '#831843', spineColor: '#500724' },
 ];
 
 export const CHILD_BOOKS_CATALOG: BookCatalogItem[] = [
@@ -73,7 +80,7 @@ export const CHILD_BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'principe',
     title: 'O Pequeno Aventureiro',
     author: 'Monteiro Lobato Júnior',
-    pages: 8,
+    pages: 50,
     readingClicks: 8,
     category: 'Livro Infantil',
     intelGain: 2,
@@ -85,7 +92,7 @@ export const CHILD_BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'arte_guerra',
     title: 'Fábulas da Floresta Encantada',
     author: 'Tia Helena',
-    pages: 10,
+    pages: 56,
     readingClicks: 10,
     category: 'Livro Infantil',
     intelGain: 2,
@@ -97,7 +104,7 @@ export const CHILD_BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'capital_sombra',
     title: 'O Mistério da Casa na Árvore',
     author: 'Carlos Drummond Neto',
-    pages: 12,
+    pages: 62,
     readingClicks: 12,
     category: 'Livro Infantil',
     intelGain: 3,
@@ -109,7 +116,7 @@ export const CHILD_BOOKS_CATALOG: BookCatalogItem[] = [
     coverKey: 'codigo_honra',
     title: 'Contos do Menino Esperto',
     author: 'Clarice Prado',
-    pages: 14,
+    pages: 68,
     readingClicks: 14,
     category: 'Livro Infantil',
     intelGain: 3,
@@ -175,13 +182,14 @@ export function getBookById(bookId: string): BookCatalogItem | undefined {
 }
 
 /**
- * Maps clicks read (0..book.pages) to the currently displayed page (1..book.pages),
- * advancing strictly 1 page per click.
+ * Mapeia viradas de folha (0..book.readingClicks) para a página exibida
+ * (1..book.pages): cada virada avança várias páginas do livro.
  */
-export function getBookDisplayedPage(book: BookCatalogItem, pagesRead: number): number {
-  const clamped = Math.max(0, Math.min(book.pages, Math.round(pagesRead)));
-  if (clamped >= book.pages) return book.pages;
-  return clamped + 1;
+export function getBookDisplayedPage(book: BookCatalogItem, turnsRead: number): number {
+  const turns = Math.max(1, book.readingClicks);
+  const clamped = Math.max(0, Math.min(turns, Math.round(turnsRead)));
+  if (clamped >= turns) return book.pages;
+  return Math.min(book.pages, 1 + Math.floor((clamped / turns) * (book.pages - 1)));
 }
 
 export function calculateBookIntelGain(book: BookCatalogItem): number {
@@ -197,6 +205,29 @@ export interface BenchPressHitResult {
 /**
  * Evaluates where the oscillating power bar (0..100) landed when the player pushed the barbell.
  */
+/**
+ * Lado de onde o ritmo do supino parte em cada repetição: alterna a cada
+ * acionamento/acertar (repetição par parte da esquerda, ímpar da direita).
+ */
+export function benchPressStartsFromRight(completedReps: number): boolean {
+  return Math.abs(Math.trunc(completedReps)) % 2 === 1;
+}
+
+/**
+ * Posição (2..98) do indicador do ritmo do supino no instante dado,
+ * espelhada quando a repetição parte do lado direito.
+ */
+export function getBenchPressBarPosition(
+  elapsedMs: number,
+  cycleMs: number,
+  startsFromRight: boolean
+): number {
+  const safeCycle = Math.max(1, cycleMs);
+  const phase = (((elapsedMs % safeCycle) + safeCycle) % safeCycle) / safeCycle;
+  const fromLeft = phase <= 0.5 ? 2 + phase * 2 * 96 : 2 + (2 - phase * 2) * 96;
+  return startsFromRight ? 100 - fromLeft : fromLeft;
+}
+
 export function evaluateBenchPressHit(barPosition: number): BenchPressHitResult {
   const pos = Math.max(0, Math.min(100, barPosition));
   if (pos >= 36 && pos <= 64) {
@@ -383,10 +414,14 @@ export interface SafeCrackSummary {
   perfectPins: number;
   totalPins: number;
   payoutMultiplier: number;
+  /** Conteúdo do cofre sorteado a cada invasão: o ganho varia, nunca é sempre o máximo. */
+  lootMultiplier: number;
   suspicionMultiplier: number;
   grade: 'mestre' | 'limpo' | 'arriscado' | 'alarme';
   summaryText: string;
   caughtByPolice?: boolean;
+  policeOutcome?: 'flagrante' | 'processo';
+  fledLate?: boolean;
 }
 
 export function evaluateSafeCrackPin(
@@ -403,12 +438,23 @@ export function evaluateSafeCrackPin(
   return { hit, perfect, distance: Number(distance.toFixed(1)) };
 }
 
+/** Faixa do conteúdo de um cofre privado: de 65% a 135% do valor de referência. */
+export const SAFE_LOOT_MIN_MULTIPLIER = 0.65;
+export const SAFE_LOOT_MAX_MULTIPLIER = 1.35;
+
+export function rollSafeLootMultiplier(rng: () => number = Math.random): number {
+  const span = SAFE_LOOT_MAX_MULTIPLIER - SAFE_LOOT_MIN_MULTIPLIER;
+  return Number((SAFE_LOOT_MIN_MULTIPLIER + rng() * span).toFixed(2));
+}
+
 export function summarizeSafeCrack(
   pinsUnlocked: number,
   perfectPins: number,
   totalPins: number = 3,
-  caughtByPolice: boolean = false
+  caughtByPolice: boolean = false,
+  rng: () => number = Math.random
 ): SafeCrackSummary {
+  const lootMultiplier = rollSafeLootMultiplier(rng);
   const unlocked = Math.max(0, Math.min(totalPins, Math.round(pinsUnlocked)));
   const perfect = Math.max(0, Math.min(unlocked, Math.round(perfectPins)));
 
@@ -418,10 +464,12 @@ export function summarizeSafeCrack(
       perfectPins: perfect,
       totalPins,
       payoutMultiplier: 0,
+      lootMultiplier,
       suspicionMultiplier: 1.5,
       grade: 'alarme',
-      summaryText: 'O tempo de 6 segundos esgotou! A patrulha cercou o cofre e prendeu você em flagrante.',
+      summaryText: 'A patrulha cercou o cofre e prendeu você em flagrante.',
       caughtByPolice: true,
+      policeOutcome: 'flagrante',
     };
   }
 
@@ -431,6 +479,7 @@ export function summarizeSafeCrack(
       perfectPins: perfect,
       totalPins,
       payoutMultiplier: 1.55,
+      lootMultiplier,
       suspicionMultiplier: 0.55,
       grade: 'mestre',
       summaryText: 'Abertura silenciosa de mestre! Lucro ampliado e quase nenhum rastro deixado.',
@@ -443,6 +492,7 @@ export function summarizeSafeCrack(
       perfectPins: perfect,
       totalPins,
       payoutMultiplier: 1.35,
+      lootMultiplier,
       suspicionMultiplier: 0.72,
       grade: 'limpo',
       summaryText: 'Cofre destravado com precisão. Retorno maior e risco policial reduzido.',
@@ -455,6 +505,7 @@ export function summarizeSafeCrack(
       perfectPins: perfect,
       totalPins,
       payoutMultiplier: 1.05,
+      lootMultiplier,
       suspicionMultiplier: 1.0,
       grade: 'arriscado',
       summaryText: 'Você forçou o último pino na pressa, levando o valor padrão sob atenção moderada.',
@@ -466,10 +517,32 @@ export function summarizeSafeCrack(
     perfectPins: perfect,
     totalPins,
     payoutMultiplier: 0.75,
+    lootMultiplier,
     suspicionMultiplier: 1.3,
     grade: 'alarme',
     summaryText: 'A tranca travou e fez ruído. Você saiu rápido com menos lucro e mais exposição.',
     caughtByPolice: false,
+  };
+}
+
+/** Fuga no limite: escapa da prisão, mas a polícia reúne provas e abre processo. */
+export function summarizeSafeCrackLateFlee(
+  pinsUnlocked: number,
+  perfectPins: number,
+  totalPins: number = 3
+): SafeCrackSummary {
+  return {
+    pinsUnlocked: Math.max(0, Math.min(totalPins, Math.round(pinsUnlocked))),
+    perfectPins: Math.max(0, Math.min(pinsUnlocked, Math.round(perfectPins))),
+    totalPins,
+    payoutMultiplier: 0,
+    lootMultiplier: 0,
+    suspicionMultiplier: 1.35,
+    grade: 'alarme',
+    summaryText: 'Você fugiu no limite, mas a polícia reuniu provas e você responderá ao processo perante a Justiça.',
+    caughtByPolice: true,
+    policeOutcome: 'processo',
+    fledLate: true,
   };
 }
 
@@ -484,6 +557,13 @@ export interface NegotiationRoundResult {
   newPatience: number;
   dealBroken: boolean;
   feedback: string;
+}
+
+/** Chance total de a polícia interceptar a negociação do Desvio de Carga. */
+export const CARGO_POLICE_INTERCEPTION_CHANCE = 0.05;
+
+export function rollCargoPoliceInterception(rng: () => number = Math.random): boolean {
+  return rng() < CARGO_POLICE_INTERCEPTION_CHANCE;
 }
 
 export function evaluateNegotiationRound(
@@ -907,18 +987,6 @@ export function summarizeTacticalStrike(
 // 6C) Caporegime — Comando de Equipe 2D (3 especialistas x 3 frentes)
 export type CrewSpecialty = 'forca' | 'furtividade' | 'logistica';
 
-export interface CrewSpecialistDef {
-  id: CrewSpecialty;
-  codename: string;
-  roleLabel: string;
-}
-
-export const CREW_SPECIALISTS: CrewSpecialistDef[] = [
-  { id: 'forca', codename: 'Bruto', roleLabel: 'Força & Choque' },
-  { id: 'furtividade', codename: 'Sombra', roleLabel: 'Furtividade' },
-  { id: 'logistica', codename: 'Operador', roleLabel: 'Logística & Carga' },
-];
-
 export interface CrewSectorTask {
   id: string;
   label: string;
@@ -1245,123 +1313,6 @@ export function isSafeDialHit(current: number, target: number, tolerance = 0): b
 }
 
 /* ============================================================================
- * MINIGAME: BATEDOR DE CARTEIRA (1ª PESSOA NO BOLSO TRASEIRO DO NPC)
- * ============================================================================ */
-
-export const PICKPOCKET_DURATION_SEC = 10;
-
-export type PickpocketNpcPhase = 'calm' | 'telegraph' | 'looking';
-
-export interface PickpocketOutcome {
-  success: boolean;
-  caughtByPolice: boolean;
-  progressPct: number;
-  awarenessPct: number;
-  payoutMultiplier: number;
-  suspicionMultiplier: number;
-  summaryText: string;
-}
-
-export function evaluatePickpocketStep(params: {
-  progress: number;
-  awareness: number;
-  pullVelocity: number; // 0..1 (0 = mão parada, 0.35..0.75 = puxada suave, >0.82 = brusco)
-  npcPhase: PickpocketNpcPhase;
-  dtSec: number;
-}): { nextProgress: number; nextAwareness: number; spiked: boolean } {
-  const { progress, awareness, pullVelocity, npcPhase, dtSec } = params;
-  const dt = Math.max(0.005, Math.min(0.1, dtSec));
-  const v = Math.max(0, Math.min(1.5, pullVelocity));
-  const isPulling = v > 0.04;
-
-  let nextProgress = progress;
-  let nextAwareness = awareness;
-  let spiked = false;
-
-  if (isPulling) {
-    // Puxar extrai a carteira proporcionalmente à velocidade
-    nextProgress = Math.min(100, progress + v * 36 * dt);
-    if (npcPhase === 'looking') {
-      // Puxar enquanto o NPC olha para trás dispara alerta imediato
-      nextAwareness = Math.min(100, awareness + (58 + v * 48) * dt);
-      spiked = true;
-    } else if (npcPhase === 'telegraph') {
-      // NPC começando a virar o rosto — alerta moderado se não frear
-      nextAwareness = Math.min(100, awareness + (20 + v * 18) * dt);
-      spiked = v > 0.65;
-    } else if (v > 0.85) {
-      // Puxada brusca demais balança o tecido da calça
-      nextAwareness = Math.min(100, awareness + (24 + (v - 0.85) * 40) * dt);
-      spiked = true;
-    } else {
-      // Puxada suave e firme quase não gera ruído
-      nextAwareness = Math.min(100, awareness + 3.5 * dt);
-    }
-  } else {
-    // Mão parada: carteira escorrega muito pouco e a suspeita do NPC arrefece
-    nextProgress = Math.max(0, progress - 2.5 * dt);
-    const coolRate = npcPhase === 'looking' ? 7 : 18;
-    nextAwareness = Math.max(0, awareness - coolRate * dt);
-  }
-
-  return {
-    nextProgress: Number(nextProgress.toFixed(2)),
-    nextAwareness: Number(nextAwareness.toFixed(2)),
-    spiked,
-  };
-}
-
-export function summarizePickpocketAttempt(params: {
-  progressPct: number;
-  awarenessPct: number;
-  timedOut: boolean;
-  spotted: boolean;
-}): PickpocketOutcome {
-  const progress = Math.max(0, Math.min(100, Math.round(params.progressPct)));
-  const awareness = Math.max(0, Math.min(100, Math.round(params.awarenessPct)));
-
-  if (params.spotted) {
-    return {
-      success: false,
-      caughtByPolice: true,
-      progressPct: progress,
-      awarenessPct: 100,
-      payoutMultiplier: 0,
-      suspicionMultiplier: 1.45,
-      summaryText: 'O alvo virou no momento exato, segurou seu braço e chamou a polícia!',
-    };
-  }
-
-  if (progress >= 100) {
-    const cleanSteal = awareness < 45;
-    return {
-      success: true,
-      caughtByPolice: false,
-      progressPct: 100,
-      awarenessPct: awareness,
-      payoutMultiplier: cleanSteal ? 1.45 : 1.15,
-      suspicionMultiplier: cleanSteal ? 0.6 : 0.9,
-      summaryText: cleanSteal
-        ? 'Mão leve de mestre! Você sacou a carteira do bolso sem o alvo notar nada.'
-        : 'Carteira retirada por um triz antes que o alvo percebesse o movimento.',
-    };
-  }
-
-  return {
-    success: false,
-    caughtByPolice: params.timedOut && awareness >= 55,
-    progressPct: progress,
-    awarenessPct: awareness,
-    payoutMultiplier: 0,
-    suspicionMultiplier: 1.15,
-    summaryText:
-      params.timedOut && awareness >= 55
-        ? 'O tempo acabou enquanto você ainda mexia no bolso — a vítima percebeu e chamou a patrulha!'
-        : 'O alvo atravessou a esquina antes de você concluir o saque.',
-  };
-}
-
-/* ============================================================================
  * MINIGAME: LUTA DE BOXE (BEM-ESTAR & RINGUE)
  * ============================================================================ */
 
@@ -1405,7 +1356,7 @@ export const BOXING_OPPONENTS: BoxingOpponent[] = [
       gender: 'M',
       faceShape: 'oval',
       earShape: 'natural',
-      skinTone: '#E0AC69',
+      skinTone: '#D19E78',
       eyeColor: '#4A3728',
       eyeShape: 'amendoado',
       eyebrowStyle: 'natural',
@@ -1440,7 +1391,7 @@ export const BOXING_OPPONENTS: BoxingOpponent[] = [
       gender: 'M',
       faceShape: 'quadrado',
       earShape: 'pequena',
-      skinTone: '#C68642',
+      skinTone: '#D19E78',
       eyeColor: '#2E5B4F',
       eyeShape: 'focado',
       eyebrowStyle: 'espessa',
@@ -1475,7 +1426,7 @@ export const BOXING_OPPONENTS: BoxingOpponent[] = [
       gender: 'M',
       faceShape: 'angular',
       earShape: 'grande',
-      skinTone: '#8D5524',
+      skinTone: '#D19E78',
       eyeColor: '#1C1917',
       eyeShape: 'profundo',
       eyebrowStyle: 'intensa',
@@ -1898,6 +1849,9 @@ export function summarizeDocumentFraud(params: {
   };
 }
 
+/** Teto de ganho do Roubo de Carros, distribuído pela dificuldade dos alvos. */
+export const CAR_THEFT_MAX_REWARD = 10000;
+
 export interface CarTheftTarget {
   id: string;
   name: string;
@@ -1916,8 +1870,8 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     name: 'Uno Mille',
     year: 1994,
     district: 'Corino',
-    image: '/assets/isometric/veh_uno_1994.png',
-    baseReward: 1450,
+    image: assetPath('/assets/isometric/veh_uno_1994.png'),
+    baseReward: 2600,
     riskLabel: 'Alarme Simples',
     timeLimitSec: 10,
     wireCount: 4,
@@ -1927,8 +1881,8 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     name: 'Chevette Tubarão SL',
     year: 1977,
     district: 'Nort Dange',
-    image: '/assets/isometric/veh_chevette_1977.png',
-    baseReward: 2150,
+    image: assetPath('/assets/isometric/veh_chevette_1977.png'),
+    baseReward: 4000,
     riskLabel: 'Trava Mecânica',
     timeLimitSec: 9,
     wireCount: 4,
@@ -1938,8 +1892,8 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     name: 'Gol GT',
     year: 1986,
     district: 'Bronx',
-    image: '/assets/isometric/veh_gol_gt_1986.png',
-    baseReward: 3200,
+    image: assetPath('/assets/isometric/veh_gol_gt_1986.png'),
+    baseReward: 5500,
     riskLabel: 'Alarme de Rua',
     timeLimitSec: 8,
     wireCount: 4,
@@ -1949,8 +1903,8 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     name: 'Opala Diplomata',
     year: 1979,
     district: 'Atlantic',
-    image: '/assets/isometric/veh_opala_1979.png',
-    baseReward: 4200,
+    image: assetPath('/assets/isometric/veh_opala_1979.png'),
+    baseReward: 7000,
     riskLabel: 'Segurança Média',
     timeLimitSec: 7,
     wireCount: 5,
@@ -1960,8 +1914,8 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     name: 'Civic Sedan',
     year: 2001,
     district: 'Orkle',
-    image: '/assets/isometric/veh_civic_2001.png',
-    baseReward: 5300,
+    image: assetPath('/assets/isometric/veh_civic_2001.png'),
+    baseReward: 8500,
     riskLabel: 'Imobilizador',
     timeLimitSec: 6,
     wireCount: 5,
@@ -1971,8 +1925,8 @@ export const CAR_THEFT_TARGETS: CarTheftTarget[] = [
     name: 'Omega CD',
     year: 1996,
     district: 'Atlantic',
-    image: '/assets/isometric/veh_omega_1996.png',
-    baseReward: 6800,
+    image: assetPath('/assets/isometric/veh_omega_1996.png'),
+    baseReward: 10000,
     riskLabel: 'Alarme Premium',
     timeLimitSec: 5,
     wireCount: 5,
@@ -2011,6 +1965,11 @@ export function computeCrimePayout(
   };
 }
 
+/** Reputação ganha por mini-game de crime, na ordem definida por Guilherme:
+ * Fraude Documental +1 · Roubo de Carros +2 · Desvio de Carga +3 ·
+ * Extorsão +4 · Invasão a Cofre Privado +5. Os ganhos em dinheiro seguem
+ * a mesma ordem crescente. */
+
 export const PETTY_CRIME_CONFIGS: Record<
   PettyCrimeId,
   {
@@ -2024,19 +1983,26 @@ export const PETTY_CRIME_CONFIGS: Record<
     failRepLoss: number;
     minMult: number;
     maxMult: number;
+    minRank?: 'Soldado';
   }
 > = {
+  // A chave interna continua 'furto' para preservar saves e histórico antigos;
+  // o crime exibido ao jogador é a Extorsão de comércios (ver extortion.ts).
+  // O pagamento inicial e o valor mensal vêm do valor exigido no mini-game
+  // (entre $1.000 e $10.000), via baseRewardOverride; reward é o valor de
+  // referência quando a ação é resolvida sem o mini-game.
   furto: {
-    label: 'Batedor de Carteiras',
-    reward: 320,
-    heat: 9,
-    risk: 0.28,
-    riskLabel: 'Risco Baixo',
-    orgRepGain: 2,
-    personalRepGain: 2,
-    failRepLoss: 2,
-    minMult: 1.15,
-    maxMult: 1.45,
+    label: 'Extorsão',
+    reward: 11000,
+    heat: 14,
+    risk: 0.35,
+    riskLabel: 'Risco Moderado',
+    orgRepGain: 4,
+    personalRepGain: 4,
+    failRepLoss: 4,
+    minMult: 0.65,
+    maxMult: 1.75,
+    minRank: 'Soldado',
   },
   fraude: {
     label: 'Fraude Documental',
@@ -2044,47 +2010,48 @@ export const PETTY_CRIME_CONFIGS: Record<
     heat: 15,
     risk: 0.34,
     riskLabel: 'Risco Moderado',
-    orgRepGain: 4,
-    personalRepGain: 4,
+    orgRepGain: 1,
+    personalRepGain: 1,
     failRepLoss: 4,
     minMult: 1.1,
     maxMult: 1.5,
   },
   roubo_carro: {
     label: 'Roubo de Carros',
-    reward: 3400,
+    reward: 5500,
     heat: 17,
     risk: 0.36,
     riskLabel: 'Risco Moderado-Alto',
-    orgRepGain: 6,
-    personalRepGain: 6,
+    orgRepGain: 2,
+    personalRepGain: 2,
     failRepLoss: 5,
     minMult: 0.85,
     maxMult: 1.25,
   },
   contrabando: {
     label: 'Desvio de Carga',
-    reward: 4800,
+    reward: 9000,
     heat: 19,
     risk: 0.39,
     riskLabel: 'Risco Alto',
-    orgRepGain: 8,
-    personalRepGain: 8,
+    orgRepGain: 3,
+    personalRepGain: 3,
     failRepLoss: 6,
     minMult: 0.65,
     maxMult: 1.65,
   },
   assalto: {
     label: 'Invasão a Cofre Privado',
-    reward: 11500,
+    reward: 16000,
     heat: 28,
     risk: 0.48,
     riskLabel: 'Risco Extremo',
-    orgRepGain: 12,
-    personalRepGain: 12,
+    orgRepGain: 5,
+    personalRepGain: 5,
     failRepLoss: 8,
     minMult: 0.75,
     maxMult: 1.55,
+    minRank: 'Soldado',
   },
 };
 

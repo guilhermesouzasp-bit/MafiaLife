@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Clock, FileCheck2, LogOut, ShieldAlert, Stamp, X } from 'lucide-react';
+import { CheckCircle2, Clock, FileCheck2, LogOut, ShieldAlert, Stamp } from 'lucide-react';
 import { formatCurrency } from '../../game/engine';
 import {
   DOCUMENT_FRAUD_DURATION_SEC,

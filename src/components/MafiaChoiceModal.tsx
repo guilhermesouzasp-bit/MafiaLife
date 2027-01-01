@@ -31,7 +31,7 @@ export const MafiaChoiceModal: React.FC<MafiaChoiceModalProps> = ({
         <div className="shrink-0 px-3.5 py-3 sm:px-5 sm:py-4 border-b border-white/10 bg-[#15151B] space-y-1">
           <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#D4AF37]">
             <Crown className="w-3.5 h-3.5 shrink-0" />
-            <span>18 Anos · Escolha seu Caminho</span>
+            <span>Maioridade · Escolha seu Caminho</span>
           </div>
           <h2
             id="mafia-choice-title"

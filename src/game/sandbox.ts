@@ -1,4 +1,4 @@
-import { FEMALE_NAMES, LAST_NAMES, MALE_NAMES } from './constants';
+import { FEMALE_NAMES, LAST_NAMES, MAFIA_RANKS, MALE_NAMES, RANK_REQUIREMENTS } from './constants';
 import { sanitizeTimelineImpact, stripAttributeLossesFromTimeline } from './timelineFormat';
 import {
   FamilyDiplomacyTreaty,
@@ -11,12 +11,23 @@ import {
   SecurityTierId,
   StartingOriginId,
   StreetGangState,
-  StreetLoan,
   TimelineCategory,
 } from './types';
 
 function clamp(val: number, min = 0, max = 100): number {
   return Math.max(min, Math.min(max, Math.round(val)));
+}
+
+/** Mesmo teto do engine: reputação não acumula além do requisito da próxima promoção. */
+function gainReputationCapped(state: GameState, delta: number): void {
+  const attr = state.character.attributes;
+  let cap = 50;
+  if (state.membership) {
+    const nextRank = MAFIA_RANKS[MAFIA_RANKS.indexOf(state.membership.rank) + 1];
+    cap = nextRank ? RANK_REQUIREMENTS[nextRank].minReputacao : 100;
+  }
+  attr.reputacao = clamp(Math.min(attr.reputacao + delta, Math.max(attr.reputacao, cap)));
+  attr.lealdade = attr.reputacao;
 }
 
 function fmtMoney(amount: number): string {
@@ -65,6 +76,16 @@ function spendAnyFunds(state: GameState, amount: number): boolean {
   return true;
 }
 
+/**
+ * Sistemas temporariamente desativados a pedido do jogador. Os dados antigos
+ * permanecem no save para uma reativação futura, mas nenhuma ação, cobrança ou
+ * efeito mensal acontece enquanto estas chaves estiverem desligadas.
+ */
+export const DIPLOMACY_ENABLED = false;
+export const STREET_WARS_ENABLED = false;
+export const INTERNAL_INVESTIGATION_ENABLED = false;
+export const PERSONAL_SECURITY_ENABLED = false;
+
 export interface StartingOriginDef {
   id: Exclude<StartingOriginId, 'classic'>;
   title: string;
@@ -92,43 +113,9 @@ export const STARTING_ORIGINS: StartingOriginDef[] = [
     startingRespect: 22,
     highlights: [
       'Inicia como Associado no distrito escolhido',
-      'Começa completamente sozinho',
+      'Começa com sua família de sangue',
       'Operações criminosas liberadas desde a Rodada 1',
     ],
-  },
-];
-
-export const STREET_LENDERS: Array<{
-  id: string;
-  name: string;
-  label: string;
-  monthlyRate: number;
-  maxAmount: number;
-  description: string;
-}> = [
-  {
-    id: 'toni_dedos',
-    name: 'Toni "Dedos Curtos"',
-    label: 'Agiota do Beco',
-    monthlyRate: 0.16,
-    maxAmount: 25000,
-    description: 'Libera rápido e sem perguntas. Se atrasar, manda cobradores direto à sua porta.',
-  },
-  {
-    id: 'porto_mesa',
-    name: 'Salão do Porto',
-    label: 'Banca de Apostas',
-    monthlyRate: 0.21,
-    maxAmount: 75000,
-    description: 'Quantias maiores para quem precisa salvar negócios ou bancar guerras. Juros implacáveis.',
-  },
-  {
-    id: 'cofre_rua',
-    name: 'Cofre dos Veteranos',
-    label: 'Empréstimo de Honra',
-    monthlyRate: 0.25,
-    maxAmount: 150000,
-    description: 'Crédito pesado cobrado à força. Ignorar a dívida pode custar sua vida.',
   },
 ];
 
@@ -151,7 +138,7 @@ export const SECURITY_TIERS: Array<{
     name: 'Alarme e Trancas Reforçadas',
     monthlyCost: 1200,
     protectionPct: 22,
-    summary: 'Câmeras analógicas e vigia noturno na porta. Reduz perdas em invasões e cobranças.',
+    summary: 'Câmeras analógicas e vigia noturno na porta. Reduz perdas em invasões e emboscadas.',
   },
   {
     id: 'vigia_armado',
@@ -276,7 +263,6 @@ export function createDefaultSandboxState(startingOrigin: StartingOriginId = 'as
     startingOrigin,
     roundNumber: 1,
     currentDistrict: 'corino',
-    streetLoans: [],
     securityTier: 'nenhuma',
     mole: createEmptyMoleState(),
     prisonExtra: {
@@ -302,7 +288,8 @@ export function ensureSandboxState(state: GameState): SandboxState {
     state.sandbox = createDefaultSandboxState(state.startingOrigin || 'associado');
   }
   if (!state.sandbox.currentDistrict) state.sandbox.currentDistrict = 'corino';
-  if (!Array.isArray(state.sandbox.streetLoans)) state.sandbox.streetLoans = [];
+  // Sistema de empréstimo com agiota removido: limpa dívidas de saves antigos sem tocar no dinheiro.
+  delete (state.sandbox as unknown as Record<string, unknown>).streetLoans;
   if (!state.sandbox.securityTier) state.sandbox.securityTier = 'nenhuma';
   if (!state.sandbox.mole) state.sandbox.mole = createEmptyMoleState();
   if (!state.sandbox.prisonExtra) {
@@ -328,14 +315,10 @@ export function getSecurityTierDef(tierId: SecurityTierId) {
 }
 
 export function getSecurityProtectionRatio(state: GameState): number {
+  if (!PERSONAL_SECURITY_ENABLED) return 0;
   const sb = state.sandbox;
   if (!sb) return 0;
   return getSecurityTierDef(sb.securityTier).protectionPct / 100;
-}
-
-export function getTotalStreetDebt(state: GameState): number {
-  if (!state.sandbox?.streetLoans) return 0;
-  return state.sandbox.streetLoans.reduce((sum, l) => sum + Math.round(l.principal), 0);
 }
 
 export function getStreetGangTierLabel(tier: 1 | 2 | 3): string {
@@ -419,124 +402,17 @@ export function spawnMoleInvestigation(
   return sb.mole;
 }
 
-export function performStreetLoanAction(
-  prevState: GameState,
-  action:
-    | { type: 'borrow_street'; lenderId: string; amount: number }
-    | { type: 'repay_street'; loanId: string; amount?: number },
-  rng: () => number = Math.random
-): { nextState: GameState; success: boolean; message: string } {
-  const state = JSON.parse(JSON.stringify(prevState)) as GameState;
-  const sb = ensureSandboxState(state);
-
-  if (state.character.age < 18) {
-    return { nextState: prevState, success: false, message: 'Apenas adultos podem negociar com agiotas.' };
-  }
-  if (state.police.imprisoned) {
-    return { nextState: prevState, success: false, message: 'Não é possível fechar empréstimo de rua preso.' };
-  }
-
-  if (action.type === 'borrow_street') {
-    if (sb.streetLoans.length >= 3) {
-      return { nextState: prevState, success: false, message: 'Limite atingido: máximo de 3 dívidas de rua ativas.' };
-    }
-    const lender = STREET_LENDERS.find((l) => l.id === action.lenderId);
-    if (!lender) {
-      return { nextState: prevState, success: false, message: 'Credor não encontrado.' };
-    }
-    const amount = Math.round(Number(action.amount) || 0);
-    if (amount < 1000 || amount > lender.maxAmount) {
-      return {
-        nextState: prevState,
-        success: false,
-        message: `${lender.name} empresta entre ${fmtMoney(1000)} e ${fmtMoney(lender.maxAmount)}.`,
-      };
-    }
-
-    const loan: StreetLoan = {
-      id: `sl_${Date.now()}_${Math.floor(rng() * 9999)}`,
-      creditorName: lender.name,
-      creditorLabel: lender.label,
-      principal: amount,
-      monthlyInterestRate: lender.monthlyRate,
-      monthsOverdue: 0,
-      createdRound: sb.roundNumber,
-      lastPaidRound: sb.roundNumber,
-      retaliationLevel: 0,
-    };
-    sb.streetLoans.push(loan);
-    state.finances.cash += amount;
-    state.character.attributes.felicidade = clamp(state.character.attributes.felicidade - 3);
-    pushTimeline(
-      state,
-      'financas',
-      'Dívida com Agiota',
-      `Você pegou ${fmtMoney(amount)} com ${lender.name} (${Math.round(lender.monthlyRate * 100)}% por rodada). Atrasos trazem cobrança violenta.`,
-      `+${fmtMoney(amount)}`
-    );
-    return {
-      nextState: state,
-      success: true,
-      message: `${lender.name} entregou ${fmtMoney(amount)} em dinheiro vivo. Juros de ${Math.round(lender.monthlyRate * 100)}% por rodada.`,
-    };
-  }
-
-  const loanIdx = sb.streetLoans.findIndex((l) => l.id === action.loanId);
-  if (loanIdx < 0) {
-    return { nextState: prevState, success: false, message: 'Dívida de rua não encontrada.' };
-  }
-  const loan = sb.streetLoans[loanIdx];
-  const payAmount = action.amount
-    ? Math.min(loan.principal, Math.max(100, Math.round(action.amount)))
-    : Math.round(loan.principal);
-
-  if (!spendAnyFunds(state, payAmount)) {
-    return {
-      nextState: prevState,
-      success: false,
-      message: `Saldo insuficiente para pagar ${fmtMoney(payAmount)}.`,
-    };
-  }
-
-  loan.principal = Math.max(0, Math.round(loan.principal - payAmount));
-  loan.lastPaidRound = sb.roundNumber;
-  if (loan.principal <= 0) {
-    sb.streetLoans.splice(loanIdx, 1);
-    state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + 5);
-    pushTimeline(
-      state,
-      'financas',
-      'Dívida de Rua Quitada',
-      `Você acertou tudo com ${loan.creditorName} e tirou os cobradores do seu pé.`,
-      `-${fmtMoney(payAmount)}`
-    );
-    return {
-      nextState: state,
-      success: true,
-      message: `Dívida com ${loan.creditorName} quitada completamente!`,
-    };
-  }
-
-  loan.monthsOverdue = 0;
-  loan.retaliationLevel = Math.max(0, loan.retaliationLevel - 1) as 0 | 1 | 2 | 3;
-  pushTimeline(
-    state,
-    'financas',
-    'Amortização ao Agiota',
-    `Você pagou ${fmtMoney(payAmount)} para ${loan.creditorName}. Saldo restante: ${fmtMoney(loan.principal)}.`,
-    `-${fmtMoney(payAmount)}`
-  );
-  return {
-    nextState: state,
-    success: true,
-    message: `Pago ${fmtMoney(payAmount)} a ${loan.creditorName}. Restam ${fmtMoney(loan.principal)}.`,
-  };
-}
-
 export function performSecurityAction(
   prevState: GameState,
   tierId: SecurityTierId
 ): { nextState: GameState; success: boolean; message: string } {
+  if (!PERSONAL_SECURITY_ENABLED) {
+    return {
+      nextState: prevState,
+      success: false,
+      message: 'Segurança pessoal e guarda-costas estão desativados por enquanto.',
+    };
+  }
   const state = JSON.parse(JSON.stringify(prevState)) as GameState;
   const sb = ensureSandboxState(state);
   const tier = getSecurityTierDef(tierId);
@@ -564,7 +440,7 @@ export function performSecurityAction(
     tierId === 'nenhuma' ? 'Segurança Dispensada' : 'Segurança Atualizada',
     tierId === 'nenhuma'
       ? 'Você dispensou sua segurança pessoal e voltou a circular desprotegido.'
-      : `Contratado: ${tier.name} (${tier.protectionPct}% de proteção contra emboscadas e cobranças).`,
+      : `Contratado: ${tier.name} (${tier.protectionPct}% de proteção contra emboscadas).`,
     tier.monthlyCost > 0 ? `-${fmtMoney(tier.monthlyCost)}/rodada` : undefined
   );
   return {
@@ -586,6 +462,13 @@ export function performMoleAction(
     | { type: 'eliminate_suspect'; suspectId: string },
   rng: () => number = Math.random
 ): { nextState: GameState; success: boolean; message: string } {
+  if (!INTERNAL_INVESTIGATION_ENABLED) {
+    return {
+      nextState: prevState,
+      success: false,
+      message: 'A investigação interna está desativada por enquanto.',
+    };
+  }
   const state = JSON.parse(JSON.stringify(prevState)) as GameState;
   const sb = ensureSandboxState(state);
 
@@ -672,7 +555,7 @@ export function performMoleAction(
   if (action.type === 'expel_suspect') {
     if (isActual) {
       sb.mole.resolvedCount += 1;
-      state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 6);
+      gainReputationCapped(state, 6);
       state.character.attributes.lealdade = clamp(state.character.attributes.lealdade + 5);
       state.police.suspicion = clamp(state.police.suspicion - 10);
       pushTimeline(
@@ -707,7 +590,7 @@ export function performMoleAction(
   state.careerStats.crimesCommitted += 1;
   if (isActual) {
     sb.mole.resolvedCount += 1;
-    state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 10);
+    gainReputationCapped(state, 10);
     state.police.suspicion = clamp(state.police.suspicion - 8 + (rng() < 0.3 ? 12 : 0));
     pushTimeline(
       state,
@@ -805,7 +688,7 @@ export function performPrisonExtraAction(
       return {
         nextState: state,
         success: false,
-        message: `Revista surpresa! ${item.name} confiscado (+3 rodadas de pena, -16 Boa Conduta).`,
+        message: `Revista surpresa! ${item.name} confiscado (+3 rodadas de pena, conduta piorou).`,
       };
     }
     if (!sb.prisonExtra.contrabandOwned.includes(item.id)) {
@@ -963,7 +846,7 @@ export function performStreetGangAction(
       lastOpRound: 0,
       foundedRound: sb.roundNumber,
     };
-    state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 6);
+    gainReputationCapped(state, 6);
     pushTimeline(
       state,
       'crime',
@@ -1025,7 +908,7 @@ export function performStreetGangAction(
     const gain = Math.round(getStreetGangMonthlyIncome(gang) * (0.9 + rng() * 0.7));
     state.finances.cash += gain;
     gang.clout = clamp(gang.clout + 6);
-    state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 3);
+    gainReputationCapped(state, 3);
     state.police.suspicion = clamp(state.police.suspicion + 6);
     state.careerStats.crimesCommitted += 1;
     pushTimeline(
@@ -1059,7 +942,7 @@ export function performStreetGangAction(
     return { nextState: prevState, success: false, message: `Evolução custa ${fmtMoney(upgradeCost)}.` };
   }
   gang.tier = (gang.tier + 1) as 2 | 3;
-  state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 8);
+  gainReputationCapped(state, 8);
   const label = getStreetGangTierLabel(gang.tier);
   pushTimeline(
     state,
@@ -1083,6 +966,16 @@ export function performDiplomacyAction(
   },
   rng: () => number = Math.random
 ): { nextState: GameState; success: boolean; message: string } {
+  if (!DIPLOMACY_ENABLED || (action.type === 'declare_war' && !STREET_WARS_ENABLED)) {
+    return {
+      nextState: prevState,
+      success: false,
+      message:
+        action.type === 'declare_war'
+          ? 'Guerras de rua estão desativadas por enquanto.'
+          : 'A diplomacia entre famílias está desativada por enquanto.',
+    };
+  }
   const state = JSON.parse(JSON.stringify(prevState)) as GameState;
   const sb = ensureSandboxState(state);
 
@@ -1141,7 +1034,7 @@ export function performDiplomacyAction(
     };
     myOrg.relations[targetOrg.id] = clamp(rel + 25, -100, 100);
     targetOrg.relations[myOrg.id] = myOrg.relations[targetOrg.id];
-    state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 5);
+    gainReputationCapped(state, 5);
     pushTimeline(
       state,
       'organizacao',
@@ -1167,7 +1060,7 @@ export function performDiplomacyAction(
   const hitDamage = Math.round(6 + rng() * 8);
   targetOrg.power = Math.max(10, targetOrg.power - hitDamage);
   myOrg.power = Math.min(100, myOrg.power + Math.round(hitDamage * 0.5));
-  state.character.attributes.reputacao = clamp(state.character.attributes.reputacao + 7);
+  gainReputationCapped(state, 7);
   state.police.suspicion = clamp(state.police.suspicion + 10);
   pushTimeline(
     state,
@@ -1185,16 +1078,13 @@ export function performDiplomacyAction(
 /**
  * Processes all monthly sandbox mechanics inside advanceOneMonth:
  * - Round counter tick
- * - Security upkeep (auto-downgrades if player can't afford)
- * - Street loan compound interest + violent collection mitigated by Security
- * - Internal mole exposure & leak escalation
- * - Habit addiction monthly drain & health penalty
- * - Diplomacy treaty countdowns & alliance bonus payouts
  * - Street gang passive monthly trickle
+ * (segurança pessoal, investigação interna, diplomacia e guerras de rua
+ * estão desativados por enquanto e não produzem efeitos mensais)
  */
 export function processSandboxMonth(
   state: GameState,
-  rng: () => number = Math.random
+  _rng: () => number = Math.random
 ): { logs: string[]; netCashDelta: number } {
   const sb = ensureSandboxState(state);
   const logs: string[] = [];
@@ -1205,116 +1095,10 @@ export function processSandboxMonth(
 
   if (!state.character.alive) return { logs, netCashDelta };
 
-  // 1. Personal security monthly upkeep
-  const secTier = getSecurityTierDef(sb.securityTier);
-  if (secTier.monthlyCost > 0 && !state.police.imprisoned) {
-    if (spendAnyFunds(state, secTier.monthlyCost)) {
-      netCashDelta -= secTier.monthlyCost;
-    } else {
-      sb.securityTier = 'nenhuma';
-      logs.push(`Sem saldo para pagar ${secTier.name}. Sua segurança pessoal foi dispensada.`);
-      pushTimeline(
-        state,
-        'financas',
-        'Segurança Dispensada',
-        `Por falta de saldo (${fmtMoney(secTier.monthlyCost)}/rodada), ${secTier.name} deixou seu posto.`
-      );
-    }
-  }
-  const protection = getSecurityProtectionRatio(state);
-
-  // 2. Street loans (Agiota) interest & violent collection
-  if (sb.streetLoans.length > 0 && state.character.age >= 18) {
-    for (const loan of sb.streetLoans) {
-      const interest = Math.round(loan.principal * loan.monthlyInterestRate);
-      loan.principal += interest;
-      if (sb.roundNumber > loan.lastPaidRound) {
-        loan.monthsOverdue += 1;
-      }
-      if (loan.monthsOverdue >= 2) {
-        state.character.attributes.felicidade = clamp(state.character.attributes.felicidade - 4);
-      }
-      if (loan.monthsOverdue >= 3 && !state.police.imprisoned) {
-        const dmgBase = 8 + Math.min(18, loan.monthsOverdue * 3);
-        const dmg = Math.max(2, Math.round(dmgBase * (1 - protection)));
-        const seizure = Math.min(state.finances.cash, Math.round(loan.principal * 0.15 * (1 - protection * 0.5)));
-        state.finances.cash = Math.max(0, state.finances.cash - seizure);
-        netCashDelta -= seizure;
-        state.character.attributes.saude = clamp(state.character.attributes.saude - dmg);
-        state.character.attributes.reputacao = clamp(state.character.attributes.reputacao - 4);
-        loan.retaliationLevel = Math.min(3, loan.monthsOverdue - 2) as 0 | 1 | 2 | 3;
-
-        const blockText = protection >= 0.4 ? ' Sua escolta reduziu o estrago.' : '';
-        pushTimeline(
-          state,
-          'crime',
-          `Cobrança Violenta: ${loan.creditorName}`,
-          `Atraso de ${loan.monthsOverdue} rodadas! Cobradores levaram ${fmtMoney(seizure)} e causaram -${dmg} Saúde.${blockText}`,
-          seizure > 0 ? `-${fmtMoney(seizure)}` : undefined
-        );
-        logs.push(`Cobradores de ${loan.creditorName} atacaram você (-${dmg} Saúde, -${fmtMoney(seizure)}).`);
-
-        if (loan.monthsOverdue >= 6 && state.character.attributes.saude <= 12 && rng() < (1 - protection) * 0.45) {
-          state.character.alive = false;
-          state.character.deathReason = `Executado por cobradores de ${loan.creditorName} após dívida impagável.`;
-          return { logs, netCashDelta };
-        }
-      }
-    }
-  }
-
-  // 3. Internal Mole (X-9) progression for Family members
-  if (state.membership && !state.police.imprisoned) {
-    if (!sb.mole.active && sb.roundNumber - (sb.mole.lastSpawnRound || 0) >= 6 && rng() < 0.22) {
-      spawnMoleInvestigation(state, rng);
-      logs.push('Boato interno na Família: existe um possível X-9 vazando informações! Verifique o menu Família.');
-      pushTimeline(
-        state,
-        'organizacao',
-        'Suspeita de X-9 na Família',
-        'Rumores apontam um infiltrado passando horários de cargas para a polícia. Abra a aba Família para investigar.'
-      );
-    } else if (sb.mole.active) {
-      sb.mole.exposureRisk = clamp(sb.mole.exposureRisk + 14);
-      sb.mole.cluesFound += 1;
-      const mole = sb.mole.suspects.find((s) => s.isActualMole);
-      if (mole) mole.suspicionScore = clamp(mole.suspicionScore + 7);
-      if (sb.mole.exposureRisk >= 100) {
-        sb.mole.active = false;
-        sb.mole.suspects = [];
-        sb.mole.exposureRisk = 0;
-        const pen = Math.max(12, Math.round(32 * (1 - protection * 0.35)));
-        state.police.suspicion = clamp(state.police.suspicion + pen);
-        state.police.underInvestigation = true;
-        pushTimeline(
-          state,
-          'policia',
-          'Vazamento do X-9',
-          `O infiltrado entregou relatórios à polícia antes de você agir (+${pen} Suspeita).`
-        );
-        logs.push(`O X-9 vazou dossiês para a polícia (+${pen} Suspeita)!`);
-      }
-    }
-  }
-
-  // 4. Family Diplomacy countdowns & alliance payouts
-  if (state.membership && !state.police.imprisoned) {
-    for (const [orgId, treaty] of Object.entries(sb.diplomacy)) {
-      if (treaty.status === 'alliance') {
-        const bonus = 2200;
-        state.finances.cash += bonus;
-        netCashDelta += bonus;
-      }
-      if (treaty.monthsLeft > 0) {
-        treaty.monthsLeft -= 1;
-        if (treaty.monthsLeft === 0) {
-          const target = state.organizations.find((o) => o.id === orgId);
-          delete sb.diplomacy[orgId];
-          logs.push(`O acordo diplomático com ${target?.name || 'a Família rival'} chegou ao fim.`);
-        }
-      }
-    }
-  }
+  // Segurança pessoal, investigação interna, diplomacia e guerras de rua
+  // estão desativados por enquanto: sem cobrança, sem proteção invisível, sem
+  // novos casos e sem pagamentos ou prazos correndo. Os dados antigos ficam
+  // guardados no save para uma eventual reativação.
 
   // 6. Street Gang passive monthly income for independent players
   if (sb.streetGang && !state.membership && !state.police.imprisoned) {

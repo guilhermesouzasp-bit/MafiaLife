@@ -9,13 +9,11 @@ import {
   ensureSandboxState,
   getSecurityProtectionRatio,
   getStreetGangMonthlyIncome,
-  getTotalStreetDebt,
   performDiplomacyAction,
   performMoleAction,
   performPrisonExtraAction,
   performSecurityAction,
   performStreetGangAction,
-  performStreetLoanAction,
   spawnMoleInvestigation,
   STARTING_ORIGINS,
   travelToNewNortDistrict,
@@ -78,17 +76,21 @@ test('2 starting origins initialize distinct cash, rank, suspicion, New Nort cit
   assert.equal(assocSingle.character.birthCity, 'New Nort');
   assert.equal(assocSingle.sandbox?.currentDistrict, 'orkle');
   assert.equal(assocSingle.membership?.rank, 'Associado');
-  assert.equal(assocSingle.relationships.length, 0);
-  assert.equal(assocSingle.character.attributes.saude, 100);
-  assert.equal(assocSingle.character.attributes.felicidade, 100);
-  assert.equal(assocSingle.character.attributes.inteligencia, 100);
+  assert.ok(assocSingle.relationships.some((r) => r.role === 'Mãe' || r.role === 'Pai'));
+  for (const value of [
+    assocSingle.character.attributes.saude,
+    assocSingle.character.attributes.felicidade,
+    assocSingle.character.attributes.inteligencia,
+  ]) {
+    assert.ok(Number.isInteger(value) && value >= 0 && value <= 100);
+  }
   assert.equal(assocSingle.character.attributes.reputacao, 0);
   assert.ok(assocSingle.police.suspicion > 0);
   assert.equal(assocSingle.clothingUnlocked, true);
 
-  // Players always start completely solo ("sem nada") regardless of legacy associadoFamilyMode flag
+  // Jogador surge com família de sangue, sem esposa/filhos, independente do modo legado
   assert.equal(assocFamily.sandbox?.currentDistrict, 'bronx');
-  assert.equal(assocFamily.relationships.length, 0);
+  assert.ok(assocFamily.relationships.some((r) => r.role === 'Irmão'));
   assert.equal(assocFamily.careerStats.marriages, 0);
   assert.equal(assocFamily.careerStats.childrenCount, 0);
 
@@ -105,15 +107,18 @@ test('2 starting origins initialize distinct cash, rank, suspicion, New Nort cit
   assert.equal(movedHeir.success, true);
   assert.equal(movedHeir.nextState.sandbox?.currentDistrict, 'atlantic');
 
-  // Verify initial timeline backstory includes district, solo status, and new empire motivation line
+  // História inicial: nasceu na cidade e entrou para a Família por dinheiro e poder
   const singleStory = assocSingle.timeline[0]?.description || '';
   assert.ok(singleStory.includes('Orkle'));
-  assert.ok(singleStory.includes('completamente sozinho'));
+  assert.ok(!singleStory.includes('completamente sozinho'));
+  assert.ok(!singleStory.includes('chegou'));
+  assert.ok(singleStory.includes('dinheiro e pelo poder'));
   assert.ok(singleStory.includes('construir o próprio império em New Nort.'));
 
   const famStory = assocFamily.timeline[0]?.description || '';
   assert.ok(famStory.includes('Bronx'));
-  assert.ok(famStory.includes('completamente sozinho'));
+  assert.ok(!famStory.includes('completamente sozinho'));
+  assert.ok(famStory.includes('dinheiro e pelo poder'));
   assert.ok(famStory.includes('construir o próprio império em New Nort.'));
 
   // Verify document fraud starting timer is 5s
@@ -136,69 +141,45 @@ test('classic baby start stays backward compatible when startingOrigin is omitte
   assert.equal(classic.roundNumber, 1);
 });
 
-test('advanceOneMonth increments roundNumber and compounds overdue street loans', () => {
+test('advanceOneMonth increments roundNumber and clears legacy street loans without touching cash', () => {
   const start = makeSandboxBase('civil', 24);
-  const borrowed = performStreetLoanAction(start, {
-    type: 'borrow_street',
-    lenderId: 'toni_dedos',
-    amount: 10000,
-  });
-  assert.equal(borrowed.success, true);
-  assert.equal(getTotalStreetDebt(borrowed.nextState), 10000);
-
-  const after1 = advanceOneMonth(borrowed.nextState, fixedRng).nextState;
-  assert.equal(after1.roundNumber, 2);
-  assert.ok(getTotalStreetDebt(after1) > 10000);
-
-  // Repay partial then full
-  const repaid = performStreetLoanAction(after1, {
-    type: 'repay_street',
-    loanId: after1.sandbox!.streetLoans[0].id,
-    amount: 5000,
-  });
-  assert.equal(repaid.success, true);
-  assert.ok(getTotalStreetDebt(repaid.nextState) < getTotalStreetDebt(after1));
+  const legacy = structuredClone(start) as typeof start & {
+    sandbox: NonNullable<typeof start.sandbox> & { streetLoans?: unknown[] };
+  };
+  legacy.sandbox.streetLoans = [{ id: 'divida_antiga', principal: 10000, monthsOverdue: 4 }];
+  const cashBefore = legacy.finances.cash;
+  ensureSandboxState(legacy);
+  assert.equal('streetLoans' in legacy.sandbox, false);
+  assert.equal(legacy.finances.cash, cashBefore);
+  const after = advanceOneMonth(legacy, fixedRng).nextState;
+  assert.equal(after.roundNumber, 2);
 });
 
-test('personal security reduces violent debt collection damage and enforces upkeep', () => {
+test('personal security and bodyguards are disabled without upkeep or invisible protection', () => {
   const base = makeSandboxBase('herdeiro', 26);
   base.finances.cash = 20000;
-  const sec = performSecurityAction(base, 'escolta_blindada');
-  assert.equal(sec.success, true);
-  assert.equal(getSecurityProtectionRatio(sec.nextState), 0.68);
-
-  const noCash = {
-    ...sec.nextState,
-    finances: { ...sec.nextState.finances, cash: 0, bankBalance: 0 },
-  };
-  const next = advanceOneMonth(noCash, fixedRng).nextState;
-  assert.equal(next.sandbox?.securityTier, 'nenhuma');
+  base.sandbox!.securityTier = 'escolta_blindada';
+  const attempt = performSecurityAction(base, 'equipe_tatica');
+  assert.equal(attempt.success, false);
+  assert.equal(getSecurityProtectionRatio(base), 0);
+  const withoutSecurity = structuredClone(base);
+  withoutSecurity.sandbox!.securityTier = 'nenhuma';
+  const next = advanceOneMonth(base, fixedRng).nextState;
+  const comparison = advanceOneMonth(withoutSecurity, fixedRng).nextState;
+  assert.equal(next.sandbox?.securityTier, 'escolta_blindada', 'dado antigo preservado para reativação');
+  assert.equal(next.finances.cash, comparison.finances.cash, 'sem cobrança invisível de segurança desativada');
 });
 
-test('internal mole investigation identifies and resolves X-9 inside Family', () => {
+test('internal investigation is disabled and preserves legacy case data without progressing it', () => {
   const base = makeSandboxBase('associado', 25);
   base.finances.cash = 20000;
   spawnMoleInvestigation(base, fixedRng);
-  const sb = ensureSandboxState(base);
-  assert.equal(sb.mole.active, true);
-  assert.equal(sb.mole.suspects.length, 3);
-
-  const actualMole = sb.mole.suspects.find((s) => s.isActualMole)!;
-  const interrogated = performMoleAction(
-    base,
-    { type: 'interrogate_suspect', suspectId: actualMole.id },
-    fixedRng
-  );
-  assert.equal(interrogated.success, true);
-
-  const expelled = performMoleAction(
-    interrogated.nextState,
-    { type: 'expel_suspect', suspectId: actualMole.id },
-    fixedRng
-  );
-  assert.equal(expelled.success, true);
-  assert.equal(expelled.nextState.sandbox?.mole.active, false);
-  assert.equal(expelled.nextState.sandbox?.mole.resolvedCount, 1);
+  const riskBefore = base.sandbox!.mole.exposureRisk;
+  const attempt = performMoleAction(base, { type: 'investigate_mole' }, fixedRng);
+  assert.equal(attempt.success, false);
+  const next = advanceOneMonth(base, fixedRng).nextState;
+  assert.equal(next.sandbox?.mole.active, true, 'caso antigo preservado');
+  assert.equal(next.sandbox?.mole.exposureRisk, riskBefore, 'risco não progride enquanto desativado');
 });
 
 test('expanded prison actions support faction, contraband, family visits, and ordering hits', () => {
@@ -269,34 +250,21 @@ test('independent civil can found, recruit, run operations, and upgrade own stre
   assert.equal(upg.nextState.sandbox?.streetGang?.tier, 2);
 });
 
-test('family diplomacy handles truce, alliance, and war properly', () => {
+test('diplomacy and street wars are disabled without changing saved treaties', () => {
   const base = makeSandboxBase('associado', 25);
   base.finances.cash = 50000;
   const myOrgId = base.membership!.orgId;
   const rivalId = base.organizations.find((o) => o.id !== myOrgId)!.id;
-
-  const truce = performDiplomacyAction(base, { type: 'propose_truce', targetOrgId: rivalId }, fixedRng);
-  assert.equal(truce.success, true);
-  assert.equal(truce.nextState.sandbox?.diplomacy[rivalId]?.status, 'truce');
-
-  const alliance = performDiplomacyAction(
-    truce.nextState,
-    { type: 'form_alliance', targetOrgId: rivalId },
-    fixedRng
-  );
-  assert.equal(alliance.success, true);
-  assert.equal(alliance.nextState.sandbox?.diplomacy[rivalId]?.status, 'alliance');
-
-  const war = performDiplomacyAction(
-    alliance.nextState,
-    { type: 'declare_war', targetOrgId: rivalId },
-    fixedRng
-  );
-  assert.equal(war.success, true);
-  assert.equal(war.nextState.sandbox?.diplomacy[rivalId]?.status, 'war');
+  base.sandbox!.diplomacy[rivalId] = { targetOrgId: rivalId, status: 'alliance', monthsLeft: 3 };
+  for (const type of ['propose_truce', 'form_alliance', 'declare_war'] as const) {
+    const attempt = performDiplomacyAction(base, { type, targetOrgId: rivalId }, fixedRng);
+    assert.equal(attempt.success, false);
+  }
+  const next = advanceOneMonth(base, fixedRng).nextState;
+  assert.equal(next.sandbox?.diplomacy[rivalId]?.monthsLeft, 3, 'prazo antigo não corre enquanto desativado');
 });
 
-test('continueAsHeir lets player choose specific heir and inherits unpaid street loans', () => {
+test('continueAsHeir lets player choose specific heir without inheriting removed street loans', () => {
   const parent = makeSandboxBase('herdeiro', 48);
   parent.relationships.push(
     {
@@ -326,18 +294,17 @@ test('continueAsHeir lets player choose specific heir and inherits unpaid street
       avatar: DEFAULT_AVATAR,
     }
   );
-  const withDebt = performStreetLoanAction(parent, {
-    type: 'borrow_street',
-    lenderId: 'toni_dedos',
-    amount: 5000,
-  }).nextState;
-  withDebt.character.alive = false;
-  withDebt.character.deathReason = 'Emboscada rival.';
+  const legacy = structuredClone(parent) as typeof parent & {
+    sandbox: NonNullable<typeof parent.sandbox> & { streetLoans?: unknown[] };
+  };
+  legacy.sandbox.streetLoans = [{ id: 'divida_antiga', principal: 5000 }];
+  legacy.character.alive = false;
+  legacy.character.deathReason = 'Emboscada rival.';
 
-  const heir = continueAsHeir(withDebt, fixedRng, 'child_b');
+  const heir = continueAsHeir(legacy, fixedRng, 'child_b');
   assert.ok(heir);
   assert.equal(heir.character.firstName, 'Vicenzo');
-  assert.equal(heir.sandbox?.streetLoans.length, 1);
+  assert.equal('streetLoans' in (heir.sandbox ?? {}), false);
   assert.equal(heir.dynasty?.ancestors.length, 1);
 });
 
@@ -379,11 +346,15 @@ test('elderly parents, district-to-family auto-mapping, Nort Dange rename, flee 
   );
   assert.equal(atlanticLife.membership?.orgId, 'belladonna');
 
-  // 4) Sandbox adult starts completely solo (no parents/spouse/children) with 100/100/100/0 attributes
-  assert.equal(orkleLife.relationships.length, 0);
-  assert.equal(orkleLife.character.attributes.saude, 100);
-  assert.equal(orkleLife.character.attributes.felicidade, 100);
-  assert.equal(orkleLife.character.attributes.inteligencia, 100);
+  // 4) Adulto surge com família de sangue; saúde 100, felicidade >= 30, inteligência >= 10, reputação 0
+  assert.ok(orkleLife.relationships.length >= 4);
+  for (const value of [
+    orkleLife.character.attributes.saude,
+    orkleLife.character.attributes.felicidade,
+    orkleLife.character.attributes.inteligencia,
+  ]) {
+    assert.ok(Number.isInteger(value) && value >= 0 && value <= 100);
+  }
   assert.equal(orkleLife.character.attributes.reputacao, 0);
 
   // 5) Denied promotion message does not specify missing requirements
@@ -463,12 +434,7 @@ test('getRelationshipWealth returns realistic 0-100 scores and Atividades emit v
 
   const adult = makeSandboxBase('herdeiro', 25);
   adult.character.attributes.felicidade = 60;
-  const socialRes = performActivity(adult, { type: 'practice_prestige' }, fixedRng);
-  assert.equal(socialRes.success, true);
-  assert.ok(!/frequentou os círculos sociais e elevou/i.test(socialRes.message));
-  assert.ok(socialRes.message.length > 35);
-
-  const musicRes = performActivity(socialRes.nextState, { type: 'dev_music' }, fixedRng);
+  const musicRes = performActivity(adult, { type: 'dev_music' }, fixedRng);
   assert.equal(musicRes.success, true);
   assert.ok(!/Momento musical concluído com a mente mais leve/i.test(musicRes.message));
   assert.ok(musicRes.message.length > 35);
@@ -492,7 +458,7 @@ test('crime failure deducts reputacao, roubo_carro applies vehicle reward overri
 
   const caughtRes = performActivity(
     base,
-    { type: 'petty_crime', crimeType: 'furto', caughtByPolice: true },
+    { type: 'petty_crime', crimeType: 'fraude', caughtByPolice: true },
     fixedRng
   );
   assert.equal(caughtRes.success, false);

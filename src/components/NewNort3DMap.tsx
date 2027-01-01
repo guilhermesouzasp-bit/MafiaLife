@@ -12,7 +12,6 @@ import {
   Navigation,
   RotateCcw,
   Shield,
-  Swords,
   TrendingUp,
   X,
 } from 'lucide-react';
@@ -45,12 +44,12 @@ interface NewNort3DMapProps {
   showActionBalloon?: boolean;
   /** Ocupa todo o layout disponível entre a barra superior e a barra inferior */
   fullBleed?: boolean;
-  /** ID da família atual do jogador (usado para exibir Declarar Guerra em distritos rivais) */
+  /** ID da família atual do jogador (família atual do jogador) */
   playerOrgId?: string;
   /** Se o jogador está preso (desabilita ações presenciais) */
   imprisoned?: boolean;
   /** Ações rápidas disparadas pelo balão interativo dentro do mapa */
-  onDistrictAction?: (action: 'invest' | 'fortify' | 'war', district: NewNortDistrictDef) => void;
+  onDistrictAction?: (action: 'invest' | 'fortify', district: NewNortDistrictDef) => void;
   /** Modo compacto usado no criador de personagem */
   compact?: boolean;
   /** Altura CSS do canvas 3D */
@@ -1200,7 +1199,7 @@ export const NewNort3DMap: React.FC<NewNort3DMapProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-1.5 pt-2">
+              <div className="grid grid-cols-3 gap-1.5 pt-2">
                 <button
                   type="button"
                   data-testid="map-travel-btn"
@@ -1254,30 +1253,6 @@ export const NewNort3DMap: React.FC<NewNort3DMapProps> = ({
                   <span>Fortificar</span>
                 </button>
 
-                <button
-                  type="button"
-                  data-testid="map-war-btn"
-                  onClick={() => onDistrictAction?.('war', activeDistrict)}
-                  disabled={
-                    !onDistrictAction ||
-                    imprisoned ||
-                    (Boolean(playerOrgId) && playerOrgId === activeDistrict.ownerOrgId)
-                  }
-                  className={`btn-tactile inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-bold border whitespace-nowrap ${
-                    !onDistrictAction ||
-                    imprisoned ||
-                    (Boolean(playerOrgId) && playerOrgId === activeDistrict.ownerOrgId)
-                      ? 'border-white/10 bg-[#15161c] text-[#7E7A72] cursor-not-allowed'
-                      : 'border-red-500/55 bg-red-950/45 hover:bg-red-900/55 text-red-200 cursor-pointer'
-                  }`}
-                >
-                  <Swords className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {playerOrgId && playerOrgId === activeDistrict.ownerOrgId
-                      ? 'Sua Família'
-                      : 'Declarar Guerra'}
-                  </span>
-                </button>
               </div>
             </div>
           ) : (

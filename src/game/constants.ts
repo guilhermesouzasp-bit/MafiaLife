@@ -1,3 +1,4 @@
+import { assetPath } from './assetPath';
 import {
   AccountantBenefitsLevel,
   AccountantTier,
@@ -28,6 +29,10 @@ import {
   VehicleKind,
 } from './types';
 
+/** Versão atual do jogo (fonte única para exibição na interface) */
+export const GAME_VERSION = '0.3';
+export const GAME_VERSION_LABEL = `v${GAME_VERSION}`;
+
 export const SAVE_STORAGE_KEY = 'mafia_life_imperio_save_v1';
 export const SAVES_LIST_STORAGE_KEY = 'mafia_life_imperio_saves_v2';
 export const ACTIVE_SAVE_ID_KEY = 'mafia_life_imperio_active_id_v2';
@@ -43,8 +48,8 @@ export const BIRTH_ERAS: BirthEraDef[] = [
     label: 'Era Clássica (1942)',
     birthYear: 1942,
     adultYear: 1960,
-    subtitle: '18 anos em 1960 · Pós-Guerra e Porto Velho',
-    description: 'Cresça na transição industrial do Brasil e entre no meio mafioso clássico dos anos 60.',
+    subtitle: '18 anos em 1960 · Pós-Guerra em New Nort',
+    description: 'Cresça na transição industrial do Brasil e entre para a Família no estilo clássico dos anos 60.',
   },
   {
     id: 'era_1952',
@@ -60,7 +65,7 @@ export const BIRTH_ERAS: BirthEraDef[] = [
     birthYear: 1962,
     adultYear: 1980,
     subtitle: '18 anos em 1980 · Guerras de Território',
-    description: 'Anos 80 turbulentos com disputas ferozes de bairros, inflação e títulos do Tesouro.',
+    description: 'Anos 80 turbulentos com disputas ferozes de bairros, inflação e títulos da cidade.',
   },
   {
     id: 'era_1972',
@@ -80,11 +85,6 @@ export const LARANJA_EXTERNAL_NAMES = [
   'Cláudia Peixoto',
   'Mário "Cartório" Siqueira',
   'Nélson Bastos',
-];
-
-export const MONTH_NAMES_SHORT = [
-  'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
-  'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
 ];
 
 export const MONTH_NAMES_FULL = [
@@ -160,19 +160,18 @@ export const RANK_REQUIREMENTS: Record<
   MafiaRank,
   {
     minReputacao: number;
-    minLoyalty: number;
     minMissions: number;
     minMonthsInOrg: number;
     minNotoriety: number;
     stipend: number;
   }
 > = {
-  Associado: { minReputacao: 0, minLoyalty: 0, minMissions: 0, minMonthsInOrg: 0, minNotoriety: 0, stipend: 3600 },
-  Soldado: { minReputacao: 44, minLoyalty: 48, minMissions: 14, minMonthsInOrg: 30, minNotoriety: 18, stipend: 11500 },
-  Caporegime: { minReputacao: 66, minLoyalty: 68, minMissions: 34, minMonthsInOrg: 60, minNotoriety: 40, stipend: 28000 },
-  Subchefe: { minReputacao: 82, minLoyalty: 82, minMissions: 58, minMonthsInOrg: 108, minNotoriety: 65, stipend: 62000 },
-  Conselheiro: { minReputacao: 92, minLoyalty: 92, minMissions: 86, minMonthsInOrg: 156, minNotoriety: 84, stipend: 105000 },
-  Chefe: { minReputacao: 96, minLoyalty: 95, minMissions: 115, minMonthsInOrg: 192, minNotoriety: 94, stipend: 195000 },
+  Associado: { minReputacao: 0, minMissions: 0, minMonthsInOrg: 0, minNotoriety: 0, stipend: 3600 },
+  Soldado: { minReputacao: 35, minMissions: 14, minMonthsInOrg: 20, minNotoriety: 18, stipend: 11500 },
+  Caporegime: { minReputacao: 66, minMissions: 34, minMonthsInOrg: 60, minNotoriety: 40, stipend: 28000 },
+  Subchefe: { minReputacao: 82, minMissions: 58, minMonthsInOrg: 108, minNotoriety: 65, stipend: 62000 },
+  Conselheiro: { minReputacao: 92, minMissions: 86, minMonthsInOrg: 156, minNotoriety: 84, stipend: 105000 },
+  Chefe: { minReputacao: 96, minMissions: 115, minMonthsInOrg: 192, minNotoriety: 94, stipend: 195000 },
 };
 
 /** Porcentagem de tributo cobrada pela máfia sobre todo lucro do jogador */
@@ -258,7 +257,7 @@ export const ACCOUNTANT_TIERS: Record<
     monthlySalary: 1500,
     competence: 94,
     initialLoyalty: 75,
-    description: 'Mestre em contabilidade paralela com baixíssimo risco à Receita Federal.',
+    description: 'Mestre em contabilidade paralela com baixíssimo risco ao fisco de New Nort.',
   },
 };
 
@@ -269,19 +268,51 @@ export const ACCOUNTANT_BENEFITS: Record<
   0: { label: 'Apenas Salário', extraMonthlyCost: 0, loyaltyTargetBonus: -10 },
   1: { label: 'Plano de Saúde', extraMonthlyCost: 180, loyaltyTargetBonus: 8 },
   2: { label: 'Plano + Bônus', extraMonthlyCost: 420, loyaltyTargetBonus: 22 },
-  3: { label: 'Participação VIP', extraMonthlyCost: 820, loyaltyTargetBonus: 36 },
+  3: { label: 'Participação Exclusiva', extraMonthlyCost: 820, loyaltyTargetBonus: 36 },
 };
 
-export const AVATAR_SKIN_TONES = [
-  '#F5D0B5',
-  '#E2B493',
-  '#C68D67',
-  '#9A6444',
-  '#69402B',
-  '#EAC0A2',
-  '#D19E78',
-  '#7D4E32',
-];
+/**
+ * Tons de pele do jogo, na numeração original escolhida por Guilherme:
+ * ficam o tom 1, o tom 2, o tom 6 e o tom 7. Os tons 3, 4, 5 e 8 foram
+ * removidos na décima quarta rodada e saves antigos migram para o tom
+ * mantido mais próximo.
+ */
+export const AVATAR_SKIN_TONE_OPTIONS = [
+  { number: 1, color: '#F5D0B5' },
+  { number: 2, color: '#E2B493' },
+  { number: 6, color: '#EAC0A2' },
+  { number: 7, color: '#D19E78' },
+] as const;
+
+export const AVATAR_SKIN_TONES: string[] = AVATAR_SKIN_TONE_OPTIONS.map((tone) => tone.color);
+
+function skinToneChannels(color: string): [number, number, number] | null {
+  const match = /^#([0-9a-f]{6})$/i.exec(color.trim());
+  if (!match) return null;
+  const value = Number.parseInt(match[1], 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+/** Converte qualquer tom removido ou antigo para o tom mantido mais próximo. */
+export function normalizeAvatarSkinTone(color: string | undefined): string {
+  if (color && AVATAR_SKIN_TONES.includes(color)) return color;
+  const channels = color ? skinToneChannels(color) : null;
+  if (!channels) return AVATAR_SKIN_TONES[1];
+  let nearest = AVATAR_SKIN_TONES[1];
+  let nearestDistance = Number.POSITIVE_INFINITY;
+  for (const tone of AVATAR_SKIN_TONES) {
+    const candidate = skinToneChannels(tone)!;
+    const distance =
+      (channels[0] - candidate[0]) ** 2 +
+      (channels[1] - candidate[1]) ** 2 +
+      (channels[2] - candidate[2]) ** 2;
+    if (distance < nearestDistance) {
+      nearest = tone;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
 
 export const AVATAR_HAIR_COLORS = [
   '#18181B',
@@ -378,6 +409,48 @@ export const AVATAR_HAIR_STYLES_MALE: { id: AvatarConfig['hairStyle']; label: st
   { id: 'raspado', label: 'Raspado / Fade' },
 ];
 
+/** Cabelos femininos: personagem feminina nunca usa corte masculino nem careca. */
+export const AVATAR_HAIR_STYLES_FEMALE: AvatarConfig['hairStyle'][] = [
+  'longo',
+  'ondulado',
+  'cacheado',
+  'chanel',
+  'coque',
+  'afro',
+  'liso',
+  'franja',
+  'dreads',
+];
+
+const FEMALE_HAIR_FALLBACK: Partial<Record<AvatarConfig['hairStyle'], AvatarConfig['hairStyle']>> = {
+  coque_masc: 'coque',
+  raspado: 'chanel',
+  calvo: 'chanel',
+  careca: 'chanel',
+  curto: 'chanel',
+  militar: 'chanel',
+  classico: 'longo',
+  pompadour: 'ondulado',
+  executivo: 'liso',
+  slicked: 'liso',
+  topete: 'franja',
+  mullet: 'longo',
+};
+
+/**
+ * Garante cabelo feminino para personagem feminina, inclusive em saves
+ * antigos que tragam corte masculino, raspado, calvo ou careca.
+ */
+export function normalizeHairStyleForGender(
+  gender: 'M' | 'F' | undefined,
+  hairStyle: AvatarConfig['hairStyle'] | undefined
+): AvatarConfig['hairStyle'] {
+  if (!hairStyle) return gender === 'F' ? 'longo' : 'classico';
+  if (gender !== 'F') return hairStyle;
+  if (AVATAR_HAIR_STYLES_FEMALE.includes(hairStyle)) return hairStyle;
+  return FEMALE_HAIR_FALLBACK[hairStyle] ?? 'longo';
+}
+
 export const AVATAR_OUTFITS_MALE: { id: AvatarConfig['outfit']; label: string }[] = [
   { id: 'casual', label: 'Jaqueta Social Casual' },
   { id: 'polo', label: 'Camisa Polo de Bairro' },
@@ -451,7 +524,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Camisa Polo de Bairro',
     category: 'Casual Popular',
     price: 180,
-    repBonus: 1,
+    repBonus: 0,
     happinessBonus: 2,
     styleDesc: 'Camisa polo de algodão resistente, prática para o cotidiano nas ruas da cidade.',
   },
@@ -462,7 +535,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Jaqueta Social Casual',
     category: 'Urbano Acessível',
     price: 340,
-    repBonus: 1,
+    repBonus: 0,
     happinessBonus: 2,
     styleDesc: 'Jaqueta leve sobre camisa aberta, visual discreto para circular pelos bairros.',
   },
@@ -473,7 +546,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Jaqueta Jeans Operária',
     category: 'Trabalho & Rua',
     price: 520,
-    repBonus: 2,
+    repBonus: 0,
     happinessBonus: 3,
     styleDesc: 'Jaqueta de brim reforçado com gola estruturada, muito popular entre jovens e portuários.',
   },
@@ -485,7 +558,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Blazer Executivo Santoro',
     category: 'Esporte Fino',
     price: 1450,
-    repBonus: 3,
+    repBonus: 0,
     happinessBonus: 3,
     styleDesc: 'Blazer azul-marinho de corte alinhado com camisa social impecável.',
   },
@@ -496,7 +569,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Colete Social de Alfaiate',
     category: 'Alfaiataria Clássica',
     price: 2300,
-    repBonus: 4,
+    repBonus: 0,
     happinessBonus: 4,
     styleDesc: 'Colete estruturado de lã fria com gravata de seda e camisa branca engomada.',
   },
@@ -507,7 +580,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Terno Italiano Clássico',
     category: 'Social Completo',
     price: 3600,
-    repBonus: 5,
+    repBonus: 0,
     happinessBonus: 4,
     styleDesc: 'Terno completo de corte italiano com gravata bordô, símbolo de respeito nos negócios.',
   },
@@ -519,7 +592,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Sobretudo da Máfia Siciliana',
     category: 'Alta Cúpula',
     price: 7800,
-    repBonus: 6,
+    repBonus: 1,
     happinessBonus: 5,
     styleDesc: 'Sobretudo pesado de cashmere escuro sobre terno risca-de-giz. Impõe autoridade imediata.',
   },
@@ -530,7 +603,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Smoking de Gala Imperial',
     category: 'Noite & Cassino',
     price: 12500,
-    repBonus: 8,
+    repBonus: 2,
     happinessBonus: 6,
     styleDesc: 'Smoking de lapela acetinada e gravata-borboleta para recepções em cassinos e mansões.',
   },
@@ -541,11 +614,21 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
     name: 'Terno de Seda Don Corleone',
     category: 'Luxo Supremo',
     price: 18500,
-    repBonus: 10,
+    repBonus: 3,
     happinessBonus: 8,
     styleDesc: 'Terno de seda pura italiana com lapela imperial, gravata dourada e lenço de bolso.',
   },
 ];
+
+/** Roupa só concede reputação na compra, na Maison Bellini a partir de $7.800, no máximo +3 por peça; vestir não concede nada. */
+export const CLOTHING_REPUTATION_MIN_PRICE = 7800;
+export const CLOTHING_REPUTATION_MAX_BONUS = 3;
+
+export function clothingReputationBonusForOutfit(outfitId: AvatarConfig['outfit'] | undefined): number {
+  const item = CLOTHING_CATALOG.find((c) => c.outfitId === outfitId);
+  if (!item || item.storeId !== 'luxo' || item.price < CLOTHING_REPUTATION_MIN_PRICE) return 0;
+  return Math.min(CLOTHING_REPUTATION_MAX_BONUS, Math.max(0, item.repBonus));
+}
 
 export const AVATAR_FACIAL_HAIRS: { id: AvatarConfig['facialHair']; label: string }[] = [
   { id: 'nenhum', label: 'Rosto Limpo' },
@@ -566,14 +649,6 @@ export const AVATAR_FACIAL_MARKS: { id: NonNullable<AvatarConfig['facialMark']>;
   { id: 'sinais', label: 'Sinais / Pintas' },
   { id: 'sardas', label: 'Sardas Suaves' },
   { id: 'olheiras', label: 'Olheiras Marcadas' },
-];
-
-export const AVATAR_AGING_LEVELS: { id: NonNullable<AvatarConfig['agingLevel']>; label: string; desc: string }[] = [
-  { id: 'auto', label: 'Dinâmico pela Idade', desc: 'Evolui naturalmente dos 1 aos 100 anos' },
-  { id: 'jovem', label: 'Traços Jovens', desc: 'Pele firme e contornos suaves' },
-  { id: 'adulto', label: 'Adulto Definido', desc: 'Maxilar e maçãs do rosto marcados' },
-  { id: 'maduro', label: 'Maduro Experiente', desc: 'Linhas de expressão sutis e olhar vivido' },
-  { id: 'veterano', label: 'Veterano Marcado', desc: 'Sulcos profundos e têmporas grisalhas' },
 ];
 
 export const DEFAULT_AVATAR: AvatarConfig = {
@@ -619,17 +694,7 @@ export function generateNpcAvatar(
     'militar',
     'raspado',
   ];
-  const femaleHair: AvatarConfig['hairStyle'][] = [
-    'longo',
-    'ondulado',
-    'cacheado',
-    'chanel',
-    'coque',
-    'afro',
-    'liso',
-    'franja',
-    'dreads',
-  ];
+  const femaleHair = AVATAR_HAIR_STYLES_FEMALE;
   const maleOutfits: AvatarConfig['outfit'][] = [
     'terno',
     'sobretudo',
@@ -827,7 +892,7 @@ export const INITIAL_ORGANIZATIONS: Organization[] = [
     leaderAvatar: {
       gender: 'M',
       faceShape: 'angular',
-      skinTone: '#D6A481',
+      skinTone: '#D19E78',
       eyeColor: '#1E3A5F',
       eyeShape: 'focado',
       eyebrowStyle: 'intensa',
@@ -886,132 +951,84 @@ export const INITIAL_ORGANIZATIONS: Organization[] = [
   },
 ];
 
+// Distritos atuais de New Nort (os mesmos do mapa). Territórios antigos de
+// versões anteriores (Cais do Norte, Centro Financeiro etc.) são convertidos
+// para estes distritos na migração de save.
 export const INITIAL_TERRITORIES: Territory[] = [
   {
-    id: 'cais_norte',
-    name: 'Cais do Norte',
-    description: 'Docas de carga pesada e armazéns alfandegários com fluxo intenso.',
-    wealth: 72,
-    influence: 68,
-    dominantOrgId: 'ndrangheta',
-    disputeLevel: 35,
-    potentialIncome: 48000,
-    playerControl: 0,
-    svgPath: 'M 20 20 L 200 20 L 220 115 L 35 125 Z',
-    labelX: 118,
-    labelY: 72,
-  },
-  {
-    id: 'centro_financeiro',
-    name: 'Centro Financeiro',
-    description: 'Arranha-céus, bancos privados e escritórios de fachada corporativa.',
+    id: 'corino',
+    name: 'Corino',
+    description: 'O coração financeiro de arranha-céus, bancos centrais, cassinos e tribunais de New Nort.',
     wealth: 95,
     influence: 84,
     dominantOrgId: 'camorra',
-    disputeLevel: 25,
-    potentialIncome: 75000,
+    disputeLevel: 32,
+    potentialIncome: 110000,
     playerControl: 0,
-    svgPath: 'M 210 20 L 410 20 L 395 130 L 230 120 Z',
-    labelX: 310,
-    labelY: 75,
+    svgPath: '',
+    labelX: 0,
+    labelY: 0,
   },
   {
-    id: 'colina_real',
-    name: 'Colina Real',
-    description: 'Mansões muradas, clubes exclusivos e residências de autoridades.',
-    wealth: 90,
-    influence: 76,
-    dominantOrgId: 'belladonna',
-    disputeLevel: 20,
-    potentialIncome: 62000,
-    playerControl: 0,
-    svgPath: 'M 420 20 L 580 25 L 570 140 L 405 132 Z',
-    labelX: 495,
-    labelY: 80,
-  },
-  {
-    id: 'porto_velho',
-    name: 'Porto Velho',
-    description: 'Estaleiros antigos, tabernas de marinheiros e mercados noturnos.',
-    wealth: 58,
-    influence: 74,
-    dominantOrgId: 'belladonna',
-    disputeLevel: 42,
-    potentialIncome: 38000,
-    playerControl: 0,
-    svgPath: 'M 20 135 L 185 130 L 175 245 L 25 250 Z',
-    labelX: 102,
-    labelY: 192,
-  },
-  {
-    id: 'bairro_dourado',
-    name: 'Bairro Dourado',
-    description: 'Avenida dos cassinos, joalherias, hotéis e boates de alto padrão.',
-    wealth: 88,
-    influence: 82,
-    dominantOrgId: 'camorra',
-    disputeLevel: 48,
-    potentialIncome: 68000,
-    playerControl: 0,
-    svgPath: 'M 195 130 L 392 140 L 385 252 L 185 246 Z',
-    labelX: 290,
-    labelY: 192,
-  },
-  {
-    id: 'vila_antiga',
-    name: 'Vila Antiga',
-    description: 'Ruas de pedra, cantinas tradicionais e lealdade comunitária forte.',
-    wealth: 64,
-    influence: 79,
-    dominantOrgId: 'belladonna',
-    disputeLevel: 22,
-    potentialIncome: 42000,
-    playerControl: 0,
-    svgPath: 'M 402 142 L 575 150 L 568 258 L 395 252 Z',
-    labelX: 485,
-    labelY: 200,
-  },
-  {
-    id: 'zona_industrial',
-    name: 'Zona Industrial',
-    description: 'Galpões metalúrgicos, transportadoras e oficinas mecânicas.',
+    id: 'sabar',
+    name: 'Nort Dange',
+    description: 'Zona norte de depósitos, pátios ferroviários e disputas intensas de rua.',
     wealth: 60,
     influence: 70,
-    dominantOrgId: 'ndrangheta',
-    disputeLevel: 55,
-    potentialIncome: 46000,
+    dominantOrgId: 'camorra',
+    disputeLevel: 58,
+    potentialIncome: 65000,
     playerControl: 0,
-    svgPath: 'M 25 260 L 295 258 L 285 375 L 30 370 Z',
-    labelX: 160,
-    labelY: 318,
+    svgPath: '',
+    labelX: 0,
+    labelY: 0,
   },
   {
-    id: 'distrito_sul',
-    name: 'Distrito Sul',
-    description: 'Bairro populoso e vibrante com comércio popular e disputas intensas.',
-    wealth: 52,
-    influence: 77,
-    dominantOrgId: 'camorra',
-    disputeLevel: 64,
-    potentialIncome: 44000,
+    id: 'orkle',
+    name: 'Orkle',
+    description: 'Bairros costeiros, cais, ilhas da baía e rotas discretas de contrabando.',
+    wealth: 72,
+    influence: 72,
+    dominantOrgId: 'ndrangheta',
+    disputeLevel: 42,
+    potentialIncome: 80000,
     playerControl: 0,
-    svgPath: 'M 305 260 L 570 268 L 562 375 L 295 375 Z',
-    labelX: 432,
-    labelY: 320,
+    svgPath: '',
+    labelX: 0,
+    labelY: 0,
+  },
+  {
+    id: 'bronx',
+    name: 'Bronx',
+    description: 'Distrito populoso de oficinas, cantinas tradicionais e fortalezas de família.',
+    wealth: 78,
+    influence: 80,
+    dominantOrgId: 'belladonna',
+    disputeLevel: 38,
+    potentialIncome: 85000,
+    playerControl: 0,
+    svgPath: '',
+    labelX: 0,
+    labelY: 0,
+  },
+  {
+    id: 'atlantic',
+    name: 'Atlantic',
+    description: 'Ilha costeira reservada, cais de balsas, propriedades tranquilas e esconderijos seguros.',
+    wealth: 82,
+    influence: 68,
+    dominantOrgId: 'belladonna',
+    disputeLevel: 24,
+    potentialIncome: 68000,
+    playerControl: 0,
+    svgPath: '',
+    labelX: 0,
+    labelY: 0,
   },
 ];
 
 export const ENVIRONMENT_IMAGES = {
-  restaurantBar: '/src/assets/images/env_restaurant_bar_1795385765743.jpg',
-  barLounge: '/src/assets/images/env_bar_lounge_1795389969435.jpg',
-  nightclubCasino: '/src/assets/images/env_nightclub_casino_1795385765134.jpg',
-  casinoRoyale: '/src/assets/images/env_casino_royale_1795389969012.jpg',
-  garageLogistics: '/src/assets/images/env_garage_logistics_1795385764569.jpg',
-  transportFleet: '/src/assets/images/env_transport_fleet_1795389969145.jpg',
-  officeSecurity: '/src/assets/images/env_office_security_1795385765532.jpg',
-  realEstateAgency: '/src/assets/images/env_realestate_agency_1795389969268.jpg',
-  prisonCourt: '/src/assets/images/env_prison_court_1795385983263.jpg',
-  titleOffice: '/src/assets/images/title_bg_1795378994135.jpg',
+  titleOffice: assetPath('/src/assets/images/title_bg_1795378994135.jpg'),
 };
 
 export interface BusinessTemplate {
@@ -1022,7 +1039,7 @@ export interface BusinessTemplate {
   baseExpense: number;
   maxStaff: number;
   illicitOperationName: string;
-  image: string;
+  description: string;
 }
 
 export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
@@ -1034,7 +1051,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 8200,
     maxStaff: 12,
     illicitOperationName: 'Sala dos fundos para reuniões confidenciais e caixa paralelo',
-    image: ENVIRONMENT_IMAGES.restaurantBar,
+    description: 'Casa de refeições com salão movimentado, clientela fiel e mesa sempre reservada para quem importa.',
   },
   {
     category: 'Bar',
@@ -1044,7 +1061,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 5800,
     maxStaff: 8,
     illicitOperationName: 'Distribuição paralela de bebidas e apostas esportivas informais',
-    image: ENVIRONMENT_IMAGES.barLounge,
+    description: 'Balcão cheio até tarde, conversa baixa nos cantos e gente da cidade inteira passando por ali.',
   },
   {
     category: 'Oficina',
@@ -1054,7 +1071,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 9200,
     maxStaff: 10,
     illicitOperationName: 'Adulteração de chassis e preparação de frotas blindadas',
-    image: ENVIRONMENT_IMAGES.garageLogistics,
+    description: 'Galpão de motores e ferramentas, com mecânicos que conhecem cada carro das ruas de New Nort.',
   },
   {
     category: 'Casa Noturna',
@@ -1063,8 +1080,8 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseRevenue: 115000,
     baseExpense: 19500,
     maxStaff: 20,
-    illicitOperationName: 'Camarote VIP de lavagem de receita e intermediação de favores',
-    image: ENVIRONMENT_IMAGES.nightclubCasino,
+    illicitOperationName: 'Camarote Exclusivo de lavagem de receita e intermediação de favores',
+    description: 'Pista cheia, camarotes disputados e a noite da cidade girando em volta da sua porta.',
   },
   {
     category: 'Empresa de Transporte',
@@ -1074,7 +1091,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 28000,
     maxStaff: 24,
     illicitOperationName: 'Transporte discreto de mercadorias sem manifesto alfandegário',
-    image: ENVIRONMENT_IMAGES.transportFleet,
+    description: 'Frota de caminhões cruzando a cidade com entregas para todo tipo de cliente.',
   },
   {
     category: 'Empresa de Segurança',
@@ -1084,7 +1101,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 34000,
     maxStaff: 28,
     illicitOperationName: 'Contratos de proteção territorial sob pressão estratégica',
-    image: ENVIRONMENT_IMAGES.officeSecurity,
+    description: 'Equipes uniformizadas guardando lojas, galpões e eventos de quem paga pela tranquilidade.',
   },
   {
     category: 'Imobiliária',
@@ -1094,7 +1111,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 48000,
     maxStaff: 16,
     illicitOperationName: 'Especulação imobiliária para blindagem de patrimônio',
-    image: ENVIRONMENT_IMAGES.realEstateAgency,
+    description: 'Compra, venda e administração de imóveis nos bairros que mais valorizam em New Nort.',
   },
   {
     category: 'Cassino',
@@ -1104,7 +1121,7 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     baseExpense: 86000,
     maxStaff: 40,
     illicitOperationName: 'Mesas privadas de altas apostas e compensação de dívidas das ruas',
-    image: ENVIRONMENT_IMAGES.casinoRoyale,
+    description: 'Mesas de jogo, fichas circulando e apostadores chegando de toda a cidade.',
   },
 ];
 
@@ -1122,21 +1139,21 @@ export const REAL_ESTATE_AGENCIES: RealEstateAgency[] = [
     id: 'popular',
     name: 'Liberty Home Realty',
     tierLabel: 'Nível Econômico',
-    priceRange: '$128.000 – $225.000',
+    priceRange: '$112.000 – $238.000',
     description: 'Bangalôs tradicionais, casas acolhedoras e sobrados de tijolos clássicos.',
   },
   {
     id: 'urbano',
     name: 'Mid-Century Heritage Estates',
     tierLabel: 'Nível Intermediário',
-    priceRange: '$265.000 – $395.000',
+    priceRange: '$265.000 – $485.000',
     description: 'Casas térreas suburbanas, bangalôs modernistas e residências coloniais de dois pavimentos.',
   },
   {
     id: 'prime',
     name: 'Bel Air & Colony Prime',
     tierLabel: 'Alto Padrão',
-    priceRange: '$540.000 – $790.000',
+    priceRange: '$540.000 – $1.250.000',
     description: 'Residências modernistas de encosta e mansões suburbanas de alto padrão.',
   },
 ];
@@ -1169,7 +1186,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 128000,
     annualUpkeep: 4600,
     annualRentIncome: 10500,
-    image: '/src/assets/images/us_20c_craftsman_bungalow_1797554033630.jpg',
+    image: assetPath('/src/assets/images/us_20c_craftsman_bungalow_1797554033630.jpg'),
   },
   {
     variantId: 'us_suburban_ranch',
@@ -1183,7 +1200,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 158000,
     annualUpkeep: 5500,
     annualRentIncome: 12800,
-    image: '/src/assets/images/us_20c_cape_cod_1797554034492.jpg',
+    image: assetPath('/src/assets/images/us_20c_cape_cod_1797554034492.jpg'),
   },
   {
     variantId: 'us_brooklyn_brownstone',
@@ -1197,7 +1214,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 225000,
     annualUpkeep: 7400,
     annualRentIncome: 18500,
-    image: '/src/assets/images/us_20c_brick_townhouse_1797554035678.jpg',
+    image: assetPath('/src/assets/images/us_20c_brick_townhouse_1797554035678.jpg'),
   },
   {
     variantId: 'us_american_craftsman',
@@ -1211,7 +1228,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 265000,
     annualUpkeep: 8600,
     annualRentIncome: 22400,
-    image: '/src/assets/images/us_20c_suburban_ranch_1797554037248.jpg',
+    image: assetPath('/src/assets/images/us_20c_suburban_ranch_1797554037248.jpg'),
   },
   {
     variantId: 'us_colonial_revival',
@@ -1225,7 +1242,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 320000,
     annualUpkeep: 10200,
     annualRentIncome: 27000,
-    image: '/assets/isometric/prop_bungalo_modernista_1964.png',
+    image: assetPath('/assets/isometric/prop_bungalo_modernista_1964.png'),
   },
   {
     variantId: 'us_manhattan_penthouse',
@@ -1239,7 +1256,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 395000,
     annualUpkeep: 12600,
     annualRentIncome: 33500,
-    image: '/src/assets/images/us_20c_colonial_suburban_1797554038113.jpg',
+    image: assetPath('/src/assets/images/us_20c_colonial_suburban_1797554038113.jpg'),
   },
   {
     variantId: 'us_hamptons_manor',
@@ -1253,7 +1270,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 540000,
     annualUpkeep: 17200,
     annualRentIncome: 44000,
-    image: '/src/assets/images/us_20c_modernist_hillside_1797554039001.jpg',
+    image: assetPath('/src/assets/images/us_20c_modernist_hillside_1797554039001.jpg'),
   },
   {
     variantId: 'us_beverly_hills_mansion',
@@ -1267,7 +1284,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 790000,
     annualUpkeep: 25500,
     annualRentIncome: 62000,
-    image: '/assets/isometric/prop_sobrado_condominio_2003.png',
+    image: assetPath('/assets/isometric/prop_sobrado_condominio_2003.png'),
   },
   {
     variantId: 'us_veranda_masonry_home',
@@ -1281,7 +1298,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 192000,
     annualUpkeep: 6400,
     annualRentIncome: 15800,
-    image: '/assets/isometric/prop_alvenaria_varanda_1972.png',
+    image: assetPath('/assets/isometric/prop_alvenaria_varanda_1972_sem_carro_v2.svg'),
   },
   {
     variantId: 'us_porch_country_estate',
@@ -1295,7 +1312,7 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 445000,
     annualUpkeep: 14100,
     annualRentIncome: 36800,
-    image: '/assets/isometric/prop_chacara_alpendre_1984.png',
+    image: assetPath('/assets/isometric/prop_chacara_alpendre_1984_sem_carro_v2.svg'),
   },
   {
     variantId: 'us_high_wall_fortress_villa',
@@ -1309,7 +1326,63 @@ const BASE_PROPERTY_CATALOG: PropertyTemplate[] = [
     value: 980000,
     annualUpkeep: 30500,
     annualRentIncome: 76000,
-    image: '/assets/isometric/prop_casa_muro_alto_1995.png',
+    image: assetPath('/assets/isometric/prop_casa_muro_alto_1995_sem_carro_v2.svg'),
+  },
+  {
+    variantId: 'casa_geminada_esquina_1968',
+    agencyId: 'popular',
+    name: 'Casa Geminada de Esquina',
+    type: 'Residência Geminada · Esquina',
+    yearBuilt: 1968,
+    eraMinYear: 1968,
+    garageCapacity: 1,
+    styleDesc: 'Casa geminada de tijolo claro na esquina, varanda pequena, jardim lateral e garagem para 1 veículo. Primeiro endereço próprio sem chamar atenção.',
+    value: 112000,
+    annualUpkeep: 4300,
+    annualRentIncome: 9400,
+    image: assetPath('/assets/isometric/prop_casa_geminada_esquina_1968_sem_carro_v2.svg'),
+  },
+  {
+    variantId: 'sobrado_colonial_sacada_1954',
+    agencyId: 'popular',
+    name: 'Sobrado Colonial com Sacada',
+    type: 'Sobrado Colonial · Dois Pavimentos',
+    yearBuilt: 1954,
+    eraMinYear: 1954,
+    garageCapacity: 2,
+    styleDesc: 'Sobrado colonial de paredes creme e telha vermelha, sacada de ferro sobre a entrada, jardim frontal e garagem para 2 veículos.',
+    value: 238000,
+    annualUpkeep: 7600,
+    annualRentIncome: 19600,
+    image: assetPath('/assets/isometric/prop_sobrado_colonial_sacada_1954_sem_carro_v2.svg'),
+  },
+  {
+    variantId: 'residencia_pedra_torreao_1978',
+    agencyId: 'urbano',
+    name: 'Residência de Pedra com Torreão',
+    type: 'Residência de Pedra · Torreão',
+    yearBuilt: 1978,
+    eraMinYear: 1978,
+    garageCapacity: 3,
+    styleDesc: 'Residência de pedra com torreão de canto, telhado de ardósia, terraço reservado e garagem para 3 veículos. Presença de fortaleza discreta.',
+    value: 485000,
+    annualUpkeep: 15200,
+    annualRentIncome: 40200,
+    image: assetPath('/assets/isometric/prop_residencia_pedra_torreao_1978_sem_carro_v2.svg'),
+  },
+  {
+    variantId: 'palacete_neoclassico_1992',
+    agencyId: 'prime',
+    name: 'Palacete Neoclássico com Colunata',
+    type: 'Palacete · Alto Padrão',
+    yearBuilt: 1992,
+    eraMinYear: 1992,
+    garageCapacity: 6,
+    styleDesc: 'Palacete neoclássico com colunata frontal, jardim simétrico, fonte central e garagem para 6 veículos. Endereço de Don.',
+    value: 1250000,
+    annualUpkeep: 39200,
+    annualRentIncome: 98500,
+    image: assetPath('/assets/isometric/prop_palacete_neoclassico_1992_sem_carro_v2.svg'),
   },
 ];
 
@@ -1406,21 +1479,21 @@ export const VEHICLE_DEALERSHIPS: VehicleDealership[] = [
     id: 'popular',
     name: 'Garagem Popular Motors',
     tierLabel: 'Nível Econômico',
-    priceRange: '$11.600 – $13.000',
+    priceRange: '$10.900 – $16.800',
     description: 'Carros populares confiáveis, compactos esportivos e primeiras aquisições.',
   },
   {
     id: 'multimarcas',
     name: 'Avenida Multimarcas',
     tierLabel: 'Nível Intermediário',
-    priceRange: '$24.000 – $33.500',
+    priceRange: '$24.000 – $36.500',
     description: 'Sedãs médios, esportivos nacionais e executivos urbanos.',
   },
   {
     id: 'exclusiva',
     name: 'Exclusiva Auto Luxo',
     tierLabel: 'Alto Padrão',
-    priceRange: '$36.000 – $92.000',
+    priceRange: '$36.000 – $98.000',
     description: 'Sedãs executivos de cúpula, motores V8, limusines e esportivos topo de linha.',
   },
 ];
@@ -1448,29 +1521,34 @@ export interface VehicleTemplate {
 }
 
 const BASE_VEHICLE_CATALOG: VehicleTemplate[] = [
-  { variantId: 'moto_urbana_1966', dealerId: 'motos', vehicleKind: 'moto', name: 'Moto Urbana 125 Clássica', category: 'Motocicleta Urbana', yearBuilt: 1966, eraMinYear: 1966, value: 5200, annualUpkeep: 480, image: '/assets/isometric/veh_moto_urbana_1966.png' },
-  { variantId: 'fiat_147_racing_1980', dealerId: 'popular', vehicleKind: 'carro', name: '147 Rallye Turbo', category: 'Compacto Esportivo', yearBuilt: 1980, eraMinYear: 1980, value: 11600, annualUpkeep: 980, image: '/assets/isometric/veh_fiat_147_racing_1980.png' },
-  { variantId: 'maverick_1975', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Maverick V8 GT', category: 'Carro Esportivo', yearBuilt: 1975, eraMinYear: 1975, value: 48000, annualUpkeep: 3400, image: '/assets/isometric/veh_maverick_1975.png' },
-  { variantId: 'chevette_1977', dealerId: 'popular', vehicleKind: 'carro', name: 'Chevette Tubarão SL', category: 'Carro Popular', yearBuilt: 1977, eraMinYear: 1977, value: 13000, annualUpkeep: 1100, image: '/assets/isometric/veh_chevette_1977.png' },
-  { variantId: 'moto_street_1971', dealerId: 'motos', vehicleKind: 'moto', name: 'Moto Clássica 500 Street', category: 'Motocicleta Clássica', yearBuilt: 1971, eraMinYear: 1971, value: 13500, annualUpkeep: 1000, image: '/assets/isometric/veh_moto_street_1971.png' },
-  { variantId: 'moto_cafe_racer_1972', dealerId: 'motos', vehicleKind: 'moto', name: 'Café Racer 500', category: 'Café Racer', yearBuilt: 1972, eraMinYear: 1972, value: 16800, annualUpkeep: 1150, image: '/assets/isometric/veh_moto_cafe_racer_1972.png' },
-  { variantId: 'moto_trail_1985', dealerId: 'motos', vehicleKind: 'moto', name: 'Trail Deserto 600', category: 'Trail Clássica', yearBuilt: 1985, eraMinYear: 1985, value: 19400, annualUpkeep: 1350, image: '/assets/isometric/veh_moto_trail_1985.png' },
-  { variantId: 'moto_custom_1978', dealerId: 'motos', vehicleKind: 'moto', name: 'Motocicleta Clássica 750cc', category: 'Motocicleta Custom', yearBuilt: 1978, eraMinYear: 1978, value: 22000, annualUpkeep: 1650, image: '/assets/isometric/veh_moto_custom_1978.png' },
-  { variantId: 'moto_chopper_1980', dealerId: 'motos', vehicleKind: 'moto', name: 'Chopper Custom V-Twin', category: 'Chopper Custom', yearBuilt: 1980, eraMinYear: 1980, value: 28500, annualUpkeep: 1950, image: '/assets/isometric/veh_moto_chopper_1980.png' },
-  { variantId: 'opala_1979', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Opala Diplomata 4.1', category: 'Sedã Executivo', yearBuilt: 1979, eraMinYear: 1979, value: 36000, annualUpkeep: 2800, image: '/assets/isometric/veh_opala_1979.png' },
-  { variantId: 'gol_gt_1986', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Gol Quadrado GT 1.8', category: 'Carro Esportivo', yearBuilt: 1986, eraMinYear: 1986, value: 24000, annualUpkeep: 1900, image: '/assets/isometric/veh_gol_gt_1986.png' },
-  { variantId: 'monza_1989', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Monza Classic SE', category: 'Sedã', yearBuilt: 1989, eraMinYear: 1989, value: 27000, annualUpkeep: 2100, image: '/assets/isometric/veh_monza_1989.png' },
-  { variantId: 'impala_1967', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Impala Clássico V8', category: 'Sedã Clássico', yearBuilt: 1967, eraMinYear: 1967, value: 30500, annualUpkeep: 2350, image: '/assets/isometric/veh_impala_1967.png' },
-  { variantId: 'santana_1992', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Santana Executivo 2000', category: 'Sedã Executivo', yearBuilt: 1992, eraMinYear: 1992, value: 32000, annualUpkeep: 2400, image: '/assets/isometric/veh_santana_1992.png' },
-  { variantId: 'diplomata_coupe_1984', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Diplomata Coupé 4.1', category: 'Cupê Clássico', yearBuilt: 1984, eraMinYear: 1984, value: 33500, annualUpkeep: 2500, image: '/assets/isometric/veh_diplomata_coupe_1984.png' },
-  { variantId: 'moto_esportiva_1993', dealerId: 'motos', vehicleKind: 'moto', name: 'Superbike 900 RR', category: 'Motocicleta Esportiva', yearBuilt: 1993, eraMinYear: 1993, value: 34000, annualUpkeep: 2300, image: '/assets/isometric/veh_moto_esportiva_1993.png' },
-  { variantId: 'moto_touring_1995', dealerId: 'motos', vehicleKind: 'moto', name: 'Estradeira Grand Tourer 1200', category: 'Touring de Luxo', yearBuilt: 1995, eraMinYear: 1995, value: 39500, annualUpkeep: 2650, image: '/assets/isometric/veh_moto_touring_1995.png' },
-  { variantId: 'uno_1994', dealerId: 'popular', vehicleKind: 'carro', name: 'Uno Mille Eletronic', category: 'Carro Popular', yearBuilt: 1994, eraMinYear: 1994, value: 12000, annualUpkeep: 1000, image: '/assets/isometric/veh_uno_1994.png' },
-  { variantId: 'omega_1996', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Omega CD 4.1 Austral', category: 'Sedã Executivo', yearBuilt: 1996, eraMinYear: 1996, value: 52000, annualUpkeep: 3800, image: '/assets/isometric/veh_omega_1996.png' },
-  { variantId: 'civic_2001', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Galaxie Landau Clássico', category: 'Sedã Executivo', yearBuilt: 1982, eraMinYear: 1982, value: 44000, annualUpkeep: 2900, image: '/assets/isometric/veh_civic_2001.png' },
-  { variantId: 'fastback_1969', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Fastback V8 Mach 302', category: 'Esportivo Clássico', yearBuilt: 1969, eraMinYear: 1969, value: 62000, annualUpkeep: 4200, image: '/assets/isometric/veh_fastback_1969.png' },
-  { variantId: 'cadillac_eldorado_1965', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Cadillac Eldorado Conversível', category: 'Conversível de Gala', yearBuilt: 1965, eraMinYear: 1965, value: 76000, annualUpkeep: 5100, image: '/assets/isometric/veh_cadillac_eldorado_1965.png' },
-  { variantId: 'lincoln_limo_1977', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Limusine Presidencial', category: 'Luxo Blindado', yearBuilt: 1977, eraMinYear: 1977, value: 92000, annualUpkeep: 5800, image: '/assets/isometric/veh_lincoln_limo_1977.png' },
+  { variantId: 'moto_urbana_1966', dealerId: 'motos', vehicleKind: 'moto', name: 'Moto Urbana 125 Clássica', category: 'Motocicleta Urbana', yearBuilt: 1966, eraMinYear: 1966, value: 5200, annualUpkeep: 480, image: assetPath('/assets/isometric/veh_moto_urbana_1966.png') },
+  { variantId: 'fiat_147_racing_1980', dealerId: 'popular', vehicleKind: 'carro', name: '147 Rallye Turbo', category: 'Compacto Esportivo', yearBuilt: 1980, eraMinYear: 1980, value: 11600, annualUpkeep: 980, image: assetPath('/assets/isometric/veh_fiat_147_racing_1980.png') },
+  { variantId: 'maverick_1975', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Maverick V8 GT', category: 'Carro Esportivo', yearBuilt: 1975, eraMinYear: 1975, value: 48000, annualUpkeep: 3400, image: assetPath('/assets/isometric/veh_maverick_1975.png') },
+  { variantId: 'chevette_1977', dealerId: 'popular', vehicleKind: 'carro', name: 'Chevette Tubarão SL', category: 'Carro Popular', yearBuilt: 1977, eraMinYear: 1977, value: 13000, annualUpkeep: 1100, image: assetPath('/assets/isometric/veh_chevette_1977.png') },
+  { variantId: 'moto_street_1971', dealerId: 'motos', vehicleKind: 'moto', name: 'Moto Clássica 500 Street', category: 'Motocicleta Clássica', yearBuilt: 1971, eraMinYear: 1971, value: 13500, annualUpkeep: 1000, image: assetPath('/assets/isometric/veh_moto_street_1971.png') },
+  { variantId: 'moto_cafe_racer_1972', dealerId: 'motos', vehicleKind: 'moto', name: 'Café Racer 500', category: 'Café Racer', yearBuilt: 1972, eraMinYear: 1972, value: 16800, annualUpkeep: 1150, image: assetPath('/assets/isometric/veh_moto_cafe_racer_1972.png') },
+  { variantId: 'moto_trail_1985', dealerId: 'motos', vehicleKind: 'moto', name: 'Trail Deserto 600', category: 'Trail Clássica', yearBuilt: 1985, eraMinYear: 1985, value: 19400, annualUpkeep: 1350, image: assetPath('/assets/isometric/veh_moto_trail_1985.png') },
+  { variantId: 'moto_custom_1978', dealerId: 'motos', vehicleKind: 'moto', name: 'Motocicleta Clássica 750cc', category: 'Motocicleta Custom', yearBuilt: 1978, eraMinYear: 1978, value: 22000, annualUpkeep: 1650, image: assetPath('/assets/isometric/veh_moto_custom_1978.png') },
+  { variantId: 'moto_chopper_1980', dealerId: 'motos', vehicleKind: 'moto', name: 'Chopper Custom V-Twin', category: 'Chopper Custom', yearBuilt: 1980, eraMinYear: 1980, value: 28500, annualUpkeep: 1950, image: assetPath('/assets/isometric/veh_moto_chopper_1980.png') },
+  { variantId: 'opala_1979', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Opala Diplomata 4.1', category: 'Sedã Executivo', yearBuilt: 1979, eraMinYear: 1979, value: 36000, annualUpkeep: 2800, image: assetPath('/assets/isometric/veh_opala_1979.png') },
+  { variantId: 'gol_gt_1986', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Gol Quadrado GT 1.8', category: 'Carro Esportivo', yearBuilt: 1986, eraMinYear: 1986, value: 24000, annualUpkeep: 1900, image: assetPath('/assets/isometric/veh_gol_gt_1986.png') },
+  { variantId: 'monza_1989', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Monza Classic SE', category: 'Sedã', yearBuilt: 1989, eraMinYear: 1989, value: 27000, annualUpkeep: 2100, image: assetPath('/assets/isometric/veh_monza_1989.png') },
+  { variantId: 'impala_1967', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Impala Clássico V8', category: 'Sedã Clássico', yearBuilt: 1967, eraMinYear: 1967, value: 30500, annualUpkeep: 2350, image: assetPath('/assets/isometric/veh_impala_1967.png') },
+  { variantId: 'santana_1992', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Santana Executivo 2000', category: 'Sedã Executivo', yearBuilt: 1992, eraMinYear: 1992, value: 32000, annualUpkeep: 2400, image: assetPath('/assets/isometric/veh_santana_1992.png') },
+  { variantId: 'diplomata_coupe_1984', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Diplomata Coupé 4.1', category: 'Cupê Clássico', yearBuilt: 1984, eraMinYear: 1984, value: 33500, annualUpkeep: 2500, image: assetPath('/assets/isometric/veh_diplomata_coupe_1984.png') },
+  { variantId: 'moto_esportiva_1993', dealerId: 'motos', vehicleKind: 'moto', name: 'Superbike 900 RR', category: 'Motocicleta Esportiva', yearBuilt: 1993, eraMinYear: 1993, value: 34000, annualUpkeep: 2300, image: assetPath('/assets/isometric/veh_moto_esportiva_1993.png') },
+  { variantId: 'moto_touring_1995', dealerId: 'motos', vehicleKind: 'moto', name: 'Estradeira Grand Tourer 1200', category: 'Touring de Luxo', yearBuilt: 1995, eraMinYear: 1995, value: 39500, annualUpkeep: 2650, image: assetPath('/assets/isometric/veh_moto_touring_1995.png') },
+  { variantId: 'uno_1994', dealerId: 'popular', vehicleKind: 'carro', name: 'Uno Mille Eletronic', category: 'Carro Popular', yearBuilt: 1994, eraMinYear: 1994, value: 12000, annualUpkeep: 1000, image: assetPath('/assets/isometric/veh_uno_1994.png') },
+  { variantId: 'omega_1996', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Omega CD 4.1 Austral', category: 'Sedã Executivo', yearBuilt: 1996, eraMinYear: 1996, value: 52000, annualUpkeep: 3800, image: assetPath('/assets/isometric/veh_omega_1996.png') },
+  { variantId: 'civic_2001', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Galaxie Landau Clássico', category: 'Sedã Executivo', yearBuilt: 1982, eraMinYear: 1982, value: 44000, annualUpkeep: 2900, image: assetPath('/assets/isometric/veh_civic_2001.png') },
+  { variantId: 'fastback_1969', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Fastback V8 Mach 302', category: 'Esportivo Clássico', yearBuilt: 1969, eraMinYear: 1969, value: 62000, annualUpkeep: 4200, image: assetPath('/assets/isometric/veh_fastback_1969.png') },
+  { variantId: 'cadillac_eldorado_1965', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Cadillac Eldorado Conversível', category: 'Conversível de Gala', yearBuilt: 1965, eraMinYear: 1965, value: 76000, annualUpkeep: 5100, image: assetPath('/assets/isometric/veh_cadillac_eldorado_1965.png') },
+  { variantId: 'lincoln_limo_1977', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Limusine Presidencial', category: 'Luxo Blindado', yearBuilt: 1977, eraMinYear: 1977, value: 92000, annualUpkeep: 5800, image: assetPath('/assets/isometric/veh_lincoln_limo_1977.png') },
+  { variantId: 'perua_rural_1969', dealerId: 'popular', vehicleKind: 'carro', name: 'Perua Rural Clássica', category: 'Perua de Família', yearBuilt: 1969, eraMinYear: 1969, value: 10900, annualUpkeep: 900, image: assetPath('/assets/isometric/veh_perua_rural_1969_v2.svg') },
+  { variantId: 'del_rey_guia_1985', dealerId: 'popular', vehicleKind: 'carro', name: 'Del Rey Guia Sedã 1985', category: 'Sedã de Uso Diário', yearBuilt: 1985, eraMinYear: 1985, value: 16800, annualUpkeep: 1320, image: assetPath('/assets/isometric/veh_del_rey_guia_1985.svg') },
+  { variantId: 'cupe_gran_turismo_1991', dealerId: 'multimarcas', vehicleKind: 'carro', name: 'Cupê Gran Turismo V6', category: 'Cupê Esportivo', yearBuilt: 1991, eraMinYear: 1991, value: 36500, annualUpkeep: 2650, image: assetPath('/assets/isometric/veh_cupe_gran_turismo_1991_v2.svg') },
+  { variantId: 'conversivel_riviera_1962', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Conversível Riviera', category: 'Conversível Clássico', yearBuilt: 1962, eraMinYear: 1962, value: 88000, annualUpkeep: 5600, image: assetPath('/assets/isometric/veh_conversivel_riviera_1962_v2.svg') },
+  { variantId: 'sedan_blindado_1998', dealerId: 'exclusiva', vehicleKind: 'carro', name: 'Sedã Blindado Executivo', category: 'Luxo Blindado', yearBuilt: 1998, eraMinYear: 1998, value: 98000, annualUpkeep: 6100, image: assetPath('/assets/isometric/veh_sedan_blindado_1998_v2.svg') },
 ];
 
 /** Catálogo de Veículos do Século XX (cada modelo com sua imagem individual) */
@@ -1540,7 +1618,7 @@ export const INVESTMENT_CATALOG: InvestmentCatalogItem[] = [
     annualYieldRate: 0.068,
     volatility: 0.02,
     minYear: 1900,
-    description: 'Obrigações reajustáveis do Tesouro Nacional negociadas nas mesas bancárias.',
+    description: 'Obrigações reajustáveis do tesouro de New Nort negociadas nas mesas bancárias.',
   },
   {
     id: 'commodities',
@@ -1887,7 +1965,131 @@ export const BODY_PARTS: Array<{
   { id: 'pernas', label: 'Pernas', prepLabel: 'nas pernas', damageMult: 0.95, severityBonus: 0 },
 ];
 
-export const SELECTABLE_LAWYER_TIERS: LawyerTier[] = ['criminalista', 'sindicato'];
+export interface LawyerProfile {
+  id: LawyerTier;
+  name: string;
+  age: number;
+  gender: 'M' | 'F';
+  specialty: string;
+  /** Nível de conhecimento jurídico, de 0 a 100. Acompanha os honorários. */
+  knowledgeLevel: number;
+  knowledgeLabel: string;
+  /** Honorários cobrados por rodada enquanto o contrato estiver ativo. */
+  retainer: number;
+  /** Bônus real de defesa usado em tribunal, fiança e liberdade condicional. */
+  defenseBonus: number;
+  description: string;
+  avatar: AvatarConfig;
+}
+
+function lawyerAvatar(partial: Partial<AvatarConfig> & Pick<AvatarConfig, 'gender' | 'skinTone' | 'hairStyle' | 'hairColor' | 'outfit'>): AvatarConfig {
+  return {
+    ...DEFAULT_AVATAR,
+    facialHair: 'nenhum',
+    facialMark: 'nenhuma',
+    accessory: 'nenhum',
+    agingLevel: 'auto',
+    ...partial,
+  };
+}
+
+/**
+ * Advogados contratáveis, do mais barato ao mais caro. São personagens com
+ * retrato no padrão do jogo; o nível de conhecimento cresce junto com os
+ * honorários e alimenta o bônus de defesa do motor.
+ */
+export const LAWYER_PROFILES: LawyerProfile[] = [
+  {
+    id: 'adv_rafael_mendes',
+    name: 'Rafael Mendes',
+    age: 29,
+    gender: 'M',
+    specialty: 'Defesa criminal inicial',
+    knowledgeLevel: 28,
+    knowledgeLabel: 'Graduado',
+    retainer: 800,
+    defenseBonus: 8,
+    description: 'Advogado jovem e acessível. Resolve acusações simples, mas ainda aprende os caminhos dos tribunais de New Nort.',
+    avatar: lawyerAvatar({ gender: 'M', skinTone: AVATAR_SKIN_TONES[1], hairStyle: 'curto', hairColor: AVATAR_HAIR_COLORS[1], outfit: 'blazer', bgTone: AVATAR_BG_TONES[3] }),
+  },
+  {
+    id: 'adv_beatriz_almeida',
+    name: 'Beatriz Almeida',
+    age: 34,
+    gender: 'F',
+    specialty: 'Processo penal e audiências',
+    knowledgeLevel: 42,
+    knowledgeLabel: 'Pós-graduado',
+    retainer: 1500,
+    defenseBonus: 14,
+    description: 'Organizada e firme nas audiências. Conhece bem os juízes das varas criminais e prepara a defesa sem deixar pontas soltas.',
+    avatar: lawyerAvatar({ gender: 'F', skinTone: AVATAR_SKIN_TONES[2], hairStyle: 'liso', hairColor: AVATAR_HAIR_COLORS[0], outfit: 'tailleur_vinho', bgTone: AVATAR_BG_TONES[1] }),
+  },
+  {
+    id: 'adv_tomas_ribeiro',
+    name: 'Tomás Ribeiro',
+    age: 41,
+    gender: 'M',
+    specialty: 'Provas, escutas e crime organizado',
+    knowledgeLevel: 58,
+    knowledgeLabel: 'Pós-graduado',
+    retainer: 2800,
+    defenseBonus: 20,
+    description: 'Especialista em desmontar provas frágeis e escutas mal conduzidas. Já tirou muitos associados de acusações pesadas.',
+    avatar: lawyerAvatar({ gender: 'M', skinTone: AVATAR_SKIN_TONES[3], hairStyle: 'executivo', hairColor: AVATAR_HAIR_COLORS[0], facialHair: 'barba_curta', outfit: 'terno', bgTone: AVATAR_BG_TONES[0] }),
+  },
+  {
+    id: 'adv_helena_vasconcellos',
+    name: 'Helena Vasconcellos',
+    age: 47,
+    gender: 'F',
+    specialty: 'Tribunal, recursos e liberdade condicional',
+    knowledgeLevel: 72,
+    knowledgeLabel: 'Mestre',
+    retainer: 4500,
+    defenseBonus: 26,
+    description: 'Oradora temida no tribunal e paciente nos recursos. Sabe exatamente quando pedir fiança e quando esperar a condicional.',
+    avatar: lawyerAvatar({ gender: 'F', skinTone: AVATAR_SKIN_TONES[0], hairStyle: 'ondulado', hairColor: AVATAR_HAIR_COLORS[2], outfit: 'blazer_offwhite', accessory: 'oculos', bgTone: AVATAR_BG_TONES[4] }),
+  },
+  {
+    id: 'adv_augusto_ferraz',
+    name: 'Augusto Ferraz',
+    age: 55,
+    gender: 'M',
+    specialty: 'Defesa de chefes e proteção do patrimônio',
+    knowledgeLevel: 85,
+    knowledgeLabel: 'Doutor',
+    retainer: 6800,
+    defenseBonus: 31,
+    description: 'Advogado das cúpulas. Protege o cliente, a família e o patrimônio com estratégias montadas antes mesmo da acusação.',
+    avatar: lawyerAvatar({ gender: 'M', skinTone: AVATAR_SKIN_TONES[3], hairStyle: 'slicked', hairColor: AVATAR_HAIR_COLORS[4], facialHair: 'bigode', outfit: 'sobretudo', bgTone: AVATAR_BG_TONES[2] }),
+  },
+  {
+    id: 'adv_valentina_moretti',
+    name: 'Valentina Moretti',
+    age: 61,
+    gender: 'F',
+    specialty: 'Estratégia penal completa para grandes chefes',
+    knowledgeLevel: 96,
+    knowledgeLabel: 'Doutor - PhD',
+    retainer: 9500,
+    defenseBonus: 38,
+    description: 'A defesa mais respeitada de New Nort. Conhece cada lei, cada juiz e cada brecha; promotores pensam duas vezes antes de enfrentá-la.',
+    avatar: lawyerAvatar({ gender: 'F', skinTone: AVATAR_SKIN_TONES[1], hairStyle: 'cacheado', hairColor: AVATAR_HAIR_COLORS[6], outfit: 'vestido_preto_veludo', bgTone: AVATAR_BG_TONES[1] }),
+  },
+];
+
+export function getLawyerProfile(tier: LawyerTier): LawyerProfile | null {
+  return LAWYER_PROFILES.find((lawyer) => lawyer.id === tier) ?? null;
+}
+
+/** Converte identificadores antigos de advogado para o personagem equivalente. */
+export function migrateLawyerTier(tier: string | undefined): LawyerTier {
+  if (tier === 'criminalista') return 'adv_beatriz_almeida';
+  if (tier === 'elite' || tier === 'sindicato') return 'adv_valentina_moretti';
+  if (tier && getLawyerProfile(tier as LawyerTier)) return tier as LawyerTier;
+  return 'publico';
+}
 
 export const LAWYER_OPTIONS: Record<
   LawyerTier,
@@ -1899,25 +2101,37 @@ export const LAWYER_OPTIONS: Record<
     defenseBonus: 2,
     description: 'Atendimento gratuito do Estado, com pouca influência e recursos limitados.',
   },
+  ...Object.fromEntries(
+    LAWYER_PROFILES.map((lawyer) => [
+      lawyer.id,
+      {
+        name: lawyer.name,
+        retainer: lawyer.retainer,
+        defenseBonus: lawyer.defenseBonus,
+        description: lawyer.description,
+      },
+    ])
+  ),
+  // Equivalentes dos identificadores antigos, apenas para saves não migrados.
   criminalista: {
-    name: 'Advogado Econômico',
+    name: 'Beatriz Almeida',
     retainer: 1500,
-    defenseBonus: 12,
-    description: 'Menor custo · chance moderada',
+    defenseBonus: 14,
+    description: 'Organizada e firme nas audiências.',
   },
   elite: {
-    name: 'Advogado Especialista',
+    name: 'Valentina Moretti',
     retainer: 9500,
-    defenseBonus: 34,
-    description: 'Maior custo · alta chance de defesa',
+    defenseBonus: 38,
+    description: 'A defesa mais respeitada de New Nort.',
   },
   sindicato: {
-    name: 'Advogado Especialista',
+    name: 'Valentina Moretti',
     retainer: 9500,
-    defenseBonus: 34,
-    description: 'Maior custo · alta chance de defesa',
+    defenseBonus: 38,
+    description: 'A defesa mais respeitada de New Nort.',
   },
-};
+} as Record<LawyerTier, { name: string; retainer: number; defenseBonus: number; description: string }>;
 
 export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'primeiro_dinheiro', title: 'Primeiro Pé-de-Meia', description: 'Acumule $10.000 em patrimônio líquido.', category: 'Finanças' },
@@ -1926,7 +2140,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'batismo_sangue', title: 'Batismo na Máfia', description: 'Ingresse em uma família da máfia.', category: 'Máfia' },
   { id: 'caporegime_rank', title: 'Comandante de Rua', description: 'Alcance o cargo de Caporegime.', category: 'Máfia' },
   { id: 'chefe_supremo', title: 'Chefe', description: 'Torne-se Chefe de uma família ou funde seu império.', category: 'Máfia' },
-  { id: 'traidor_sobrevivente', title: 'Mudança de Lealdade', description: 'Troque de família mafiosa e sobreviva.', category: 'Máfia' },
+  { id: 'traidor_sobrevivente', title: 'Mudança de Família', description: 'Troque de Família e sobreviva.', category: 'Máfia' },
   { id: 'proprietario', title: 'Dono de Negócio', description: 'Compre seu primeiro estabelecimento comercial.', category: 'Negócios' },
   { id: 'conglomerado', title: 'Conglomerado Urbano', description: 'Administre 4 ou mais negócios simultaneamente.', category: 'Negócios' },
   { id: 'dono_distrito', title: 'Senhor do Bairro', description: 'Conquiste o controle dominante de um território.', category: 'Territórios' },
@@ -2012,7 +2226,7 @@ export const FOOD_PLANS: FoodPlanDef[] = [
   },
   {
     id: 'chef',
-    name: 'Chef Particular & Dieta VIP',
+    name: 'Chef Particular & Dieta Exclusiva',
     monthlyCost: 2600,
     monthlyHealthDelta: 3,
     monthlyHappinessDelta: 3,
@@ -2119,7 +2333,7 @@ export const HEALTH_PLANS: HealthPlanDef[] = [
   },
   {
     id: 'vip',
-    name: 'Plano VIP Hospitalar',
+    name: 'Plano Hospitalar Exclusivo',
     monthlyCost: 1900,
     unlocksSpecialists: true,
     consultationDiscount: 1,
@@ -2457,7 +2671,7 @@ export const DOCTOR_PROFILES: DoctorProfileDef[] = [
     bio: 'Médico de bairro experiente em triagem rápida e consultas acessíveis.',
     avatar: {
       gender: 'M',
-      skinTone: '#D6A47E',
+      skinTone: '#D19E78',
       hairStyle: 'calvo',
       hairColor: '#52525B',
       eyeColor: '#4A3525',
@@ -2488,7 +2702,7 @@ export const DOCTOR_PROFILES: DoctorProfileDef[] = [
     bio: 'Clínica renomada com diagnóstico preciso para quadros leves e prevenção.',
     avatar: {
       gender: 'F',
-      skinTone: '#E8BE9E',
+      skinTone: '#EAC0A2',
       hairStyle: 'coque',
       hairColor: '#3B2314',
       eyeColor: '#2E5E4E',
@@ -2519,7 +2733,7 @@ export const DOCTOR_PROFILES: DoctorProfileDef[] = [
     bio: 'Especialista em vias respiratórias, bronquite aguda e pneumonias.',
     avatar: {
       gender: 'M',
-      skinTone: '#C8926A',
+      skinTone: '#D19E78',
       hairStyle: 'executivo',
       hairColor: '#27272A',
       eyeColor: '#334155',
@@ -2550,7 +2764,7 @@ export const DOCTOR_PROFILES: DoctorProfileDef[] = [
     bio: 'Referência hospitalar em coração, hipertensão e arritmias graves.',
     avatar: {
       gender: 'F',
-      skinTone: '#DFB08C',
+      skinTone: '#E2B493',
       hairStyle: 'chanel',
       hairColor: '#1C1917',
       eyeColor: '#3D2B1F',
@@ -2581,7 +2795,7 @@ export const DOCTOR_PROFILES: DoctorProfileDef[] = [
     bio: 'Especialista em gastrite, úlcera e complicações hepáticas.',
     avatar: {
       gender: 'M',
-      skinTone: '#B57B54',
+      skinTone: '#D19E78',
       hairStyle: 'ondulado',
       hairColor: '#1E1B18',
       eyeColor: '#4A3222',
@@ -2612,7 +2826,7 @@ export const DOCTOR_PROFILES: DoctorProfileDef[] = [
     bio: 'Pesquisadora de doenças infecciosas com altíssima taxa de cura.',
     avatar: {
       gender: 'F',
-      skinTone: '#F1CBB0',
+      skinTone: '#F5D0B5',
       hairStyle: 'longo',
       hairColor: '#6D3B1E',
       eyeColor: '#2563EB',
@@ -2643,7 +2857,7 @@ export const DOCTOR_PROFILES: DoctorProfileDef[] = [
     bio: 'Cuidados especializados para pele, alergias e dermatites urbanas.',
     avatar: {
       gender: 'M',
-      skinTone: '#E0B28F',
+      skinTone: '#E2B493',
       hairStyle: 'topete',
       hairColor: '#292524',
       eyeColor: '#15803D',
@@ -2677,7 +2891,7 @@ export const PSYCHOLOGIST_PROFILES: PsychologistProfileDef[] = [
     bio: 'Escuta acolhedora para aliviar estresse cotidiano e recuperar o equilíbrio.',
     avatar: {
       gender: 'F',
-      skinTone: '#D49E7A',
+      skinTone: '#D19E78',
       hairStyle: 'ondulado',
       hairColor: '#4A2B18',
       eyeColor: '#5C3A21',
@@ -2708,7 +2922,7 @@ export const PSYCHOLOGIST_PROFILES: PsychologistProfileDef[] = [
     bio: 'Sessões estruturadas que reduzem ansiedade, pressão e desgaste emocional.',
     avatar: {
       gender: 'M',
-      skinTone: '#9C6644',
+      skinTone: '#D19E78',
       hairStyle: 'curto',
       hairColor: '#18181B',
       eyeColor: '#2E231C',
@@ -2739,7 +2953,7 @@ export const PSYCHOLOGIST_PROFILES: PsychologistProfileDef[] = [
     bio: 'Consultório reservado de referência para lidar com traumas e grandes decisões.',
     avatar: {
       gender: 'F',
-      skinTone: '#E8C0A2',
+      skinTone: '#EAC0A2',
       hairStyle: 'chanel',
       hairColor: '#71717A',
       eyeColor: '#334155',

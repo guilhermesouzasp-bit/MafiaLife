@@ -96,7 +96,7 @@ export const EstatisticasTab: React.FC<EstatisticasTabProps> = ({
               { label: 'Missões na Máfia', value: String(careerStats.mafiaMissions), tone: 'text-[#F4F1EA]' },
               { label: 'Delitos Avulsos', value: String(careerStats.crimesCommitted), tone: 'text-[#F4F1EA]' },
               { label: 'Negócios Comprados', value: String(careerStats.businessesBought), tone: 'text-[#F4F1EA]' },
-              { label: 'Territórios Tomados', value: String(careerStats.territoriesCaptured), tone: 'text-[#F4F1EA]' },
+              { label: 'Distritos Tomados', value: String(careerStats.territoriesCaptured), tone: 'text-[#F4F1EA]' },
               { label: 'Prisões / Processos Vencidos', value: `${careerStats.arrests} / ${careerStats.lawsuitsWon}`, tone: 'text-[#F4F1EA]' },
               { label: 'Casamentos / Filhos', value: `${careerStats.marriages} / ${careerStats.childrenCount}`, tone: 'text-[#F4F1EA]' },
             ].map((stat) => (

@@ -1,3 +1,4 @@
+import { assetPath } from '../game/assetPath';
 import React, { useEffect, useMemo, useState } from 'react';
 import houseCraftsmanImg from '../assets/images/us_20c_craftsman_bungalow_1797554033630.jpg';
 import houseCapeCodImg from '../assets/images/us_20c_cape_cod_1797554034492.jpg';
@@ -6,8 +7,32 @@ import houseSuburbanRanchImg from '../assets/images/us_20c_suburban_ranch_179755
 import houseColonialSuburbanImg from '../assets/images/us_20c_colonial_suburban_1797554038113.jpg';
 import houseModernistHillsideImg from '../assets/images/us_20c_modernist_hillside_1797554039001.jpg';
 
-const CLASSIC_MIDCENTURY_BUNGALOW = '/assets/isometric/prop_bungalo_modernista_1964.png';
-const CLASSIC_SUBURBAN_ESTATE = '/assets/isometric/prop_sobrado_condominio_2003.png';
+const CLASSIC_MIDCENTURY_BUNGALOW = assetPath('/assets/isometric/prop_bungalo_modernista_1964.png');
+const CLASSIC_SUBURBAN_ESTATE = assetPath('/assets/isometric/prop_sobrado_condominio_2003.png');
+
+// Casas editadas para remover os carros da garagem. O sufixo _sem_carro_v2 no
+// nome do arquivo é proposital: URL nova não é servida pelo precache antigo
+// do PWA, que ainda guardava as imagens com carro.
+const HOUSE_SEM_CARRO: Record<string, string> = {
+  us_veranda_masonry_home: assetPath('/assets/isometric/prop_alvenaria_varanda_1972_sem_carro_v2.svg'),
+  us_porch_country_estate: assetPath('/assets/isometric/prop_chacara_alpendre_1984_sem_carro_v2.svg'),
+  us_high_wall_fortress_villa: assetPath('/assets/isometric/prop_casa_muro_alto_1995_sem_carro_v2.svg'),
+  casa_geminada_esquina_1968: assetPath('/assets/isometric/prop_casa_geminada_esquina_1968_sem_carro_v2.svg'),
+  sobrado_colonial_sacada_1954: assetPath('/assets/isometric/prop_sobrado_colonial_sacada_1954_sem_carro_v2.svg'),
+  residencia_pedra_torreao_1978: assetPath('/assets/isometric/prop_residencia_pedra_torreao_1978_sem_carro_v2.svg'),
+  palacete_neoclassico_1992: assetPath('/assets/isometric/prop_palacete_neoclassico_1992_sem_carro_v2.svg'),
+};
+
+// Nomes antigos (com carro) que saves/telas antigas ainda podem referenciar.
+const STALE_HOUSE_IMAGE_TO_SEM_CARRO: Record<string, string> = {
+  prop_alvenaria_varanda_1972: HOUSE_SEM_CARRO.us_veranda_masonry_home,
+  prop_chacara_alpendre_1984: HOUSE_SEM_CARRO.us_porch_country_estate,
+  prop_casa_muro_alto_1995: HOUSE_SEM_CARRO.us_high_wall_fortress_villa,
+  prop_casa_geminada_esquina_1968: HOUSE_SEM_CARRO.casa_geminada_esquina_1968,
+  prop_sobrado_colonial_sacada_1954: HOUSE_SEM_CARRO.sobrado_colonial_sacada_1954,
+  prop_residencia_pedra_torreao_1978: HOUSE_SEM_CARRO.residencia_pedra_torreao_1978,
+  prop_palacete_neoclassico_1992: HOUSE_SEM_CARRO.palacete_neoclassico_1992,
+};
 
 interface HouseIllustrationProps {
   variantId?: string;
@@ -38,6 +63,16 @@ const HOUSE_ASSET_BY_VARIANT: Record<string, { src: string; isJpg: boolean }> = 
 };
 
 function resolveHouseAsset(variantId?: string, image?: string): { src: string; isJpg: boolean } {
+  // Casa sem carro tem prioridade sobre qualquer caminho salvo antigo:
+  // a tela da propriedade possuída nunca volta a mostrar carro na garagem.
+  if (variantId && HOUSE_SEM_CARRO[variantId]) {
+    return { src: HOUSE_SEM_CARRO[variantId], isJpg: false };
+  }
+  if (image) {
+    for (const [staleName, semCarroSrc] of Object.entries(STALE_HOUSE_IMAGE_TO_SEM_CARRO)) {
+      if (image.includes(staleName)) return { src: semCarroSrc, isJpg: false };
+    }
+  }
   if (variantId && HOUSE_ASSET_BY_VARIANT[variantId]) {
     return HOUSE_ASSET_BY_VARIANT[variantId];
   }

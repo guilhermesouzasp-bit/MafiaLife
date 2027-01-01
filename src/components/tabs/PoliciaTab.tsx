@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   Banknote,
+  ChevronLeft,
+  ChevronRight,
   DoorOpen,
   FileText,
-  FileX2,
   Flag,
   Gavel,
   Landmark,
@@ -12,16 +13,23 @@ import {
   Scale,
   ShieldAlert,
 } from 'lucide-react';
-import { DEFAULT_AVATAR, LAWYER_OPTIONS, SELECTABLE_LAWYER_TIERS } from '../../game/constants';
+import { DEFAULT_AVATAR, LAWYER_OPTIONS, LAWYER_PROFILES, getLawyerProfile, migrateLawyerTier } from '../../game/constants';
 import {
   calculateParoleChance,
+  getEffectiveLawyerTier,
+  getFamilyLawyerTier,
+  getParoleChanceBreakdown,
   formatCurrency,
+  getLawyerParoleBonus,
   formatPrisonRemaining,
   getLawyerRetainer,
   getParoleEligibility,
+  getParoleStatus,
   getPoliticalContacts,
   getPoliticalMonthlySuspicionRelief,
   getPoliticalTrialBonus,
+  isLawyerRehireBlocked,
+  prisonConductLabel,
 } from '../../game/engine';
 import { playUiClick } from '../../game/sound';
 import { GameState, LawyerTier, PoliticalContact, PoliticalContactRole } from '../../game/types';
@@ -34,10 +42,10 @@ interface PoliciaTabProps {
   onPoliceAction: (
     action:
       | { type: 'hire_lawyer'; tier: LawyerTier }
+      | { type: 'rescind_lawyer' }
       | { type: 'pay_bail' }
       | { type: 'accept_prison_sentence' }
       | { type: 'face_trial' }
-      | { type: 'bribe_reduce_suspicion' }
       | { type: 'surrender_to_police' }
       | { type: 'prison_work_program'; stonesBroken?: number; perfectStrikes?: number }
       | { type: 'prison_serve_food'; servedPlates?: number; targetPlates?: number; spills?: number }
@@ -50,6 +58,21 @@ interface PoliciaTabProps {
 
 type LegalSubTab = 'defesa' | 'politica' | 'historico';
 
+/**
+ * Campos do processo ativo acrescentados pelo motor jurídico.
+ * A leitura é defensiva para a interface funcionar com ou sem esses campos
+ * presentes no tipo compartilhado.
+ */
+interface ActiveCaseExtras {
+  charges?: Array<string | { charge: string }>;
+  trialPrepRoundsLeft?: number;
+  trialRoundsLeft?: number;
+  bailRoundsLeft?: number;
+  detainedAwaitingTrial?: boolean;
+  mandatoryTrial?: boolean;
+  bailRevokedByRecidivism?: boolean;
+}
+
 export const PoliciaTab: React.FC<PoliciaTabProps> = ({
   state,
   onSelectPoliticalContact,
@@ -57,18 +80,41 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<LegalSubTab>('defesa');
   const [showPrisonEscape, setShowPrisonEscape] = useState(false);
+  const [lawyerIndex, setLawyerIndex] = useState(0);
 
   const { police } = state;
   const isAdult = state.character.age >= 18;
   const paroleElig = getParoleEligibility(state);
-  const parolePct = Math.round(calculateParoleChance(state) * 100);
+  const paroleStatus = getParoleStatus(state);
+  const paroleBreakdown = getParoleChanceBreakdown(state);
+  const parolePct = paroleBreakdown.totalPct;
+  const lawyerParoleBonusPct = paroleBreakdown.lawyerBonusPct;
+  const familyLawyerTier = getFamilyLawyerTier(state);
+  const effectiveLawyerTier = getEffectiveLawyerTier(state);
+  const effectiveLawyer = getLawyerProfile(effectiveLawyerTier);
   const isFugitive = Boolean(police.fugitive);
-  const lawyerLockedThisMonth = Boolean(police.lawyerChangedThisMonth);
+  const currentLawyerTier = migrateLawyerTier(police.lawyerTier);
+  const currentLawyer = getLawyerProfile(currentLawyerTier);
   const politicalContacts = getPoliticalContacts(state);
   const monthlyPoliticalRelief = getPoliticalMonthlySuspicionRelief(state);
   const judgeTrialBonus = getPoliticalTrialBonus(state);
   const shieldMonths = police.politicalBusinessShieldMonths ?? 0;
   const currentRetainer = getLawyerRetainer(police.lawyerTier, police.imprisoned);
+  const activeCaseExtras = (police.activeCase ?? {}) as ActiveCaseExtras;
+  const activeCaseCharges =
+    activeCaseExtras.charges && activeCaseExtras.charges.length > 0
+      ? activeCaseExtras.charges.map((item) =>
+          typeof item === 'string' ? item : item.charge
+        )
+      : police.activeCase
+      ? [police.activeCase.charge]
+      : [];
+  const visibleLawyerIndex =
+    LAWYER_PROFILES.length > 0
+      ? ((lawyerIndex % LAWYER_PROFILES.length) + LAWYER_PROFILES.length) %
+        LAWYER_PROFILES.length
+      : 0;
+  const visibleLawyer = LAWYER_PROFILES[visibleLawyerIndex];
 
   return (
     <div className="space-y-3.5" data-testid="juridico-compact-root">
@@ -85,29 +131,24 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             </h2>
             <span className="text-white/25">·</span>
             <span className={`text-xs font-semibold break-words ${isFugitive ? 'text-red-400' : 'text-[#C5C0B8]'}`}>
-              {police.imprisoned
+              {activeCaseExtras.mandatoryTrial
+                ? 'Detido'
+                : police.imprisoned && police.activeCase?.detainedAwaitingTrial && police.prisonDaysLeft <= 0
+                ? 'Detido'
+                : police.imprisoned
                 ? `Preso (${formatPrisonRemaining(police.prisonDaysLeft)})`
                 : isFugitive
                 ? 'Foragido (200%)'
                 : police.activeCase
                 ? 'Processo Ativo'
+                : paroleStatus.active
+                ? `Condicional (${paroleStatus.roundsLeft} ${paroleStatus.roundsLeft === 1 ? 'rodada' : 'rodadas'})`
                 : police.underInvestigation
                 ? 'Sob Investigação'
                 : 'Em Liberdade'}
             </span>
           </div>
 
-          {!police.imprisoned && !isFugitive && Boolean(state.membership) && police.suspicion >= 20 && (
-            <button
-              type="button"
-              disabled={police.suspicion <= 0}
-              onClick={() => onPoliceAction({ type: 'bribe_reduce_suspicion' })}
-              className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#D4AF37]/45 bg-[#1B1810] hover:bg-[#252016] disabled:opacity-45 text-[11px] font-semibold text-[#D4AF37] cursor-pointer shrink-0"
-            >
-              <FileX2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Extraviar Dossiê ($15.000)</span>
-            </button>
-          )}
         </div>
 
         {/* Suspeita Policial (exclusivo do menu Jurídico) */}
@@ -142,13 +183,13 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
           <div className="rounded-lg border border-white/8 bg-[#17171E] px-3 py-2 flex items-center justify-between gap-2">
             <span className="text-[#8E8A82]">Defesa</span>
             <span className="font-semibold text-[#F4F1EA] text-right">
-              {LAWYER_OPTIONS[police.lawyerTier].name}
+              {LAWYER_OPTIONS[currentLawyerTier].name}
             </span>
           </div>
           <div className="rounded-lg border border-white/8 bg-[#17171E] px-3 py-2 flex items-center justify-between gap-2">
             <span className="text-[#8E8A82]">Honorários</span>
-            <span className="font-mono-num font-bold text-[#D4AF37] whitespace-nowrap">
-              {currentRetainer === 0 ? '$0/rodada' : `${formatCurrency(currentRetainer)}/rodada`}
+            <span className="font-mono-num font-bold text-emerald-400 whitespace-nowrap">
+              {currentRetainer === 0 ? 'Sem custo por rodada' : `${formatCurrency(currentRetainer)} por rodada`}
             </span>
           </div>
           <div className="rounded-lg border border-white/8 bg-[#17171E] px-3 py-2 flex items-center justify-between gap-2">
@@ -169,7 +210,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
           <div className="flex items-center gap-2 rounded-lg border border-emerald-700/40 bg-[#101C16] px-3 py-2 text-[11px] text-emerald-200">
             <Scale className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <span className="break-words">
-              Fachada ativa ({state.character.job.title}): -{state.character.job.coverPower} suspeita/rodada
+              Fachada ativa ({state.character.job.title}): -{state.character.job.coverPower} suspeita por rodada
             </span>
           </div>
         )}
@@ -187,7 +228,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
               Foragido · Pena pendente: {formatPrisonRemaining(Math.max(180, police.fugitiveDaysOwed || 365))}
             </div>
             <p className="text-[11px] text-red-100/85 leading-snug">
-              Direitos civis suspensos até cumprir a pena. Imóveis e empresas exigem Laranja (+12%).
+              Direitos civis suspensos até cumprir a pena.
             </p>
           </div>
           <button
@@ -206,18 +247,72 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
           data-testid="active-case-card"
           className="rounded-xl border border-[#991B1B]/60 bg-[#1A1113] p-3.5 space-y-2.5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-red-300 inline-flex items-center gap-1.5 break-words">
-              <Gavel className="w-3.5 h-3.5 shrink-0" />
-              {police.activeCase.charge}
-            </span>
-            <span className="font-mono-num text-[#C5C0B8]">
-              {police.activeCase.bailGrantedByJudge
-                ? `Sentença: ${formatPrisonRemaining(police.activeCase.sentencedDays || 0, Boolean(police.activeCase.sentencedLife))}`
-                : `Provas ${police.activeCase.evidenceStrength}%`}
-            </span>
+          <p className="font-bold text-red-300 inline-flex items-center gap-1.5 text-xs">
+            <Gavel className="w-3.5 h-3.5 shrink-0" />
+            Processo ativo
+          </p>
+          <div className="space-y-1 text-xs" data-testid="active-case-charges">
+            <p className="font-semibold text-[#F4F1EA]">
+              {activeCaseCharges.length === 1 ? 'Acusação:' : 'Acusações acumuladas:'}
+            </p>
+            <ul className="space-y-1 text-[#E4E0D8]">
+              {activeCaseCharges.map((charge, index) => (
+                <li key={`${charge}-${index}`} className="leading-snug break-words">
+                  • {charge}
+                </li>
+              ))}
+            </ul>
           </div>
-          {police.activeCase.isHeinous && !police.activeCase.bailGrantedByJudge && (
+          <p className="text-[11px] text-[#C5C0B8] leading-snug">
+            {police.activeCase.bailGrantedByJudge
+              ? `Sentença: ${formatPrisonRemaining(police.activeCase.sentencedDays || 0, Boolean(police.activeCase.sentencedLife))}`
+              : `Força das provas: ${police.activeCase.evidenceStrength}%`}
+          </p>
+          {activeCaseExtras.detainedAwaitingTrial && (
+            <p className="text-[11px] font-semibold text-amber-200 leading-snug">
+              Você está detido aguardando julgamento.
+            </p>
+          )}
+          {typeof activeCaseExtras.trialPrepRoundsLeft === 'number' && (
+            <p
+              data-testid="trial-prep-rounds"
+              className="rounded-lg border border-[#D4AF37]/40 bg-[#1B170F] px-2.5 py-1.5 text-[11px] text-[#F5D77A] leading-snug"
+            >
+              {activeCaseExtras.trialPrepRoundsLeft <= 0
+                ? 'Julgamento nesta rodada — escolha seu advogado e prepare a defesa.'
+                : `Julgamento em ${activeCaseExtras.trialPrepRoundsLeft} ${
+                    activeCaseExtras.trialPrepRoundsLeft === 1 ? 'rodada' : 'rodadas'
+                  } — escolha seu advogado e prepare a defesa.`}
+            </p>
+          )}
+          {!activeCaseExtras.detainedAwaitingTrial &&
+            !police.activeCase.bailGrantedByJudge &&
+            typeof activeCaseExtras.trialRoundsLeft === 'number' && (
+              <p
+                data-testid="open-case-trial-rounds"
+                className="rounded-lg border border-[#D4AF37]/40 bg-[#1B170F] px-2.5 py-1.5 text-[11px] text-[#F5D77A] leading-snug"
+              >
+                {activeCaseExtras.trialRoundsLeft <= 0
+                  ? 'Última rodada para ir a julgamento.'
+                  : `Você tem ${activeCaseExtras.trialRoundsLeft} ${
+                      activeCaseExtras.trialRoundsLeft === 1 ? 'rodada' : 'rodadas'
+                    } para ir a julgamento.`}
+              </p>
+            )}
+          {typeof activeCaseExtras.bailRoundsLeft === 'number' && (
+            <p
+              data-testid="bail-rounds-left"
+              className="rounded-lg border border-amber-600/50 bg-[#21170C] px-2.5 py-1.5 text-[11px] text-amber-100 leading-snug"
+            >
+              Prazo para pagar a fiança: {activeCaseExtras.bailRoundsLeft === 1 ? 'uma rodada' : 'duas rodadas'}
+            </p>
+          )}
+          {activeCaseExtras.mandatoryTrial && (
+            <div data-testid="mandatory-trial-no-bail" className="rounded-lg border border-red-700/50 bg-red-950/35 px-2.5 py-1.5 text-[11px] font-semibold text-red-200">
+              Sem direito à fiança
+            </div>
+          )}
+          {police.activeCase.isHeinous && !police.activeCase.bailGrantedByJudge && !activeCaseExtras.mandatoryTrial && (
             <div className="rounded-lg border border-red-700/50 bg-red-950/35 px-2.5 py-1.5 text-[11px] font-semibold text-red-200">
               Crime Hediondo · Sem direito à fiança
             </div>
@@ -236,23 +331,23 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             <div className="space-y-2">
               <div className="rounded-lg border border-[#D4AF37]/40 bg-[#1B170F] px-2.5 py-1.5 text-[11px] text-[#F5D77A]">
                 O juiz concedeu liberdade mediante fiança de{' '}
-                <strong className="font-mono-num">{formatCurrency(police.activeCase.bailAmount)}</strong>.
+                <strong className="font-mono-num text-emerald-400">{formatCurrency(police.activeCase.bailAmount)}</strong>.
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2" data-testid="bail-action-buttons">
                 <button
                   type="button"
                   data-testid="pay-granted-bail-btn"
                   onClick={() => onPoliceAction({ type: 'pay_bail' })}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-[#09090B] text-xs font-semibold cursor-pointer"
+                  className="w-full min-h-10 inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-[#09090B] text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   <Banknote className="w-3.5 h-3.5 shrink-0" />
-                  <span>Pagar Fiança ({formatCurrency(police.activeCase.bailAmount)})</span>
+                  <span>Pagar Fiança</span>
                 </button>
                 <button
                   type="button"
                   data-testid="accept-prison-sentence-btn"
                   onClick={() => onPoliceAction({ type: 'accept_prison_sentence' })}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-xs font-semibold text-[#F4F1EA] cursor-pointer"
+                  className="w-full min-h-10 inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-xs font-semibold text-[#F4F1EA] cursor-pointer whitespace-nowrap"
                 >
                   <Lock className="w-3.5 h-3.5 shrink-0" />
                   <span>Cumprir Pena</span>
@@ -327,37 +422,80 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
       {/* ==================== SUB-TAB: DEFESA & PRESÍDIO ==================== */}
       {activeSubTab === 'defesa' && (
         <div className="space-y-3.5">
-          {/* Compact Prison Panel (only when imprisoned) */}
+          {/* Penitenciária: informações da pena em Jurídico; trabalho fica em Atividades */}
           {police.imprisoned && (
-            <section className="rounded-xl border border-amber-700/40 bg-[#171410] p-3.5 sm:p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-amber-300 inline-flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 shrink-0" />
-                  Penitenciária · {police.isLifeSentence ? 'Prisão Perpétua' : `Restam ${formatPrisonRemaining(police.prisonDaysLeft, police.isLifeSentence)}`}
-                </span>
-                <span className="font-mono-num text-[#D4AF37]">
-                  Respeito {police.prisonRespect}/100 · Condicional {paroleElig.eligible ? `${parolePct}%` : '0%'}
-                </span>
-              </div>
+            <section
+              data-testid="juridico-prison-panel"
+              className="rounded-xl border border-amber-700/40 bg-[#171410] p-3.5 sm:p-4 space-y-3"
+            >
+              <h3 className="font-display text-sm font-bold text-amber-300 inline-flex items-center gap-1.5">
+                <Lock className="w-4 h-4 shrink-0" />
+                Penitenciária
+              </h3>
 
-              <div data-testid="parole-eligibility-panel" className="grid grid-cols-3 gap-2 text-[11px]">
-                <div className="rounded-lg border border-white/10 bg-[#141418] p-2">
-                  <div className="text-[#9C978E]">Pena</div>
-                  <div className="font-mono-num font-bold text-[#F4F1EA]">
-                    {paroleElig.servedPct}%/{paroleElig.requiredPct}%
-                  </div>
+              <div data-testid="parole-eligibility-panel" className="space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
+                  <span className="text-[#9C978E]">Restam</span>
+                  <strong className="font-mono-num text-right text-[#F4F1EA]">
+                    {police.isLifeSentence
+                      ? 'Prisão Perpétua'
+                      : formatPrisonRemaining(police.prisonDaysLeft, police.isLifeSentence)}
+                  </strong>
                 </div>
-                <div className="rounded-lg border border-white/10 bg-[#141418] p-2">
-                  <div className="text-[#9C978E]">Conduta</div>
-                  <div className="font-mono-num font-bold text-[#F4F1EA]">
-                    {paroleElig.goodBehavior}%/{paroleElig.minGoodBehavior}%
-                  </div>
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
+                  <span className="text-[#9C978E]">Pena cumprida</span>
+                  <strong className="font-mono-num text-right text-[#F4F1EA]">
+                    {police.isLifeSentence ? 'Prisão Perpétua' : `${paroleElig.servedPct}%`}
+                  </strong>
                 </div>
-                <div className="rounded-lg border border-white/10 bg-[#141418] p-2">
-                  <div className="text-[#9C978E]">Chance</div>
-                  <div data-testid="parole-chance-value" className="font-mono-num font-bold text-[#D4AF37]">
-                    {paroleElig.eligible ? `${parolePct}%` : 'Inelegível'}
-                  </div>
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
+                  <span className="text-[#9C978E]">Conduta</span>
+                  <strong
+                    data-testid="prison-conduct-label"
+                    className={`text-right ${paroleElig.goodBehavior >= 85 ? 'text-emerald-400' : paroleElig.goodBehavior >= 60 ? 'text-[#D4AF37]' : 'text-red-400'}`}
+                  >
+                    {prisonConductLabel(paroleElig.goodBehavior)}
+                  </strong>
+                </div>
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
+                  <span className="text-[#9C978E]">Respeito</span>
+                  <strong className="font-mono-num text-right text-[#D4AF37]">
+                    {police.prisonRespect} de 100
+                  </strong>
+                </div>
+                {effectiveLawyerTier !== 'publico' && (
+                  <>
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
+                      <span className="text-[#9C978E]">Advogado acompanhando</span>
+                      <strong className="text-right text-[#F4F1EA]">
+                        {effectiveLawyer?.name}
+                        {familyLawyerTier === effectiveLawyerTier && currentLawyerTier !== effectiveLawyerTier
+                          ? ' · colocado pela Família'
+                          : ''}
+                      </strong>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
+                      <span className="text-[#9C978E]">Mínimo para condicional</span>
+                      <strong className="font-mono-num text-right text-[#D4AF37]">{paroleElig.requiredPct}%</strong>
+                    </div>
+                  </>
+                )}
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
+                  <span className="text-[#9C978E]">Chance de condicional</span>
+                  <strong
+                    data-testid="parole-chance-value"
+                    className="font-mono-num text-right text-[#D4AF37] whitespace-nowrap"
+                  >
+                    {paroleElig.eligible ? paroleBreakdown.basePct : 0}%
+                    {lawyerParoleBonusPct > 0 && (
+                      <span
+                        data-testid="parole-lawyer-bonus-value"
+                        className="ml-1.5 text-emerald-400"
+                      >
+                        +{lawyerParoleBonusPct}% Advogado
+                      </span>
+                    )}
+                  </strong>
                 </div>
               </div>
 
@@ -367,89 +505,196 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                   data-testid="parole-request-btn"
                   aria-disabled={!paroleElig.eligible}
                   onClick={() => onPoliceAction({ type: 'prison_parole' })}
-                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                  className={`min-h-10 inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
                     paroleElig.eligible
                       ? 'border-[#D4AF37]/50 bg-[#211C10] hover:bg-[#2B2414] text-[#F4F1EA]'
                       : 'border-white/10 bg-[#17171D] text-[#7D7972] opacity-60'
                   }`}
                 >
-                  <Scale className={`w-3.5 h-3.5 ${paroleElig.eligible ? 'text-[#D4AF37]' : 'text-[#7D7972]'}`} />
-                  <span>{paroleElig.eligible ? `Condicional (${parolePct}%)` : 'Condicional'}</span>
+                  <Scale className={`w-3.5 h-3.5 shrink-0 ${paroleElig.eligible ? 'text-[#D4AF37]' : 'text-[#7D7972]'}`} />
+                  <span>Pedir Condicional</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowPrisonEscape(true)}
-                  className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border border-red-900/50 bg-[#221215] hover:bg-[#2D161A] text-xs font-semibold text-red-200 cursor-pointer"
+                  className="min-h-10 inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg border border-red-900/50 bg-[#221215] hover:bg-[#2D161A] text-xs font-semibold text-red-200 cursor-pointer whitespace-nowrap"
                 >
-                  <DoorOpen className="w-3.5 h-3.5 text-red-400" />
+                  <DoorOpen className="w-3.5 h-3.5 shrink-0 text-red-400" />
                   <span>Tentar Fuga</span>
                 </button>
               </div>
-              <p className="text-[11px] text-[#9C978E]">
-                As atividades internas do presídio (Oficina e Refeitório) estão disponíveis no menu <strong className="text-[#D4AF37]">Atividades</strong>.
-              </p>
+
             </section>
           )}
 
-          {/* Compact Lawyers Grid (Econômico vs Especialista) */}
-          <section className="rounded-xl border border-white/10 bg-[#121216] p-3.5 sm:p-4 space-y-2.5">
+          {/* Advogados: um contratado por vez */}
+          <section className="rounded-xl border border-white/10 bg-[#121216] p-3.5 sm:p-4 space-y-2.5" data-testid="advogados-honorarios">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-display font-bold text-[#F4F1EA] inline-flex items-center gap-1.5">
                 <Scale className="w-4 h-4 text-[#D4AF37]" />
-                Advogados &amp; Honorários
+                Advogados
               </span>
-              {police.lawyerTier === 'publico' && (
-                <span className="text-[11px] text-[#9C978E]">
-                  Defesa atual: Defensor Público ($0/rodada)
-                </span>
-              )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {SELECTABLE_LAWYER_TIERS.map((tier) => {
-                const opt = LAWYER_OPTIONS[tier];
-                const effectiveCost = getLawyerRetainer(tier, police.imprisoned);
-                const active =
-                  police.lawyerTier === tier ||
-                  (tier === 'sindicato' && police.lawyerTier === 'elite');
-                const disabled = active || lawyerLockedThisMonth;
-                return (
-                  <button
-                    key={tier}
-                    type="button"
-                    data-testid={`lawyer-tier-${tier}`}
-                    disabled={disabled}
-                    onClick={() => onPoliceAction({ type: 'hire_lawyer', tier })}
-                    className={`text-left p-3 rounded-lg border transition-colors ${
-                      active
-                        ? 'border-[#D4AF37] bg-[#1D1A12] cursor-default'
-                        : lawyerLockedThisMonth
-                        ? 'border-white/5 bg-[#141418] opacity-50 cursor-not-allowed'
-                        : 'border-white/10 bg-[#17171D] hover:border-white/30 cursor-pointer'
-                    }`}
+            {currentLawyer ? (
+              <article
+                data-testid={`lawyer-contracted-${currentLawyer.id}`}
+                className="rounded-xl border border-[#D4AF37]/60 bg-[#1D1A12] p-3 space-y-3"
+              >
+                <div className="flex items-start gap-3">
+                  <AvatarPortrait
+                    avatar={currentLawyer.avatar}
+                    age={currentLawyer.age}
+                    gender={currentLawyer.gender}
+                    size={64}
+                    transparentBg
+                    className="shrink-0 rounded-xl bg-[#100E0A] ring-1 ring-[#D4AF37]/45"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#D4AF37]">Advogado contratado</p>
+                    <h3 className="font-display text-base font-bold text-[#F4F1EA] break-words">{currentLawyer.name}</h3>
+                    <p className="text-[11px] leading-relaxed text-[#A6A199] break-words">{currentLawyer.description}</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                  <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
+                    <span className="block text-[#9C978E] whitespace-nowrap">Grau de formação</span>
+                    <strong className="text-[#F4F1EA] break-words">{currentLawyer.knowledgeLabel}</strong>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
+                    <span className="block text-[#9C978E]">Honorários</span>
+                    <strong className="font-mono-num"><span className="text-emerald-400">{formatCurrency(currentRetainer)}</span> por rodada</strong>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
+                    <span className="block text-[#9C978E]">Bônus de defesa</span>
+                    <strong className="font-mono-num text-emerald-400"> +{currentLawyer.defenseBonus}</strong>
+                  </div>
+                </div>
+                <div className="h-2 rounded-full bg-white/10 overflow-hidden" aria-label="Barra de conhecimento">
+                  <div className="h-full rounded-full bg-gradient-to-r from-[#991B1B] to-[#D4AF37]" style={{ width: `${currentLawyer.knowledgeLevel}%` }} />
+                </div>
+                <button
+                  type="button"
+                  data-testid="lawyer-rescind-btn"
+                  onClick={() => onPoliceAction({ type: 'rescind_lawyer' })}
+                  className="btn-tactile w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border border-red-700/60 bg-red-950/35 hover:bg-red-950/55 text-xs font-bold text-red-100 cursor-pointer"
+                >
+                  Encerrar contrato com {currentLawyer.name}
+                </button>
+              </article>
+            ) : visibleLawyer ? (
+              <div className="space-y-2" data-testid="lawyer-carousel">
+                <div>
+
+                  {(() => {
+                    const lawyer = visibleLawyer;
+                    const effectiveCost = getLawyerRetainer(lawyer.id, police.imprisoned);
+                    const affordable =
+                      state.finances.cash + state.finances.bankBalance >= effectiveCost;
+                    const rehireBlocked = isLawyerRehireBlocked(
+                      state,
+                      lawyer.id
+                    );
+                    return (
+                      <article
+                        key={lawyer.id}
+                        data-testid={`lawyer-profile-${lawyer.id}`}
+                        className="w-full rounded-xl border border-white/10 bg-[#17171D] p-3 space-y-2.5"
+                      >
+                        <div className="flex items-start gap-3">
+                          <AvatarPortrait
+                            avatar={lawyer.avatar}
+                            age={lawyer.age}
+                            gender={lawyer.gender}
+                            size={58}
+                            transparentBg
+                            className="shrink-0 rounded-xl bg-[#100E0A] ring-1 ring-white/15"
+                          />
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <h3 className="text-sm font-bold text-[#F4F1EA] break-words">
+                              {lawyer.name}
+                            </h3>
+                            <p className="text-[11px] font-semibold text-[#D4AF37] whitespace-nowrap">
+                              Grau de formação: {lawyer.knowledgeLabel}
+                            </p>
+                          </div>
+                        </div>
+                        <div
+                          className="h-1.5 rounded-full bg-white/10 overflow-hidden"
+                          aria-label="Barra de conhecimento"
+                        >
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#991B1B] to-[#D4AF37]"
+                            style={{ width: `${lawyer.knowledgeLevel}%` }}
+                          />
+                        </div>
+                        <p className="text-[11px] leading-relaxed text-[#A6A199] break-words">
+                          {lawyer.description}
+                        </p>
+                        <div className="space-y-1 text-[11px]">
+                          <p className="font-mono-num font-bold">
+                            Honorários: <span className="text-emerald-400">{formatCurrency(effectiveCost)}</span> por rodada
+                          </p>
+                          <p className="font-mono-num font-bold text-emerald-400">
+                            Bônus de defesa: +{lawyer.defenseBonus}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid={`lawyer-tier-${lawyer.id}`}
+                          disabled={!affordable || rehireBlocked}
+                          aria-disabled={!affordable || rehireBlocked}
+                          onClick={() => onPoliceAction({ type: 'hire_lawyer', tier: lawyer.id })}
+                          className="btn-tactile w-full px-3 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] disabled:opacity-45 disabled:cursor-not-allowed text-[#09090B] text-xs font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          {rehireBlocked
+                            ? 'Aguarde para recontratar'
+                            : affordable
+                            ? `Contratar ${lawyer.name}`
+                            : 'Saldo insuficiente'}
+                        </button>
+                      </article>
+                    );
+                  })()}
+
+                </div>
+                <div className="flex items-center justify-center gap-4 pt-1">
+                <button
+                  type="button"
+                  data-testid="lawyer-previous-btn"
+                  aria-label="Advogado anterior"
+                  onClick={() => {
+                    playUiClick();
+                    setLawyerIndex(
+                      (index) =>
+                        (index - 1 + LAWYER_PROFILES.length) % LAWYER_PROFILES.length
+                    );
+                  }}
+                  className="btn-tactile w-11 min-h-11 inline-flex items-center justify-center rounded-full border border-white/12 bg-[#17171D] text-[#D4AF37] hover:border-[#D4AF37]/60 cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                  <p
+                    data-testid="lawyer-carousel-position"
+                    className="text-center text-[11px] font-semibold text-[#9C978E] min-w-12"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#F4F1EA] whitespace-nowrap">
-                        {opt.name}
-                      </span>
-                      <span className="font-mono-num text-[11px] font-bold shrink-0 whitespace-nowrap">
-                        {active ? (
-                          <span className="text-[#D4AF37]">Atual</span>
-                        ) : (
-                          <span className="text-red-400">-{formatCurrency(effectiveCost)}/rodada</span>
-                        )}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px] text-[#9C978E]">
-                      <span className="truncate">{opt.description}</span>
-                      <span className="font-mono-num font-bold text-emerald-400 shrink-0 whitespace-nowrap">
-                        +{opt.defenseBonus}%
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                    {visibleLawyerIndex + 1} de {LAWYER_PROFILES.length}
+                  </p>
+                <button
+                  type="button"
+                  data-testid="lawyer-next-btn"
+                  aria-label="Próximo advogado"
+                  onClick={() => {
+                    playUiClick();
+                    setLawyerIndex((index) => (index + 1) % LAWYER_PROFILES.length);
+                  }}
+                  className="btn-tactile w-11 min-h-11 inline-flex items-center justify-center rounded-full border border-white/12 bg-[#17171D] text-[#D4AF37] hover:border-[#D4AF37]/60 cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+                </div>
+              </div>
+            ) : null}
           </section>
         </div>
       )}
@@ -467,7 +712,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
             </span>
             <div className="text-[11px] font-mono-num text-[#B5B0A8]">
               {monthlyPoliticalRelief > 0 && (
-                <span className="text-emerald-400">-{monthlyPoliticalRelief} Suspeita/rodada</span>
+                <span className="text-emerald-400">-{monthlyPoliticalRelief} Suspeita por rodada</span>
               )}
               {judgeTrialBonus > 0 && (
                 <span className="text-[#D4AF37]">
@@ -551,7 +796,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                         ? 'Máximo'
                         : cultivatedThisMonth
                         ? 'Cultivado'
-                        : `Cultivar (${formatCurrency(contact.bribeCost)})`}
+                        : <>Cultivar (<span className="text-emerald-400">{formatCurrency(contact.bribeCost)}</span>)</>}
                     </button>
 
                     <button
@@ -562,7 +807,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                       className="w-full px-2.5 py-1.5 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] disabled:opacity-40 text-[11px] font-semibold text-[#F4F1EA] cursor-pointer"
                     >
                       {favorReady
-                        ? `${contact.favorLabel} (${formatCurrency(contact.favorCost)})`
+                        ? <>{contact.favorLabel} (<span className="text-emerald-400">{formatCurrency(contact.favorCost)}</span>)</>
                         : 'Exige 30% de influência'}
                     </button>
                   </div>

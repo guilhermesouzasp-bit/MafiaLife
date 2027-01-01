@@ -161,13 +161,13 @@ export const ChessMinigameModal: React.FC<ChessMinigameModalProps> = ({
             <div className="min-w-0">
               <h2
                 id="chess-minigame-title"
-                className="font-display text-sm font-bold text-[#F4F1EA] leading-tight truncate"
+                className="font-display text-sm font-bold text-[#F4F1EA] leading-tight break-words"
               >
                 {diffMeta ? `Xadrez · ${diffMeta.name}` : 'Clube de Xadrez de New Nort'}
               </h2>
-              <p className="text-[11px] text-[#A6A199] leading-tight truncate">
+              <p className="text-[11px] text-[#A6A199] leading-tight break-words">
                 {diffMeta
-                  ? `ELO ${diffMeta.elo} · Treino de Inteligência`
+                  ? `Pontuação ${diffMeta.elo} · Treino de Inteligência`
                   : 'Escolha um adversário para exercitar a mente'}
               </p>
             </div>
@@ -196,7 +196,7 @@ export const ChessMinigameModal: React.FC<ChessMinigameModalProps> = ({
                   </span>
                   <span className="text-[#6F6B64]">·</span>
                   <span className="font-mono-num text-xs font-semibold text-[#A6A199]">
-                    ELO {opt.elo}
+                    Pontuação {opt.elo}
                   </span>
                 </div>
                 <div className="font-mono-num text-xs font-bold text-[#D4AF37] whitespace-nowrap">
@@ -225,7 +225,7 @@ export const ChessMinigameModal: React.FC<ChessMinigameModalProps> = ({
                 <Swords className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
                 <span
                   data-testid="chess-turn-label"
-                  className={`font-semibold truncate ${
+                  className={`font-semibold break-words leading-snug ${
                     game.inCheck && !isFinished
                       ? 'text-red-400'
                       : game.turn === 'w'
@@ -240,11 +240,11 @@ export const ChessMinigameModal: React.FC<ChessMinigameModalProps> = ({
                       ? 'Seu rei está em xeque!'
                       : 'Adversário em xeque!'
                     : aiThinking
-                    ? 'Oponente pensando...'
+                    ? 'Oponente pensando'
                     : 'Sua vez (Brancas)'}
                 </span>
               </div>
-              <div className="text-[13px] leading-none text-[#E4D5B7] tracking-tight truncate max-w-[140px]">
+              <div className="text-[13px] leading-none text-[#E4D5B7] tracking-tight break-words max-w-[140px]">
                 {game.capturedByWhite.map((p) => PIECE_GLYPHS[p.color][p.type]).join('')}
               </div>
             </div>
@@ -347,7 +347,7 @@ export const ChessMinigameModal: React.FC<ChessMinigameModalProps> = ({
 
             {/* Peças capturadas pelo oponente + último lance */}
             <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-[#A6A199]">
-              <div className="text-[13px] leading-none text-[#8F8980] tracking-tight truncate max-w-[160px]">
+              <div className="text-[13px] leading-none text-[#8F8980] tracking-tight break-words max-w-[160px]">
                 {game.capturedByBlack.map((p) => PIECE_GLYPHS[p.color][p.type]).join('')}
               </div>
               <div className="font-mono-num text-[10px] text-[#A6A199]">

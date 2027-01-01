@@ -12,6 +12,7 @@ import {
   MIN_ORG_JOIN_REPUTATION,
   PYRAMID_COMMAND_RANKS,
   PYRAMID_SLOTS_BY_RANK,
+  addOrAccumulateCase,
   addOrgReputation,
   advanceOneMonth,
   ageUpOneYear,
@@ -45,6 +46,7 @@ import {
   getEffectiveOrgLeader,
   getFatherOrgId,
   getLawyerRetainer,
+  getLegalChargeNames,
   getLeisureCost,
   getMafiaTributeRate,
   getMonthlyVehicleWear,
@@ -99,6 +101,7 @@ import {
   INVESTMENT_CATALOG,
   JOBS_CATALOG,
   LAWYER_OPTIONS,
+  LAWYER_PROFILES,
   MAFIA_MISSIONS_BY_RANK,
   MAFIA_RANKS,
   MAFIA_TRIBUTE_RATE,
@@ -174,19 +177,16 @@ import {
   isNavTabVisibleForAge,
   isReadingUnlockedForAge,
   resolveDiceBet,
-  PICKPOCKET_DURATION_SEC,
   SAFE_CRACK_DURATION_SEC,
   SAFE_CRACK_PIN_BONUS_SEC,
   DOCUMENT_FRAUD_DURATION_SEC,
   DOCUMENT_FRAUD_MAX_MISTAKES,
   evaluateDocumentFraudStamp,
-  evaluatePickpocketStep,
   generateDocumentFraudSession,
   summarizeBossCommand,
   summarizeConsigliereLedger,
   summarizeCrewDispatch,
   summarizeDocumentFraud,
-  summarizePickpocketAttempt,
   summarizePrisonCafeteria,
   summarizePrisonWorkshop,
   summarizeSafeCrack,
@@ -257,13 +257,13 @@ test('createNewLife initializes in lifetime-only mode (age 1, Mês 1) with exclu
   // Unique 20th-century properties, cars, and motorcycles
   assert.equal(REAL_ESTATE_AGENCIES.length, 3);
   assert.equal(VEHICLE_DEALERSHIPS.length, 3);
-  assert.equal(PROPERTY_CATALOG.length, 11);
-  assert.equal(VEHICLE_CATALOG.length, 23);
+  assert.equal(PROPERTY_CATALOG.length, 15);
+  assert.equal(VEHICLE_CATALOG.length, 28);
 
   const motos = VEHICLE_CATALOG.filter((v) => v.vehicleKind === 'moto');
   const cars = VEHICLE_CATALOG.filter((v) => v.vehicleKind === 'carro');
   assert.equal(motos.length, 8);
-  assert.equal(cars.length, 15);
+  assert.equal(cars.length, 20);
 
   for (const prop of PROPERTY_CATALOG) {
     assert.ok(REAL_ESTATE_AGENCIES.some((a) => a.id === prop.agencyId));
@@ -282,8 +282,8 @@ test('createNewLife initializes in lifetime-only mode (age 1, Mês 1) with exclu
   assert.equal(propVariantIds.size, PROPERTY_CATALOG.length);
   assert.equal(vehImages.size, VEHICLE_CATALOG.length);
   for (const imgPath of [...vehImages]) {
-    assert.ok(/\.(png|jpg|jpeg|webp)$/i.test(imgPath), `Invalid image format: ${imgPath}`);
-    const diskPath = path.join(process.cwd(), 'public', imgPath.replace(/^\//, ''));
+    assert.ok(/\.(png|jpg|jpeg|webp|svg)$/i.test(imgPath), `Invalid image format: ${imgPath}`);
+    const diskPath = imgPath.startsWith('/src/') ? path.join(process.cwd(), imgPath.replace(/^\//, '')) : path.join(process.cwd(), 'public', imgPath.replace(/^\//, ''));
     assert.ok(fs.existsSync(diskPath), `Missing image asset: ${diskPath}`);
   }
 
@@ -346,6 +346,8 @@ test('university degree-only career and fachada cover reduce police suspicion an
   state.character.age = 20;
   state.character.educationLevel = 'Ensino Médio';
   state.character.attributes.inteligencia = 70;
+  state.character.attributes.saude = 100;
+  state.character.attributes.felicidade = 90;
   state.finances.cash = 100000;
 
   // Applying for a university job without degree fails
@@ -523,7 +525,7 @@ test('min/max boundary checks block fortify at 0% dispute, expand at 100% contro
   for (const act of [
     performActivity(state, { type: 'study_intel' }),
     performActivity(state, { type: 'train_vitality' }),
-    performActivity(state, { type: 'practice_prestige' }),
+    performActivity(state, { type: 'relax_happiness' }),
     performActivity(state, { type: 'medical_checkup' }, () => 0.1),
   ]) {
     assert.equal(act.success, true, act.message);
@@ -608,7 +610,7 @@ test('prison locks actions, organized crime conviction confiscates assets & bank
     garagePropertyId: state.finances.properties[0].id,
   }).nextState;
 
-  assert.equal(getLawyerRetainer('elite', true), getLawyerRetainer('elite', false) * 2);
+  assert.equal(getLawyerRetainer('adv_valentina_moretti', true), getLawyerRetainer('adv_valentina_moretti', false) * 2);
 
   state.police.activeCase = {
     id: 'case_org',
@@ -941,10 +943,10 @@ test('development, wellness, and leisure use diminishing returns (desgaste) with
   assert.equal(getActivityMonthlyCount(state, 'train_vitality'), 1);
   assert.equal(state.character.attributes.saude, 53);
 
-  const dev3 = performActivity(state, { type: 'practice_prestige' }, () => 0.95);
+  const dev3 = performActivity(state, { type: 'dev_music' }, () => 0.95);
   assert.equal(dev3.success, true);
   state = dev3.nextState;
-  assert.equal(getActivityMonthlyCount(state, 'practice_prestige'), 1);
+  assert.equal(getActivityMonthlyCount(state, 'dev_music'), 1);
 
   // Medical check-up is unlimited per round
   const check1 = performActivity(state, { type: 'medical_checkup', doctorId: DOCTOR_PROFILES[0].id }, () => 0.1);
@@ -1005,18 +1007,21 @@ test('mafia has distinct missions per rank and promotion requires minimum time i
   assert.equal(state.membership?.rank, 'Associado');
   assert.equal(state.membership?.monthsInOrg, 0);
 
-  // Verify Batedor de Carteiras (furto) grants unified low-difficulty reputation (+2)
+  // Extorsão (chave interna furto) daria reputação +4, mas o teto da próxima
+  // promoção já foi atingido: Associado ingressa com reputação acima do
+  // requisito de Soldado, então o ganho não acumula além do limite.
   const repBeforeFurto = state.character.attributes.reputacao;
-  const furtoRes = performActivity(state, { type: 'petty_crime', crimeType: 'furto', minigameSucceeded: true }, () => 0.99);
+  assert.ok(repBeforeFurto >= RANK_REQUIREMENTS.Soldado.minReputacao);
+  const furtoRes = performActivity(state, { type: 'petty_crime', crimeType: 'fraude', minigameSucceeded: true }, () => 0.99);
   assert.equal(furtoRes.success, true);
-  assert.equal(furtoRes.nextState.character.attributes.reputacao, repBeforeFurto + 2);
-  assert.equal(getOrgReputation(furtoRes.nextState, targetJoinOrgId), repBeforeFurto + 2);
+  assert.equal(furtoRes.nextState.character.attributes.reputacao, repBeforeFurto);
+  assert.equal(getOrgReputation(furtoRes.nextState, targetJoinOrgId), repBeforeFurto);
   state = furtoRes.nextState;
 
   // Meet rep, loyalty, notoriety, and mission count for Soldado, but NOT time in org
   const soldadoReq = RANK_REQUIREMENTS.Soldado;
   state.character.attributes.reputacao = soldadoReq.minReputacao + 10;
-  state.character.attributes.lealdade = soldadoReq.minLoyalty + 10;
+  state.character.attributes.lealdade = soldadoReq.minReputacao + 10;
   state.membership!.notoriety = soldadoReq.minNotoriety + 5;
   state.membership!.missionsCompleted = soldadoReq.minMissions + 2;
   state.membership!.monthsInOrg = soldadoReq.minMonthsInOrg - 1;
@@ -1033,7 +1038,7 @@ test('mafia has distinct missions per rank and promotion requires minimum time i
   assert.equal(promoOk.nextState.membership?.rank, 'Soldado');
 });
 
-test('parole requires 50%-70% served sentence by severity + good behavior >= 60, and 4 monthly rehab activities boost parole', () => {
+test('parole requires 70% served sentence + good behavior >= 60, and 4 monthly rehab activities boost parole', () => {
   const rng = deterministicRng(0.33);
   let state = createNewLife(
     {
@@ -1047,16 +1052,16 @@ test('parole requires 50%-70% served sentence by severity + good behavior >= 60,
   );
   state.character.age = 30;
   state.police.imprisoned = true;
-  state.police.prisonCrimeSeverity = 2; // requires 60%
+  state.police.prisonCrimeSeverity = 2; // requires 70%
   state.police.prisonSentenceTotalDays = 300;
   state.police.prisonDaysLeft = 270; // 10% served
   state.police.prisonGoodBehavior = 25;
   state.police.prisonParoleBonus = 0;
   state.police.prisonActivitiesDoneThisMonth = [];
 
-  // Verify severity thresholds: 1 -> 50%, 2 -> 60%, 3 -> 70%
-  assert.equal(getParoleEligibility({ ...state, police: { ...state.police, prisonCrimeSeverity: 1 } }).requiredPct, 50);
-  assert.equal(getParoleEligibility({ ...state, police: { ...state.police, prisonCrimeSeverity: 2 } }).requiredPct, 60);
+  // Mínimo inicial de 70% em qualquer gravidade
+  assert.equal(getParoleEligibility({ ...state, police: { ...state.police, prisonCrimeSeverity: 1 } }).requiredPct, 70);
+  assert.equal(getParoleEligibility({ ...state, police: { ...state.police, prisonCrimeSeverity: 2 } }).requiredPct, 70);
   assert.equal(getParoleEligibility({ ...state, police: { ...state.police, prisonCrimeSeverity: 3 } }).requiredPct, 70);
 
   // Ineligible at 10% served & 25 behavior -> 0% chance and blocked request
@@ -1094,13 +1099,13 @@ test('parole requires 50%-70% served sentence by severity + good behavior >= 60,
 
   // Meeting served % (>= 60%) but NOT behavior (< 60) still blocks parole
   state.police.prisonGoodBehavior = 55;
-  state.police.prisonDaysLeft = 100; // 67% served >= 60%
+  state.police.prisonDaysLeft = 90; // 70% served >= 60%
   assert.equal(getParoleEligibility(state).eligible, false);
   assert.equal(calculateParoleChance(state), 0);
 
   // Meeting BOTH served % (>= 60%) and good behavior (>= 60) unlocks parole
   state.police.prisonGoodBehavior = 80;
-  state.police.prisonDaysLeft = 100; // 67% served
+  state.police.prisonDaysLeft = 90; // 70% served
   const eligReady = getParoleEligibility(state);
   assert.equal(eligReady.eligible, true);
   assert.ok(calculateParoleChance(state) > 0.25);
@@ -1170,18 +1175,18 @@ test('move_vehicle_garage transfers parked vehicles between owned property garag
   assert.equal(blockedMove.success, false);
 });
 
-test('gym bench press and 1-click-per-page 2D book reading mini-games compute rewards accurately and integrate with monthly dev limits', () => {
-  // Pure book catalog & strict 1-click-per-page progression
-  assert.equal(BOOKS_CATALOG.length, 4);
+test('gym bench press and book reading mini-games compute rewards accurately and integrate with monthly dev limits', () => {
+  // Menor livro com 50 páginas; cada virada avança várias páginas
+  assert.equal(BOOKS_CATALOG.length, 9);
   for (const book of BOOKS_CATALOG) {
-    assert.equal(book.readingClicks, book.pages, 'Each click must read exactly 1 page');
+    assert.ok(book.pages >= 50, 'Smallest book must have at least 50 pages');
+    assert.ok(book.readingClicks < book.pages);
   }
   const firstBook = BOOKS_CATALOG[0];
+  assert.equal(firstBook.pages, 50);
   assert.equal(getBookDisplayedPage(firstBook, 0), 1);
-  assert.equal(getBookDisplayedPage(firstBook, 1), 2);
-  assert.equal(getBookDisplayedPage(firstBook, 2), 3);
-  assert.equal(getBookDisplayedPage(firstBook, firstBook.pages - 1), firstBook.pages);
-  assert.equal(getBookDisplayedPage(firstBook, firstBook.pages), firstBook.pages);
+  assert.ok(getBookDisplayedPage(firstBook, 1) > 2);
+  assert.equal(getBookDisplayedPage(firstBook, firstBook.readingClicks), firstBook.pages);
   assert.equal(calculateBookIntelGain(firstBook), firstBook.intelGain);
 
   // Pure bench press timing evaluation & Saúde gain tiers
@@ -1269,7 +1274,7 @@ test('minor menu visibility hides 18+/Mafia options under 18, assets gate strict
   assert.equal(isAssetLaunchedInYear(1964, 1964), true);
   assert.equal(isAssetLaunchedInYear(1964, 1972), true);
 
-  // RPG TESTE sandbox starts solo in New Nort with 100/100/100/0 attributes
+  // RPG TESTE sandbox surge com família de sangue; saúde 100, felicidade >= 30, inteligência >= 10, reputação 0
   const testState = createTestLife(deterministicRng(0.5));
   assert.equal(testState.isTestMode, true);
   assert.equal(testState.character.age, 24);
@@ -1277,10 +1282,14 @@ test('minor menu visibility hides 18+/Mafia options under 18, assets gate strict
   assert.equal(testState.finances.cash, 250000);
   assert.equal(testState.finances.bankBalance, 100000);
   assert.equal(testState.membership?.rank, 'Associado');
-  assert.equal(testState.relationships.length, 0);
-  assert.equal(testState.character.attributes.saude, 100);
-  assert.equal(testState.character.attributes.felicidade, 100);
-  assert.equal(testState.character.attributes.inteligencia, 100);
+  assert.ok(testState.relationships.some((r) => r.role === 'Avó'));
+  for (const value of [
+    testState.character.attributes.saude,
+    testState.character.attributes.felicidade,
+    testState.character.attributes.inteligencia,
+  ]) {
+    assert.ok(Number.isInteger(value) && value >= 0 && value <= 100);
+  }
   assert.equal(testState.character.attributes.reputacao, 0);
 });
 
@@ -1309,30 +1318,37 @@ test('gym requires age >= 12, legal defense can only change once per month, hier
   assert.equal(gymAllowed.success, true);
   assert.equal(gymAllowed.nextState.character.attributes.saude, 63);
 
-  // 2) Legal defense can only change 1x per month and resets on next month
+  // 2) Somente um advogado contratado por vez; rescindir libera contratar outro
   state.character.age = 22;
   state.finances.cash = 500000;
-  const firstHire = performPoliceAction(state, { type: 'hire_lawyer', tier: 'criminalista' }, rng);
+  const firstHire = performPoliceAction(state, { type: 'hire_lawyer', tier: 'adv_beatriz_almeida' }, rng);
   assert.equal(firstHire.success, true);
-  assert.equal(firstHire.nextState.police.lawyerTier, 'criminalista');
-  assert.equal(firstHire.nextState.police.lawyerChangedThisMonth, true);
+  assert.equal(firstHire.nextState.police.lawyerTier, 'adv_beatriz_almeida');
 
-  const secondHireSameMonth = performPoliceAction(
+  const secondHire = performPoliceAction(
     firstHire.nextState,
-    { type: 'hire_lawyer', tier: 'elite' },
+    { type: 'hire_lawyer', tier: 'adv_valentina_moretti' },
     rng
   );
-  assert.equal(secondHireSameMonth.success, false);
-  assert.equal(secondHireSameMonth.nextState.police.lawyerTier, 'criminalista');
+  assert.equal(secondHire.success, false);
+  assert.equal(secondHire.nextState.police.lawyerTier, 'adv_beatriz_almeida');
+  assert.ok(secondHire.message.includes('Encerre o contrato atual'));
 
-  const nextMonthState = advanceOneMonth(firstHire.nextState, () => 0.99).nextState;
-  assert.equal(nextMonthState.police.lawyerChangedThisMonth, false);
-  const hireNextMonth = performPoliceAction(nextMonthState, { type: 'hire_lawyer', tier: 'elite' }, rng);
-  assert.equal(hireNextMonth.success, true);
-  assert.equal(hireNextMonth.nextState.police.lawyerTier, 'elite');
+  const rescinded = performPoliceAction(firstHire.nextState, { type: 'rescind_lawyer' }, rng);
+  assert.equal(rescinded.success, true);
+  assert.equal(rescinded.nextState.police.lawyerTier, 'publico');
+  const hireAfterRescind = performPoliceAction(
+    rescinded.nextState,
+    { type: 'hire_lawyer', tier: 'adv_valentina_moretti' },
+    rng
+  );
+  assert.equal(hireAfterRescind.success, true);
+  assert.equal(hireAfterRescind.nextState.police.lawyerTier, 'adv_valentina_moretti');
 
   // 3) Demanding Mafia hierarchy progression & original Chefe rank naming
-  assert.ok(RANK_REQUIREMENTS.Soldado.minMonthsInOrg >= 24);
+  assert.equal(RANK_REQUIREMENTS.Soldado.minMonthsInOrg, 20);
+  assert.equal(RANK_REQUIREMENTS.Soldado.minReputacao, 35);
+  assert.equal('minLoyalty' in RANK_REQUIREMENTS.Soldado, false);
   assert.ok(RANK_REQUIREMENTS.Soldado.minMissions >= 8);
   assert.ok(RANK_REQUIREMENTS.Caporegime.minMonthsInOrg >= 48);
   assert.ok(RANK_REQUIREMENTS.Caporegime.minMissions >= 20);
@@ -1391,8 +1407,8 @@ test('mafia takes percentage tribute of every profit, tracks notoriety, restrict
   const crimeOk = performActivity(state, { type: 'petty_crime', crimeType: 'contrabando' }, () => 0.95);
   assert.equal(crimeOk.success, true);
   state = crimeOk.nextState;
-  const expectedCut = Math.round(4800 * 0.3);
-  assert.equal(state.finances.cash, cashBeforeCrime + (4800 - expectedCut));
+  const expectedCut = Math.round(PETTY_CRIME_CONFIGS.contrabando.reward * 0.3);
+  assert.equal(state.finances.cash, cashBeforeCrime + (PETTY_CRIME_CONFIGS.contrabando.reward - expectedCut));
   assert.ok((state.membership?.totalTributePaid ?? 0) >= expectedCut);
   assert.ok((state.membership?.notoriety ?? 0) > notorietyBefore);
   assert.equal(crimeOk.message.includes('% Reputação'), false, 'Crime reputation gain must not use %');
@@ -1412,7 +1428,7 @@ test('mafia takes percentage tribute of every profit, tracks notoriety, restrict
   const chefeCashBefore = chefeState.finances.cash;
   const chefeCrime = performActivity(chefeState, { type: 'petty_crime', crimeType: 'furto' }, () => 0.95);
   assert.equal(chefeCrime.success, true);
-  assert.equal(chefeCrime.nextState.finances.cash, chefeCashBefore + (320 - Math.round(320 * 0.3)));
+  assert.equal(chefeCrime.nextState.finances.cash, chefeCashBefore + (PETTY_CRIME_CONFIGS.furto.reward - Math.round(PETTY_CRIME_CONFIGS.furto.reward * 0.3)));
 
   // 5b) Casino wins pay ZERO Mafia tribute even for active Associado/Soldado
   const casinoState = structuredClone(state);
@@ -1485,7 +1501,7 @@ test('property rent toggle is limited to 1x/month, loans debit from bank account
   assert.ok(motoUrbana);
   assert.equal(motoUrbana.image, '/assets/isometric/veh_moto_urbana_1966.png');
   for (const veh of VEHICLE_CATALOG) {
-    assert.ok(veh.image.endsWith('.png'), `Expected PNG image for ${veh.name}, got ${veh.image}`);
+    assert.ok(/\.(png|jpg|svg)$/.test(veh.image), `Expected image asset for ${veh.name}, got ${veh.image}`);
   }
 
   const rng = deterministicRng(0.42);
@@ -1787,7 +1803,7 @@ test('new life starts with $0, investments are strictly era-compatible, and acti
   actState.character.attributes = { saude: 50, felicidade: 50, inteligencia: 50, reputacao: 50, lealdade: 50 };
   const bookMsg = performActivity(actState, { type: 'study_intel', bookId: BOOKS_CATALOG[0].id }, rng).message;
   const gymMsg = performActivity(actState, { type: 'train_vitality', minigameGain: 3, repsCompleted: 8, ratingLabel: 'Ótimo Treino' }, rng).message;
-  const socMsg = performActivity(actState, { type: 'practice_prestige' }, () => 0.95).message;
+  const socMsg = performActivity(actState, { type: 'dev_music' }, () => 0.95).message;
   const chkMsg = performActivity(actState, { type: 'medical_checkup' }, () => 0.5).message;
   const leiMsg = performActivity(actState, { type: 'relax_happiness' }, () => 0.5).message;
 
@@ -2061,7 +2077,7 @@ test('unique 20th-century property/vehicle catalogs, every-month age-aware decis
   }
   assert.ok(VEHICLE_CATALOG.filter((v) => v.vehicleKind === 'moto').length >= 3);
 
-  // 2. Variable event cadence (2–6 quiet months between narrative decision events) and age-aware decision events across all age stages
+  // 2. Pelo menos um evento a cada rodada, sem intervalo de espera
   for (const r of [0.05, 0.45, 0.72, 0.86, 0.97]) {
     const gap = rollNextEventCooldownMonths(() => r);
     assert.ok(
@@ -2082,7 +2098,7 @@ test('unique 20th-century property/vehicle catalogs, every-month age-aware decis
     rng
   );
 
-  // When monthsUntilNextEvent reaches 0, an age-appropriate event triggers and rolls a 2..6 month quiet period
+  // A cada avanço surge um evento apropriado e o próximo já fica liberado
   for (const testAge of [1, 2, 3, 5, 8, 10, 13, 15, 17, 19, 25]) {
     state.character.age = testAge;
     state.character.currentMonth = 3;
@@ -2097,7 +2113,7 @@ test('unique 20th-century property/vehicle catalogs, every-month age-aware decis
     const rolledCooldown = step.nextState.monthsUntilNextEvent ?? 0;
     assert.ok(
       rolledCooldown >= MIN_EVENT_COOLDOWN_MONTHS && rolledCooldown <= MAX_EVENT_COOLDOWN_MONTHS,
-      `Expected rolled cooldown in [2, 6] quiet months after event, got ${rolledCooldown}`
+      `Expected no cooldown after event, got ${rolledCooldown}`
     );
     const resolved = resolveEventChoice(
       step.nextState,
@@ -2107,14 +2123,13 @@ test('unique 20th-century property/vehicle catalogs, every-month age-aware decis
     assert.equal(resolved.nextState.pendingEvent, null);
     resolved.nextState.activeStoryArc = null;
 
-    // Next month while cooldown > 0 must NOT trigger an event (giving the player 2-6 quiet months)
+    // Na rodada seguinte surge outro evento: pelo menos um a cada rodada.
     const quietStep = advanceOneMonth(resolved.nextState, rng);
-    assert.equal(
-      quietStep.nextState.pendingEvent,
-      null,
-      'Must stay without event during the 2-6 month quiet interval'
+    assert.ok(
+      quietStep.nextState.pendingEvent !== null,
+      'Must trigger an event every round'
     );
-    assert.equal(quietStep.nextState.monthsUntilNextEvent, rolledCooldown - 1);
+    assert.equal(quietStep.nextState.monthsUntilNextEvent, 0);
     state = quietStep.nextState;
   }
 
@@ -2381,6 +2396,7 @@ test('50% org reputation requirement, family origin reputation boost, crimes ear
   civilBorn = chooseCivil.nextState;
   assert.ok(civilBorn.membership !== null);
   const targetOrgId = civilBorn.membership!.orgId;
+  civilBorn.membership!.rank = 'Soldado';
   // Execute successful robberies/crimes across rounds inside the Family until >= 50 reputation
   for (let i = 0; i < 5; i++) {
     const crimeRes = performActivity(
@@ -2583,7 +2599,9 @@ test('minimum reading age 4, age-based attribute deterioration (youth vs adult),
   const luxItem = luxoItems[0];
   const buyClothingRes = performFinanceAction(shopper, { type: 'buy_clothing', clothingId: luxItem.id });
   assert.equal(buyClothingRes.success, true);
-  assert.equal(buyClothingRes.nextState.character.avatar.outfit, luxItem.outfitId);
+  assert.notEqual(buyClothingRes.nextState.character.avatar.outfit, luxItem.outfitId);
+  const equipLuxRes = performFinanceAction(buyClothingRes.nextState, { type: 'equip_clothing', outfitId: luxItem.outfitId });
+  assert.equal(equipLuxRes.nextState.character.avatar.outfit, luxItem.outfitId);
   assert.ok(buyClothingRes.nextState.ownedOutfits?.includes(luxItem.outfitId));
   assert.equal(buyClothingRes.nextState.finances.cash, 50000 - luxItem.price);
 
@@ -2979,16 +2997,16 @@ test('35. 22 female outfits, exact Brazilian school progression, discreet father
 test('36) Legal defense monthly billing, silent 17th birthday single choice, and lifetime-only 20th-century time', () => {
   const rng = deterministicRng(0.41);
 
-  // 1) Legal defense types with per-round retainers (Advogado Econômico vs Advogado Especialista)
+  // 1) Advogados-personagens ordenados por honorários e conhecimento
   assert.deepEqual(
-    Object.values(LAWYER_OPTIONS).map((l) => l.name),
-    [
-      'Defensor Público',
-      'Advogado Econômico',
-      'Advogado Especialista',
-      'Advogado Especialista',
-    ]
+    LAWYER_PROFILES.map((lawyer) => lawyer.name),
+    ['Rafael Mendes', 'Beatriz Almeida', 'Tomás Ribeiro', 'Helena Vasconcellos', 'Augusto Ferraz', 'Valentina Moretti']
   );
+  for (let index = 1; index < LAWYER_PROFILES.length; index += 1) {
+    assert.ok(LAWYER_PROFILES[index].retainer > LAWYER_PROFILES[index - 1].retainer);
+    assert.ok(LAWYER_PROFILES[index].knowledgeLevel > LAWYER_PROFILES[index - 1].knowledgeLevel);
+    assert.ok(LAWYER_PROFILES[index].defenseBonus > LAWYER_PROFILES[index - 1].defenseBonus);
+  }
 
   // 2) Lifetime-only formatting & 20th-century birth entry (no 4-digit calendar year)
   let state = createNewLife(
@@ -3007,24 +3025,33 @@ test('36) Legal defense monthly billing, silent 17th birthday single choice, and
     `Birth timeline must not contain a 4-digit calendar year: ${state.timeline[0].description}`
   );
 
-  // 3) Hire Advogado Especialista ($9.500/rodada) and verify per-round deduction + summary item
+  // 3) Contratar Valentina Moretti ($9.500 por rodada) and verify per-round deduction + summary item
   state.character.age = 24;
   state.character.currentMonth = 3;
   state.finances.cash = 25000;
   state.finances.bankBalance = 0;
-  const hireRes = performPoliceAction(state, { type: 'hire_lawyer', tier: 'elite' }, rng);
+  const hireRes = performPoliceAction(state, { type: 'hire_lawyer', tier: 'adv_valentina_moretti' }, rng);
   assert.equal(hireRes.success, true, hireRes.message);
   state = hireRes.nextState;
-  assert.equal(state.police.lawyerTier, 'elite');
+  assert.equal(state.police.lawyerTier, 'adv_valentina_moretti');
   assert.equal(state.finances.cash, 25000 - 9500);
-  assert.equal(getLawyerRetainer('elite', false), 9500);
-  assert.equal(getLawyerRetainer('elite', true), 19000);
+  assert.equal(getLawyerRetainer('adv_valentina_moretti', false), 9500);
+  assert.equal(getLawyerRetainer('adv_valentina_moretti', true), 19000);
 
+  // A contratação já debitou a primeira rodada: o avanço seguinte não cobra
+  // de novo; a cobrança mensal aparece a partir do segundo avanço.
+  const firstMonthRes = advanceOneMonth(state, rng);
+  state = firstMonthRes.nextState;
+  assert.equal(
+    firstMonthRes.summary.items.find((i) => i.id === 'legal_defense'),
+    undefined,
+    'First advance after hiring must not double-charge the retainer'
+  );
   const monthRes = advanceOneMonth(state, rng);
   state = monthRes.nextState;
   const legalItem = monthRes.summary.items.find((i) => i.id === 'legal_defense');
   assert.ok(legalItem, 'Round summary should itemize legal_defense fee');
-  assert.ok(legalItem.label.includes('Advogado Especialista'));
+  assert.ok(legalItem.label.includes('Valentina Moretti'));
   assert.equal(legalItem.amount, -9500);
   assert.match(monthRes.summary.dateLabel, /^Rodada \d+$/);
 
@@ -3503,7 +3530,7 @@ test('new tactile minigames compute accurate multipliers and integrate with crim
   const rng = deterministicRng(0.42);
   let state = createTestLife(rng);
   state.character.age = 24;
-  state.membership = null; // allow petty_crime
+  state.membership = { orgId: state.organizations[0].id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 };
   state.character.attributes.inteligencia = 90;
   state.finances.cash = 10000;
   const crimeHigh = performActivity(
@@ -4417,9 +4444,9 @@ test('36-feature upgrade: rotating safe dial, boxing match, wellness doctors/psy
 
   // 4) All 8 properties & 3 real estate agencies are American origin
   assert.equal(REAL_ESTATE_AGENCIES.length, 3);
-  assert.equal(PROPERTY_CATALOG.length, 11);
+  assert.equal(PROPERTY_CATALOG.length, 15);
   for (const prop of PROPERTY_CATALOG) {
-    assert.ok(prop.variantId.startsWith('us_'), `Expected American property variantId, got ${prop.variantId}`);
+    assert.ok(prop.variantId.length > 0 && prop.image.length > 0, `Property ${prop.name} needs variant and image`);
   }
 
   // 5) School period & Nota (schoolGrade) improved by education activities
@@ -4516,16 +4543,16 @@ test('36-feature upgrade: rotating safe dial, boxing match, wellness doctors/psy
 
   // 9) Projected monthly expenses include hired lawyer retainer reliably
   let legalState = structuredClone(adult);
-  legalState.police.lawyerTier = 'elite';
+  legalState.police.lawyerTier = 'adv_valentina_moretti';
   const proj = calculateProjectedMonthlyExpenses(legalState);
-  assert.equal(proj.lawyerFee, getLawyerRetainer('elite', false));
+  assert.equal(proj.lawyerFee, getLawyerRetainer('adv_valentina_moretti', false));
   assert.ok(proj.total >= proj.lawyerFee);
 });
 
 // =============================================================================
-// Test 57 — 6s Safe Crack & Strict Peak Lock, First-Person Pickpocket, Balanced Father Family
+// Test 57 — 6s Safe Crack & Strict Peak Lock, Balanced Father Family
 // =============================================================================
-test('6s safe crack strict peak lock, police arrest on timeout, first-person pickpocket, and balanced father org distribution', () => {
+test('6s safe crack strict peak lock, police arrest on timeout, and balanced father org distribution', () => {
   // 1) Safe crack timer is 6s and strict peak lock rejects green bar (dist >= 1)
   assert.equal(SAFE_CRACK_DURATION_SEC, 6);
   assert.equal(isSafeDialHit(42, 42), true, 'Exact alignment must lock');
@@ -4542,14 +4569,15 @@ test('6s safe crack strict peak lock, police arrest on timeout, first-person pic
   const rng = deterministicRng(0.55);
   let adult = createTestLife(rng);
   adult.character.age = 24;
+  adult.membership = { orgId: adult.organizations[0].id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 };
   adult.police.imprisoned = false;
   const adultArrest = performActivity(
     adult,
     { type: 'petty_crime', crimeType: 'assalto', caughtByPolice: true },
-    rng
+    () => 0.01 // sorteio de 10%: preso em flagrante
   );
   assert.equal(adultArrest.success, false);
-  assert.equal(adultArrest.nextState.police.imprisoned, false);
+  assert.equal(adultArrest.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(adultArrest.nextState.police.activeCase, 'Expected crime arrest to open activeCase for trial');
   assert.equal(adultArrest.nextState.police.activeCase!.severity, 3);
 
@@ -4559,64 +4587,14 @@ test('6s safe crack strict peak lock, police arrest on timeout, first-person pic
   minor.police.imprisoned = false;
   const minorCaught = performActivity(
     minor,
-    { type: 'petty_crime', crimeType: 'furto', caughtByPolice: true },
+    { type: 'petty_crime', crimeType: 'fraude', caughtByPolice: true },
     rng
   );
   assert.equal(minorCaught.success, false);
   assert.equal(minorCaught.nextState.police.imprisoned, false);
   assert.ok(minorCaught.nextState.police.criminalRecord.some((r) => r.includes('Ocorrência Juvenil')));
 
-  // 3) First-person pickpocket simulation: pulling calmly extracts, pulling while NPC looks spikes awareness
-  assert.ok(PICKPOCKET_DURATION_SEC >= 8);
-  const calmPull = evaluatePickpocketStep({
-    progress: 20,
-    awareness: 10,
-    pullVelocity: 0.55,
-    npcPhase: 'calm',
-    dtSec: 0.1,
-  });
-  assert.ok(calmPull.nextProgress > 20, 'Pulling during calm should advance extraction');
-  assert.equal(calmPull.spiked, false);
-
-  const riskyPull = evaluatePickpocketStep({
-    progress: 40,
-    awareness: 92,
-    pullVelocity: 0.7,
-    npcPhase: 'looking',
-    dtSec: 0.1,
-  });
-  assert.ok(riskyPull.nextAwareness > 92, 'Pulling while NPC looks back must spike awareness');
-  assert.equal(riskyPull.spiked, true, 'Pulling while NPC looks back must flag spiked');
-
-  const safeFreeze = evaluatePickpocketStep({
-    progress: 40,
-    awareness: 40,
-    pullVelocity: 0,
-    npcPhase: 'looking',
-    dtSec: 0.1,
-  });
-  assert.ok(safeFreeze.nextAwareness < 40, 'Staying still cools awareness even when NPC glances back');
-  assert.equal(safeFreeze.spiked, false);
-
-  const pickWin = summarizePickpocketAttempt({
-    progressPct: 100,
-    awarenessPct: 15,
-    timedOut: false,
-    spotted: false,
-  });
-  assert.equal(pickWin.success, true);
-  assert.ok(pickWin.payoutMultiplier >= 1.25);
-
-  const pickCaught = summarizePickpocketAttempt({
-    progressPct: 45,
-    awarenessPct: 100,
-    timedOut: false,
-    spotted: true,
-  });
-  assert.equal(pickCaught.success, false);
-  assert.equal(pickCaught.caughtByPolice, true);
-
-  // 4) Balanced Vínculo Familiar distribution across all 3 Italian families (not standardized to Cosa Nostra)
+  // 3) Balanced Vínculo Familiar distribution across all 3 Italian families (not standardized to Cosa Nostra)
   const seenOrgs = new Set<string>();
   const sampleSeeds = [0.05, 0.38, 0.72, 0.15, 0.52, 0.88];
   for (let i = 0; i < sampleSeeds.length; i++) {
@@ -4696,6 +4674,7 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
   state.police.fugitive = false;
   state.police.imprisoned = false;
   state.character.attributes.felicidade = 70;
+  if (state.membership) state.membership.rank = 'Soldado'; else state.membership = { orgId: state.organizations[0].id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 };
   const flagrante = performActivity(
     state,
     {
@@ -4704,11 +4683,12 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
       caughtByPolice: true,
       minigameSucceeded: false,
     },
-    rng
+    () => 0.01 // sorteio de 10%: preso em flagrante
   );
-  assert.equal(flagrante.nextState.police.imprisoned, false);
+  assert.equal(flagrante.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(flagrante.nextState.police.activeCase, 'Flagrante crime must go to trial first');
   assert.equal(flagrante.nextState.police.activeCase!.caughtInTheAct, true);
+  if (state.membership) state.membership.rank = 'Associado';
 
   // 3) Kill methods catalog & relationship kill with chosen method
   assert.ok(KILL_METHODS.length >= 6);
@@ -4784,10 +4764,9 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
     ev.id.startsWith('proc_tpl_assoc_')
   );
   assert.ok(assocErrands.length >= 4, 'Expected at least 4 Associado street errands');
-  assert.equal(
-    buildProceduralEvents(state, () => 0.15).filter((ev) => ev.id.startsWith('proc_tpl_hitorder_')).length,
-    0,
-    'Associado should no longer receive lethal hit orders'
+  assert.ok(
+    buildProceduralEvents(state, () => 0.15).filter((ev) => ev.id.startsWith('proc_tpl_hitorder_')).length >= 4,
+    'Associado deve receber missões de execução'
   );
   // Refusal choice for Soldado must carry harsh penalty (expulsion or death chance)
   const soldadoState = { ...state, membership: { ...state.membership!, rank: 'Soldado' as const } };
@@ -4814,16 +4793,16 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
   }
 
   // 7) Classic 2D illustrated 20th-century American isometric house assets exist on disk without years in names
-  assert.equal(PROPERTY_CATALOG.length, 11);
+  assert.equal(PROPERTY_CATALOG.length, 15);
   for (const prop of PROPERTY_CATALOG) {
     const isGeneratedAmerican =
       Boolean(prop.image) &&
-      prop.image!.startsWith('/src/assets/images/us_20c_') &&
+      (prop.image!.startsWith('/src/assets/images/us_20c_') || prop.image!.startsWith('/src/assets/images/house_')) &&
       prop.image!.endsWith('.jpg');
     const isClassicIsometric =
       Boolean(prop.image) &&
       prop.image!.startsWith('/assets/isometric/prop_') &&
-      prop.image!.endsWith('.png');
+      (prop.image!.endsWith('.png') || prop.image!.endsWith('.svg'));
     assert.ok(
       isGeneratedAmerican || isClassicIsometric,
       `Expected classic 20th-century American isometric asset for ${prop.name}, got ${prop.image}`
@@ -4996,7 +4975,7 @@ test('Caporegime decision gating, hit-order kill-method resolution, and multi-fa
   }
 
   // 4) All 8 20th-century American house properties are present in catalog
-  assert.equal(PROPERTY_CATALOG.length, 11);
+  assert.equal(PROPERTY_CATALOG.length, 15);
 });
 
 test('fugitive re-arrest accumulates owed prison sentence, monthly financial data persists in finances, and house catalog omits years', () => {
@@ -5007,6 +4986,7 @@ test('fugitive re-arrest accumulates owed prison sentence, monthly financial dat
   // 1a) Fugitive caught in flagrante during petty_crime accumulates fugitiveDaysOwed + new crime sentence
   const fugitiveFlagrante = {
     ...base,
+    membership: base.membership ? { ...base.membership, rank: 'Soldado' as const } : { orgId: base.organizations[0].id, rank: 'Soldado' as const, alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 },
     police: {
       ...base.police,
       imprisoned: false,
@@ -5019,21 +4999,21 @@ test('fugitive re-arrest accumulates owed prison sentence, monthly financial dat
   const flagranteRes = performActivity(
     fugitiveFlagrante,
     { type: 'petty_crime', crimeType: 'assalto', caughtByPolice: true },
-    () => 0.5
+    () => 0.01 // sorteio de 10%: preso em flagrante
   );
-  assert.equal(flagranteRes.nextState.police.imprisoned, false);
+  assert.equal(flagranteRes.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(flagranteRes.nextState.police.activeCase, 'Fugitive flagrante must open activeCase for trial');
   assert.equal(flagranteRes.nextState.police.activeCase!.isAggravated, true);
 
   // 1b) Fugitive failing petty_crime roll opens activeCase for trial
   let seqIdx = 0;
-  const seqVals = [0.01, 0.2, 0.5];
+  const seqVals = [0.01, 0.2, 0.01]; // falha, consequência policial e flagrante (10%)
   const failCaptureRes = performActivity(
     fugitiveFlagrante,
     { type: 'petty_crime', crimeType: 'furto' },
     () => seqVals[Math.min(seqIdx++, seqVals.length - 1)]
   );
-  assert.equal(failCaptureRes.nextState.police.imprisoned, false);
+  assert.equal(failCaptureRes.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(failCaptureRes.nextState.police.activeCase, 'Fugitive failed crime must go to trial');
   assert.equal(failCaptureRes.nextState.police.activeCase!.isAggravated, true);
 
@@ -5147,20 +5127,13 @@ test('grandparents with kinship tags, fatherless birth, lethal family abandonmen
     `Fatherless 17th-birthday event should not cite a father: ${turned17.pendingEvent!.narrative}`
   );
 
-  // 3) Abandonar Família triggers mandatory fatal ambush event ("Uma Conversa Particular")
+  // 3) Não existe opção de abandonar a família: a afiliação permanece intacta
   let mafioso = createTestLife(rng);
   mafioso.character.age = 26;
   addOrgReputation(mafioso, 'belladonna', 80);
   mafioso = performOrgAction(mafioso, { type: 'join', orgId: 'belladonna' }, rng).nextState;
-  const abandonRes = performActivity(mafioso, { type: 'abandon_crime' }, rng);
-  assert.equal(abandonRes.success, true);
-  assert.equal(abandonRes.nextState.pendingEvent?.id, 'abandono_familia_emboscada');
-  assert.equal(abandonRes.nextState.pendingEvent?.title, 'Uma Conversa Particular');
-  assert.ok((abandonRes.nextState.pendingEvent?.choices.length ?? 0) >= 2);
-  for (let idx = 0; idx < abandonRes.nextState.pendingEvent!.choices.length; idx++) {
-    const resolved = resolveEventChoice(structuredClone(abandonRes.nextState), idx, () => 0.1);
-    assert.equal(resolved.nextState.character.alive, false, `Choice ${idx} of abandonment ambush must kill the player`);
-  }
+  assert.ok(mafioso.membership, 'afiliação continua existindo sem opção de abandono');
+  assert.equal(mafioso.pendingEvent?.id === 'abandono_familia_emboscada', false);
 
   // 4) Prison activities are locked when <= 30 days (1 month) remain in prison
   let inmate = createTestLife(rng);
@@ -5239,11 +5212,11 @@ test('calendar month names, age-12 crimes, 30% flat crime tribute, classmate rel
 
   // 2) Crimes unlock at age 12 (blocked at 11, allowed at 12)
   state.character.age = 11;
-  const crime11 = performActivity(state, { type: 'petty_crime', crimeType: 'furto' }, () => 0.95);
+  const crime11 = performActivity(state, { type: 'petty_crime', crimeType: 'fraude' }, () => 0.95);
   assert.equal(crime11.success, false);
 
   state.character.age = 12;
-  const crime12 = performActivity(state, { type: 'petty_crime', crimeType: 'furto' }, () => 0.95);
+  const crime12 = performActivity(state, { type: 'petty_crime', crimeType: 'fraude' }, () => 0.95);
   assert.equal(crime12.success, true);
 
   // 3) Classmate interaction & relation gate (< 45 blocked, >= 45 succeeds)
@@ -5323,42 +5296,9 @@ test('calendar month names, age-12 crimes, 30% flat crime tribute, classmate rel
   const cashBefore = adult.finances.cash;
   const crimeDon = performActivity(adult, { type: 'petty_crime', crimeType: 'contrabando' }, () => 0.95);
   assert.equal(crimeDon.success, true);
-  const expectedTribute = Math.round(4800 * 0.3);
-  assert.equal(crimeDon.nextState.finances.cash, cashBefore + (4800 - expectedTribute));
+  const expectedTribute = Math.round(PETTY_CRIME_CONFIGS.contrabando.reward * 0.3);
+  assert.equal(crimeDon.nextState.finances.cash, cashBefore + (PETTY_CRIME_CONFIGS.contrabando.reward - expectedTribute));
   assert.equal(crimeDon.nextState.membership?.totalTributePaid, expectedTribute);
-});
-
-test('Círculos Sociais (practice_prestige) grants Felicidade instead of Reputação and respects monthly cap', () => {
-  const rng = deterministicRng(0.5);
-  const state = createNewLife(
-    {
-      firstName: 'Lorenzo',
-      lastName: 'Bellini',
-      birthCity: 'São Paulo',
-      country: 'Brasil',
-      avatar: DEFAULT_AVATAR,
-    },
-    rng
-  );
-  state.character.age = 22;
-  state.character.attributes.felicidade = 50;
-  state.character.attributes.reputacao = 30;
-
-  const res = performActivity(state, { type: 'practice_prestige' }, rng);
-  assert.equal(res.success, true);
-  assert.ok(
-    res.nextState.character.attributes.felicidade > 50,
-    'Círculos Sociais must grant Felicidade'
-  );
-  assert.equal(
-    res.nextState.character.attributes.reputacao,
-    30,
-    'Círculos Sociais must not alter Reputação'
-  );
-
-  // Blocked a second time in the same month
-  const second = performActivity(res.nextState, { type: 'practice_prestige' }, rng);
-  assert.equal(second.success, false);
 });
 
 test('30% tribute applies to non-member petty_crime for a Family and to crime/organizacao event cash rewards', () => {
@@ -5387,7 +5327,7 @@ test('30% tribute applies to non-member petty_crime for a Family and to crime/or
   assert.equal(crimeRes.success, true);
   assert.equal(
     crimeRes.nextState.finances.cash,
-    1000 + 4800,
+    1000 + PETTY_CRIME_CONFIGS.contrabando.reward,
     'Non-member crime without Família Alvo should keep full cash reward'
   );
   // Member crime still deducts 30% tribute for the player's own Family
@@ -5409,10 +5349,10 @@ test('30% tribute applies to non-member petty_crime for a Family and to crime/or
     () => 0.95
   );
   assert.equal(memberCrimeRes.success, true);
-  const expectedCrimeTribute = Math.round(4800 * 0.3);
+  const expectedCrimeTribute = Math.round(PETTY_CRIME_CONFIGS.contrabando.reward * 0.3);
   assert.equal(
     memberCrimeRes.nextState.finances.cash,
-    1000 + (4800 - expectedCrimeTribute),
+    1000 + (PETTY_CRIME_CONFIGS.contrabando.reward - expectedCrimeTribute),
     'Member crime committed in the Family must deduct 30% tribute'
   );
   assert.ok(memberCrimeRes.message.includes('30%'), 'Result message must disclose the 30% tribute');
@@ -5585,10 +5525,10 @@ test('new interactions (give_money, intimate, custom ask_money <= 10000), monthl
 });
 
 test('latest batch: lawyer max 30%, abusive loan income gate, heinous non-bailable homicide sentences, mother assault retaliation, and aging baldness', () => {
-  // 1) Lawyer tiers clearly differentiate cheaper (12%) vs expensive specialist (34%)
-  assert.equal(LAWYER_OPTIONS.criminalista.defenseBonus, 12);
-  assert.equal(LAWYER_OPTIONS.sindicato.defenseBonus, 34);
-  assert.ok(LAWYER_OPTIONS.sindicato.retainer > LAWYER_OPTIONS.criminalista.retainer);
+  // 1) Conhecimento e honorários dos advogados crescem juntos
+  assert.equal(LAWYER_OPTIONS.adv_rafael_mendes.defenseBonus, 8);
+  assert.equal(LAWYER_OPTIONS.adv_valentina_moretti.defenseBonus, 38);
+  assert.ok(LAWYER_OPTIONS.adv_valentina_moretti.retainer > LAWYER_OPTIONS.adv_rafael_mendes.retainer);
 
   // 2) Abusive loan denied when player monthly income <= monthly installment
   const rng = deterministicRng(0.42);
@@ -5649,25 +5589,15 @@ test('latest batch: lawyer max 30%, abusive loan income gate, heinous non-bailab
     }
   }
 
-  // 5) Extraviar dossiê requires membership in a Family
+  // 5) Extraviar dossiê foi removido do Jurídico; suspeita não muda por pagamento avulso
   let suspectState = createTestLife(rng);
   suspectState.character.age = 26;
   suspectState.finances.cash = 50000;
   suspectState.police.suspicion = 50;
-  suspectState.membership = null;
-  const noFamilyBribe = performPoliceAction(suspectState, { type: 'bribe_reduce_suspicion' }, () => 0.1);
-  assert.equal(noFamilyBribe.success, false);
-  assert.ok(noFamilyBribe.message.toLowerCase().includes('família'), noFamilyBribe.message);
-  const joinOrgId = getFatherOrgId(suspectState) || 'belladonna';
-  addOrgReputation(suspectState, joinOrgId, 70);
-  const joinRes = performOrgAction(suspectState, { type: 'join', orgId: joinOrgId }, rng);
-  assert.equal(joinRes.success, true, joinRes.message);
-  suspectState = joinRes.nextState;
-  const familyBribe = performPoliceAction(suspectState, { type: 'bribe_reduce_suspicion' }, () => 0.1);
-  assert.equal(familyBribe.success, true, familyBribe.message);
+  assert.equal(suspectState.police.suspicion, 50);
 });
 
-test('timeline hides attribute losses while keeping money and suspicion, execution missions skip 30% tribute and are optional for Associado, and intimate can produce a child', () => {
+test('timeline hides attribute losses while keeping money and suspicion, execution missions skip 30% tribute and are active for Associado, and intimate can produce a child', () => {
   // 1) Timeline sanitizer removes negative attribute amounts but preserves money, positive gains, and suspicion
   assert.equal(
     stripAttributeLossesFromTimeline('Você discutiu com o chefe (-18 Reputação, -12 Saúde) e perdeu $500.'),
@@ -5737,7 +5667,7 @@ test('timeline hides attribute losses while keeping money and suspicion, executi
   };
   const assocEvents = buildProceduralEvents(assocState, rng);
   const assocHitOrder = assocEvents.find((ev) => ev.id.startsWith('proc_tpl_hitorder_'));
-  assert.equal(assocHitOrder, undefined, 'Associado should not receive lethal hit-order events');
+  assert.ok(assocHitOrder, 'Associado deve receber missões de execução');
   const refuseErrand = assocEvents
     .flatMap((ev) => ev.choices)
     .find((c) => c.id.startsWith('recusar_'));
@@ -5800,7 +5730,7 @@ test('renting requires empty garage, moving into rented house is blocked, and al
   const buyProp1 = performFinanceAction(state, { type: 'buy_property', propertyIndex: 0 });
   assert.equal(buyProp1.success, true, buyProp1.message);
   state = buyProp1.nextState;
-  const buyProp2 = performFinanceAction(state, { type: 'buy_property', propertyIndex: 0 });
+  const buyProp2 = performFinanceAction(state, { type: 'buy_property', propertyIndex: 1 });
   assert.equal(buyProp2.success, true, buyProp2.message);
   state = buyProp2.nextState;
   const prop1 = state.finances.properties[0];
@@ -5974,13 +5904,14 @@ test('document fraud caughtByPolice and all petty_crime penalties format sentenc
       minigameMultiplier: 0,
       suspicionMultiplier: 1.5,
     },
-    rng
+    () => 0.01 // sorteio de 10%: preso em flagrante
   );
-  assert.equal(fraudCaught.nextState.police.imprisoned, false);
+  assert.equal(fraudCaught.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(fraudCaught.nextState.police.activeCase, 'Expected fraud arrest to open activeCase');
   assert.equal(fraudCaught.nextState.police.activeCase!.severity, 2);
   assert.ok(!/\bdias?\b/i.test(fraudCaught.message), `Unexpected dias in: ${fraudCaught.message}`);
 
+  if (state.membership) state.membership.rank = 'Soldado'; else state.membership = { orgId: state.organizations[0].id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 };
   const vaultCaught = performActivity(
     state,
     {
@@ -5991,9 +5922,9 @@ test('document fraud caughtByPolice and all petty_crime penalties format sentenc
       minigameMultiplier: 0,
       suspicionMultiplier: 1.5,
     },
-    rng
+    () => 0.01 // sorteio de 10%: preso em flagrante
   );
-  assert.equal(vaultCaught.nextState.police.imprisoned, false);
+  assert.equal(vaultCaught.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(vaultCaught.nextState.police.activeCase, 'Expected vault arrest to open activeCase');
   assert.equal(vaultCaught.nextState.police.activeCase!.severity, 3);
   assert.ok(!/\bdias?\b/i.test(vaultCaught.message), `Unexpected dias in: ${vaultCaught.message}`);
@@ -6127,7 +6058,7 @@ test('arm muscle factor scales progressively from thin beginner (0) to muscular 
   assert.equal(getArmMuscleFactorForLevel(5), 1);
 });
 
-test('mafia events strictly respect hierarchy: Associado gets only street errands, no executions or leadership events', () => {
+test('mafia events respect hierarchy: Associado gets street errands and executions, no leadership events', () => {
   const rng = deterministicRng(0.4);
   const state = createTestLife(rng);
   state.character.age = 24;
@@ -6153,8 +6084,8 @@ test('mafia events strictly respect hierarchy: Associado gets only street errand
     'Expected Associado to receive authentic low-level street errands'
   );
   assert.ok(
-    !assocIds.some((id) => id.startsWith('proc_tpl_hitorder_')),
-    `Associado should NOT receive hit orders, got: ${assocIds.join(', ')}`
+    assocIds.some((id) => id.startsWith('proc_tpl_hitorder_')),
+    `Associado deve receber missões de execução, got: ${assocIds.join(', ')}`
   );
   assert.ok(
     !assocIds.some((id) => id.startsWith('proc_tpl_org_')),
@@ -6266,8 +6197,10 @@ test('computeCrimePayout matches exact performActivity net cash, 30% tribute, an
     const soloState = createTestLife(() => 0.9);
     soloState.character.age = 24;
     soloState.finances.cash = 1000;
-    soloState.membership = null;
-    const expectedSolo = computeCrimePayout(base, c.mult, 0);
+    soloState.membership = (c.id === 'furto' || c.id === 'assalto')
+      ? { orgId: soloState.organizations[0].id, rank: 'Soldado' as const, alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 }
+      : null;
+    const expectedSolo = computeCrimePayout(base, c.mult, soloState.membership ? FAMILY_CRIME_TRIBUTE_RATE : 0);
     const soloRes = performActivity(
       soloState,
       {
@@ -6332,7 +6265,7 @@ test('timeline omits max family reputation and /100 denominator, strips legacy t
     stripAttributeLossesFromTimeline(
       'Operação concluída com sucesso (+$700 líquidos) (30% para Belladonna: -$300) · +2 Reputação pessoal · Reputação máxima com Belladonna (100/100).'
     ),
-    'Operação concluída com sucesso (+$700 líquidos) (30% para Belladonna: -$300) · +2 Reputação pessoal.'
+    'Operação concluída com sucesso (+$700 líquidos) (30% Tributo: -$300) · +2 Reputação pessoal.'
   );
   assert.equal(
     stripAttributeLossesFromTimeline(
@@ -6447,19 +6380,21 @@ test('hierarchy has zero duplicate names across ranks, bail requires judge grant
     }
   }
 
-  // 2) Unified reputation strictly increases by crime difficulty
-  assert.ok(PETTY_CRIME_CONFIGS.furto.orgRepGain < PETTY_CRIME_CONFIGS.fraude.orgRepGain);
+  // 2) Reputação por mini-game (sexta rodada): Fraude +1, Roubo de Carros +2,
+  // Desvio de Carga +3, Extorsão +4, Invasão a Cofre Privado +5
   assert.ok(PETTY_CRIME_CONFIGS.fraude.orgRepGain < PETTY_CRIME_CONFIGS.roubo_carro.orgRepGain);
   assert.ok(PETTY_CRIME_CONFIGS.roubo_carro.orgRepGain < PETTY_CRIME_CONFIGS.contrabando.orgRepGain);
-  assert.ok(PETTY_CRIME_CONFIGS.contrabando.orgRepGain < PETTY_CRIME_CONFIGS.assalto.orgRepGain);
+  assert.ok(PETTY_CRIME_CONFIGS.contrabando.orgRepGain < PETTY_CRIME_CONFIGS.furto.orgRepGain);
+  assert.ok(PETTY_CRIME_CONFIGS.furto.orgRepGain < PETTY_CRIME_CONFIGS.assalto.orgRepGain);
 
   // 3) Pre-trial bail is blocked until the judge grants it in sentence
+  if (state.membership) state.membership.rank = 'Soldado'; else state.membership = { orgId: state.organizations[0].id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 };
   const arrestRes = performActivity(
     state,
     { type: 'petty_crime', crimeType: 'furto', caughtByPolice: true },
-    rng
+    () => 0.01 // sorteio de 10%: preso em flagrante
   );
-  assert.equal(arrestRes.nextState.police.imprisoned, false);
+  assert.equal(arrestRes.nextState.police.imprisoned, true, 'flagrante detém aguardando julgamento');
   assert.ok(arrestRes.nextState.police.activeCase);
   const blockedBail = performPoliceAction(arrestRes.nextState, { type: 'pay_bail' }, rng);
   assert.equal(blockedBail.success, false);
@@ -6481,5 +6416,400 @@ test('hierarchy has zero duplicate names across ranks, bail requires judge grant
   const nextRound = advanceOneMonth(state, rng).nextState;
   const label = nextRound.finances.lastMonthlySummary?.dateLabel || '';
   assert.match(label, /^Rodada \d+$/);
+});
+
+
+test('reputação de crime tem teto 5 distribuído pela dificuldade e tributo é "30% Tributo"', () => {
+  const scale = (['fraude', 'roubo_carro', 'contrabando', 'furto', 'assalto'] as const).map(
+    (id) => PETTY_CRIME_CONFIGS[id].personalRepGain
+  );
+  assert.deepEqual(scale, [1, 2, 3, 4, 5]);
+  for (const cfg of Object.values(PETTY_CRIME_CONFIGS)) {
+    assert.ok(cfg.orgRepGain <= 5 && cfg.personalRepGain <= 5);
+  }
+  const state = createTestLife(() => 0.9);
+  state.character.age = 24;
+  state.character.attributes.reputacao = 20;
+  state.finances.cash = 1000;
+  const org = state.organizations[0];
+  state.orgReputations = { [org.id]: 30 };
+  state.membership = {
+    orgId: org.id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12,
+    missionsCompleted: 0, notoriety: 5, totalMafiaProfit: 0, totalTributePaid: 0,
+  };
+  const res = performActivity(state, {
+    type: 'petty_crime', crimeType: 'assalto', targetOrgId: org.id,
+    minigameMultiplier: 1, minigameSucceeded: true,
+  }, () => 0.95);
+  assert.equal(res.success, true);
+  assert.equal(res.nextState.character.attributes.reputacao, 25, 'assalto rende no máximo +5');
+  assert.ok(res.message.includes('30% Tributo'), res.message);
+  assert.ok(!res.message.includes('30% para'), res.message);
+  assert.ok(res.nextState.timeline[0].description.includes('30% Tributo'));
+});
+
+test('novas casas e veículos estão no catálogo comprável', () => {
+  // Casas cuja imagem foi editada para remover os carros da garagem:
+  // todas usam o SVG transparente sem carro e o arquivo existe em public/.
+  for (const id of ['us_veranda_masonry_home', 'us_porch_country_estate', 'us_high_wall_fortress_villa', 'casa_geminada_esquina_1968', 'sobrado_colonial_sacada_1954', 'residencia_pedra_torreao_1978', 'palacete_neoclassico_1992']) {
+    const prop = PROPERTY_CATALOG.find((p) => p.variantId === id);
+    assert.ok(prop, id);
+    assert.ok(prop!.image.endsWith('_sem_carro_v2.svg'), prop!.image);
+    assert.ok(fs.existsSync(path.join(process.cwd(), 'public', prop!.image.replace(/^\//, ''))), prop!.image);
+  }
+  for (const id of ['casa_geminada_esquina_1968', 'sobrado_colonial_sacada_1954', 'residencia_pedra_torreao_1978', 'palacete_neoclassico_1992']) {
+    const prop = PROPERTY_CATALOG.find((p) => p.variantId === id);
+    assert.ok(prop, id);
+    assert.ok(prop!.image.endsWith('.svg'), prop!.image);
+    assert.ok(fs.existsSync(path.join(process.cwd(), 'public', prop!.image.replace(/^\//, ''))), prop!.image);
+  }
+  for (const id of ['perua_rural_1969', 'del_rey_guia_1985', 'cupe_gran_turismo_1991', 'conversivel_riviera_1962', 'sedan_blindado_1998']) {
+    const veh = VEHICLE_CATALOG.find((v) => v.variantId === id);
+    assert.ok(veh, id);
+    assert.ok(veh!.image.endsWith('.svg'), veh!.image);
+    assert.ok(fs.existsSync(path.join(process.cwd(), 'public', veh!.image.replace(/^\//, ''))), veh!.image);
+  }
+  // Itens removidos não voltam ao catálogo
+  for (const id of ['us_apto_pastilha_porto', 'us_sobrado_tijolo', 'us_cobertura_vista_porto', 'us_villa_mediterranea']) {
+    assert.equal(PROPERTY_CATALOG.some((p) => p.variantId === id), false, id);
+  }
+  for (const id of ['fusca_1968', 'kombi_furgao_1972', 'furgao_entrega_1982', 'picape_1961', 'corolla_2006', 'belair_1955']) {
+    assert.equal(VEHICLE_CATALOG.some((v) => v.variantId === id), false, id);
+  }
+});
+
+
+test('advogados: migração de identificadores antigos e efeito do conhecimento na condicional', () => {
+  const state = createTestLife(() => 0.5);
+  state.character.age = 30;
+  const raw = JSON.parse(exportGameJson(state)) as Record<string, any>;
+  raw.police.lawyerTier = 'criminalista';
+  const migratedCheap = importGameJson(JSON.stringify(raw));
+  assert.equal(migratedCheap?.police.lawyerTier, 'adv_beatriz_almeida');
+  raw.police.lawyerTier = 'sindicato';
+  const migratedTop = importGameJson(JSON.stringify(raw));
+  assert.equal(migratedTop?.police.lawyerTier, 'adv_valentina_moretti');
+
+  const paroleBase = createTestLife(() => 0.5);
+  paroleBase.character.age = 35;
+  paroleBase.police.imprisoned = true;
+  paroleBase.police.prisonSentenceTotalDays = 360;
+  paroleBase.police.prisonDaysLeft = 100;
+  paroleBase.police.prisonGoodBehavior = 90;
+  paroleBase.police.prisonCrimeSeverity = 1;
+  paroleBase.police.lawyerTier = 'adv_rafael_mendes';
+  const cheapChance = calculateParoleChance(paroleBase);
+  paroleBase.police.lawyerTier = 'adv_valentina_moretti';
+  const topChance = calculateParoleChance(paroleBase);
+  assert.ok(topChance > cheapChance, `${topChance} deveria superar ${cheapChance}`);
+});
+
+test('cassino: roleta e caça-níquel pagam pelo motor sem tributo da família', () => {
+  const state = createTestLife(() => 0.5);
+  state.character.age = 30;
+  state.finances.cash = 10000;
+  const org = state.organizations[0];
+  state.membership = {
+    orgId: org.id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12,
+    missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0,
+  };
+  const roulette = performActivity(state, {
+    type: 'gamble', stake: 1000, casinoGame: 'roleta',
+    rouletteBet: { kind: 'numero', number: 17 }, rouletteDrawnNumber: 17,
+  }, () => 0.5);
+  assert.equal(roulette.success, true);
+  assert.equal(roulette.nextState.finances.cash, 45000);
+  assert.equal(roulette.nextState.membership?.totalTributePaid ?? 0, 0);
+
+  const slot = performActivity(roulette.nextState, {
+    type: 'gamble', stake: 1000, casinoGame: 'caca_niquel',
+    slotSymbols: ['sete', 'sete', 'sete'],
+  }, () => 0.5);
+  assert.equal(slot.success, true);
+  assert.equal(slot.nextState.finances.cash, 94000);
+
+  const refunded = performActivity(slot.nextState, {
+    type: 'gamble', stake: 1000, casinoGame: 'caca_niquel',
+    slotSymbols: ['sino', 'sino', 'limao'],
+  }, () => 0.5);
+  assert.equal(refunded.success, true);
+  assert.equal(refunded.nextState.finances.cash, 94000);
+});
+
+test('hierarquia: primeira interação materializa integrante gerado em relacionamentos', () => {
+  const state = createTestLife(() => 0.5);
+  state.character.age = 30;
+  const org = state.organizations.find((item) => item.id === state.membership?.orgId) || state.organizations[0];
+  const hierarchy = getAllOrgHierarchyByRank(state, org);
+  const generated = Object.values(hierarchy)
+    .flat()
+    .find((member) => !member.isPlayer && member.person && !state.relationships.some((person) => person.id === member.person!.id));
+  assert.ok(generated?.person);
+  const result = performRelationshipAction(state, {
+    type: 'talk',
+    personId: generated.person.id,
+    personSnapshot: generated.person,
+  }, () => 0.5);
+  assert.equal(result.success, true, result.message);
+  const materialized = result.nextState.relationships.find((person) => person.id === generated.person!.id);
+  assert.ok(materialized);
+  assert.equal(materialized.orgId, org.id);
+  assert.equal(materialized.mafiaRank, generated.rank);
+});
+
+test('processo acumulativo: crimes novos somam acusações, fiança e provas sem substituir o caso', () => {
+  const state = createTestLife(() => 0.5);
+  state.character.age = 30;
+  state.membership = null;
+  state.police.activeCase = null;
+  state.police.imprisoned = false;
+
+  addOrAccumulateCase(state, {
+    id: 'case_primeiro',
+    charge: 'Furto qualificado',
+    severity: 1,
+    isOrganizedCrime: false,
+    evidenceStrength: 50,
+    bailAmount: 9000,
+    interrogated: false,
+    fortnightsPending: 0,
+  });
+  addOrAccumulateCase(state, {
+    id: 'case_segundo',
+    charge: 'Assalto a mão armada',
+    severity: 3,
+    isOrganizedCrime: false,
+    evidenceStrength: 80,
+    bailAmount: 35000,
+    interrogated: true,
+    fortnightsPending: 0,
+  });
+
+  const activeCase = state.police.activeCase!;
+  assert.deepEqual(getLegalChargeNames(activeCase), ['Furto qualificado', 'Assalto a mão armada']);
+  assert.equal(activeCase.charge, 'Furto qualificado e Assalto a mão armada');
+  assert.equal(activeCase.severity, 3, 'gravidade é a máxima das acusações');
+  assert.equal(activeCase.bailAmount, 44000, 'fiança é a soma das acusações');
+  assert.equal(activeCase.evidenceStrength, 85, 'provas são a maior força mais bônus por acusação extra');
+  assert.equal(state.police.imprisoned, false, 'sem flagrante, o processo segue o fluxo atual');
+
+  // Crime novo depois de fiança concedida reabre o julgamento do conjunto.
+  activeCase.bailGrantedByJudge = true;
+  activeCase.sentencedDays = 300;
+  activeCase.bailRoundsLeft = 1;
+  addOrAccumulateCase(state, {
+    id: 'case_terceiro',
+    charge: 'Contrabando',
+    severity: 2,
+    isOrganizedCrime: false,
+    evidenceStrength: 60,
+    bailAmount: 22000,
+    interrogated: false,
+    fortnightsPending: 0,
+  });
+  assert.equal(activeCase.charges!.length, 3);
+  assert.equal(activeCase.bailAmount, 66000);
+  assert.equal(activeCase.bailGrantedByJudge, false, 'julgamento reaberto para o conjunto');
+  assert.equal(activeCase.sentencedDays, undefined);
+  assert.equal(activeCase.bailRoundsLeft, undefined);
+});
+
+test('julgamento do conjunto: duas acusações somam pena e fiança maiores que uma só', () => {
+  const makeState = (charges: Array<{ charge: string; severity: 1 | 2 | 3; bailAmount: number }>) => {
+    const state = createTestLife(() => 0.5);
+    state.character.age = 30;
+    state.membership = null;
+    state.businesses = [];
+    state.finances.cash = 500000;
+    state.finances.bankBalance = 500000;
+    state.police.imprisoned = false;
+    state.police.fugitive = false;
+    state.police.activeCase = {
+      id: 'case_conjunto',
+      charge: charges.map((item) => item.charge).join(' e '),
+      severity: 2,
+      isOrganizedCrime: false,
+      evidenceStrength: 95,
+      bailAmount: charges.reduce((sum, item) => sum + item.bailAmount, 0),
+      interrogated: true,
+      fortnightsPending: 0,
+      charges,
+    };
+    return state;
+  };
+
+  const single = performPoliceAction(
+    makeState([{ charge: 'Contrabando', severity: 2, bailAmount: 20000 }]),
+    { type: 'face_trial' },
+    () => 0.99
+  );
+  const double = performPoliceAction(
+    makeState([
+      { charge: 'Contrabando', severity: 2, bailAmount: 20000 },
+      { charge: 'Fraude comercial', severity: 2, bailAmount: 14000 },
+    ]),
+    { type: 'face_trial' },
+    () => 0.99
+  );
+  assert.ok(single.nextState.police.prisonDaysLeft > 0);
+  assert.equal(
+    double.nextState.police.prisonDaysLeft,
+    single.nextState.police.prisonDaysLeft * 2,
+    'pena do conjunto soma a pena de cada acusação'
+  );
+  assert.ok(double.message.includes('Contrabando') && double.message.includes('Fraude comercial'));
+
+  // Com fiança concedida, o valor é o total das duas acusações e o prazo é de duas rodadas.
+  let roll = 0;
+  const rolls = [0.99, 0.5, 0.5, 0.01];
+  const bailTrial = performPoliceAction(
+    makeState([
+      { charge: 'Contrabando', severity: 2, bailAmount: 20000 },
+      { charge: 'Fraude comercial', severity: 2, bailAmount: 14000 },
+    ]),
+    { type: 'face_trial' },
+    () => rolls[Math.min(roll++, rolls.length - 1)]
+  );
+  assert.equal(bailTrial.nextState.police.activeCase?.bailGrantedByJudge, true);
+  assert.equal(bailTrial.nextState.police.activeCase?.bailAmount, 34000);
+  assert.equal(bailTrial.nextState.police.activeCase?.bailRoundsLeft, 2);
+});
+
+test('flagrante detém com duas rodadas de preparo e julgamento automático ao zerar', () => {
+  const state = createTestLife(() => 0.5);
+  state.character.age = 30;
+  state.membership = { orgId: state.organizations[0].id, rank: 'Soldado', alias: 'Teste', yearsInOrg: 1, monthsInOrg: 12, missionsCompleted: 0, notoriety: 0, totalMafiaProfit: 0, totalTributePaid: 0 };
+  state.businesses = [];
+  state.finances.cash = 500000;
+  state.finances.bankBalance = 500000;
+  state.police.imprisoned = false;
+  state.police.fugitive = false;
+  state.police.suspicion = 0;
+  state.pendingEvent = null;
+  state.monthsUntilNextEvent = 99;
+
+  const arrest = performActivity(
+    state,
+    { type: 'petty_crime', crimeType: 'furto', caughtByPolice: true },
+    () => 0.01 // sorteio de 10%: preso em flagrante
+  );
+  assert.equal(arrest.nextState.police.imprisoned, true, 'detido em flagrante');
+  assert.equal(arrest.nextState.police.activeCase?.detainedAwaitingTrial, true);
+  assert.equal(arrest.nextState.police.activeCase?.trialPrepRoundsLeft, 2);
+  assert.equal(arrest.nextState.police.prisonDaysLeft, 0, 'detenção não cria pena fictícia');
+
+  const lawyer = performPoliceAction(
+    arrest.nextState,
+    { type: 'hire_lawyer', tier: 'adv_rafael_mendes' },
+    () => 0.5
+  );
+  assert.equal(lawyer.success, true, 'detido pode escolher advogado durante o preparo');
+
+  const afterOne = advanceOneMonth(lawyer.nextState, () => 0.99).nextState;
+  assert.equal(afterOne.police.imprisoned, true, 'continua detido na primeira rodada de preparo');
+  assert.equal(afterOne.police.activeCase?.trialPrepRoundsLeft, 1);
+  assert.equal(afterOne.police.prisonDaysLeft, 0, 'avanço não decrementa pena inexistente nem solta o detido');
+
+  const afterTwo = advanceOneMonth(afterOne, () => 0.99).nextState;
+  assert.equal(afterTwo.police.activeCase, null, 'julgamento automático ao zerar o preparo');
+  assert.equal(afterTwo.police.imprisoned, true);
+  assert.ok(afterTwo.police.prisonDaysLeft > 0, 'condenado no julgamento automático começa a cumprir a pena');
+});
+
+test('fiança não paga em duas rodadas vira pena automática e fiança paga no prazo libera', () => {
+  const makeState = () => {
+    const state = createTestLife(() => 0.5);
+    state.character.age = 30;
+    state.membership = null;
+    state.businesses = [];
+    state.finances.cash = 500000;
+    state.finances.bankBalance = 500000;
+    state.police.imprisoned = false;
+    state.police.fugitive = false;
+    state.police.suspicion = 0;
+    state.pendingEvent = null;
+    state.monthsUntilNextEvent = 99;
+    state.police.activeCase = {
+      id: 'case_fianca',
+      charge: 'Contrabando',
+      severity: 2,
+      isOrganizedCrime: false,
+      evidenceStrength: 80,
+      bailAmount: 20000,
+      interrogated: true,
+      fortnightsPending: 0,
+      bailGrantedByJudge: true,
+      sentencedDays: 360,
+      bailRoundsLeft: 2,
+      charges: [{ charge: 'Contrabando', severity: 2, bailAmount: 20000 }],
+    };
+    return state;
+  };
+
+  const afterOne = advanceOneMonth(makeState(), () => 0.5).nextState;
+  assert.equal(afterOne.police.activeCase?.bailRoundsLeft, 1);
+  assert.equal(afterOne.police.imprisoned, false);
+
+  const afterTwo = advanceOneMonth(afterOne, () => 0.5).nextState;
+  assert.equal(afterTwo.police.activeCase, null, 'prazo da fiança vencido encerra o processo');
+  assert.equal(afterTwo.police.imprisoned, true, 'pena cumprida automaticamente');
+  assert.equal(afterTwo.police.prisonDaysLeft, 360);
+  assert.ok(
+    afterTwo.timeline.some((entry) => entry.title === 'Fiança Não Paga no Prazo'),
+    'linha do tempo explica o vencimento do prazo'
+  );
+
+  const paidState = advanceOneMonth(makeState(), () => 0.5).nextState;
+  const cashBefore = paidState.finances.cash + paidState.finances.bankBalance;
+  const paid = performPoliceAction(paidState, { type: 'pay_bail' }, () => 0.5);
+  assert.equal(paid.success, true, paid.message);
+  assert.equal(paid.nextState.police.activeCase, null);
+  assert.equal(paid.nextState.police.imprisoned, false, 'fiança paga dentro do prazo mantém a liberdade');
+  assert.equal(cashBefore - (paid.nextState.finances.cash + paid.nextState.finances.bankBalance), 20000);
+});
+
+test('save antigo sem acusações acumuladas carrega normalizado sem punição retroativa', () => {
+  const state = createTestLife(() => 0.5);
+  state.character.age = 30;
+  state.police.imprisoned = false;
+  state.police.activeCase = {
+    id: 'case_antigo',
+    charge: 'Contrabando no Porto',
+    severity: 2,
+    isOrganizedCrime: false,
+    evidenceStrength: 70,
+    bailAmount: 25000,
+    interrogated: true,
+    fortnightsPending: 3,
+    bailGrantedByJudge: true,
+    sentencedDays: 300,
+  };
+  const raw = JSON.parse(exportGameJson(state)) as Record<string, any>;
+  delete raw.police.activeCase.charges;
+  delete raw.police.activeCase.bailRoundsLeft;
+  const migrated = importGameJson(JSON.stringify(raw));
+  assert.ok(migrated?.police.activeCase);
+  assert.deepEqual(getLegalChargeNames(migrated!.police.activeCase!), ['Contrabando no Porto']);
+  assert.equal(migrated!.police.activeCase!.bailAmount, 25000);
+  assert.equal(migrated!.police.activeCase!.bailRoundsLeft, 2, 'fiança antiga ganha duas rodadas a partir de agora');
+  assert.equal(migrated!.police.imprisoned, false);
+
+  const flagranteRaw = JSON.parse(exportGameJson(state)) as Record<string, any>;
+  flagranteRaw.police.activeCase = {
+    id: 'case_flagrante_antigo',
+    charge: 'Furto',
+    severity: 1,
+    isOrganizedCrime: false,
+    evidenceStrength: 72,
+    bailAmount: 9000,
+    interrogated: true,
+    fortnightsPending: 0,
+    caughtInTheAct: true,
+  };
+  flagranteRaw.police.imprisoned = false;
+  const migratedFlagrante = importGameJson(JSON.stringify(flagranteRaw));
+  assert.deepEqual(getLegalChargeNames(migratedFlagrante!.police.activeCase!), ['Furto']);
+  assert.equal(migratedFlagrante!.police.imprisoned, false, 'ninguém é detido retroativamente');
+  assert.ok(!migratedFlagrante!.police.activeCase!.detainedAwaitingTrial);
 });
 

@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
   Dices,
   Eye,
   FileText,
@@ -26,6 +29,7 @@ import {
   AVATAR_HAIR_STYLES_MALE,
   AVATAR_MOUTH_SHAPES,
   AVATAR_NOSE_SHAPES,
+  AVATAR_SKIN_TONE_OPTIONS,
   AVATAR_SKIN_TONES,
   DEFAULT_AVATAR,
   LAST_NAMES,
@@ -69,6 +73,184 @@ function buildRandomCreatorAvatar(): AvatarConfig {
     accessory: chosenMark.startsWith('cicatriz') ? 'cicatriz' : 'nenhum',
     bgTone: pick(AVATAR_BG_TONES),
   };
+}
+
+
+interface OptionStepperProps<T extends string> {
+  label: string;
+  options: { id: T; label: string }[];
+  value: T;
+  onChange: (id: T) => void;
+  testId: string;
+}
+
+/** Uma opção por linha: nome do ajuste em cima, setas para alternar e o
+ *  valor escolhido no meio, com a posição na lista. Sem grade de botões. */
+function OptionStepper<T extends string>({ label, options, value, onChange, testId }: OptionStepperProps<T>) {
+  const index = Math.max(0, options.findIndex((o) => o.id === value));
+  const move = (delta: number) => {
+    const next = (index + delta + options.length) % options.length;
+    onChange(options[next].id);
+  };
+  return (
+    <div data-testid={testId} className="rounded-xl border border-white/10 bg-[#1A1B23] px-3 py-2.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs font-medium text-[#C5C0B8]">{label}</span>
+        <span className="text-[11px] text-[#9C978E] whitespace-nowrap">
+          {index + 1} de {options.length}
+        </span>
+      </div>
+      <div className="mt-1.5 flex items-center gap-2">
+        <button
+          type="button"
+          aria-label={`Opção anterior de ${label}`}
+          data-testid={`${testId}-anterior`}
+          onClick={() => move(-1)}
+          className="shrink-0 w-10 h-10 rounded-lg border border-white/12 bg-[#121218] text-[#D6D2CA] hover:border-[#D4AF37] hover:text-[#D4AF37] inline-flex items-center justify-center cursor-pointer transition-colors"
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+        <div className="flex-1 min-w-0 text-center">
+          <span className="block text-sm font-semibold text-[#F4F1EA] leading-tight">{options[index].label}</span>
+          <span className="mt-1.5 flex justify-center gap-1" aria-hidden="true">
+            {options.map((o, i) => (
+              <span key={o.id} className={`h-1 rounded-full ${i === index ? 'w-4 bg-[#D4AF37]' : 'w-1.5 bg-white/20'}`} />
+            ))}
+          </span>
+        </div>
+        <button
+          type="button"
+          aria-label={`Próxima opção de ${label}`}
+          data-testid={`${testId}-proxima`}
+          onClick={() => move(1)}
+          className="shrink-0 w-10 h-10 rounded-lg border border-white/12 bg-[#121218] text-[#D6D2CA] hover:border-[#D4AF37] hover:text-[#D4AF37] inline-flex items-center justify-center cursor-pointer transition-colors"
+        >
+          <ChevronRight className="w-5 h-5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface ColorStepperProps {
+  label: string;
+  colors: string[];
+  value: string;
+  onChange: (color: string) => void;
+  testId: string;
+}
+
+/** Cores em uma linha só de amostras, com setas para alternar.
+ *  Os círculos mostram somente a cor sólida, sem sombra nem degradê. */
+function ColorStepper({ label, colors, value, onChange, testId }: ColorStepperProps) {
+  const index = Math.max(0, colors.indexOf(value));
+  const move = (delta: number) => onChange(colors[(index + delta + colors.length) % colors.length]);
+  return (
+    <div data-testid={testId} className="rounded-xl border border-white/10 bg-[#1A1B23] px-3 py-2.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs font-medium text-[#C5C0B8]">{label}</span>
+        <span className="text-[11px] text-[#9C978E] whitespace-nowrap">
+          {index + 1} de {colors.length}
+        </span>
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <button
+          type="button"
+          aria-label={`Cor anterior de ${label}`}
+          data-testid={`${testId}-anterior`}
+          onClick={() => move(-1)}
+          className="shrink-0 w-10 h-10 rounded-lg border border-white/12 bg-[#121218] text-[#D6D2CA] hover:border-[#D4AF37] hover:text-[#D4AF37] inline-flex items-center justify-center cursor-pointer transition-colors"
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+        <div className="flex-1 flex justify-center gap-2 flex-wrap">
+          {colors.map((color) => (
+            <button
+              key={color}
+              type="button"
+              aria-label={`${label}: ${color}`}
+              onClick={() => onChange(color)}
+              className={`w-8 h-8 rounded-full border-2 cursor-pointer transition-transform shadow-none ${
+                value === color ? 'border-[#D4AF37] scale-110' : 'border-white/20'
+              }`}
+              style={{ backgroundColor: color, boxShadow: 'none' }}
+            />
+          ))}
+        </div>
+        <button
+          type="button"
+          aria-label={`Próxima cor de ${label}`}
+          data-testid={`${testId}-proxima`}
+          onClick={() => move(1)}
+          className="shrink-0 w-10 h-10 rounded-lg border border-white/12 bg-[#121218] text-[#D6D2CA] hover:border-[#D4AF37] hover:text-[#D4AF37] inline-flex items-center justify-center cursor-pointer transition-colors"
+        >
+          <ChevronRight className="w-5 h-5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Tom de pele sem setas: os quatro tons mantidos ficam avulsos e clicáveis,
+ * em círculos grandes somente com a cor sólida, sem sombra nem degradê.
+ */
+function SkinTonePicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (color: string) => void;
+}) {
+  return (
+    <div data-testid="opcao-tom-pele" className="rounded-xl border border-white/10 bg-[#1A1B23] px-3 py-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs font-medium text-[#C5C0B8]">Tom de Pele</span>
+        <span className="text-[11px] text-[#9C978E] whitespace-nowrap">
+          Tom {AVATAR_SKIN_TONE_OPTIONS.find((tone) => tone.color === value)?.number ?? 2} de pele
+        </span>
+      </div>
+      <div className="mt-3 flex items-start justify-center gap-3 sm:gap-4">
+        {AVATAR_SKIN_TONE_OPTIONS.map((tone) => {
+          const selected = value === tone.color;
+          return (
+            <button
+              key={tone.number}
+              type="button"
+              data-testid={`opcao-tom-pele-${tone.number}`}
+              aria-label={`Tom de pele ${tone.number}`}
+              aria-pressed={selected}
+              onClick={() => onChange(tone.color)}
+              className="group flex w-14 flex-col items-center gap-1.5 cursor-pointer"
+            >
+              <span
+                className={`relative flex h-12 w-12 items-center justify-center rounded-full border-2 shadow-none transition-transform duration-150 group-hover:scale-105 ${
+                  selected
+                    ? 'border-[#D4AF37] scale-105'
+                    : 'border-white/25'
+                }`}
+                style={{
+                  backgroundColor: tone.color,
+                  boxShadow: 'none',
+                }}
+              >
+                {selected && (
+                  <Check className="h-5 w-5 text-[#3A2115]" strokeWidth={3} />
+                )}
+              </span>
+              <span
+                className={`text-[11px] leading-none whitespace-nowrap ${
+                  selected ? 'font-bold text-[#F3D878]' : 'font-medium text-[#9C978E]'
+                }`}
+              >
+                Tom {tone.number}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, onBack }) => {
@@ -131,7 +313,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
   };
 
   const sectionSteps: { id: CreatorSectionTab; step: string; label: string; icon: React.ElementType }[] = [
-    { id: 'registro', step: '1', label: 'Identidade & Mapa', icon: FileText },
+    { id: 'registro', step: '1', label: 'Identidade e Mapa', icon: FileText },
     { id: 'personalizacao', step: '2', label: 'Personalização', icon: Palette },
     { id: 'descricao', step: '3', label: 'Descrição', icon: User },
   ];
@@ -199,7 +381,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
             <div data-testid="creator-view-registro" className="space-y-5">
               <div>
                 <h1 className="font-display text-xl sm:text-2xl font-bold text-[#F4F1EA]">
-                  Identidade &amp; Distrito
+                  Identidade e Distrito
                 </h1>
                 <p className="text-xs text-[#A6A199] mt-1">
                   Defina seu nome e selecione seu distrito inicial em New Nort. Você começará como Associado.
@@ -248,7 +430,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
               </div>
 
               <p className="text-[11px] text-[#9C978E] leading-snug">
-                Você inicia sua trajetória como Associado completamente sozinho, sem esposa, filhos ou família.
+                Você inicia sua trajetória como Associado, com sua família de sangue por perto — pais, irmãos e avós — ainda sem esposa ou filhos.
               </p>
 
               {/* 3. Interactive 3D Map of New Nort */}
@@ -309,13 +491,13 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
               >
                 <div
                   data-testid="creator-3d-tabs"
-                  className="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-[#171820] p-1.5 border-b border-white/10"
+                  className="grid grid-cols-2 gap-1 bg-[#171820] p-1.5 border-b border-white/10"
                 >
                   {[
-                    { id: 'rosto' as StudioCategoryTab, label: 'Rosto & Orelhas', icon: User },
-                    { id: 'olhos' as StudioCategoryTab, label: 'Olhos & Sobr.', icon: Eye },
-                    { id: 'nariz_boca' as StudioCategoryTab, label: 'Nariz & Boca', icon: Smile },
-                    { id: 'cabelo_barba' as StudioCategoryTab, label: 'Cabelo & Barba', icon: Scissors },
+                    { id: 'rosto' as StudioCategoryTab, label: 'Rosto e Orelhas', icon: User },
+                    { id: 'olhos' as StudioCategoryTab, label: 'Olhos e Sobrancelhas', icon: Eye },
+                    { id: 'nariz_boca' as StudioCategoryTab, label: 'Nariz e Boca', icon: Smile },
+                    { id: 'cabelo_barba' as StudioCategoryTab, label: 'Cabelo e Barba', icon: Scissors },
                   ].map((t) => {
                     const Icon = t.icon;
                     const active = studioTab === t.id;
@@ -338,340 +520,115 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
                   })}
                 </div>
 
-                <div data-testid="creator-options-scroll-area" className="p-4 space-y-4">
+                <div data-testid="creator-options-scroll-area" className="p-3.5 space-y-2.5">
                   {studioTab === 'rosto' && (
-                    <div className="space-y-4" data-testid="panel-rosto">
-                      {/* 1. Formato do Rosto */}
-                      <div>
-                        <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          1. Formato do Rosto
-                        </span>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                          {AVATAR_FACE_SHAPES.map((shape) => {
-                            const active = (avatar.faceShape || 'oval') === shape.id;
-                            return (
-                              <button
-                                key={shape.id}
-                                type="button"
-                                data-testid={`face-shape-${shape.id}`}
-                                onClick={() => setAvatar((p) => ({ ...p, faceShape: shape.id }))}
-                                className={`py-2 px-2.5 rounded-lg border text-xs font-medium text-left cursor-pointer transition-colors ${
-                                  active
-                                    ? 'border-[#D4AF37] bg-[#211C11] text-[#F4F1EA]'
-                                    : 'border-white/10 bg-[#1A1B23] text-[#A6A199] hover:border-white/25'
-                                }`}
-                              >
-                                {shape.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* 2. Formato das Orelhas */}
-                      <div data-testid="ear-shape-options">
-                        <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          2. Formato das Orelhas
-                        </span>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                          {AVATAR_EAR_SHAPES.map((ear) => {
-                            const active = (avatar.earShape || 'natural') === ear.id;
-                            return (
-                              <button
-                                key={ear.id}
-                                type="button"
-                                data-testid={`ear-shape-${ear.id}`}
-                                onClick={() => setAvatar((p) => ({ ...p, earShape: ear.id }))}
-                                className={`py-2 px-2.5 rounded-lg border text-xs font-medium text-left cursor-pointer transition-colors ${
-                                  active
-                                    ? 'border-[#D4AF37] bg-[#211C11] text-[#F4F1EA]'
-                                    : 'border-white/10 bg-[#1A1B23] text-[#A6A199] hover:border-white/25'
-                                }`}
-                              >
-                                {ear.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* 3. Tom de Pele */}
-                      <div>
-                        <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          3. Tom de Pele (Textura 3D Suave)
-                        </span>
-                        <div className="flex gap-2.5 flex-wrap">
-                          {AVATAR_SKIN_TONES.map((tone) => (
-                            <button
-                              key={tone}
-                              type="button"
-                              aria-label={`Tom de pele ${tone}`}
-                              onClick={() => setAvatar((prev) => ({ ...prev, skinTone: tone }))}
-                              className={`w-8 h-8 rounded-full border-2 cursor-pointer transition-transform shadow-md ${
-                                avatar.skinTone === tone
-                                  ? 'border-[#D4AF37] scale-110 ring-2 ring-[#D4AF37]/30'
-                                  : 'border-white/20'
-                              }`}
-                              style={{
-                                background: `radial-gradient(circle at 35% 30%, #ffffff44, ${tone} 65%, #00000055 100%)`,
-                              }}
-                            />
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* 4. Cicatrizes e Marcas Faciais */}
-                      <div>
-                        <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          4. Cicatrizes & Marcas Faciais Realistas
-                        </span>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                          {AVATAR_FACIAL_MARKS.map((mk) => {
-                            const active = (avatar.facialMark || 'nenhuma') === mk.id;
-                            return (
-                              <button
-                                key={mk.id}
-                                type="button"
-                                data-testid={`facial-mark-${mk.id}`}
-                                onClick={() =>
-                                  setAvatar((p) => ({
-                                    ...p,
-                                    facialMark: mk.id,
-                                    accessory: mk.id.startsWith('cicatriz')
-                                      ? 'cicatriz'
-                                      : p.accessory === 'cicatriz'
-                                      ? 'nenhum'
-                                      : p.accessory,
-                                  }))
-                                }
-                                className={`py-2 px-2.5 rounded-lg border text-xs font-medium text-left cursor-pointer transition-colors ${
-                                  active
-                                    ? 'border-[#D4AF37] bg-[#211C11] text-[#F4F1EA]'
-                                    : 'border-white/10 bg-[#1A1B23] text-[#A6A199] hover:border-white/25'
-                                }`}
-                              >
-                                {mk.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
+                    <div className="space-y-2.5" data-testid="panel-rosto">
+                      <OptionStepper
+                        label="Formato do Rosto"
+                        testId="opcao-formato-rosto"
+                        options={AVATAR_FACE_SHAPES}
+                        value={avatar.faceShape || 'oval'}
+                        onChange={(id) => setAvatar((p) => ({ ...p, faceShape: id }))}
+                      />
+                      <OptionStepper
+                        label="Formato das Orelhas"
+                        testId="opcao-formato-orelhas"
+                        options={AVATAR_EAR_SHAPES}
+                        value={avatar.earShape || 'natural'}
+                        onChange={(id) => setAvatar((p) => ({ ...p, earShape: id }))}
+                      />
+                      <SkinTonePicker
+                        value={avatar.skinTone}
+                        onChange={(color) => setAvatar((p) => ({ ...p, skinTone: color }))}
+                      />
+                      <OptionStepper
+                        label="Cicatrizes e Marcas Faciais"
+                        testId="opcao-marcas-faciais"
+                        options={AVATAR_FACIAL_MARKS}
+                        value={avatar.facialMark || 'nenhuma'}
+                        onChange={(id) =>
+                          setAvatar((p) => ({
+                            ...p,
+                            facialMark: id,
+                            accessory: id.startsWith('cicatriz')
+                              ? 'cicatriz'
+                              : p.accessory === 'cicatriz'
+                              ? 'nenhum'
+                              : p.accessory,
+                          }))
+                        }
+                      />
                     </div>
                   )}
 
                   {studioTab === 'olhos' && (
-                    <div className="space-y-4" data-testid="panel-olhos">
-                      <div>
-                        <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          Formato dos Olhos
-                        </span>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                          {AVATAR_EYE_SHAPES.map((sh) => {
-                            const active = (avatar.eyeShape || 'amendoado') === sh.id;
-                            return (
-                              <button
-                                key={sh.id}
-                                type="button"
-                                data-testid={`eye-shape-${sh.id}`}
-                                onClick={() => setAvatar((p) => ({ ...p, eyeShape: sh.id }))}
-                                className={`py-2 px-2.5 rounded-lg border text-xs font-medium text-left cursor-pointer transition-colors ${
-                                  active
-                                    ? 'border-[#D4AF37] bg-[#211C11] text-[#F4F1EA]'
-                                    : 'border-white/10 bg-[#1A1B23] text-[#A6A199] hover:border-white/25'
-                                }`}
-                              >
-                                {sh.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div>
-                        <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          Cor da Íris 3D
-                        </span>
-                        <div className="flex gap-2.5 flex-wrap">
-                          {AVATAR_EYE_COLORS.map((color) => (
-                            <button
-                              key={color}
-                              type="button"
-                              aria-label={`Cor dos olhos ${color}`}
-                              onClick={() => setAvatar((p) => ({ ...p, eyeColor: color }))}
-                              className={`w-8 h-8 rounded-full border-2 cursor-pointer transition-transform shadow-md ${
-                                avatar.eyeColor === color
-                                  ? 'border-[#D4AF37] scale-110 ring-2 ring-[#D4AF37]/30'
-                                  : 'border-white/20'
-                              }`}
-                              style={{
-                                background: `radial-gradient(circle at 38% 35%, #ffffff66 8%, ${color} 55%, #07070A 95%)`,
-                              }}
-                            />
-                          ))}
-                        </div>
-                      </div>
-
-                      <div>
-                        <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          Sobrancelhas
-                        </span>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                          {AVATAR_EYEBROW_STYLES.map((br) => {
-                            const active = (avatar.eyebrowStyle || 'natural') === br.id;
-                            return (
-                              <button
-                                key={br.id}
-                                type="button"
-                                data-testid={`eyebrow-${br.id}`}
-                                onClick={() => setAvatar((p) => ({ ...p, eyebrowStyle: br.id }))}
-                                className={`py-2 px-2.5 rounded-lg border text-xs font-medium text-left cursor-pointer transition-colors ${
-                                  active
-                                    ? 'border-[#D4AF37] bg-[#211C11] text-[#F4F1EA]'
-                                    : 'border-white/10 bg-[#1A1B23] text-[#A6A199] hover:border-white/25'
-                                }`}
-                              >
-                                {br.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
+                    <div className="space-y-2.5" data-testid="panel-olhos">
+                      <OptionStepper
+                        label="Formato dos Olhos"
+                        testId="opcao-formato-olhos"
+                        options={AVATAR_EYE_SHAPES}
+                        value={avatar.eyeShape || 'amendoado'}
+                        onChange={(id) => setAvatar((p) => ({ ...p, eyeShape: id }))}
+                      />
+                      <ColorStepper
+                        label="Cor dos Olhos"
+                        testId="opcao-cor-olhos"
+                        colors={AVATAR_EYE_COLORS}
+                        value={avatar.eyeColor}
+                        onChange={(color) => setAvatar((p) => ({ ...p, eyeColor: color }))}
+                      />
+                      <OptionStepper
+                        label="Sobrancelhas"
+                        testId="opcao-sobrancelhas"
+                        options={AVATAR_EYEBROW_STYLES}
+                        value={avatar.eyebrowStyle || 'natural'}
+                        onChange={(id) => setAvatar((p) => ({ ...p, eyebrowStyle: id }))}
+                      />
                     </div>
                   )}
 
                   {studioTab === 'nariz_boca' && (
-                    <div className="space-y-4" data-testid="panel-nariz-boca">
-                      <div>
-                        <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          Formato do Nariz
-                        </span>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                          {AVATAR_NOSE_SHAPES.map((ns) => {
-                            const active = (avatar.noseShape || 'classico') === ns.id;
-                            return (
-                              <button
-                                key={ns.id}
-                                type="button"
-                                data-testid={`nose-shape-${ns.id}`}
-                                onClick={() => setAvatar((p) => ({ ...p, noseShape: ns.id }))}
-                                className={`py-2 px-2.5 rounded-lg border text-xs font-medium text-left cursor-pointer transition-colors ${
-                                  active
-                                    ? 'border-[#D4AF37] bg-[#211C11] text-[#F4F1EA]'
-                                    : 'border-white/10 bg-[#1A1B23] text-[#A6A199] hover:border-white/25'
-                                }`}
-                              >
-                                {ns.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div>
-                        <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          Formato da Boca
-                        </span>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                          {AVATAR_MOUTH_SHAPES.map((ms) => {
-                            const active = (avatar.mouthShape || 'natural') === ms.id;
-                            return (
-                              <button
-                                key={ms.id}
-                                type="button"
-                                data-testid={`mouth-shape-${ms.id}`}
-                                onClick={() => setAvatar((p) => ({ ...p, mouthShape: ms.id }))}
-                                className={`py-2 px-2.5 rounded-lg border text-xs font-medium text-left cursor-pointer transition-colors ${
-                                  active
-                                    ? 'border-[#D4AF37] bg-[#211C11] text-[#F4F1EA]'
-                                    : 'border-white/10 bg-[#1A1B23] text-[#A6A199] hover:border-white/25'
-                                }`}
-                              >
-                                {ms.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
+                    <div className="space-y-2.5" data-testid="panel-nariz-boca">
+                      <OptionStepper
+                        label="Formato do Nariz"
+                        testId="opcao-formato-nariz"
+                        options={AVATAR_NOSE_SHAPES}
+                        value={avatar.noseShape || 'classico'}
+                        onChange={(id) => setAvatar((p) => ({ ...p, noseShape: id }))}
+                      />
+                      <OptionStepper
+                        label="Formato da Boca"
+                        testId="opcao-formato-boca"
+                        options={AVATAR_MOUTH_SHAPES}
+                        value={avatar.mouthShape || 'natural'}
+                        onChange={(id) => setAvatar((p) => ({ ...p, mouthShape: id }))}
+                      />
                     </div>
                   )}
 
                   {studioTab === 'cabelo_barba' && (
-                    <div className="space-y-4" data-testid="panel-cabelo-barba">
-                      <div>
-                        <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          Cor dos Fios (Cabelo & Barba)
-                        </span>
-                        <div className="flex gap-2.5 flex-wrap">
-                          {AVATAR_HAIR_COLORS.map((color) => (
-                            <button
-                              key={color}
-                              type="button"
-                              aria-label={`Cor de cabelo ${color}`}
-                              onClick={() => setAvatar((prev) => ({ ...prev, hairColor: color }))}
-                              className={`w-8 h-8 rounded-full border-2 cursor-pointer transition-transform shadow-md ${
-                                avatar.hairColor === color
-                                  ? 'border-[#D4AF37] scale-110 ring-2 ring-[#D4AF37]/30'
-                                  : 'border-white/20'
-                              }`}
-                              style={{
-                                background: `radial-gradient(circle at 35% 30%, #ffffff44, ${color} 68%, #00000066 100%)`,
-                              }}
-                            />
-                          ))}
-                        </div>
-                      </div>
-
-                      <div>
-                        <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          Cabelo & Penteado 3D ({AVATAR_HAIR_STYLES_MALE.length} estilos)
-                        </span>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                          {AVATAR_HAIR_STYLES_MALE.map((h) => {
-                            const active = avatar.hairStyle === h.id;
-                            return (
-                              <button
-                                key={h.id}
-                                type="button"
-                                data-testid={`hair-style-${h.id}`}
-                                onClick={() => setAvatar((p) => ({ ...p, hairStyle: h.id }))}
-                                className={`py-2 px-2.5 rounded-lg border text-xs font-medium text-left cursor-pointer transition-colors ${
-                                  active
-                                    ? 'border-[#D4AF37] bg-[#211C11] text-[#F4F1EA]'
-                                    : 'border-white/10 bg-[#1A1B23] text-[#A6A199] hover:border-white/25'
-                                }`}
-                              >
-                                {h.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div>
-                        <span className="block text-xs font-medium text-[#C5C0B8] mb-2">
-                          Barba & Bigode
-                        </span>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                          {AVATAR_FACIAL_HAIRS.map((fh) => {
-                            const active = avatar.facialHair === fh.id;
-                            return (
-                              <button
-                                key={fh.id}
-                                type="button"
-                                data-testid={`facial-hair-${fh.id}`}
-                                onClick={() => setAvatar((p) => ({ ...p, facialHair: fh.id }))}
-                                className={`py-2 px-2.5 rounded-lg border text-xs font-medium text-left cursor-pointer transition-colors ${
-                                  active
-                                    ? 'border-[#D4AF37] bg-[#211C11] text-[#F4F1EA]'
-                                    : 'border-white/10 bg-[#1A1B23] text-[#A6A199] hover:border-white/25'
-                                }`}
-                              >
-                                {fh.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
+                    <div className="space-y-2.5" data-testid="panel-cabelo-barba">
+                      <OptionStepper
+                        label="Cabelo e Penteado"
+                        testId="opcao-cabelo"
+                        options={AVATAR_HAIR_STYLES_MALE}
+                        value={avatar.hairStyle}
+                        onChange={(id) => setAvatar((p) => ({ ...p, hairStyle: id }))}
+                      />
+                      <ColorStepper
+                        label="Cor do Cabelo e da Barba"
+                        testId="opcao-cor-cabelo"
+                        colors={AVATAR_HAIR_COLORS}
+                        value={avatar.hairColor}
+                        onChange={(color) => setAvatar((p) => ({ ...p, hairColor: color }))}
+                      />
+                      <OptionStepper
+                        label="Barba e Bigode"
+                        testId="opcao-barba"
+                        options={AVATAR_FACIAL_HAIRS}
+                        value={avatar.facialHair}
+                        onChange={(id) => setAvatar((p) => ({ ...p, facialHair: id }))}
+                      />
                     </div>
                   )}
                 </div>
@@ -710,7 +667,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
 
                   <div className="flex-1 w-full space-y-3 text-center sm:text-left">
                     <div>
-                      <div className="font-display text-2xl font-bold text-[#F4F1EA] leading-tight break-words">
+                      <div className="font-display text-[clamp(1.1rem,5.6vw,1.5rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap">
                         {firstName || 'Nome'} {lastName || 'Sobrenome'}
                       </div>
                       <div className="text-xs text-[#A6A199] mt-1">
@@ -798,7 +755,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
               className="w-full inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F1EA] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
             >
               <UserCheck className="w-4 h-4" />
-              Iniciar Trajetória (Rodada 1)
+              Iniciar
             </button>
           </div>
         </form>

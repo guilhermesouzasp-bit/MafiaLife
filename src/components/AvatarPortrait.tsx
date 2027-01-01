@@ -9,7 +9,12 @@ import {
   AvatarMouthShape,
   AvatarNoseShape,
 } from '../game/types';
-import { AVATAR_OUTFITS_FEMALE, DEFAULT_AVATAR } from '../game/constants';
+import {
+  AVATAR_OUTFITS_FEMALE,
+  DEFAULT_AVATAR,
+  normalizeAvatarSkinTone,
+  normalizeHairStyleForGender,
+} from '../game/constants';
 import { buildFemaleEyeLashes } from '../game/avatarLashes';
 import { FemaleOutfitSvg } from './FemaleOutfitSvg';
 
@@ -127,11 +132,11 @@ function getFaceMetrics(
 ): FaceMetrics {
   if (ageTier === 'baby') {
     return {
-      d: 'M 35 68 C 34 33, 53 23, 80 23 C 107 23, 126 33, 125 68 C 127 98, 118 122, 95 131 C 85 134, 75 134, 65 131 C 42 122, 33 98, 35 68 Z',
-      templeW: 45,
-      cheekW: 46.5,
-      jawW: 39,
-      chinY: 133,
+      d: 'M 33 70 C 32 34, 52 22, 80 22 C 108 22, 128 34, 127 70 C 129 100, 119 121, 97 129 C 86 132, 74 132, 63 129 C 41 121, 31 100, 33 70 Z',
+      templeW: 47,
+      cheekW: 48.5,
+      jawW: 40,
+      chinY: 131,
     };
   }
 
@@ -313,6 +318,10 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
   const isVeryHappy = expression === 'happy' && typeof happiness === 'number' && happiness >= 85;
   const effectiveGender = gender || avatar.gender || 'M';
   const isFemale = effectiveGender === 'F';
+  // Personagem feminina só com cabelo feminino, nunca masculino nem careca,
+  // inclusive quando o save antigo traz um corte masculino.
+  avatar.hairStyle = normalizeHairStyleForGender(effectiveGender, avatar.hairStyle);
+  if (isFemale) avatar.facialHair = 'nenhum';
 
   const ageTier = getEffectiveAgeTier(age, avatar.agingLevel || 'auto');
   const isBaby = ageTier === 'baby';
@@ -338,7 +347,7 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
     : 'nenhuma';
 
   // 3D PBR + Subsurface Scattering Skin Color Ramp (subtle pallor when sick)
-  const rawSkin = avatar.skinTone || '#E2B493';
+  const rawSkin = normalizeAvatarSkinTone(avatar.skinTone);
   const baseSkin = expression === 'sick' ? mixColors(rawSkin, '#D8DFD2', 0.24) : rawSkin;
   const skinHighlight = shiftColor(baseSkin, 40, 32, 26);
   const skinLit = shiftColor(baseSkin, 18, 13, 9);
@@ -467,7 +476,7 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
         </filter>
 
         {/* 3D Base Skin Spherical + Subsurface Gradient */}
-        <radialGradient id={`${uid}-skin3d`} cx="40%" cy="30%" r="68%" fx="36%" fy="26%">
+        <radialGradient id={`${uid}-skin3d`} cx="46%" cy="34%" r="72%" fx="44%" fy="30%">
           <stop offset="0%" stopColor={skinHighlight} />
           <stop offset="25%" stopColor={skinLit} />
           <stop offset="55%" stopColor={baseSkin} />
@@ -478,20 +487,20 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
 
         {/* Proportional Full-Face Side-Plane 3D Contour Gradient (Auto-Adapts to ANY Face Width!) */}
         <linearGradient id={`${uid}-faceSide3d`} x1="0%" y1="50%" x2="100%" y2="50%">
-          <stop offset="0%" stopColor={skinShadow} stopOpacity="0.55" />
-          <stop offset="16%" stopColor={skinSSS} stopOpacity="0.14" />
-          <stop offset="30%" stopColor={baseSkin} stopOpacity="0" />
-          <stop offset="70%" stopColor={baseSkin} stopOpacity="0" />
-          <stop offset="84%" stopColor={skinSide} stopOpacity="0.22" />
-          <stop offset="100%" stopColor={skinDeepAO} stopOpacity="0.65" />
+          <stop offset="0%" stopColor={skinShadow} stopOpacity="0.3" />
+          <stop offset="14%" stopColor={skinSSS} stopOpacity="0.08" />
+          <stop offset="32%" stopColor={baseSkin} stopOpacity="0" />
+          <stop offset="68%" stopColor={baseSkin} stopOpacity="0" />
+          <stop offset="86%" stopColor={skinSide} stopOpacity="0.12" />
+          <stop offset="100%" stopColor={skinShadow} stopOpacity="0.34" />
         </linearGradient>
 
         {/* 3D Jaw & Temple Vertical Ambient Occlusion Overlay */}
         <linearGradient id={`${uid}-jawAO`} x1="0%" y1="10%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor={skinHighlight} stopOpacity="0.14" />
-          <stop offset="48%" stopColor={baseSkin} stopOpacity="0" />
-          <stop offset="82%" stopColor={skinSide} stopOpacity="0.34" />
-          <stop offset="100%" stopColor={skinDeepAO} stopOpacity="0.64" />
+          <stop offset="0%" stopColor={skinHighlight} stopOpacity="0.08" />
+          <stop offset="55%" stopColor={baseSkin} stopOpacity="0" />
+          <stop offset="86%" stopColor={skinSide} stopOpacity="0.16" />
+          <stop offset="100%" stopColor={skinShadow} stopOpacity="0.3" />
         </linearGradient>
 
         {/* Exact-Contour Rim Light Stroke Gradient (Always stays on face outer boundary) */}
@@ -522,8 +531,8 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
 
         {/* Orbital Eye Socket 3D Cavity AO */}
         <radialGradient id={`${uid}-socketAO`} cx="50%" cy="48%" r="52%">
-          <stop offset="0%" stopColor={skinDeepAO} stopOpacity="0.68" />
-          <stop offset="62%" stopColor={skinShadow} stopOpacity="0.35" />
+          <stop offset="0%" stopColor={skinDeepAO} stopOpacity="0.34" />
+          <stop offset="62%" stopColor={skinShadow} stopOpacity="0.16" />
           <stop offset="100%" stopColor={baseSkin} stopOpacity="0" />
         </radialGradient>
 
@@ -546,16 +555,16 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
         {/* 3D Nose Bridge & Tip Gradients */}
         <linearGradient id={`${uid}-noseSideL`} x1="100%" y1="50%" x2="0%" y2="50%">
           <stop offset="0%" stopColor={baseSkin} stopOpacity="0" />
-          <stop offset="52%" stopColor={skinSide} stopOpacity="0.48" />
-          <stop offset="100%" stopColor={skinShadow} stopOpacity="0.68" />
+          <stop offset="52%" stopColor={skinSide} stopOpacity="0.22" />
+          <stop offset="100%" stopColor={skinShadow} stopOpacity="0.3" />
         </linearGradient>
         <linearGradient id={`${uid}-noseSideR`} x1="0%" y1="50%" x2="100%" y2="50%">
           <stop offset="0%" stopColor={baseSkin} stopOpacity="0" />
-          <stop offset="46%" stopColor={skinShadow} stopOpacity="0.56" />
-          <stop offset="100%" stopColor={skinDeepAO} stopOpacity="0.74" />
+          <stop offset="46%" stopColor={skinShadow} stopOpacity="0.26" />
+          <stop offset="100%" stopColor={skinDeepAO} stopOpacity="0.34" />
         </linearGradient>
         <radialGradient id={`${uid}-noseTip3d`} cx="38%" cy="34%" r="62%">
-          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.48" />
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.22" />
           <stop offset="42%" stopColor={skinHighlight} stopOpacity="0.58" />
           <stop offset="80%" stopColor={skinSSS} stopOpacity="0.32" />
           <stop offset="100%" stopColor={skinShadow} stopOpacity="0.52" />
@@ -586,6 +595,20 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
           <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.22" />
           <stop offset="72%" stopColor={hairHighlight} stopOpacity="0.35" />
           <stop offset="100%" stopColor={hairHighlight} stopOpacity="0" />
+        </linearGradient>
+
+        {/* Fade do raspado: cabelo curto que some nas laterais e na nuca */}
+        <linearGradient id={`${uid}-fadeHair`} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={hairBase} stopOpacity="0.88" />
+          <stop offset="45%" stopColor={hairBase} stopOpacity="0.62" />
+          <stop offset="78%" stopColor={hairBase} stopOpacity="0.28" />
+          <stop offset="100%" stopColor={hairBase} stopOpacity="0.04" />
+        </linearGradient>
+        <linearGradient id={`${uid}-fadeSide`} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#000000" stopOpacity="0.55" />
+          <stop offset="18%" stopColor="#000000" stopOpacity="0" />
+          <stop offset="82%" stopColor="#000000" stopOpacity="0" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.55" />
         </linearGradient>
 
         {/* 3D Ear Gradients */}
@@ -729,8 +752,8 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
                   r={c.r}
                   fill={`url(#${uid}-hair3d)`}
                   stroke={hairDeepCrevice}
-                  strokeWidth="0.95"
-                  strokeOpacity="0.58"
+                  strokeWidth="0.7"
+                  strokeOpacity="0.4"
                 />
               ))}
             </g>
@@ -1192,7 +1215,7 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
               rx={cfg.innerRx}
               ry={cfg.innerRy}
               fill={skinDeepAO}
-              fillOpacity="0.62"
+              fillOpacity="0.34"
             />
 
             {/* Optional Earrings */}
@@ -1211,7 +1234,7 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
       {/* 3D CRANIUM & FACE VOLUME */}
       <g>
         {/* Base 3D Head Cast Shadow onto Neck */}
-        <path d={facePath} fill="#000000" fillOpacity="0.38" transform="translate(0, 4.5)" />
+        <path d={facePath} fill="#000000" fillOpacity="0.12" transform="translate(0, 2.2)" filter={`url(#${uid}-soft3d)`} />
 
         {/* Primary 3D Subsurface Skin Fill */}
         <path d={facePath} fill={`url(#${uid}-skin3d)`} />
@@ -1290,7 +1313,7 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
           <path
             d="M 67 122.5 Q 80 126.8, 93 122.5 Q 80 124.8, 67 122.5 Z"
             fill={skinDeepAO}
-            fillOpacity="0.52"
+            fillOpacity="0.26"
             filter={`url(#${uid}-micro3d)`}
           />
         </g>
@@ -1800,21 +1823,21 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
       {/* 4. EYEBROWS (6 Sculpted 3D Styles with Strand Texture & Scar Interruptions) */}
       {(() => {
         if (isBaby) {
-          const babyLeftBrowD = 'M 45.5 62.2 Q 55.5 57.6, 65.5 61.4';
-          const babyRightBrowD = 'M 94.5 61.4 Q 104.5 57.6, 114.5 62.2';
+          const babyLeftBrowD = 'M 47 63.4 Q 55.5 59.6, 64 62.6';
+          const babyRightBrowD = 'M 96 62.6 Q 104.5 59.6, 113 63.4';
           return (
-            <g opacity="0.74">
+            <g opacity="0.42">
               <path
                 d={babyLeftBrowD}
                 stroke={`url(#${uid}-hair3d)`}
-                strokeWidth="2.2"
+                strokeWidth="1.5"
                 fill="none"
                 strokeLinecap="round"
               />
               <path
                 d={babyRightBrowD}
                 stroke={`url(#${uid}-hair3d)`}
-                strokeWidth="2.2"
+                strokeWidth="1.5"
                 fill="none"
                 strokeLinecap="round"
               />
@@ -1878,7 +1901,7 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
               transform={isPressingEffort ? 'translate(0, 1.1)' : 'translate(0, 1.8)'}
               stroke={skinDeepAO}
               strokeWidth={isPressingEffort ? browThickness + 0.4 : browThickness + 0.8}
-              strokeOpacity={isPressingEffort ? '0.38' : '0.45'}
+              strokeOpacity={isPressingEffort ? '0.3' : '0.22'}
               fill="none"
               strokeLinecap="round"
               filter={`url(#${uid}-micro3d)`}
@@ -1888,7 +1911,7 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
               transform={isPressingEffort ? 'translate(0, 1.1)' : 'translate(0, 1.8)'}
               stroke={skinDeepAO}
               strokeWidth={isPressingEffort ? browThickness + 0.4 : browThickness + 0.8}
-              strokeOpacity={isPressingEffort ? '0.38' : '0.45'}
+              strokeOpacity={isPressingEffort ? '0.3' : '0.22'}
               fill="none"
               strokeLinecap="round"
               filter={`url(#${uid}-micro3d)`}
@@ -1966,173 +1989,63 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
         );
       })()}
 
-      {/* 5. NOSE (6 Sculpted 3D Nose Geometries with Soft Blurred Side Planes, Alar Wings & Specular Tip) */}
+      {/* 5. NOSE — proporções por idade: bebê e criança têm nariz de botão,
+          curto e estreito, sem ponte longa de adulto. */}
       {(() => {
-        const wingOffset = isBaby
-          ? -1.6
-          : isChild
-          ? -1.1
-          : isPreTeen
-          ? -0.5
-          : noseShape === 'largo'
-          ? 3.0
-          : noseShape === 'afilado'
-          ? -2.0
-          : noseShape === 'marcado'
-          ? 1.8
-          : 0;
-        const tipY = isBaby
-          ? 90.5
-          : isChild
-          ? 91.6
-          : isPreTeen
-          ? 92.5
-          : noseShape === 'arrebitado'
-          ? 91.5
-          : noseShape === 'aquilino'
-          ? 95.0
-          : 93.5;
-        const bridgeShiftX = isMinor ? 0 : noseShape === 'marcado' ? 1.4 : 0;
-
+        if (isBaby || isChild) {
+          const tipY = isBaby ? 94 : 93;
+          const halfW = isBaby ? 6.2 : 7.4;
+          return (
+            <g data-testid="avatar-child-nose">
+              {/* Sombra macia sob a pontinha */}
+              <ellipse cx="80" cy={tipY + 4.6} rx={halfW + 1.6} ry="2.4" fill={skinDeepAO} fillOpacity="0.2" filter={`url(#${uid}-soft3d)`} />
+              {/* Pontinha arredondada */}
+              <ellipse cx="80" cy={tipY} rx={halfW * 0.72} ry={isBaby ? 3.1 : 3.6} fill={`url(#${uid}-noseTip3d)`} opacity="0.85" />
+              {/* Asinhas discretas */}
+              <path d={`M ${80 - halfW} ${tipY - 1.6} Q ${80 - halfW - 1.4} ${tipY + 2.2}, ${80 - halfW + 2.4} ${tipY + 3.2}`} fill="none" stroke={skinDeepAO} strokeWidth="1" strokeOpacity="0.34" strokeLinecap="round" />
+              <path d={`M ${80 + halfW} ${tipY - 1.6} Q ${80 + halfW + 1.4} ${tipY + 2.2}, ${80 + halfW - 2.4} ${tipY + 3.2}`} fill="none" stroke={skinDeepAO} strokeWidth="1" strokeOpacity="0.34" strokeLinecap="round" />
+              {/* Narininhas pequenas */}
+              <ellipse cx={80 - halfW * 0.52} cy={tipY + 2.7} rx="1.25" ry="0.95" fill={skinDeepAO} fillOpacity="0.62" />
+              <ellipse cx={80 + halfW * 0.52} cy={tipY + 2.7} rx="1.25" ry="0.95" fill={skinDeepAO} fillOpacity="0.62" />
+              <circle cx="78.6" cy={tipY - 1.1} r="1.15" fill="#FFFFFF" fillOpacity="0.4" />
+            </g>
+          );
+        }
+        const wingOffset =
+          noseShape === 'largo' ? 2.6 : noseShape === 'afilado' ? -1.8 : noseShape === 'marcado' ? 1.5 : 0;
+        const tipY =
+          noseShape === 'arrebitado' ? 91.5 : noseShape === 'aquilino' ? 94.6 : 93.2;
+        const bridgeShiftX = noseShape === 'marcado' ? 1.2 : 0;
         return (
           <g>
-            {/* Sub-nasal Cast Shadow onto Philtrum */}
-            <ellipse
-              cx="80"
-              cy={tipY + 5.0}
-              rx={9.5 + wingOffset}
-              ry="3.6"
-              fill={skinDeepAO}
-              fillOpacity={isBaby || isChild ? '0.42' : '0.55'}
-              filter={`url(#${uid}-micro3d)`}
-            />
-
-            {/* Soft 3D Dorsal Bridge Side-Plane Volumes */}
-            <g
-              filter={`url(#${uid}-micro3d)`}
-              opacity={isBaby ? 0.72 : isFemale ? 0.62 : isChild ? 0.84 : 1}
-            >
-              <path
-                d={`M 73.5 67 C ${72.5 + bridgeShiftX} 78, ${70.5 - wingOffset * 0.5} 88, ${
-                  68.5 - wingOffset
-                } 95 L 80 ${tipY + 3.5} L 80 67 Z`}
-                fill={`url(#${uid}-noseSideL)`}
-              />
-              <path
-                d={`M 86.5 67 C ${87.5 + bridgeShiftX} 78, ${89.5 + wingOffset * 0.5} 88, ${
-                  91.5 + wingOffset
-                } 95 L 80 ${tipY + 3.5} L 80 67 Z`}
-                fill={`url(#${uid}-noseSideR)`}
-              />
+            <ellipse cx="80" cy={tipY + 5} rx={8.6 + wingOffset} ry="3" fill={skinDeepAO} fillOpacity="0.3" filter={`url(#${uid}-soft3d)`} />
+            {/* Planos laterais da ponte, estreitos e suaves */}
+            <g filter={`url(#${uid}-soft3d)`} opacity={isFemale ? 0.55 : 0.8}>
+              <path d={`M 75.2 69 C ${74.4 + bridgeShiftX} 79, ${72.8 - wingOffset * 0.4} 88, ${70.6 - wingOffset} 94.4 L 80 ${tipY + 3} L 80 69 Z`} fill={`url(#${uid}-noseSideL)`} />
+              <path d={`M 84.8 69 C ${85.6 + bridgeShiftX} 79, ${87.2 + wingOffset * 0.4} 88, ${89.4 + wingOffset} 94.4 L 80 ${tipY + 3} L 80 69 Z`} fill={`url(#${uid}-noseSideR)`} />
             </g>
-
             {!isMinor && noseShape === 'aquilino' && (
-              <ellipse
-                cx="80"
-                cy="81"
-                rx="3.6"
-                ry="5.5"
-                fill={skinHighlight}
-                fillOpacity="0.48"
-                filter={`url(#${uid}-micro3d)`}
-              />
+              <ellipse cx="80" cy="81" rx="3.2" ry="5" fill={skinHighlight} fillOpacity="0.34" filter={`url(#${uid}-soft3d)`} />
             )}
-
-            {/* Left & Right Alar Nostril Wings */}
-            <path
-              d={`M ${70.5 - wingOffset} 90.5 C ${66.2 - wingOffset} 92.5, ${
-                66.8 - wingOffset
-              } 97.5, ${72.5 - wingOffset * 0.6} 97.8`}
-              fill="none"
-              stroke={skinDeepAO}
-              strokeWidth={isBaby || isChild ? '1.1' : '1.35'}
-              strokeOpacity={isBaby || isChild ? '0.55' : '0.7'}
-              strokeLinecap="round"
-            />
-            <path
-              d={`M ${89.5 + wingOffset} 90.5 C ${93.8 + wingOffset} 92.5, ${
-                93.2 + wingOffset
-              } 97.5, ${87.5 + wingOffset * 0.6} 97.8`}
-              fill="none"
-              stroke={skinDeepAO}
-              strokeWidth={isBaby || isChild ? '1.1' : '1.35'}
-              strokeOpacity={isBaby || isChild ? '0.6' : '0.75'}
-              strokeLinecap="round"
-            />
-
-            {/* Nostril Cavities */}
-            <ellipse
-              cx={74.5 - wingOffset * 0.45}
-              cy={tipY + 3.4}
-              rx={isBaby || isChild ? '1.8' : '2.2'}
-              ry={isBaby || isChild || noseShape === 'arrebitado' ? '1.5' : '1.2'}
-              transform="rotate(-18 74.5 96.5)"
-              fill={skinDeepAO}
-              fillOpacity="0.88"
-            />
-            <ellipse
-              cx={85.5 + wingOffset * 0.45}
-              cy={tipY + 3.4}
-              rx={isBaby || isChild ? '1.8' : '2.2'}
-              ry={isBaby || isChild || noseShape === 'arrebitado' ? '1.5' : '1.2'}
-              transform="rotate(18 85.5 96.5)"
-              fill={skinDeepAO}
-              fillOpacity="0.88"
-            />
-
-            {/* Dorsal Bridge Specular Highlight Strip */}
-            <path
-              d={`M 79.4 68.5 Q ${79.5 + bridgeShiftX} 80, 79.4 ${tipY - 2}`}
-              stroke={skinHighlight}
-              strokeWidth={
-                isBaby || isChild
-                  ? '2.0'
-                  : noseShape === 'largo'
-                  ? '3.2'
-                  : noseShape === 'afilado'
-                  ? '1.6'
-                  : '2.4'
-              }
-              strokeOpacity="0.72"
-              fill="none"
-              strokeLinecap="round"
-              filter={`url(#${uid}-micro3d)`}
-            />
-
-            {/* 3D Spherical Nose Tip Volume & Specular Apex */}
-            <ellipse
-              cx="80"
-              cy={tipY}
-              rx={
-                isBaby
-                  ? 4.8
-                  : isChild
-                  ? 5.0
-                  : noseShape === 'largo'
-                  ? 6.4
-                  : noseShape === 'afilado'
-                  ? 4.3
-                  : 5.3
-              }
-              ry="4.3"
-              fill={`url(#${uid}-noseTip3d)`}
-            />
-            <circle cx="79.2" cy={tipY - 0.8} r="1.7" fill="#FFFFFF" fillOpacity="0.52" />
+            {/* Asas do nariz */}
+            <path d={`M ${71.6 - wingOffset} 90.8 C ${67.8 - wingOffset} 92.6, ${68.4 - wingOffset} 97.2, ${73.4 - wingOffset * 0.6} 97.6`} fill="none" stroke={skinDeepAO} strokeWidth="1.15" strokeOpacity="0.48" strokeLinecap="round" />
+            <path d={`M ${88.4 + wingOffset} 90.8 C ${92.2 + wingOffset} 92.6, ${91.6 + wingOffset} 97.2, ${86.6 + wingOffset * 0.6} 97.6`} fill="none" stroke={skinDeepAO} strokeWidth="1.15" strokeOpacity="0.52" strokeLinecap="round" />
+            <ellipse cx={75.4 - wingOffset * 0.45} cy={tipY + 3.3} rx="1.9" ry="1.1" transform="rotate(-16 75.4 96.5)" fill={skinDeepAO} fillOpacity="0.72" />
+            <ellipse cx={84.6 + wingOffset * 0.45} cy={tipY + 3.3} rx="1.9" ry="1.1" transform="rotate(16 84.6 96.5)" fill={skinDeepAO} fillOpacity="0.72" />
+            {/* Brilho da ponte: faixa fina e discreta, não uma coluna */}
+            <path d={`M 79.5 70 Q ${79.6 + bridgeShiftX} 80, 79.5 ${tipY - 2.4}`} stroke={skinHighlight} strokeWidth={noseShape === 'largo' ? '2.2' : noseShape === 'afilado' ? '1.2' : '1.6'} strokeOpacity="0.4" fill="none" strokeLinecap="round" filter={`url(#${uid}-soft3d)`} />
+            <ellipse cx="80" cy={tipY} rx={noseShape === 'largo' ? 5.8 : noseShape === 'afilado' ? 4 : 4.8} ry="3.9" fill={`url(#${uid}-noseTip3d)`} opacity="0.9" />
+            <circle cx="79.3" cy={tipY - 0.9} r="1.35" fill="#FFFFFF" fillOpacity="0.42" />
           </g>
         );
       })()}
 
       {/* PHILTRUM 3D COLUMNS */}
+      {!isBaby && !isChild && (
       <g>
-        <path
-          d="M 77.5 99 L 76.5 107.2 M 82.5 99 L 83.5 107.2"
-          stroke={skinHighlight}
-          strokeWidth="0.95"
-          strokeOpacity="0.38"
-          strokeLinecap="round"
-        />
-        <ellipse cx="80" cy="103.5" rx="2.1" ry="3.6" fill={skinDeepAO} fillOpacity="0.24" />
+        <ellipse cx="80" cy="103.8" rx="1.7" ry="3" fill={skinDeepAO} fillOpacity="0.1" filter={`url(#${uid}-soft3d)`} />
       </g>
+      )}
 
       {/* 8. FACIAL HAIR — BEARD BASE LAYER (Conforms to exact Face Shape contour & meets hair sideburns seamlessly!) */}
       {!isMinor && !isFemale && avatar.facialHair !== 'nenhum' && (
@@ -2266,28 +2179,28 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
               />
               {/* 3D Baby Smile Oral Cavity */}
               <path
-                d="M 68.5 110.5 Q 80 109.2, 91.5 110.5 C 90.5 118.5, 69.5 118.5, 68.5 110.5 Z"
+                d="M 72 111 Q 80 110, 88 111 C 87.4 117.6, 72.6 117.6, 72 111 Z"
                 fill="#5A1A22"
                 stroke={lipUpper}
                 strokeWidth="1.15"
               />
               {/* Cute Single Baby Milk Tooth (Dentinho de Leite 3D) */}
               <rect
-                x="77.4"
-                y="110.1"
-                width="5.2"
+                x="77.9"
+                y="110.6"
+                width="4.2"
                 height="3.2"
                 rx="1.1"
                 fill="#FFFFFF"
               />
               {/* Soft Pink Baby Tongue */}
               <path
-                d="M 73.5 115.6 Q 80 112.8, 86.5 115.6 Q 80 118.2, 73.5 115.6 Z"
+                d="M 75 115.4 Q 80 113.2, 85 115.4 Q 80 117.4, 75 115.4 Z"
                 fill="#E57373"
               />
               {/* Glossy Baby Lower Lip Rim Highlight */}
               <path
-                d="M 71 116.5 Q 80 119.4, 89 116.5"
+                d="M 73.5 116.4 Q 80 118.6, 86.5 116.4"
                 fill="none"
                 stroke={lipLower}
                 strokeWidth="1.6"
@@ -2296,7 +2209,7 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
               <ellipse cx="80" cy="117.6" rx="4.5" ry="0.9" fill="#FFFFFF" fillOpacity="0.34" />
               {/* Cute Chubby Baby Smile Dimples */}
               <path
-                d="M 66.2 108.6 Q 64.6 111.0, 66.4 113.2 M 93.8 108.6 Q 95.4 111.0, 93.6 113.2"
+                d="M 69.4 109.2 Q 68.2 111.2, 69.6 113 M 90.6 109.2 Q 91.8 111.2, 90.4 113"
                 fill="none"
                 stroke={skinDeepAO}
                 strokeWidth="1.1"
@@ -2663,49 +2576,51 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
       )}
 
       {/* 7A. PROGRESSIVE YOUTH GROWING HAIR STAGES (Ages 1-17 before adult hairstyle locks in at 18!) */}
-      {/* Stage 0: Bebê (1-3 anos) — 3D Baby Hair Curl & Fine Wisps */}
+      {/* Stage 0: Bebê (1-3 anos) — cabelo curto, ralinho e recortado,
+          acompanhando o crânio, sem tufão na testa. */}
       {isBaby && (() => {
-        const babyCurlD =
-          'M 64 26 C 65 14, 79 8, 90 13 C 97 16, 99 25, 92 31 C 86 36, 76 35, 75 29 C 74 25, 79 22, 83 24 C 81 20, 74 20, 71 25 C 69 29, 73 36, 82 38 C 72 39, 64 33, 64 26 Z';
+        const faint = avatar.hairStyle === 'careca' || avatar.hairStyle === 'calvo' || avatar.hairStyle === 'raspado';
+        const curly = avatar.hairStyle === 'cacheado' || avatar.hairStyle === 'afro';
+        const capD = `M ${L + 3} 56 C ${L + 1} 34, 52 19, 80 19 C 108 19, ${R - 1} 34, ${R - 3} 56 C ${R - 7} 41, 103 30, 80 30 C 57 30, ${L + 7} 41, ${L + 3} 56 Z`;
+        const curls = [
+          { cx: 51, cy: 35, r: 5.6 }, { cx: 61, cy: 28, r: 6 }, { cx: 72, cy: 24.5, r: 6.2 },
+          { cx: 84, cy: 24.5, r: 6.2 }, { cx: 95, cy: 28, r: 6 }, { cx: 106, cy: 35, r: 5.6 },
+          { cx: 57, cy: 41, r: 5 }, { cx: 68, cy: 36, r: 5.2 }, { cx: 80, cy: 34, r: 5.4 },
+          { cx: 92, cy: 36, r: 5.2 }, { cx: 102, cy: 41, r: 5 },
+        ];
         return (
-          <g data-testid="avatar-baby-hair-curl">
-            <path
-              d={babyCurlD}
-              transform="translate(0, 2.2)"
-              fill={skinDeepAO}
-              fillOpacity="0.28"
-              clipPath={`url(#${uid}-faceClip)`}
-            />
-            <path
-              d="M 55 29 Q 64 21, 74 24 M 86 24 Q 97 22, 105 30 M 46 39 Q 51 32, 58 31 M 102 31 Q 109 32, 114 39"
-              stroke={hairRootAO}
-              strokeWidth="1.35"
-              strokeOpacity="0.52"
-              fill="none"
-              strokeLinecap="round"
-            />
-            <path
-              d={babyCurlD}
-              fill={`url(#${uid}-hair3d)`}
-              stroke={hairDeepCrevice}
-              strokeWidth="0.7"
-            />
-            <path
-              d="M 67 24 C 70 15, 81 12, 89 16 C 94 19, 94 26, 88 30"
-              stroke={hairHighlight}
-              strokeWidth="1.35"
-              strokeOpacity="0.65"
-              fill="none"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 70 26 C 73 19, 82 16, 87 20"
-              stroke={hairStrandLight}
-              strokeWidth="1.0"
-              strokeOpacity="0.55"
-              fill="none"
-              strokeLinecap="round"
-            />
+          <g data-testid="avatar-baby-hair">
+            <clipPath id={`${uid}-clip-baby-hair`}><path d={capD} /></clipPath>
+            <path d={capD} fill={hairBase} fillOpacity={faint ? 0.16 : curly ? 0.82 : 0.52} />
+            <g clipPath={`url(#${uid}-clip-baby-hair)`}>
+              {/* Fios fininhos dentro do recorte, seguindo o crânio */}
+              <path
+                d="M 48 44 C 56 30, 68 24, 80 23 M 52 50 C 60 36, 70 29, 82 28 M 112 44 C 104 30, 92 24, 80 23 M 108 50 C 100 36, 90 29, 78 28 M 62 26 C 70 21, 90 21, 98 26"
+                stroke={hairDeepCrevice}
+                strokeWidth="0.9"
+                strokeOpacity={faint ? 0.18 : 0.42}
+                fill="none"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 56 38 C 64 27, 74 23, 84 23"
+                stroke={hairHighlight}
+                strokeWidth="1"
+                strokeOpacity="0.4"
+                fill="none"
+                strokeLinecap="round"
+              />
+            </g>
+            {curly && (
+              <g data-testid="avatar-baby-curls">
+                {curls.map((c, i) => (
+                  <g key={`bc-${i}`}>
+                    <circle cx={c.cx} cy={c.cy} r={c.r} fill={hairBase} stroke={hairDeepCrevice} strokeWidth="0.7" strokeOpacity="0.6" />
+                    <path d={`M ${c.cx - c.r * 0.5} ${c.cy + 0.6} A ${c.r * 0.55} ${c.r * 0.55} 0 0 1 ${c.cx + c.r * 0.5} ${c.cy + 0.6}`} stroke={hairHighlight} strokeWidth="0.85" strokeOpacity="0.55" fill="none" strokeLinecap="round" />
+                  </g>
+                ))}
+              </g>
+            )}
           </g>
         );
       })()}
@@ -2714,6 +2629,25 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
       {isFemale && !isBaby && (() => {
         const fStyle = avatar.hairStyle;
         if (fStyle === 'careca') return null;
+
+        if (fStyle === 'raspado') {
+          const fadeD = `M ${L - 2} 78 L ${L - 2} 14 L ${R + 2} 14 L ${R + 2} 78 C ${R - 3} 56, ${R - 8} 38, 80 38 C ${L + 8} 38, ${L + 3} 56, ${L - 2} 78 Z`;
+          return (
+            <g data-testid="avatar-female-hair" data-hair-style={fStyle} clipPath={`url(#${uid}-faceClip)`}>
+              <path d={fadeD} fill={`url(#${uid}-fadeHair)`} />
+              <path d={`M ${L + 7} 47 C 58 36, 102 36, ${R - 7} 47`} stroke={hairDeepCrevice} strokeWidth="1" strokeOpacity="0.35" fill="none" strokeLinecap="round" />
+            </g>
+          );
+        }
+
+        if (fStyle === 'calvo') {
+          return (
+            <g data-testid="avatar-female-hair" data-hair-style={fStyle} clipPath={`url(#${uid}-faceClip)`}>
+              <path d={`M ${L - 2} 82 L ${L - 2} 34 C ${L + 4} 32, ${L + 10} 34, ${L + 11} 42 C ${L + 10} 54, ${L + 6} 68, ${L - 2} 82 Z`} fill={`url(#${uid}-hair3d)`} />
+              <path d={`M ${R + 2} 82 L ${R + 2} 34 C ${R - 4} 32, ${R - 10} 34, ${R - 11} 42 C ${R - 10} 54, ${R - 6} 68, ${R + 2} 82 Z`} fill={`url(#${uid}-hair3d)`} />
+            </g>
+          );
+        }
 
         if (fStyle === 'coque') {
           // Sleek crown updo swept back into the top bun with delicate loose ear tendrils
@@ -3380,27 +3314,35 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
           </g>
         )}
 
-        {/* 3) RASPADO / FADE (Buzz Cut strictly clipped to cranium) */}
-        {avatar.hairStyle === 'raspado' && (
-          <g clipPath={`url(#${uid}-faceClip)`}>
-            <path
-              d={`M ${L - 2} 76 L ${L - 2} 16 L ${R + 2} 16 L ${R + 2} 76 C ${R - 2} 58, ${
-                R - 7
-              } 37, 80 37 C ${L + 7} 37, ${L + 2} 58, ${L - 2} 76 Z`}
-              fill={hairRootAO}
-              fillOpacity="0.46"
-            />
-            <path
-              d="M 48 28 Q 80 20, 112 28 M 44 33 Q 80 25, 116 33"
-              stroke={hairDeepCrevice}
-              strokeWidth="0.95"
-              strokeOpacity="0.45"
-              strokeDasharray="1.6 2.2"
-              fill="none"
-              strokeLinecap="round"
-            />
-          </g>
-        )}
+        {/* 3) RASPADO / FADE — degradê de verdade: mais cabelo no topo,
+            sumindo nas laterais, com fios curtos seguindo o crânio. */}
+        {avatar.hairStyle === 'raspado' && (() => {
+          const fadeD = `M ${L - 2} 78 L ${L - 2} 14 L ${R + 2} 14 L ${R + 2} 78 C ${R - 3} 56, ${R - 8} 38, 80 38 C ${L + 8} 38, ${L + 3} 56, ${L - 2} 78 Z`;
+          const strands: string[] = [];
+          for (let row = 0; row < 5; row++) {
+            const y = 24 + row * 4.6;
+            for (let col = 0; col < 13; col++) {
+              const x = 44 + col * 6 + (row % 2) * 3;
+              const t = (x - 80) / 40;
+              const yy = y + t * t * 7;
+              strands.push(`M ${x} ${yy} l 2 -3.4`);
+            }
+          }
+          return (
+            <g data-testid="avatar-fade-hair" clipPath={`url(#${uid}-faceClip)`}>
+              <clipPath id={`${uid}-clip-fade`}><path d={fadeD} /></clipPath>
+              <path d={fadeD} fill={`url(#${uid}-fadeHair)`} />
+              <g clipPath={`url(#${uid}-clip-fade)`}>
+                <path d={strands.join(' ')} stroke={hairDeepCrevice} strokeWidth="0.8" strokeOpacity="0.34" strokeLinecap="round" fill="none" />
+                <path d="M 52 26 Q 80 17, 108 26" stroke={hairHighlight} strokeWidth="2.4" strokeOpacity="0.28" fill="none" strokeLinecap="round" filter={`url(#${uid}-soft3d)`} />
+                {/* Laterais mais claras que o topo, como no degradê da barbearia */}
+                <rect x={L - 2} y="14" width={R - L + 4} height="64" fill={`url(#${uid}-fadeSide)`} opacity="0.5" style={{ mixBlendMode: 'multiply' }} />
+              </g>
+              {/* Linha do corte limpa na testa */}
+              <path d={`M ${L + 7} 47 C 58 36, 102 36, ${R - 7} 47`} stroke={hairDeepCrevice} strokeWidth="1" strokeOpacity="0.35" fill="none" strokeLinecap="round" />
+            </g>
+          );
+        })()}
 
         {/* 4) CLÁSSICO ITALIANO / CAESAR FEATHERED CROP (Inspired by BitLife Reference Image 5!) */}
         {avatar.hairStyle === 'classico' && (() => {
@@ -3445,16 +3387,16 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
                     R - 1
                   } 56, ${R - 1} 68, ${R - 0.8} 77`}
                   stroke={hairDeepCrevice}
-                  strokeWidth="1.2"
-                  strokeOpacity="0.68"
+                  strokeWidth="1.05"
+                  strokeOpacity="0.42"
                   fill="none"
                   strokeLinecap="round"
                 />
                 <path
                   d="M 48 22 C 66 11, 94 11, 112 22 M 45 29 C 64 19, 96 19, 115 29"
                   stroke={hairHighlight}
-                  strokeWidth="1.1"
-                  strokeOpacity="0.58"
+                  strokeWidth="1"
+                  strokeOpacity="0.38"
                   fill="none"
                   strokeLinecap="round"
                 />
@@ -3693,12 +3635,10 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
                       strokeWidth="1.0"
                     />
                     <path
-                      d={`M ${p.cx - p.r * 0.55} ${p.cy - p.r * 0.25} A ${p.r * 0.65} ${
-                        p.r * 0.65
-                      } 0 0 1 ${p.cx + p.r * 0.55} ${p.cy - p.r * 0.25}`}
+                      d={`M ${p.cx - p.r * 0.58} ${p.cy - p.r * 0.18} A ${p.r * 0.66} ${p.r * 0.66} 0 0 1 ${p.cx + p.r * 0.58} ${p.cy - p.r * 0.18} M ${p.cx - p.r * 0.34} ${p.cy + p.r * 0.34} A ${p.r * 0.42} ${p.r * 0.42} 0 0 0 ${p.cx + p.r * 0.34} ${p.cy + p.r * 0.34}`}
                       stroke={hairHighlight}
-                      strokeWidth="1.1"
-                      strokeOpacity="0.52"
+                      strokeWidth="1.15"
+                      strokeOpacity="0.6"
                       fill="none"
                       strokeLinecap="round"
                     />
@@ -3732,15 +3672,6 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
                 ))}
               </g>
 
-              {/* Clean Forehead Skin Mask to ensure inner hairline is a crisp scalloped arch */}
-              <path
-                d={`M ${L + 4.5} 64 C ${L + 5.5} 47, 52 33, 80 33 C 108 33, ${
-                  R - 5.5
-                } 47, ${R - 4.5} 64 C ${R - 6} 50, 106 35, 80 35 C 54 35, ${
-                  L + 6
-                } 50, ${L + 4.5} 64 Z`}
-                fill={`url(#${uid}-skin3d)`}
-              />
             </g>
           );
         })()}
@@ -4335,6 +4266,35 @@ export const Stylized3DHeadContent: React.FC<Stylized3DHeadContentProps> = ({
           );
         })()}
       </g>}
+
+      {/* ACABAMENTO ESCULPIDO: luz suave e simétrica, sombras apenas nas
+          bordas do rosto e sob as estruturas — sem faixas duras nem linhas
+          fixas sobre o cabelo (os fios vivem dentro de cada corte). */}
+      <g data-testid="avatar-sculpted-finish" pointerEvents="none">
+        <g clipPath={`url(#${uid}-faceClip)`}>
+          {/* Luz principal difusa, centrada um pouco à esquerda */}
+          <ellipse cx="66" cy="56" rx="38" ry="46" fill={`url(#${uid}-specGlow)`} opacity="0.34" filter={`url(#${uid}-soft3d)`} />
+          {/* Sombra de contorno só nas bordas laterais, igual dos dois lados */}
+          <ellipse cx={L - 2} cy="84" rx="10" ry="46" fill={skinShadow} fillOpacity="0.16" filter={`url(#${uid}-soft3d)`} />
+          <ellipse cx={R + 2} cy="84" rx="10" ry="46" fill={skinShadow} fillOpacity="0.2" filter={`url(#${uid}-soft3d)`} />
+          {/* Sombra macia sob a linha do cabelo, colada na testa */}
+          {!isBaby && avatar.hairStyle !== 'careca' && avatar.hairStyle !== 'calvo' && avatar.hairStyle !== 'raspado' && (
+            <path d={`M ${L + 6} 42 Q 80 30, ${R - 6} 42 L ${R - 6} 47 Q 80 35, ${L + 6} 47 Z`} fill={skinShadow} fillOpacity="0.07" filter={`url(#${uid}-soft3d)`} />
+          )}
+          {/* Órbitas: sombra leve sob a sobrancelha */}
+          <ellipse cx="55.5" cy="67" rx="12" ry="4.5" fill={skinShadow} fillOpacity="0.1" filter={`url(#${uid}-soft3d)`} />
+          <ellipse cx="104.5" cy="67" rx="12" ry="4.5" fill={skinShadow} fillOpacity="0.1" filter={`url(#${uid}-soft3d)`} />
+          {/* Maçãs do rosto: volume e calor da pele */}
+          <ellipse cx={leftCheekCenter} cy="94" rx="14" ry="10" fill={`url(#${uid}-cheekSSS)`} opacity="0.55" />
+          <ellipse cx={rightCheekCenter} cy="94" rx="14" ry="10" fill={`url(#${uid}-cheekSSS)`} opacity="0.55" />
+          {/* Queixo: luz discreta, sem faixa de sombra na mandíbula */}
+          <ellipse cx="80" cy={metrics.chinY - 7} rx="10" ry="5" fill={`url(#${uid}-specGlow)`} opacity="0.36" />
+          {/* Lábio inferior: brilho úmido discreto (não no bebê, que tem boca própria) */}
+          {!isBaby && (
+            <ellipse cx="80" cy="117.5" rx="7.5" ry="1.8" fill="#FFFFFF" fillOpacity={isFemale ? 0.24 : 0.14} filter={`url(#${uid}-micro3d)`} />
+          )}
+        </g>
+      </g>
     </>
   );
 };
@@ -4367,7 +4327,7 @@ export const AvatarPortrait: React.FC<AvatarPortraitProps> = ({
 
   // Miniature body & head stature scaling anchored at bottom center (80, 160)
   const stageScale = isBaby
-    ? 0.7
+    ? 0.76
     : isChild
     ? 0.8
     : isPreTeen
@@ -4383,7 +4343,7 @@ export const AvatarPortrait: React.FC<AvatarPortraitProps> = ({
   const bgEdge = shiftColor(bgBase, -12, -12, -14);
 
   // 3D Neck Skin Palette (Matched to Head Skin)
-  const baseSkin = avatar.skinTone || '#E2B493';
+  const baseSkin = normalizeAvatarSkinTone(avatar.skinTone);
   const skinLit = shiftColor(baseSkin, 14, 10, 6);
   const skinSSS = shiftColor(baseSkin, 10, -16, -20);
   const skinSide = shiftColor(baseSkin, -28, -34, -36);
@@ -4450,7 +4410,7 @@ export const AvatarPortrait: React.FC<AvatarPortraitProps> = ({
         transparentBg ? '' : 'rounded-xl border border-white/12 shadow-inner '
       }shrink-0 overflow-hidden ${className}`}
       role="img"
-      aria-label="Retrato 3D estilizado do personagem"
+      aria-label="Retrato tridimensional estilizado do personagem"
     >
       <defs>
         <radialGradient id={`${uid}-studioBg`} cx="50%" cy="42%" r="68%">
@@ -4579,6 +4539,14 @@ export const AvatarPortrait: React.FC<AvatarPortraitProps> = ({
           <stop offset="52%" stopColor={isFemale ? '#7C3AED' : '#047857'} />
           <stop offset="100%" stopColor={isFemale ? '#4C1D95' : '#064E3B'} />
         </linearGradient>
+        <filter id={`${uid}-bodyBlur`} x="-25%" y="-25%" width="150%" height="150%">
+          <feGaussianBlur stdDeviation="2.4" />
+        </filter>
+        <clipPath id={`${uid}-torsoClip`}><path d="M 8 162 C 12 136, 34 122, 58 118 L 102 118 C 126 122, 148 136, 152 162 Z" /></clipPath>
+        <radialGradient id={`${uid}-vignette`} cx="50%" cy="44%" r="72%">
+          <stop offset="62%" stopColor="#000000" stopOpacity="0" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.34" />
+        </radialGradient>
         <linearGradient id={`${uid}-teenJacket3d`} x1="15%" y1="0%" x2="85%" y2="100%">
           <stop offset="0%" stopColor={isFemale ? '#9D174D' : '#334155'} />
           <stop offset="50%" stopColor={isFemale ? '#6D1237' : '#1E293B'} />
@@ -4623,7 +4591,8 @@ export const AvatarPortrait: React.FC<AvatarPortraitProps> = ({
             rx={isBaby ? 14.5 : isChild ? 18 : isFemale ? 18.5 : 21}
             ry={isBaby ? 6 : 8.5}
             fill={skinDeepAO}
-            fillOpacity="0.65"
+            fillOpacity="0.34"
+            filter={`url(#${uid}-bodyBlur)`}
           />
 
           {/* OUTFIT 0A: ROUPINHAS DE BEBÊ (1-3 anos — troca automaticamente 1 vez por ano!) */}
@@ -5420,6 +5389,15 @@ export const AvatarPortrait: React.FC<AvatarPortraitProps> = ({
           />
         </g>
       </g>
+
+      {/* ACABAMENTO DO CORPO: sombra de contato, dobras de tecido, luz nos
+          ombros e vinheta de estúdio sobre roupa e pescoço. */}
+      <g data-testid="avatar-body-finish" pointerEvents="none" clipPath={`url(#${uid}-torsoClip)`}>
+        <path d="M 18 162 C 24 140, 44 128, 64 124 L 64 162 Z" fill="#FFFFFF" fillOpacity="0.05" />
+        <path d="M 142 162 C 136 140, 116 128, 96 124 L 96 162 Z" fill="#000000" fillOpacity="0.09" />
+        <path d="M 34 140 Q 44 150, 42 162 M 126 140 Q 116 150, 118 162 M 52 132 Q 58 146, 56 162 M 108 132 Q 102 146, 104 162" stroke="#000000" strokeWidth="2.4" strokeOpacity="0.13" fill="none" strokeLinecap="round" filter={`url(#${uid}-bodyBlur)`} />
+      </g>
+      {!transparentBg && <rect width="160" height="160" fill={`url(#${uid}-vignette)`} pointerEvents="none" />}
 
       {/* Subtle Prison Bars Overlay when Imprisoned */}
       {imprisoned && (

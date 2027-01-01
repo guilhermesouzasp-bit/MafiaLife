@@ -53,6 +53,29 @@
   }
 }
 
+/* Todo título fica em uma linha só, com a frase inteira.
+   Exceções: os registros da linha do tempo e os títulos das histórias
+   das famílias podem quebrar normalmente. */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.font-display {
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+  text-wrap: nowrap;
+}
+
+[data-testid="timeline-list"] *,
+[data-testid="timeline-list"] .font-display,
+.org-history-headline {
+  white-space: normal !important;
+  overflow-wrap: break-word !important;
+}
+
 /* Modern Noir Layered Surfaces & Tactile Micro-interactions */
 .noir-surface {
   background: linear-gradient(180deg, rgba(22, 22, 29, 0.96) 0%, rgba(16, 16, 21, 0.98) 100%);
@@ -526,6 +549,25 @@
   will-change: transform;
 }
 
+@keyframes gymBarSweepReverse {
+  0% {
+    transform: translate3d(98%, 0, 0);
+  }
+  50% {
+    transform: translate3d(2%, 0, 0);
+  }
+  100% {
+    transform: translate3d(98%, 0, 0);
+  }
+}
+
+.gym-bar-sweep-reverse {
+  animation-name: gymBarSweepReverse;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
 /* 2D Open Book realistic page-flip animation */
 .book-stage-3d {
   perspective: 1400px;
@@ -712,6 +754,12 @@ body:has([data-blocking-overlay="true"]) [data-app-shell="true"] {
   animation: activityClockSpin 2s linear forwards;
 }
 
+/* Ouvir Música: disco de vinil girando na vitrola, no lugar do relógio. */
+.animate-vinyl-spin {
+  transform-origin: 92px 84px;
+  animation: activityClockSpin 1.8s linear infinite;
+}
+
 /* Courtroom Gavel Strike & Typewriter Cursor */
 @keyframes gavelStrike {
   0% {
@@ -753,5 +801,73 @@ body:has([data-blocking-overlay="true"]) [data-app-shell="true"] {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Efeitos modernos da décima segunda rodada: oceano no botão de mais,
+   brilho ambiente lento e vidro fosco sem sair do clima noir dourado. */
+@keyframes plusOceanWaveDrift {
+  from { transform: translateX(0); }
+  to { transform: translateX(-56px); }
+}
+
+.plus-ocean-wave-back {
+  animation: plusOceanWaveDrift 3.6s linear infinite;
+  will-change: transform;
+}
+
+.plus-ocean-wave-front {
+  animation: plusOceanWaveDrift 2.4s linear infinite reverse;
+  will-change: transform;
+}
+
+@keyframes plusOceanBubbleRise {
+  0%, 100% { transform: translateY(0); opacity: 0.45; }
+  50% { transform: translateY(-3px); opacity: 0.9; }
+}
+
+.plus-ocean-bubble {
+  animation: plusOceanBubbleRise 2.6s ease-in-out infinite;
+}
+
+.plus-ocean-bubble-late {
+  animation-delay: 1.1s;
+}
+
+@keyframes ambientAuroraDrift {
+  0%, 100% { transform: translate3d(-4%, -2%, 0) scale(1); opacity: 0.55; }
+  50% { transform: translate3d(4%, 3%, 0) scale(1.12); opacity: 0.8; }
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: -18%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 55% 38% at 22% 12%, rgba(212, 175, 55, 0.1), transparent 70%),
+    radial-gradient(ellipse 48% 36% at 82% 88%, rgba(20, 120, 140, 0.1), transparent 70%),
+    radial-gradient(ellipse 42% 30% at 78% 16%, rgba(153, 27, 27, 0.1), transparent 70%);
+  animation: ambientAuroraDrift 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.btn-tactile {
+  transition-property: transform, border-color, background-color, color, box-shadow, opacity;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-tactile:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plus-ocean-wave-back,
+  .plus-ocean-wave-front,
+  .plus-ocean-bubble,
+  body::before {
+    animation: none;
   }
 }

@@ -47,7 +47,7 @@ export function getSchoolPeriodInfo(
     const year = age - 3;
     return {
       stageLabel: 'Ensino Infantil',
-      periodLabel: `Jardim ${year} (${age} anos)`,
+      periodLabel: `Jardim ${year}`,
       summary: 'Alfabetização inicial, convivência e coordenação.',
       inSchool: true,
     };
@@ -188,31 +188,6 @@ export function formatRelativeName(person: {
     return person.name;
   }
   return `${person.name} ${suffix}`;
-}
-
-export function getGenderedPronoun(gender: 'M' | 'F'): {
-  subject: string;
-  object: string;
-  article: string;
-  possessive: string;
-  partner: string;
-} {
-  if (gender === 'F') {
-    return {
-      subject: 'ela',
-      object: 'a',
-      article: 'a',
-      possessive: 'sua',
-      partner: 'parceira',
-    };
-  }
-  return {
-    subject: 'ele',
-    object: 'o',
-    article: 'o',
-    possessive: 'seu',
-    partner: 'parceiro',
-  };
 }
 
 /**

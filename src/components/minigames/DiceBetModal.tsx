@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Dices, ShieldAlert, Trophy, Wallet, X } from 'lucide-react';
+import { Dices, ShieldAlert, Trophy, Wallet } from 'lucide-react';
 import { formatCurrency } from '../../game/engine';
 import { DiceBetResult, resolveDiceBet } from '../../game/minigames';
 import {
@@ -154,10 +154,10 @@ export const DiceBetModal: React.FC<DiceBetModalProps> = ({
           <div className="pointer-events-none absolute top-2 left-2 right-2 flex items-center justify-between gap-2 text-[10px]">
             <span className="px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-xs border border-white/10 text-[#D4D0C8]">
               {rolling
-                ? 'Rolando no feltro...'
+                ? 'Rolando no feltro'
                 : lastOutcome
                 ? `Sorteado: número ${lastOutcome.rolledNumber}`
-                : 'Escolha o número e lance'}
+                : 'Aguardando lançamento'}
             </span>
             <span className="px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-xs border border-[#D4AF37]/35 font-mono-num text-[#D4AF37] font-bold">
               Face {selectedNumber}
@@ -288,7 +288,7 @@ export const DiceBetModal: React.FC<DiceBetModalProps> = ({
             <Dices className={`w-4 h-4 shrink-0 ${rolling ? 'animate-spin' : ''}`} />
             <span className="leading-tight">
               {rolling
-                ? 'Lançando Dado...'
+                ? 'Lançando Dado'
                 : maxStake < 100
                 ? 'Sem Saldo Mínimo ($100)'
                 : `Lançar (${formatCurrency(effectiveStake)} · número ${selectedNumber})`}

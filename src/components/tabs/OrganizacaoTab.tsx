@@ -12,11 +12,9 @@ import {
   EyeOff,
   FileText,
   Flame,
-  Handshake,
   Lock,
   Network,
   Pencil,
-  Percent,
   Shield,
   Skull,
   Swords,
@@ -38,16 +36,19 @@ import {
   formatCurrency,
   getEffectiveOrgLeader,
   getFatherOrgId,
-  getMafiaTributeRate,
   getAllOrgHierarchyByRank,
   getOrgReputation,
 } from '../../game/engine';
 import { getOrganizationHistory } from '../../game/interactions';
 import { playUiClick } from '../../game/sound';
 import {
+  AssaultMethodId,
+  BodyPartId,
   GameState,
   KillMethodId,
   MafiaRank,
+  NpcInteractionAction,
+  NpcInteractionFeedback,
   Organization,
   RelationshipPerson,
 } from '../../game/types';
@@ -55,7 +56,7 @@ import { AvatarPortrait } from '../AvatarPortrait';
 import { KillMethodModal } from '../KillMethodModal';
 import { MediaThumb } from '../MediaThumb';
 import { OrgFlag } from '../OrgFlag';
-import { SandboxOrgPanels } from '../sandbox/SandboxOrgPanels';
+import { NpcInteractionModal } from '../NpcInteractionModal';
 
 const ORG_SUBTAB_OPTIONS: Array<{
   id: OrgSubTab;
@@ -64,7 +65,7 @@ const ORG_SUBTAB_OPTIONS: Array<{
 }> = [
   { id: 'resumo', label: 'Resumo', icon: Shield },
   { id: 'hierarquia', label: 'Hierarquia', icon: Network },
-  { id: 'diplomacia', label: 'Diplomacia', icon: Handshake },
+  { id: 'diplomacia', label: 'Diplomacia', icon: AlertTriangle },
 ];
 
 interface OrganizacaoTabProps {
@@ -90,18 +91,17 @@ interface OrganizacaoTabProps {
           killMethod?: KillMethodId;
         }
   ) => void;
-  onMoleAction?: (
-    action:
-      | { type: 'investigate_mole' }
-      | { type: 'interrogate_suspect'; suspectId: string }
-      | { type: 'expel_suspect'; suspectId: string }
-      | { type: 'eliminate_suspect'; suspectId: string }
-  ) => void;
-  onDiplomacyAction?: (action: {
-    type: 'propose_truce' | 'form_alliance' | 'declare_war';
-    targetOrgId: string;
-  }) => void;
-  onAbandonFamily?: () => void;
+  onInteractMember?: (action: {
+    type: NpcInteractionAction;
+    personId: string;
+    personSnapshot?: RelationshipPerson;
+    giftId?: string;
+    killMethod?: KillMethodId;
+    assaultMethod?: AssaultMethodId;
+    bodyPart?: BodyPartId;
+    amount?: number;
+    conversation?: { relationDelta: number; trustDelta: number; closingLine: string };
+  }) => { success: boolean; message: string; feedback?: NpcInteractionFeedback };
 }
 
 type OrgSubTab = 'resumo' | 'hierarquia' | 'diplomacia';
@@ -112,9 +112,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
   onSelectMember,
   onOpenPlayerProfile,
   onOrgAction,
-  onMoleAction,
-  onDiplomacyAction,
-  onAbandonFamily,
+  onInteractMember,
 }) => {
   const [orgSubTab, setOrgSubTab] = useState<OrgSubTab>('resumo');
   const [orgMenuOpen, setOrgMenuOpen] = useState(false);
@@ -127,7 +125,8 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
     isOwnOrg: boolean;
   } | null>(null);
   const [pendingKillTarget, setPendingKillTarget] = useState<OrgHierarchySlotMember | null>(null);
-  const [confirmAbandonOpen, setConfirmAbandonOpen] = useState(false);
+  const [interactionMember, setInteractionMember] = useState<RelationshipPerson | null>(null);
+  const [interactionFeedback, setInteractionFeedback] = useState<NpcInteractionFeedback | null>(null);
   const [showRenameModal, setShowRenameModal] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
 
@@ -149,6 +148,25 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
   const toggleHierarchy = (key: string) => {
     playUiClick();
     setExpandedHierarchyIds((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const renderHistoryPanel = (org: Organization) => {
+    if (!expandedHistoryIds[org.id]) return null;
+    const history = getOrganizationHistory(org, character.birthCity);
+    return (
+      <div data-testid={`org-history-panel-${org.id}`} className="rounded-lg border border-[#D4AF37]/30 bg-[#0D0D12] p-4 space-y-2.5 text-xs leading-relaxed">
+        <div className="org-history-headline font-display text-sm font-bold text-[#D4AF37] leading-snug">{history.headline}</div>
+        <div className="space-y-1">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Origem Italiana &amp; Chegada</div>
+          <p className="text-[#D6D2CA]">{history.arrivalBrazil}</p>
+        </div>
+        <div className="space-y-1">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Raízes em {character.birthCity}</div>
+          <p className="text-[#D6D2CA]">{history.cityRoots}</p>
+        </div>
+        <p className="text-[11px] text-[#A6A199] italic border-t border-white/8 pt-2">{history.currentEra}</p>
+      </div>
+    );
   };
 
   const { character, membership, organizations, police } = state;
@@ -261,7 +279,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
             <span>
               {isOwn
                 ? `${currentRankLabel} (${currentRankIdx + 1}/6)`
-                : `Base → Topo`}
+                : `Da base ao topo`}
             </span>
           </span>
         </div>
@@ -361,8 +379,8 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                           transparentBg
                           className="transition-transform group-hover:scale-105"
                         />
-                        <span className="text-[10px] font-semibold text-[#F4F1EA] text-center leading-tight line-clamp-1 w-full">
-                          {m.isPlayer ? 'Você' : m.name.split(' ')[0]}
+                        <span className="text-[10px] font-semibold text-[#F4F1EA] text-center leading-tight break-words w-full">
+                          {m.isPlayer ? `Você · ${m.name}` : m.name}
                         </span>
                       </button>
                     ))}
@@ -389,10 +407,10 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
       <div className="rounded-xl border border-white/10 bg-[#121216] p-8 text-center space-y-2">
         <Shield className="w-8 h-8 text-[#D4AF37] mx-auto" />
         <h2 className="font-display text-[clamp(1rem,4vw,1.25rem)] font-bold text-[#F4F1EA] whitespace-nowrap">
-          Famílias da Máfia (A partir de 18 anos)
+          Famílias da Máfia na Maioridade
         </h2>
         <p className="text-sm text-[#A6A199] max-w-md mx-auto">
-          As famílias criminosas apenas recrutam e negociam com adultos a partir de 18 anos. Avance no tempo e fortaleça seus atributos.
+          As famílias criminosas apenas recrutam e negociam com adultos na maioridade. Avance no tempo e fortaleça seus atributos.
         </p>
       </div>
     );
@@ -429,7 +447,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
             >
               <span className="inline-flex items-center gap-2 min-w-0">
                 <CurrentIcon className="w-4 h-4 shrink-0 text-[#D4AF37]" />
-                <span className="font-display text-sm font-bold text-[#F4F1EA] truncate">
+                <span className="font-display text-sm font-bold text-[#F4F1EA] break-words">
                   {currentOpt.label}
                 </span>
               </span>
@@ -469,7 +487,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                     >
                       <span className="inline-flex items-center gap-2 min-w-0">
                         <Icon className="w-4 h-4 shrink-0 text-[#D4AF37]" />
-                        <span className="truncate">{opt.label}</span>
+                        <span className="break-words">{opt.label}</span>
                       </span>
                       {isActive && (
                         <span className="text-[10px] font-semibold text-[#D4AF37] shrink-0">Atual</span>
@@ -495,7 +513,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#121216] via-[#121216]/75 to-transparent" />
             <div className="relative z-10 w-full pt-10 sm:pt-12 pb-4 px-4 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
-              <div className="min-w-0">
+                    <div className="min-w-0">
                 <div
                   data-testid="active-affiliation-label"
                   className="text-xs text-[#D4AF37] font-medium"
@@ -505,7 +523,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                 <div className="flex flex-wrap items-center gap-2 mt-0.5">
                   <h2
                     data-testid="active-org-name"
-                    className="font-display text-[clamp(1rem,4vw,1.45rem)] font-bold text-[#F4F1EA] flex items-center gap-2 min-w-0"
+                    className="font-display text-[clamp(1.35rem,6vw,2rem)] font-bold text-[#F4F1EA] flex items-center gap-2 min-w-0"
                   >
                     <OrgFlag orgId={currentOrg.id} countryCode={currentOrg.countryCode} size="md" />
                     <span className="break-words">{currentOrg.name}</span>
@@ -527,52 +545,58 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                   )}
                 </div>
               </div>
-              <div className="text-left sm:text-right shrink-0 space-y-0.5">
-                <div className="text-xs text-[#A6A199]">
-                  Cargo: <strong data-testid="active-org-rank-label" className="text-[#D4AF37]">{currentRankLabel}</strong> ·{' '}
-                  <span className="font-mono-num text-[#E4E0D8]">{monthsInOrg} rodadas na família</span>
-                </div>
-                <div className="font-mono-num text-xs text-[#C5C0B8]">
-                  {membership.missionsCompleted + (state.careerStats?.crimesCommitted ?? 0)} missões · Reputação {character.attributes.reputacao}/100 ·{' '}
-                  <span className="text-emerald-400">+{formatCurrency(Math.round(RANK_REQUIREMENTS[membership.rank].stipend / 12))} por rodada</span>
-                </div>
-              </div>
             </div>
           </div>
 
           <div className="p-5 sm:p-6 space-y-5">
-            <div className="text-xs text-[#A6A199] flex flex-wrap items-center justify-between gap-2">
+            <div data-testid="familia-info-card">
               {(() => {
                 const effLeader = getEffectiveOrgLeader(currentOrg, state);
                 return (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span>Don:</span>
-                    <button
-                      type="button"
-                      data-testid="active-org-leader-btn"
-                      onClick={() =>
-                        effLeader.isPlayer ? onOpenPlayerProfile() : onSelectLeader(currentOrg, null)
-                      }
-                      className="inline-flex items-center gap-1 font-semibold text-[#F4F1EA] underline decoration-[#D4AF37]/50 hover:text-[#D4AF37] cursor-pointer"
-                    >
-                      <User className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                      <span>{effLeader.isPlayer ? `${effLeader.name} (Você)` : effLeader.name}</span>
-                    </button>
-                    <span>· Sede: {currentOrg.territory} · Membros: {currentOrg.membersCount}</span>
+                  <div className="grid grid-cols-1 gap-2 text-xs" data-testid="familia-info-grid">
+                    <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
+                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Don</span>
+                      <button
+                        type="button"
+                        data-testid="active-org-leader-btn"
+                        onClick={() =>
+                          effLeader.isPlayer ? onOpenPlayerProfile() : onSelectLeader(currentOrg, null)
+                        }
+                        className="mt-0.5 inline-flex items-center gap-1.5 font-semibold text-[#F4F1EA] underline decoration-[#D4AF37]/50 hover:text-[#D4AF37] cursor-pointer text-left break-words"
+                      >
+                        <User className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                        <span>{effLeader.isPlayer ? `${effLeader.name} (Você)` : effLeader.name}</span>
+                      </button>
+                    </div>
+                    <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
+                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Sede da Família</span>
+                      <span className="mt-0.5 block font-semibold text-[#F4F1EA] break-words">{currentOrg.territory}</span>
+                    </div>
+                    <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
+                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Membros</span>
+                      <span className="mt-0.5 block font-mono-num font-semibold text-[#F4F1EA]">{currentOrg.membersCount} membros</span>
+                    </div>
+                    <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
+                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Tributo da Família</span>
+                      <span
+                        data-testid="mafia-tribute-badge"
+                        className="mt-0.5 inline-flex items-center gap-1 font-mono-num font-semibold text-red-400"
+                      >
+                        30%
+                      </span>
+                    </div>
+                    <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
+                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Cargo</span>
+                      <span data-testid="active-org-rank-label" className="mt-0.5 block font-semibold text-[#D4AF37] break-words">{currentRankLabel}</span>
+                    </div>
+                    <div className="min-w-0 rounded-lg border border-white/8 bg-[#15151B]/75 px-3 py-2.5" data-testid="familia-info-item">
+                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">Ganho por Rodada</span>
+                      <span className="mt-0.5 block font-mono-num font-semibold text-emerald-400">+{formatCurrency(Math.round(RANK_REQUIREMENTS[membership.rank].stipend / 12))} por rodada</span>
+                    </div>
                   </div>
                 );
               })()}
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
-                <span
-                  data-testid="mafia-tribute-badge"
-                  className="inline-flex items-center gap-1 font-mono-num font-semibold text-red-400"
-                >
-                  <Percent className="w-3 h-3 shrink-0" />
-                  Tributo da Família: 30%
-                </span>
-              </div>
             </div>
-
 
             {currentRankIdx >= 2 && (
               <div className="flex items-start gap-2.5 rounded-lg border border-[#991B1B]/50 bg-[#1E1013] p-3 text-xs text-red-200">
@@ -737,70 +761,53 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                 </div>
               </div>
             )}
-            {/* Quick shortcut to Hierarquia sub-tab */}
-            <div className="pt-3 border-t border-white/8 flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#E4E0D8] inline-flex items-center gap-1.5">
-                <Crown className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                <span>Pirâmide da Cúpula</span>
-              </span>
+            <div className="pt-3 border-t border-white/8 space-y-3">
               <button
                 type="button"
-                data-testid="toggle-hierarchy-btn"
-                onClick={() => {
-                  playUiClick();
-                  setOrgSubTab('hierarquia');
-                }}
-                className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D4AF37]/45 bg-[#1D1910] hover:bg-[#292214] text-[#F7DC7F] text-xs font-semibold cursor-pointer"
+                data-testid={`toggle-history-${currentOrg.id}`}
+                onClick={() => toggleHistory(currentOrg.id)}
+                className="btn-tactile w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#D4AF37]/45 bg-[#1D1910] hover:bg-[#292214] text-[#F7DC7F] text-xs font-semibold cursor-pointer"
               >
-                <Eye className="w-3.5 h-3.5 shrink-0" />
-                <span>Ver Hierarquia</span>
+                {expandedHistoryIds[currentOrg.id] ? <EyeOff className="w-3.5 h-3.5 shrink-0" /> : <BookOpen className="w-3.5 h-3.5 shrink-0" />}
+                <span>{expandedHistoryIds[currentOrg.id] ? 'Ocultar História' : 'Ler História'}</span>
               </button>
+              {renderHistoryPanel(currentOrg)}
             </div>
 
-            {!police.imprisoned && onAbandonFamily && (
-              <div className="pt-3 border-t border-white/8 flex justify-end">
-                <button
-                  type="button"
-                  data-testid="abandon-family-btn"
-                  onClick={() => {
-                    playUiClick();
-                    setConfirmAbandonOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-red-800/60 bg-red-950/30 hover:bg-red-900/40 text-xs font-medium text-red-200 cursor-pointer"
-                >
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  Abandonar Família
-                </button>
-              </div>
-            )}
           </div>
         </section>
       )}
 
-      {/* Hierarquia Sub-tab: Own Family Pyramid */}
+      {/* Hierarquia Sub-tab: família do jogador separada das demais */}
       {currentOrg && membership && orgSubTab === 'hierarquia' && (
-        <div className="space-y-4">
+        <section className="space-y-3" data-testid="minha-familia-hierarquia">
+          <div className="rounded-xl border border-[#D4AF37]/35 bg-[#171510] px-3.5 py-2.5">
+            <h3 className="font-display text-sm font-bold text-[#F7DC7F] break-words">
+              Minha Família · {currentOrg.name}
+            </h3>
+            <p className="text-[11px] text-[#C8C3BA] mt-0.5">
+              Esta é a hierarquia da família à qual você pertence. Toque em um integrante para abrir a ficha completa, interagir ou tomar uma decisão extrema.
+            </p>
+          </div>
           {renderFamilyHierarchyPyramid(currentOrg, false)}
-        </div>
+        </section>
       )}
 
-      {/* Diplomacia & X-9 Sub-tab */}
-      {currentOrg && membership && orgSubTab === 'diplomacia' && (
-        <SandboxOrgPanels
-          state={state}
-          onMoleAction={(act) => onMoleAction?.(act)}
-          onDiplomacyAction={(act) => onDiplomacyAction?.(act)}
-        />
-      )}
-
-      {/* Directory of All Organizations (Visible when independent OR inside Hierarquia sub-tab) */}
-      {(!currentOrg || orgSubTab === 'hierarquia') && (
+      {/* Outras Famílias ficam em Diplomacia; sem família, o diretório serve para ingressar */}
+      {(!currentOrg || orgSubTab === 'diplomacia') && (
       <section className="space-y-3">
-        <h3 className="font-display text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold text-[#F4F1EA]">
-          {currentOrg ? 'Outras Famílias de New Nort' : 'Famílias da Máfia'}
-        </h3>
+        <div className="rounded-xl border border-white/10 bg-[#121216] px-3.5 py-2.5">
+          <h3 className="font-display text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold text-[#F4F1EA]">
+            {currentOrg ? 'Outras Famílias de New Nort' : 'Famílias da Máfia'}
+          </h3>
+          {currentOrg && (
+            <p className="text-[11px] text-[#A6A199] mt-0.5">
+              Famílias rivais aparecem separadas da sua. Abra a hierarquia de cada uma para conhecer a cúpula rival.
+            </p>
+          )}
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-4">
-          {organizations.map((org) => {
+          {organizations.filter((org) => !currentOrg || org.id !== currentOrg.id).map((org) => {
             const isMine = membership?.orgId === org.id;
             const relScore = currentOrg && !isMine ? currentOrg.relations[org.id] ?? 0 : null;
             const playerOrgRep = getOrgReputation(state, org.id);
@@ -835,7 +842,7 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 min-w-0">
                         <OrgFlag orgId={org.id} countryCode={org.countryCode} size="sm" />
-                        <h4 className="font-display text-[15px] sm:text-base font-bold text-[#F4F1EA] leading-tight break-words min-w-0">
+                        <h4 className="font-display text-[clamp(0.82rem,4vw,1rem)] font-bold text-[#F4F1EA] leading-tight whitespace-nowrap min-w-0">
                           {org.name}
                         </h4>
                       </div>
@@ -885,47 +892,11 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                   </div>
                 </div>
 
-                <div className="text-xs text-[#9C978E]">
+                <div className="text-xs text-[#9C978E] whitespace-nowrap">
                   {org.membersCount} membros
-                  {relScore !== null && (
-                    <>
-                      {' · '}
-                      Relação:{' '}
-                      <span className={relScore >= 0 ? 'text-emerald-400' : 'text-red-400'}>
-                        {relScore >= 15 ? 'Aliada' : relScore <= -20 ? 'Hostil' : 'Neutra'} ({relScore})
-                      </span>
-                    </>
-                  )}
                 </div>
 
-                {expandedHistoryIds[org.id] && (() => {
-                  const history = getOrganizationHistory(org, character.birthCity);
-                  return (
-                    <div
-                      data-testid={`org-history-panel-${org.id}`}
-                      className="rounded-lg border border-[#D4AF37]/30 bg-[#0D0D12] p-4 space-y-2.5 text-xs leading-relaxed"
-                    >
-                      <div className="font-display text-sm font-bold text-[#D4AF37]">
-                        {history.headline}
-                      </div>
-                      <div className="space-y-1">
-                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">
-                          Origem Italiana &amp; Chegada
-                        </div>
-                        <p className="text-[#D6D2CA]">{history.arrivalBrazil}</p>
-                      </div>
-                      <div className="space-y-1">
-                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">
-                          Raízes em {character.birthCity}
-                        </div>
-                        <p className="text-[#D6D2CA]">{history.cityRoots}</p>
-                      </div>
-                      <p className="text-[11px] text-[#A6A199] italic border-t border-white/8 pt-2">
-                        {history.currentEra}
-                      </p>
-                    </div>
-                  );
-                })()}
+                {renderHistoryPanel(org)}
 
                 {expandedHierarchyIds[org.id] && renderFamilyHierarchyPyramid(org, true)}
 
@@ -1198,6 +1169,27 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                     <span>Ficha Completa</span>
                   </button>
 
+                  {selectedPyramidMember.member.person && onInteractMember && (
+                    <button
+                      type="button"
+                      data-testid="pyramid-member-interact-btn"
+                      onClick={() => {
+                        const person =
+                          state.relationships.find(
+                            (relationship) =>
+                              relationship.id === selectedPyramidMember.member.person?.id && relationship.alive
+                          ) || selectedPyramidMember.member.person!;
+                        setSelectedPyramidMember(null);
+                        setInteractionFeedback(null);
+                        setInteractionMember(person);
+                      }}
+                      className="btn-tactile w-full inline-flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl border border-emerald-500/45 bg-emerald-950/30 hover:bg-emerald-950/50 text-emerald-100 text-xs font-bold cursor-pointer"
+                    >
+                      <User className="w-4 h-4 shrink-0" />
+                      <span>Interagir</span>
+                    </button>
+                  )}
+
                   {selectedPyramidMember.isOwnOrg && (
                     <button
                       type="button"
@@ -1248,60 +1240,35 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
         />
       )}
 
-      {confirmAbandonOpen &&
-        currentOrg &&
-        onAbandonFamily &&
-        createPortal(
-          <div
-            data-testid="confirm-abandon-family-modal"
-            className="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-            onClick={() => setConfirmAbandonOpen(false)}
-          >
-            <div
-              className="w-full max-w-sm rounded-2xl border border-red-700/50 bg-[#121216] p-5 shadow-2xl space-y-4"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-full bg-red-950/70 border border-red-700/50 flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-5 h-5 text-red-400" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-display text-base font-bold text-[#F4F1EA]">
-                    Abandonar a Família?
-                  </h3>
-                  <p className="text-xs text-[#C5C0B8] mt-1 leading-relaxed">
-                    Tem certeza disso? Deixar a Família pode provocar uma retaliação fatal...
-                  </p>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
-                <button
-                  type="button"
-                  data-testid="cancel-abandon-family-btn"
-                  onClick={() => {
-                    playUiClick();
-                    setConfirmAbandonOpen(false);
-                  }}
-                  className="btn-tactile px-3.5 py-2.5 rounded-lg border border-white/15 bg-[#1B1B22] hover:bg-[#24242E] text-xs font-semibold text-[#F4F1EA] cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  data-testid="confirm-abandon-family-btn"
-                  onClick={() => {
-                    setConfirmAbandonOpen(false);
-                    onAbandonFamily();
-                  }}
-                  className="btn-tactile px-3.5 py-2.5 rounded-lg border border-red-600/60 bg-[#991B1B] hover:bg-[#B91C1C] text-xs font-bold text-[#F4F1EA] cursor-pointer"
-                >
-                  Sim, abandonar
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      {interactionMember && onInteractMember && (
+        <NpcInteractionModal
+          person={
+            state.relationships.find(
+              (relationship) => relationship.id === interactionMember.id && relationship.alive
+            ) || interactionMember
+          }
+          state={state}
+          feedback={interactionFeedback}
+          onInteract={(action, options) => {
+            const result = onInteractMember({
+              type: action,
+              personId: interactionMember.id,
+              personSnapshot: interactionMember,
+              giftId: options?.giftId,
+              killMethod: options?.killMethod,
+              assaultMethod: options?.assaultMethod,
+              bodyPart: options?.bodyPart,
+              amount: options?.amount,
+              conversation: options?.conversation,
+            });
+            if (result.feedback) setInteractionFeedback(result.feedback);
+          }}
+          onClose={() => {
+            setInteractionMember(null);
+            setInteractionFeedback(null);
+          }}
+        />
+      )}
     </div>
   );
 };
