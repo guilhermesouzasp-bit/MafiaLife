@@ -44,73 +44,25 @@ test('atualização: roupa só dá reputação na Maison Bellini, a partir de $7
   assert.equal(clothingReputationBonusForOutfit('terno_seda'), 3);
 });
 
-test('atualização: comprar não dá reputação; vestir dá, trocar ajusta a diferença sem acumular', () => {
+test('atualização: roupa concede reputação somente na compra e vestir não concede nada', () => {
   let state = shopper();
   const rep0 = state.character.attributes.reputacao;
-
-  // Roupa fora da Maison Bellini: compra e veste sem reputação.
-  const terno = CLOTHING_CATALOG.find((i) => i.id === 'roupa_terno_italiano')!;
-  let res = performFinanceAction(state, { type: 'buy_clothing', clothingId: terno.id });
-  assert.equal(res.success, true, res.message);
-  assert.equal(res.nextState.character.attributes.reputacao, rep0);
-  res = performFinanceAction(res.nextState, { type: 'equip_clothing', outfitId: 'terno' });
-  assert.equal(res.nextState.character.attributes.reputacao, rep0);
-
-  // Maison Bellini: comprar não muda; vestir sobretudo +1, gala +2, terno de seda +3.
-  state = res.nextState;
-  for (const id of ['roupa_sobretudo_mafia', 'roupa_smoking_gala', 'roupa_terno_seda_don']) {
+  for (const [id, gain] of [['roupa_sobretudo_mafia', 1], ['roupa_smoking_gala', 2], ['roupa_terno_seda_don', 3]] as const) {
+    const before = state.character.attributes.reputacao;
     const buy = performFinanceAction(state, { type: 'buy_clothing', clothingId: id });
     assert.equal(buy.success, true, buy.message);
-    assert.equal(buy.nextState.character.attributes.reputacao, rep0, 'comprar não concede reputação');
+    assert.equal(buy.nextState.character.attributes.reputacao, before + gain);
     state = buy.nextState;
   }
-  const wear = (outfitId: 'sobretudo' | 'gala' | 'terno_seda' | 'terno') => {
-    const r = performFinanceAction(state, { type: 'equip_clothing', outfitId });
-    assert.equal(r.success, true, r.message);
-    state = r.nextState;
-    return state.character.attributes.reputacao;
-  };
-  assert.equal(wear('sobretudo'), rep0 + 1);
-  assert.equal(wear('sobretudo'), rep0 + 1, 'vestir de novo não repete o ganho');
-  assert.equal(wear('gala'), rep0 + 2);
-  assert.equal(wear('terno_seda'), rep0 + 3);
-  assert.equal(wear('sobretudo'), rep0 + 1, 'trocar para menor devolve a diferença');
-  assert.equal(wear('terno'), rep0, 'roupa sem bônus zera o bônus de roupa');
-  assert.equal(wear('terno_seda'), rep0 + 3);
-  assert.equal(state.clothingReputationBonus, 3);
-});
-
-test('atualização: bônus de roupa respeita o teto de promoção e save antigo sem o campo', () => {
-  const state = shopper();
-  state.membership = {
-    orgId: state.organizations[0].id,
-    rank: 'Associado',
-    alias: 'Teste',
-    yearsInOrg: 1,
-    monthsInOrg: 12,
-    missionsCompleted: 0,
-    notoriety: 0,
-    totalMafiaProfit: 0,
-    totalTributePaid: 0,
-  };
-  // Teto do Associado é o requisito de Soldado; reputação já no teto não sobe.
-  state.character.attributes.reputacao = 100;
-  state.ownedOutfits = [...(state.ownedOutfits ?? []), 'terno_seda'];
-  state.character.avatar.outfit = 'terno_seda';
-  delete state.clothingReputationBonus;
-  assert.equal(syncClothingReputation(state, 'terno'), 0);
-  assert.equal(state.character.attributes.reputacao, 100);
-
-  // Save antigo vestindo sobretudo e sem o campo: trocar para o terno de seda
-  // ajusta somente +2, sem conceder o bônus inteiro de novo.
-  const legacy = shopper();
-  legacy.ownedOutfits = [...(legacy.ownedOutfits ?? []), 'sobretudo', 'terno_seda'];
-  legacy.character.avatar.outfit = 'sobretudo';
-  delete legacy.clothingReputationBonus;
-  const rep = legacy.character.attributes.reputacao;
-  const res = performFinanceAction(legacy, { type: 'equip_clothing', outfitId: 'terno_seda' });
-  assert.equal(res.nextState.character.attributes.reputacao, rep + 2);
-  assert.equal(res.nextState.clothingReputationBonus, 3);
+  const afterPurchases = state.character.attributes.reputacao;
+  assert.equal(afterPurchases, rep0 + 6);
+  for (const outfitId of ['sobretudo', 'gala', 'terno_seda', 'terno'] as const) {
+    const worn = performFinanceAction(state, { type: 'equip_clothing', outfitId });
+    assert.equal(worn.nextState.character.attributes.reputacao, afterPurchases);
+    state = worn.nextState;
+  }
+  assert.equal(syncClothingReputation(state), 0);
+  assert.equal(state.clothingReputationBonus, 0);
 });
 
 test('atualização: Patrimônio casa maior, veículo em linhas, aviso sem roupas', () => {
@@ -126,19 +78,19 @@ test('atualização: Patrimônio casa maior, veículo em linhas, aviso sem roupa
   assert.ok(pat.includes('patrimonio-clothing-empty'));
   assert.ok(pat.includes('Você não possui roupas'));
   assert.ok(pat.includes('Seu guarda-roupa está vazio'));
-  assert.ok(pat.includes('Reputação enquanto vestir'));
+  assert.ok(pat.includes('Reputação ao comprar'));
 });
 
-test('atualização: Loja mostra reputação só ao vestir e manual explica a regra', () => {
+test('atualização: Loja mostra reputação ao comprar e manual explica a regra', () => {
   const loja = read('src/components/tabs/LojaTab.tsx');
   assert.ok(loja.includes('clothing-reputation-row'));
-  assert.ok(loja.includes('Reputação enquanto vestir'));
+  assert.ok(loja.includes('Reputação ao comprar'));
   assert.ok(!loja.includes('+{item.repBonus} Reputação'));
   const manual = read('src/components/DevManualModal.tsx');
   assert.ok(manual.includes('Maison Bellini Alta Costura'));
   assert.ok(manual.includes('Sobretudo da Máfia Siciliana +1'));
   assert.ok(manual.includes('Terno de Seda Don Corleone +3'));
-  assert.ok(manual.includes('Comprar a roupa não concede'));
+  assert.ok(manual.includes('concede atributo somente na'));
 });
 
 test('atualização: Negócios redesenhado, uma informação por linha, sem imagem', () => {
@@ -169,5 +121,5 @@ test('atualização: Negócios redesenhado, uma informação por linha, sem imag
   const last = UPDATE_LOGS[UPDATE_LOGS.length - 1];
   assert.equal(last.version, 'v0.3');
   assert.ok(JSON.stringify(last).includes('Maison Bellini'));
-  assert.ok(JSON.stringify(last).includes('Negócios redesenhado'));
+  assert.ok(JSON.stringify(UPDATE_LOGS).includes('Negócios redesenhado'));
 });

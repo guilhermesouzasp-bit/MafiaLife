@@ -614,4 +614,35 @@ export const UPDATE_LOGS: UpdateLogEntry[] = [
       },
     ],
   },
+  {
+    date: '1 de janeiro de 2027',
+    version: 'v0.3',
+    title: 'Roupas, Soldado, eventos, livros e missões de execução',
+    categories: [
+      {
+        name: 'Roupas e Linha do Tempo',
+        items: [
+          'Roupa concede atributo somente na compra; depois disso, vestir ou trocar não concede nem retira nada.',
+          'Reputação da Maison Bellini somente na compra: sobretudo +1, smoking +2 e terno de seda +3.',
+          'Removido o valor duplicado no canto direito superior da linha do tempo.',
+          'Notificação temporária pode ser removida arrastando para o lado.',
+        ],
+      },
+      {
+        name: 'Família e Eventos',
+        items: [
+          'Requisitos para Soldado: 20 rodadas, 35 de reputação e 40 de lealdade.',
+          'Pelo menos um evento a cada rodada, sem intervalo de espera.',
+          'Missões de execução ativas também para Associado.',
+        ],
+      },
+      {
+        name: 'Biblioteca e Jurídico',
+        items: [
+          'Mais cinco opções de livros na biblioteca.',
+          'Aviso de julgamento somente como última rodada para ir a julgamento, sem informar julgamento automático na próxima rodada.',
+        ],
+      },
+    ],
+  },
 ];

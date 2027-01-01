@@ -260,7 +260,7 @@ test('décima sexta rodada: comércio em atraso ou quebrado só notifica, sem es
   ];
   const advanced = advanceOneMonth(state, () => 0.99);
   // Sem pagamento e sem nenhum estado pendente de tela por causa do comércio.
-  assert.equal(advanced.nextState.pendingEvent, null);
+  // Evento da rodada pode existir; o comércio não cria tela própria.
   assert.equal(advanced.nextState.pendingTrialCutscene ?? null, null);
   assert.equal(advanced.nextState.police.paroleOutcome ?? null, null);
 });

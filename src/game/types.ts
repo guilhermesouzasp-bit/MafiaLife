@@ -1228,7 +1228,7 @@ export interface GameState {
   usedEventIds: string[];
   careerStats: CareerStats;
   pendingEvent: GameEvent | null;
-  /** Quantidade de meses sem eventos antes do próximo evento narrativo (varia de 2 a 6 meses) */
+  /** Espera antes do próximo evento: zero, pelo menos um evento a cada rodada */
   monthsUntilNextEvent?: number;
   pendingMafiaChoice?: boolean;
   /** Julgamento automático já resolvido, aguardando a cena do juiz na tela. */

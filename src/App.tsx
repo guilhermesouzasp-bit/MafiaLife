@@ -221,6 +221,8 @@ export default function App() {
   const cashPulseTimerRef = useRef<number | null>(null);
   const activityClockTimerRef = useRef<number | null>(null);
   const deltaCounterRef = useRef<number>(0);
+  const noticeDragRef = useRef<{ pointerId: number; startX: number } | null>(null);
+  const [noticeDragX, setNoticeDragX] = useState(0);
 
   // Trigger death sound immediately when the active character transitions from alive -> dead
   // Trigger attached police siren MP3 strictly when the player is arrested (false -> true)
@@ -343,6 +345,8 @@ export default function App() {
 
   // Auto-dismiss centered notification after 4.5 seconds
   useEffect(() => {
+    setNoticeDragX(0);
+    noticeDragRef.current = null;
     if (!feedback) return;
     const timer = window.setTimeout(() => {
       setFeedback(null);
@@ -1460,6 +1464,30 @@ export default function App() {
               key={feedback.id}
               role={feedback.ok ? 'status' : 'alert'}
               data-testid="centered-notification"
+              data-swipe-dismiss="true"
+              style={{ transform: `translateX(${noticeDragX}px)`, opacity: Math.max(0.25, 1 - Math.abs(noticeDragX) / 220), touchAction: 'pan-y' }}
+              onPointerDown={(event) => {
+                noticeDragRef.current = { pointerId: event.pointerId, startX: event.clientX };
+                event.currentTarget.setPointerCapture?.(event.pointerId);
+              }}
+              onPointerMove={(event) => {
+                const drag = noticeDragRef.current;
+                if (!drag || drag.pointerId !== event.pointerId) return;
+                setNoticeDragX(event.clientX - drag.startX);
+              }}
+              onPointerUp={(event) => {
+                const drag = noticeDragRef.current;
+                noticeDragRef.current = null;
+                if (drag && Math.abs(event.clientX - drag.startX) >= 80) {
+                  setFeedback(null);
+                } else {
+                  setNoticeDragX(0);
+                }
+              }}
+              onPointerCancel={() => {
+                noticeDragRef.current = null;
+                setNoticeDragX(0);
+              }}
               className={`pointer-events-auto animate-modal-pop w-full overflow-hidden rounded-2xl border shadow-[0_14px_40px_rgba(0,0,0,0.8)] ${
                 feedback.ok
                   ? 'border-[#D4AF37]/60 bg-[#14120E]/98 text-[#F4F1EA]'

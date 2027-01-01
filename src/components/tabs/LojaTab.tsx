@@ -871,7 +871,7 @@ export const LojaTab: React.FC<LojaTabProps> = ({ state, onGoToPatrimonio, onFin
                       </div>
                       {clothingReputationBonusForOutfit(item.outfitId) > 0 && (
                         <div className="flex items-center justify-between gap-3 px-3 py-2" data-testid="clothing-reputation-row">
-                          <span className="text-[#9C978E]">Reputação enquanto vestir</span>
+                          <span className="text-[#9C978E]">Reputação ao comprar</span>
                           <span className="font-mono-num font-bold text-[#D4AF37] whitespace-nowrap">+{clothingReputationBonusForOutfit(item.outfitId)}</span>
                         </div>
                       )}

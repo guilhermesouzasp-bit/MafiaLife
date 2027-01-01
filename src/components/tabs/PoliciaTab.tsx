@@ -286,7 +286,7 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                 className="rounded-lg border border-[#D4AF37]/40 bg-[#1B170F] px-2.5 py-1.5 text-[11px] text-[#F5D77A] leading-snug"
               >
                 {activeCaseExtras.trialRoundsLeft <= 0
-                  ? 'Última rodada para ir a julgamento. Na próxima rodada, o julgamento acontece automaticamente.'
+                  ? 'Última rodada para ir a julgamento.'
                   : `Você tem ${activeCaseExtras.trialRoundsLeft} ${
                       activeCaseExtras.trialRoundsLeft === 1 ? 'rodada' : 'rodadas'
                     } para ir a julgamento.`}

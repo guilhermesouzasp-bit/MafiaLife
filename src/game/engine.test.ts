@@ -1177,7 +1177,7 @@ test('move_vehicle_garage transfers parked vehicles between owned property garag
 
 test('gym bench press and 1-click-per-page 2D book reading mini-games compute rewards accurately and integrate with monthly dev limits', () => {
   // Pure book catalog & strict 1-click-per-page progression
-  assert.equal(BOOKS_CATALOG.length, 4);
+  assert.equal(BOOKS_CATALOG.length, 9);
   for (const book of BOOKS_CATALOG) {
     assert.equal(book.readingClicks, book.pages, 'Each click must read exactly 1 page');
   }
@@ -1346,7 +1346,9 @@ test('gym requires age >= 12, legal defense can only change once per month, hier
   assert.equal(hireAfterRescind.nextState.police.lawyerTier, 'adv_valentina_moretti');
 
   // 3) Demanding Mafia hierarchy progression & original Chefe rank naming
-  assert.ok(RANK_REQUIREMENTS.Soldado.minMonthsInOrg >= 24);
+  assert.equal(RANK_REQUIREMENTS.Soldado.minMonthsInOrg, 20);
+  assert.equal(RANK_REQUIREMENTS.Soldado.minReputacao, 35);
+  assert.equal(RANK_REQUIREMENTS.Soldado.minLoyalty, 40);
   assert.ok(RANK_REQUIREMENTS.Soldado.minMissions >= 8);
   assert.ok(RANK_REQUIREMENTS.Caporegime.minMonthsInOrg >= 48);
   assert.ok(RANK_REQUIREMENTS.Caporegime.minMissions >= 20);
@@ -2075,7 +2077,7 @@ test('unique 20th-century property/vehicle catalogs, every-month age-aware decis
   }
   assert.ok(VEHICLE_CATALOG.filter((v) => v.vehicleKind === 'moto').length >= 3);
 
-  // 2. Variable event cadence (2–6 quiet months between narrative decision events) and age-aware decision events across all age stages
+  // 2. Pelo menos um evento a cada rodada, sem intervalo de espera
   for (const r of [0.05, 0.45, 0.72, 0.86, 0.97]) {
     const gap = rollNextEventCooldownMonths(() => r);
     assert.ok(
@@ -2096,7 +2098,7 @@ test('unique 20th-century property/vehicle catalogs, every-month age-aware decis
     rng
   );
 
-  // When monthsUntilNextEvent reaches 0, an age-appropriate event triggers and rolls a 2..6 month quiet period
+  // A cada avanço surge um evento apropriado e o próximo já fica liberado
   for (const testAge of [1, 2, 3, 5, 8, 10, 13, 15, 17, 19, 25]) {
     state.character.age = testAge;
     state.character.currentMonth = 3;
@@ -2111,7 +2113,7 @@ test('unique 20th-century property/vehicle catalogs, every-month age-aware decis
     const rolledCooldown = step.nextState.monthsUntilNextEvent ?? 0;
     assert.ok(
       rolledCooldown >= MIN_EVENT_COOLDOWN_MONTHS && rolledCooldown <= MAX_EVENT_COOLDOWN_MONTHS,
-      `Expected rolled cooldown in [2, 6] quiet months after event, got ${rolledCooldown}`
+      `Expected no cooldown after event, got ${rolledCooldown}`
     );
     const resolved = resolveEventChoice(
       step.nextState,
@@ -2121,14 +2123,13 @@ test('unique 20th-century property/vehicle catalogs, every-month age-aware decis
     assert.equal(resolved.nextState.pendingEvent, null);
     resolved.nextState.activeStoryArc = null;
 
-    // Next month while cooldown > 0 must NOT trigger an event (giving the player 2-6 quiet months)
+    // Na rodada seguinte surge outro evento: pelo menos um a cada rodada.
     const quietStep = advanceOneMonth(resolved.nextState, rng);
-    assert.equal(
-      quietStep.nextState.pendingEvent,
-      null,
-      'Must stay without event during the 2-6 month quiet interval'
+    assert.ok(
+      quietStep.nextState.pendingEvent !== null,
+      'Must trigger an event every round'
     );
-    assert.equal(quietStep.nextState.monthsUntilNextEvent, rolledCooldown - 1);
+    assert.equal(quietStep.nextState.monthsUntilNextEvent, 0);
     state = quietStep.nextState;
   }
 
@@ -4763,10 +4764,9 @@ test('imprisonment deducts -50 happiness, family elimination is extreme risk wit
     ev.id.startsWith('proc_tpl_assoc_')
   );
   assert.ok(assocErrands.length >= 4, 'Expected at least 4 Associado street errands');
-  assert.equal(
-    buildProceduralEvents(state, () => 0.15).filter((ev) => ev.id.startsWith('proc_tpl_hitorder_')).length,
-    0,
-    'Associado should no longer receive lethal hit orders'
+  assert.ok(
+    buildProceduralEvents(state, () => 0.15).filter((ev) => ev.id.startsWith('proc_tpl_hitorder_')).length >= 4,
+    'Associado deve receber missões de execução'
   );
   // Refusal choice for Soldado must carry harsh penalty (expulsion or death chance)
   const soldadoState = { ...state, membership: { ...state.membership!, rank: 'Soldado' as const } };
@@ -5630,7 +5630,7 @@ test('latest batch: lawyer max 30%, abusive loan income gate, heinous non-bailab
   assert.equal(suspectState.police.suspicion, 50);
 });
 
-test('timeline hides attribute losses while keeping money and suspicion, execution missions skip 30% tribute and are optional for Associado, and intimate can produce a child', () => {
+test('timeline hides attribute losses while keeping money and suspicion, execution missions skip 30% tribute and are active for Associado, and intimate can produce a child', () => {
   // 1) Timeline sanitizer removes negative attribute amounts but preserves money, positive gains, and suspicion
   assert.equal(
     stripAttributeLossesFromTimeline('Você discutiu com o chefe (-18 Reputação, -12 Saúde) e perdeu $500.'),
@@ -5700,7 +5700,7 @@ test('timeline hides attribute losses while keeping money and suspicion, executi
   };
   const assocEvents = buildProceduralEvents(assocState, rng);
   const assocHitOrder = assocEvents.find((ev) => ev.id.startsWith('proc_tpl_hitorder_'));
-  assert.equal(assocHitOrder, undefined, 'Associado should not receive lethal hit-order events');
+  assert.ok(assocHitOrder, 'Associado deve receber missões de execução');
   const refuseErrand = assocEvents
     .flatMap((ev) => ev.choices)
     .find((c) => c.id.startsWith('recusar_'));
@@ -6091,7 +6091,7 @@ test('arm muscle factor scales progressively from thin beginner (0) to muscular 
   assert.equal(getArmMuscleFactorForLevel(5), 1);
 });
 
-test('mafia events strictly respect hierarchy: Associado gets only street errands, no executions or leadership events', () => {
+test('mafia events respect hierarchy: Associado gets street errands and executions, no leadership events', () => {
   const rng = deterministicRng(0.4);
   const state = createTestLife(rng);
   state.character.age = 24;
@@ -6117,8 +6117,8 @@ test('mafia events strictly respect hierarchy: Associado gets only street errand
     'Expected Associado to receive authentic low-level street errands'
   );
   assert.ok(
-    !assocIds.some((id) => id.startsWith('proc_tpl_hitorder_')),
-    `Associado should NOT receive hit orders, got: ${assocIds.join(', ')}`
+    assocIds.some((id) => id.startsWith('proc_tpl_hitorder_')),
+    `Associado deve receber missões de execução, got: ${assocIds.join(', ')}`
   );
   assert.ok(
     !assocIds.some((id) => id.startsWith('proc_tpl_org_')),

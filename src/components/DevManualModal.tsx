@@ -309,8 +309,8 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                 <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
                   <li>
                     <strong>Avanço por rodada:</strong> Cada toque no botão principal avança{' '}
-                    <strong>1 rodada</strong> em <strong>New Nort</strong>. Quando um evento de decisão ou
-                    tela de morte surge na rodada, qualquer notificação ainda aberta é encerrada na hora.
+                    <strong>1 rodada</strong> em <strong>New Nort</strong>. Surge pelo menos um evento a cada rodada. Quando um evento de decisão ou
+                    tela de morte surge na rodada, qualquer notificação ainda aberta é encerrada na hora. A notificação temporária também pode ser removida arrastando para o lado.
                   </li>
                   <li>
                     <strong>Família de sangue:</strong> Toda nova vida surge com pais, irmãos e avós
@@ -507,13 +507,13 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     continuam em cards lado a lado.
                   </li>
                   <li>
-                    <strong>Roupa e reputação:</strong> Roupa só concede reputação na{' '}
-                    <strong>Maison Bellini Alta Costura</strong>, a partir de{' '}
-                    <strong>$7.800</strong>, no máximo <strong>+3</strong> e somente enquanto a
-                    roupa está vestida: Sobretudo da Máfia Siciliana +1, Smoking de Gala
-                    Imperial +2 e Terno de Seda Don Corleone +3. Comprar a roupa não concede
-                    reputação, trocar de roupa ajusta somente a diferença e vestir a mesma
-                    roupa de novo não repete o ganho. As demais roupas não concedem reputação.
+                    <strong>Roupa e reputação:</strong> Roupa concede atributo somente na
+                    compra. Na <strong>Maison Bellini Alta Costura</strong>, a partir de{' '}
+                    <strong>$7.800</strong>, a reputação é no máximo <strong>+3</strong> por
+                    peça: Sobretudo da Máfia Siciliana +1, Smoking de Gala Imperial +2 e
+                    Terno de Seda Don Corleone +3. Depois da compra, vestir ou trocar de
+                    roupa não concede nem retira atributo. As demais roupas não concedem
+                    reputação.
                   </li>
                   <li>
                     <strong>Guarda-roupa vazio:</strong> Sem nenhuma roupa comprada, o
@@ -619,6 +619,11 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   <li>
                     A opção <strong>Disputar Liderança</strong> fica visível somente a partir do cargo
                     de <strong>Subchefe</strong>.
+                  </li>
+                  <li>
+                    Missões de execução também ficam ativas para <strong>Associado</strong>,
+                    além de Soldado e Caporegime; contratos de cúpula continuam restritos
+                    aos cargos maiores.
                   </li>
                   <li>
                     Não existe opção de <strong>abandonar a família</strong>: o objetivo do jogo é

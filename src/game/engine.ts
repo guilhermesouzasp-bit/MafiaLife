@@ -361,17 +361,12 @@ export function createEmptyInactivityTracker(): Record<keyof Attributes, number>
   };
 }
 
-/** Intervalo variável de meses sem eventos (2 a 6 meses) entre decisões narrativas */
-export const MIN_EVENT_COOLDOWN_MONTHS = 2;
-export const MAX_EVENT_COOLDOWN_MONTHS = 6;
+/** Pelo menos um evento a cada rodada: sem intervalo de espera entre decisões. */
+export const MIN_EVENT_COOLDOWN_MONTHS = 0;
+export const MAX_EVENT_COOLDOWN_MONTHS = 0;
 
-export function rollNextEventCooldownMonths(rng: () => number = Math.random): number {
-  const r = rng();
-  if (r < 0.3) return 2;
-  if (r < 0.62) return 3;
-  if (r < 0.8) return 4;
-  if (r < 0.92) return 5;
-  return 6;
+export function rollNextEventCooldownMonths(_rng: () => number = Math.random): number {
+  return 0;
 }
 
 /**
@@ -891,7 +886,7 @@ export function getPromotionCaps(state: GameState): {
   const nextRank = MAFIA_RANKS[curIdx + 1];
   if (!nextRank) return { reputationCap: 100, missionsCap: null };
   const req = RANK_REQUIREMENTS[nextRank];
-  return { reputationCap: req.minReputacao, missionsCap: req.minMissions };
+  return { reputationCap: Math.max(req.minReputacao, req.minLoyalty), missionsCap: req.minMissions };
 }
 
 /** Aplica um ganho de reputação respeitando o teto da promoção atual. */
@@ -910,34 +905,13 @@ export function gainReputation(state: GameState, delta: number): number {
 }
 
 /**
- * Reputação de roupa: somente Maison Bellini a partir de $7.800, máximo +3,
- * e somente enquanto a roupa está vestida. Comprar não concede reputação;
- * trocar de roupa ajusta somente a diferença, sem acumular nem repetir ganho.
- * Retorna a variação efetivamente aplicada ao atributo.
+ * Roupa concede atributo somente na compra. Vestir, trocar ou sincronizar
+ * não concede nem retira reputação. Apenas zera o marcador antigo de bônus
+ * enquanto vestida, sem mexer no atributo já ganho em save antigo.
  */
-export function syncClothingReputation(state: GameState, previousOutfit?: AvatarOutfit): number {
-  const outfit = state.character.avatar.outfit;
-  const owned = state.ownedOutfits?.includes(outfit);
-  const desired = owned ? clothingReputationBonusForOutfit(outfit) : 0;
-  const previousApplied =
-    typeof state.clothingReputationBonus === 'number' && Number.isFinite(state.clothingReputationBonus)
-      ? Math.min(3, Math.max(0, Math.round(state.clothingReputationBonus)))
-      : previousOutfit && state.ownedOutfits?.includes(previousOutfit)
-        ? clothingReputationBonusForOutfit(previousOutfit)
-        : desired;
-  const delta = desired - previousApplied;
-  if (delta === 0) {
-    state.clothingReputationBonus = desired;
-    return 0;
-  }
-  const before = state.character.attributes.reputacao;
-  gainReputation(state, delta);
-  const appliedDelta = state.character.attributes.reputacao - before;
-  // Ganho cortado pelo teto de promoção fica pendente até o teto subir;
-  // na troca para roupa menor, o bônus vigente passa a ser o da nova roupa.
-  state.clothingReputationBonus = delta > 0 ? previousApplied + appliedDelta : desired;
-  if (appliedDelta > 0) markMonthlyActivity(state, 'boostedReputation');
-  return appliedDelta;
+export function syncClothingReputation(state: GameState, _previousOutfit?: AvatarOutfit): number {
+  state.clothingReputationBonus = 0;
+  return 0;
 }
 
 /** Aluguel por rodada: 5% do valor do imóvel, do carro ou da motocicleta. */
@@ -2062,7 +2036,7 @@ function processLegalCaseDeadlines(state: GameState, rng: () => number, logs: st
   c.trialRoundsLeft = roundsLeft - 1;
   if (c.trialRoundsLeft === 0) {
     logs.push(
-      `Última rodada para ir a julgamento pelo processo de ${c.charge}. Na próxima rodada, o julgamento acontece automaticamente.`
+      `Última rodada para ir a julgamento pelo processo de ${c.charge}.`
     );
   } else if (c.trialRoundsLeft === 1) {
     logs.push(`Resta uma rodada para ir a julgamento pelo processo de ${c.charge}.`);
@@ -2830,7 +2804,7 @@ export function createNewLife(
       generation,
     },
     pendingEvent: null,
-    monthsUntilNextEvent: 2,
+    monthsUntilNextEvent: 0,
     pendingMafiaChoice: false,
     currentSituationSummary: `Você nasceu em ${birthCity}, no seio da família ${lastName}.`,
     actionsTakenThisYear: 0,
@@ -7544,6 +7518,7 @@ export function performOrgAction(
         state.membership.missionsCompleted + (state.careerStats?.crimesCommitted ?? 0);
       if (
         effectiveRep < req.minReputacao ||
+        attr.lealdade < req.minLoyalty ||
         totalMissionsWithCrimes < req.minMissions ||
         monthsInOrg < req.minMonthsInOrg ||
         curNotoriety < req.minNotoriety
@@ -8851,20 +8826,24 @@ export function performFinanceAction(
       }
       state.clothingUnlocked = true;
       state.ownedOutfits.push(item.outfitId);
-      // Comprar não concede reputação: o bônus da Maison Bellini vale
-      // somente enquanto a roupa está vestida (ver syncClothingReputation).
+      // Atributo de roupa somente na compra, uma única vez por peça.
       state.character.attributes.felicidade = clamp(state.character.attributes.felicidade + item.happinessBonus);
+      const purchaseReputation = clothingReputationBonusForOutfit(item.outfitId);
+      const reputationBeforePurchase = state.character.attributes.reputacao;
+      if (purchaseReputation > 0) gainReputation(state, purchaseReputation);
+      const reputationGainedOnPurchase = state.character.attributes.reputacao - reputationBeforePurchase;
+      if (reputationGainedOnPurchase > 0) markMonthlyActivity(state, 'boostedReputation');
       markMonthlyActivity(state, 'hadLeisureOrSocial');
-      const wornBonus = clothingReputationBonusForOutfit(item.outfitId);
+      const wornBonus = reputationGainedOnPurchase;
       addTimeline(
         state,
         'financas',
         `Loja de Roupas: ${item.name}`,
-        `Adquirido em ${store?.name || 'Loja de Roupas'} por ${formatCurrency(item.price)} (+${item.happinessBonus} Felicidade).${wornBonus > 0 ? ` Ao vestir, +${wornBonus} de reputação enquanto estiver com a roupa.` : ''}`
+        `Adquirido em ${store?.name || 'Loja de Roupas'} por ${formatCurrency(item.price)} (+${item.happinessBonus} Felicidade).${wornBonus > 0 ? ` +${wornBonus} de reputação pela compra.` : ''}`
       );
       return {
         nextState: state,
-        message: `${item.name} adquirido em ${store?.name || 'Loja de Roupas'} por ${formatCurrency(item.price)}. Use o botão Vestir para usar o traje.${wornBonus > 0 ? ` Ao vestir, +${wornBonus} de reputação enquanto estiver com a roupa.` : ''}`,
+        message: `${item.name} adquirido em ${store?.name || 'Loja de Roupas'} por ${formatCurrency(item.price)}. Use o botão Vestir para usar o traje.${wornBonus > 0 ? ` +${wornBonus} de reputação pela compra.` : ''}`,
         success: true,
       };
     }
@@ -8893,7 +8872,7 @@ export function performFinanceAction(
       clampAllGameStateBounds(state);
       const reputationNote =
         reputationDelta > 0
-          ? ` Reputação +${reputationDelta} enquanto vestir esta roupa.`
+          ? ` Reputação +${reputationDelta}.`
           : reputationDelta < 0
             ? ` Reputação ${reputationDelta} ao trocar de roupa.`
             : '';
@@ -10542,9 +10521,7 @@ export function continueAsHeir(
   nextState.character.age = heirAge;
   nextState.character.educationLevel = 'Ensino Médio';
   nextState.clothingUnlocked = true;
-  nextState.clothingReputationBonus = nextState.ownedOutfits?.includes(nextState.character.avatar.outfit)
-    ? clothingReputationBonusForOutfit(nextState.character.avatar.outfit)
-    : 0;
+  nextState.clothingReputationBonus = 0;
 
   // Apply inherited street respect & organization reputation to the heir
   const repBoost = Math.round(nextStreetRespect * 0.22);
@@ -11072,15 +11049,7 @@ function migrateSaveState(parsed: GameState): GameState {
   if (!Array.isArray(parsed.ownedOutfits) || parsed.ownedOutfits.length === 0) {
     parsed.ownedOutfits = [parsed.character?.avatar?.outfit || 'terno'];
   }
-  if (typeof parsed.clothingReputationBonus !== 'number' || !Number.isFinite(parsed.clothingReputationBonus)) {
-    // Save antigo: registra o bônus da roupa vestida sem mexer no atributo,
-    // para a próxima troca ajustar somente a diferença.
-    parsed.clothingReputationBonus = parsed.ownedOutfits.includes(parsed.character?.avatar?.outfit)
-      ? clothingReputationBonusForOutfit(parsed.character?.avatar?.outfit)
-      : 0;
-  } else {
-    parsed.clothingReputationBonus = Math.min(3, Math.max(0, Math.round(parsed.clothingReputationBonus)));
-  }
+  parsed.clothingReputationBonus = 0;
   if (parsed.character && parsed.character.strengthScore === undefined) {
     parsed.character.strengthScore = 0;
   }

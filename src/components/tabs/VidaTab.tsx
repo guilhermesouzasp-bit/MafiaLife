@@ -513,7 +513,6 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
               const catMeta = getTimelineCategoryMeta(entry);
               const CatIcon = catMeta.icon;
 
-              const cleanImpact = sanitizeTimelineImpact(entry.impact);
               const parsedDescription = parseTimelineValues(
                 stripAttributeLossesFromTimeline(entry.description)
               );
@@ -555,17 +554,6 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                       <span className="text-xs sm:text-sm font-semibold text-[#F4F1EA]">
                         {stripCharacterAgeFromText(entry.title)}
                       </span>
-                      {cleanImpact && (
-                        <span className="font-mono-num text-[11px] sm:text-xs shrink-0 font-semibold text-[#F4F1EA]">
-                          {splitValueText(cleanImpact).map((part, partIdx) =>
-                            part.tone ? (
-                              <span key={partIdx} className={VALUE_TONE_CLASS[part.tone]}>{part.text}</span>
-                            ) : (
-                              <span key={partIdx}>{part.text}</span>
-                            )
-                          )}
-                        </span>
-                      )}
                     </div>
                     {cleanDescription && (
                       <p className="text-xs text-[#F4F1EA] leading-snug sm:leading-relaxed">

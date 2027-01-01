@@ -2226,12 +2226,12 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
     }
 
     // ============================================================================
-    // ORDENS DIRETAS DE EXECUÇÃO EXCLUSIVAS PARA MEMBROS FEITOS (SOLDADO+)
+    // ORDENS DIRETAS DE EXECUÇÃO PARA ASSOCIADO, SOLDADO E CAPOREGIME
     // (Contratos de cúpula / detetive / contador traidor ficam para Caporegime+)
     // ============================================================================
     if (
       activeMembership &&
-      (activeMembership.rank === 'Soldado' || activeMembership.rank === 'Caporegime')
+      (activeMembership.rank === 'Associado' || activeMembership.rank === 'Soldado' || activeMembership.rank === 'Caporegime')
     ) {
       const targetName1 = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
       const targetName2 = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
@@ -2241,8 +2241,8 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
       const targetAvatar2 = buildHitTargetAvatar(rng);
       const targetAvatar3 = buildHitTargetAvatar(rng);
       const targetAvatar4 = buildHitTargetAvatar(rng);
-      const superiorTitle = activeMembership.rank === 'Soldado' ? 'Caporegime' : 'Subchefe';
-      const isAssociado = false;
+      const superiorTitle = activeMembership.rank === 'Associado' ? 'Soldado' : activeMembership.rank === 'Soldado' ? 'Caporegime' : 'Subchefe';
+      const isAssociado = activeMembership.rank === 'Associado';
 
       events.push(
         {
@@ -2639,7 +2639,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
         events.push({
           id: `proc_tpl_hitorder_${motive.slug}__${stamp}`,
           requiresOrg: true,
-          minOrgRank: requiresCapo ? 'Caporegime' : 'Soldado',
+          minOrgRank: requiresCapo ? 'Caporegime' : 'Associado',
           title: motive.title,
           category: 'crime',
           narrative: motive.narrative(targetName),
@@ -3238,6 +3238,10 @@ export function pickNextYearlyEvent(state: GameState, rng: () => number = Math.r
   // Associados recebem tarefas de base; Soldados e Caporegimes têm maior chance de ordens diretas compatíveis com seu cargo
   if (state.membership && !state.police.imprisoned) {
     if (state.membership.rank === 'Associado') {
+      const hitOrderEvents = combined.filter((ev) => ev.id.startsWith('proc_tpl_hitorder_'));
+      if (hitOrderEvents.length > 0 && rng() < 0.4) {
+        return pickRandom(hitOrderEvents, rng);
+      }
       const assocErrands = combined.filter((ev) => ev.id.startsWith('proc_tpl_assoc_'));
       if (assocErrands.length > 0 && rng() < 0.45) {
         return pickRandom(assocErrands, rng);

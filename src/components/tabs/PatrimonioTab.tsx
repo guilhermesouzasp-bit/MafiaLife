@@ -623,7 +623,7 @@ export const PatrimonioTab: React.FC<PatrimonioTabProps> = ({
               )}
               {ownedClothing[safeClothingIndex].reputationBonus > 0 && (
                 <div className="flex items-center justify-between gap-3 px-3 py-2.5" data-testid="patrimonio-clothing-reputation-row">
-                  <span className="text-[#9C978E]">Reputação enquanto vestir</span>
+                  <span className="text-[#9C978E]">Reputação ao comprar</span>
                   <span className="font-mono-num font-bold text-[#D4AF37] whitespace-nowrap">+{ownedClothing[safeClothingIndex].reputationBonus}</span>
                 </div>
               )}

@@ -56,7 +56,6 @@ test('atualização: linha do tempo com até três visíveis e rolagem interna',
 test('atualização: Logs histórico completo das antigas para as recentes', () => {
   assert.ok(UPDATE_LOGS.length >= 15);
   assert.equal(UPDATE_LOGS[0].version, 'v0.1');
-  const last = UPDATE_LOGS[UPDATE_LOGS.length - 1];
-  assert.ok(JSON.stringify(last).includes('5%'));
+  assert.ok(JSON.stringify(UPDATE_LOGS).includes('5%'));
   assert.ok(JSON.stringify(UPDATE_LOGS).includes('Nenhuma informação de idade'));
 });

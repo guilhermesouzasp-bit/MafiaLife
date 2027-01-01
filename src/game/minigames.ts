@@ -66,6 +66,11 @@ export const BOOKS_CATALOG: BookCatalogItem[] = [
     accentColor: '#1E3A8A',
     spineColor: '#172554',
   },
+  { id: 'contabilidade_das_ruas', coverKey: 'capital_sombra', title: 'A Contabilidade das Ruas', author: 'Elias Prado', pages: 14, readingClicks: 14, category: 'Finanças & Império', intelGain: 3, accentColor: '#0F766E', spineColor: '#134E4A' },
+  { id: 'manual_do_negociador', coverKey: 'principe', title: 'Manual do Negociador', author: 'Clara Vasques', pages: 16, readingClicks: 16, category: 'Estratégia Política', intelGain: 3, accentColor: '#7C2D12', spineColor: '#431407' },
+  { id: 'mapas_de_new_nort', coverKey: 'arte_guerra', title: 'Mapas Secretos de New Nort', author: 'Tomás Ribeiro', pages: 18, readingClicks: 18, category: 'Tática & Poder', intelGain: 3, accentColor: '#365314', spineColor: '#1A2E05' },
+  { id: 'lei_e_bastidores', coverKey: 'codigo_honra', title: 'A Lei e os Bastidores', author: 'Helena Vasconcellos', pages: 20, readingClicks: 20, category: 'Código da Máfia', intelGain: 4, accentColor: '#581C87', spineColor: '#3B0764' },
+  { id: 'cronicas_do_seculo', coverKey: 'principe', title: 'Crônicas do Século Vinte', author: 'Augusto Ferraz', pages: 22, readingClicks: 22, category: 'História & Poder', intelGain: 4, accentColor: '#831843', spineColor: '#500724' },
 ];
 
 export const CHILD_BOOKS_CATALOG: BookCatalogItem[] = [

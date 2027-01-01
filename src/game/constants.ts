@@ -168,7 +168,7 @@ export const RANK_REQUIREMENTS: Record<
   }
 > = {
   Associado: { minReputacao: 0, minLoyalty: 0, minMissions: 0, minMonthsInOrg: 0, minNotoriety: 0, stipend: 3600 },
-  Soldado: { minReputacao: 44, minLoyalty: 48, minMissions: 14, minMonthsInOrg: 30, minNotoriety: 18, stipend: 11500 },
+  Soldado: { minReputacao: 35, minLoyalty: 40, minMissions: 14, minMonthsInOrg: 20, minNotoriety: 18, stipend: 11500 },
   Caporegime: { minReputacao: 66, minLoyalty: 68, minMissions: 34, minMonthsInOrg: 60, minNotoriety: 40, stipend: 28000 },
   Subchefe: { minReputacao: 82, minLoyalty: 82, minMissions: 58, minMonthsInOrg: 108, minNotoriety: 65, stipend: 62000 },
   Conselheiro: { minReputacao: 92, minLoyalty: 92, minMissions: 86, minMonthsInOrg: 156, minNotoriety: 84, stipend: 105000 },
@@ -621,7 +621,7 @@ export const CLOTHING_CATALOG: ClothingCatalogItem[] = [
   },
 ];
 
-/** Roupa só concede reputação na Maison Bellini, a partir de $7.800, no máximo +3 e somente enquanto vestida. */
+/** Roupa só concede reputação na compra, na Maison Bellini a partir de $7.800, no máximo +3 por peça; vestir não concede nada. */
 export const CLOTHING_REPUTATION_MIN_PRICE = 7800;
 export const CLOTHING_REPUTATION_MAX_BONUS = 3;
 
