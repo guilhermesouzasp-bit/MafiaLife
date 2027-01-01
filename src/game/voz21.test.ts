@@ -33,6 +33,6 @@ test('voz21: julgamento sem aviso automático e logs registrados',()=>{
   }
   assert.ok(read('src/components/tabs/PoliciaTab.tsx').includes('Última rodada para ir a julgamento.'));
   const last=UPDATE_LOGS[UPDATE_LOGS.length-1];
-  assert.equal(last.version,'v0.3');
+  assert.equal(last.version,'v0.4');
   assert.ok(last.categories.length>=3);
 });

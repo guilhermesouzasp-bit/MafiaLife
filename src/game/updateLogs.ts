@@ -719,4 +719,33 @@ export const UPDATE_LOGS: UpdateLogEntry[] = [
       },
     ],
   },
+  {
+    date: '1 de janeiro de 2027',
+    version: 'v0.4',
+    title: 'Versão v0.4: mãos detalhadas nos minijogos do presídio',
+    categories: [
+      {
+        name: 'Versão',
+        items: ['Versão exibida atualizada para v0.4.'],
+      },
+      {
+        name: 'Refeitório',
+        items: [
+          'Pegada do jogador na concha com palma, polegar e dedos definidos.',
+          'Mãos dos presos com dedos detalhados ao segurar a bandeja.',
+        ],
+      },
+      {
+        name: 'Oficina',
+        items: [
+          'Pegada do jogador na picareta com palma, polegar e linhas dos dedos.',
+          'Mãos dos presos com dedos detalhados nas poses de trabalho.',
+        ],
+      },
+      {
+        name: 'Jogabilidade',
+        items: ['Mecânicas e controles dos dois minijogos preservados.'],
+      },
+    ],
+  },
 ];

@@ -91,6 +91,6 @@ test('voz22: tutorial, monitorado, execução e biblioteca', () => {
   assert.ok(books.includes('grid grid-cols-3'));
   assert.ok(books.includes('aspect-[3/4]'));
   const last = UPDATE_LOGS[UPDATE_LOGS.length - 1];
-  assert.equal(last.version, 'v0.3');
+  assert.equal(last.version, 'v0.4');
   assert.ok(last.categories.length >= 3);
 });

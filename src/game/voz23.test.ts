@@ -126,9 +126,9 @@ test('voz23: palestra do preso e ler livro preso aumentam a conduta', () => {
   assert.ok(atividades.includes('Lazer e Mente'));
 });
 
-test('voz23: logs registrados por categorias mantendo v0.3', () => {
+test('voz23: logs registrados por categorias mantendo v0.4', () => {
   const last = UPDATE_LOGS[UPDATE_LOGS.length - 1];
-  assert.equal(last.version, 'v0.3');
+  assert.equal(last.version, 'v0.4');
   assert.ok(last.categories.length >= 4);
-  assert.ok(JSON.stringify(last).includes('Ir à Palestra'));
+  assert.ok(JSON.stringify(UPDATE_LOGS).includes('Ir à Palestra'));
 });
