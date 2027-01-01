@@ -93,7 +93,7 @@ import { PrisonCafeteriaModal } from '../minigames/PrisonCafeteriaModal';
 import { PrisonWorkshopModal } from '../minigames/PrisonWorkshopModal';
 import { RouletteBetModal } from '../minigames/RouletteBetModal';
 import { SlotMachineBetModal } from '../minigames/SlotMachineBetModal';
-import { RouletteBet, SLOT_SYMBOLS, SlotSymbolId } from '../../game/casinoGames';
+import { RouletteBet, SLOT_SYMBOLS } from '../../game/casinoGames';
 import { RelacionamentosTab, RelActionPayload } from './RelacionamentosTab';
 
 export type ActivityCategoryId =
@@ -111,30 +111,16 @@ interface AtividadesTabProps {
   onSelectSpecialist?: (target: Extract<SelectedCharacterTarget, { kind: 'specialist' }>) => void;
   onRelAction: (
     action: RelActionPayload
-  ) => { success: boolean; message: string; feedback?: NpcInteractionFeedback };
+  ) => { success: boolean; message: string; feedback?: NpcInteractionFeedback } |
+    Promise<{ success: boolean; message: string; feedback?: NpcInteractionFeedback }>;
   onAction: (
     action:
       | { type: 'study_intel'; bookId?: string }
       | {
           type: 'play_chess';
           difficulty: 'easy' | 'medium' | 'hard';
-          outcome:
-            | 'checkmate_win'
-            | 'checkmate_loss'
-            | 'stalemate'
-            | 'draw_material'
-            | 'draw_moves'
-            | 'resign';
-          playerMoves: number;
-          intelGain: number;
         }
-      | {
-          type: 'train_vitality';
-          minigameGain?: number;
-          repsCompleted?: number;
-          perfectReps?: number;
-          ratingLabel?: string;
-        }
+      | { type: 'train_vitality' }
       | { type: 'prison_lecture' }
       | { type: 'relax_happiness' }
       | { type: 'dev_hobby' }
@@ -142,18 +128,7 @@ interface AtividadesTabProps {
       | { type: 'dev_meditate' }
       | { type: 'medical_checkup'; specialtyId?: MedicalSpecialtyId; doctorId?: string }
       | { type: 'psychologist_visit'; psychologistId?: string }
-      | {
-          type: 'boxing_match';
-          won: boolean;
-          byKo?: boolean;
-          opponentName: string;
-          healthDelta: number;
-          happinessDelta: number;
-          strengthGain: number;
-          reputationGain: number;
-          cashReward: number;
-          summaryText: string;
-        }
+      | { type: 'boxing_match' }
       | { type: 'ask_parents_doctor' }
       | { type: 'ask_parents_psychologist' }
       | { type: 'baby_play_blocks' }
@@ -182,25 +157,21 @@ interface AtividadesTabProps {
       | {
           type: 'petty_crime';
           crimeType: 'furto' | 'fraude' | 'roubo_carro' | 'contrabando' | 'assalto';
-          targetOrgId?: string;
-          minigameMultiplier?: number;
-          suspicionMultiplier?: number;
-          caughtByPolice?: boolean;
-          policeOutcome?: 'flagrante' | 'processo';
-          minigameSucceeded?: boolean;
-          baseRewardOverride?: number;
-          crimeLabelOverride?: string;
           extortionProtection?: ExtortionProtection;
+        }
+      | {
+          type: 'extortion_attempt';
+          targetId: string;
+          amount: number;
+          pressureLevels: number[];
+          gaveUp: boolean;
         }
       | {
           type: 'gamble';
           stake: number;
           chosenNumber?: number;
-          rolledNumber?: number;
           casinoGame?: 'dados' | 'roleta' | 'caca_niquel';
           rouletteBet?: RouletteBet;
-          rouletteDrawnNumber?: number;
-          slotSymbols?: [SlotSymbolId, SlotSymbolId, SlotSymbolId];
         }
       | { type: 'flee_crime'; crimeType: 'furto' | 'fraude' | 'roubo_carro' | 'contrabando' | 'assalto' }
       | {
@@ -1648,9 +1619,6 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
             onAction({
               type: 'play_chess',
               difficulty: res.difficulty,
-              outcome: res.outcome,
-              playerMoves: res.playerMoves,
-              intelGain: res.intelGain,
             });
           }}
         />
@@ -1666,15 +1634,9 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
           strengthScore={character.strengthScore || 0}
           prisonUniform={police.imprisoned}
           onClose={() => setShowGymModal(false)}
-          onComplete={({ gain, reps, perfectReps, rating }) => {
+          onComplete={() => {
             setShowGymModal(false);
-            onAction({
-              type: 'train_vitality',
-              minigameGain: gain,
-              repsCompleted: reps,
-              perfectReps,
-              ratingLabel: rating,
-            });
+            onAction({ type: 'train_vitality' });
           }}
         />
       )}
@@ -1689,20 +1651,9 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
           playerStrengthScore={character.strengthScore || 0}
           isAdult={isAdult}
           onClose={() => setShowBoxingModal(false)}
-          onComplete={(outcome) => {
+          onComplete={() => {
             setShowBoxingModal(false);
-            onAction({
-              type: 'boxing_match',
-              won: outcome.won,
-              byKo: outcome.byKo,
-              opponentName: outcome.opponentName,
-              healthDelta: outcome.healthDelta,
-              happinessDelta: outcome.happinessDelta,
-              strengthGain: outcome.strengthGain,
-              reputationGain: outcome.reputationGain,
-              cashReward: outcome.cashReward,
-              summaryText: outcome.summaryText,
-            });
+            onAction({ type: 'boxing_match' });
           }}
         />
       )}
@@ -1712,8 +1663,9 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
         <DiceBetModal
           cash={state.finances.cash}
           onClose={() => setShowDiceModal(false)}
-          onResolveBet={(stake, chosenNumber, rolledNumber) => {
-            onAction({ type: 'gamble', stake, chosenNumber, rolledNumber });
+          onResolveBet={(stake, chosenNumber) => {
+            setShowDiceModal(false);
+            onAction({ type: 'gamble', stake, chosenNumber });
           }}
         />
       )}
@@ -1723,12 +1675,12 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
           cash={state.finances.cash}
           onClose={() => setShowRouletteModal(false)}
           onResolveBet={(stake, result) => {
+            setShowRouletteModal(false);
             onAction({
               type: 'gamble',
               stake,
               casinoGame: 'roleta',
               rouletteBet: result.bet,
-              rouletteDrawnNumber: result.drawnNumber,
             });
           }}
         />
@@ -1738,12 +1690,12 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
         <SlotMachineBetModal
           cash={state.finances.cash}
           onClose={() => setShowSlotMachineModal(false)}
-          onResolveBet={(stake, result) => {
+          onResolveBet={(stake) => {
+            setShowSlotMachineModal(false);
             onAction({
               type: 'gamble',
               stake,
               casinoGame: 'caca_niquel',
-              slotSymbols: result.symbols,
             });
           }}
         />
@@ -1759,17 +1711,9 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
             setShowDocumentFraudModal(false);
             onAction({ type: 'flee_crime', crimeType: 'fraude' });
           }}
-          onComplete={(outcome) => {
+          onComplete={() => {
             setShowDocumentFraudModal(false);
-            onAction({
-              type: 'petty_crime',
-              crimeType: 'fraude',
-              targetOrgId: currentOrg?.id,
-              minigameMultiplier: outcome.payoutMultiplier,
-              suspicionMultiplier: outcome.suspicionMultiplier,
-              caughtByPolice: outcome.caughtByPolice,
-              minigameSucceeded: outcome.success,
-            });
+            onAction({ type: 'petty_crime', crimeType: 'fraude' });
           }}
         />
       )}
@@ -1784,19 +1728,9 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
             setShowCarTheftModal(false);
             onAction({ type: 'flee_crime', crimeType: 'roubo_carro' });
           }}
-          onComplete={(outcome) => {
+          onComplete={() => {
             setShowCarTheftModal(false);
-            onAction({
-              type: 'petty_crime',
-              crimeType: 'roubo_carro',
-              targetOrgId: currentOrg?.id,
-              minigameMultiplier: outcome.payoutMultiplier,
-              suspicionMultiplier: outcome.suspicionMultiplier,
-              caughtByPolice: outcome.caughtByPolice,
-              minigameSucceeded: outcome.success,
-              baseRewardOverride: outcome.baseReward,
-              crimeLabelOverride: outcome.vehicleLabel,
-            });
+            onAction({ type: 'petty_crime', crimeType: 'roubo_carro' });
           }}
         />
       )}
@@ -1806,6 +1740,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
         <ExtortionMinigameModal
           newExtortionBlocked={isDoneThisMonth('petty_crime:furto') || !canPerformPettyCrime(state, 'furto')}
           newExtortionBlockedReason={!canPerformPettyCrime(state, 'furto') ? 'Extorsão nova só a partir de Soldado. Gerencie as proteções ativas.' : undefined}
+          targetSeed={`${state.lifeId ?? `${state.character.firstName}:${state.character.lastName}`}:${state.roundNumber ?? Math.max(1, (state.fortnightsElapsed ?? 0) + 1)}`}
           orgName={currentOrg?.name}
           tributeRate={currentOrg ? FAMILY_CRIME_TRIBUTE_RATE : 0}
           protections={state.extortionProtections ?? []}
@@ -1818,21 +1753,12 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
           }}
           onComplete={(outcome) => {
             setShowExtortionModal(false);
-            if (!outcome.success && !outcome.caughtByPolice) {
-              onAction({ type: 'flee_crime', crimeType: 'furto' });
-              return;
-            }
             onAction({
-              type: 'petty_crime',
-              crimeType: 'furto',
-              targetOrgId: currentOrg?.id,
-              minigameMultiplier: outcome.payoutMultiplier,
-              suspicionMultiplier: outcome.suspicionMultiplier,
-              caughtByPolice: outcome.caughtByPolice,
-              minigameSucceeded: outcome.success,
-              baseRewardOverride: outcome.baseReward,
-              crimeLabelOverride: outcome.crimeLabel,
-              extortionProtection: outcome.protection,
+              type: 'extortion_attempt',
+              targetId: outcome.targetId,
+              amount: outcome.baseReward,
+              pressureLevels: outcome.pressureLevels,
+              gaveUp: outcome.gaveUp,
             });
           }}
         />
@@ -1850,20 +1776,11 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
             setShowSafeCrackModal(false);
             onAction({ type: 'flee_crime', crimeType: 'assalto' });
           }}
-          onComplete={(summary) => {
+          onComplete={() => {
             setShowSafeCrackModal(false);
             onAction({
               type: 'petty_crime',
               crimeType: 'assalto',
-              targetOrgId: currentOrg?.id,
-              minigameMultiplier: summary.payoutMultiplier,
-              suspicionMultiplier: summary.suspicionMultiplier,
-              baseRewardOverride: Math.round(
-                PETTY_CRIME_CONFIGS.assalto.reward * summary.lootMultiplier
-              ),
-              caughtByPolice: Boolean(summary.caughtByPolice),
-              policeOutcome: summary.policeOutcome,
-              minigameSucceeded: !summary.caughtByPolice && summary.pinsUnlocked >= summary.totalPins,
             });
           }}
         />
@@ -1881,17 +1798,11 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
             setShowCargoModal(false);
             onAction({ type: 'flee_crime', crimeType: 'contrabando' });
           }}
-          onComplete={({ payoutMultiplier, suspicionMultiplier, caughtByPolice, policeOutcome }) => {
+          onComplete={() => {
             setShowCargoModal(false);
             onAction({
               type: 'petty_crime',
               crimeType: 'contrabando',
-              targetOrgId: currentOrg?.id,
-              minigameMultiplier: payoutMultiplier,
-              suspicionMultiplier,
-              caughtByPolice,
-              policeOutcome,
-              minigameSucceeded: !caughtByPolice,
             });
           }}
         />
@@ -1921,11 +1832,11 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
           person={pendingConversation.person}
           context={pendingConversation.kind === 'date_new' ? 'romance' : 'friendship'}
           onClose={() => setPendingConversation(null)}
-          onFinish={(outcome) => {
+          onFinish={async (outcome) => {
             const pending = pendingConversation;
             setPendingConversation(null);
             if (pending.kind === 'date_new') {
-              onRelAction({
+              await onRelAction({
                 type: 'date_new',
                 candidate: {
                   name: pending.candidate.name,
@@ -1937,7 +1848,7 @@ export const AtividadesTab: React.FC<AtividadesTabProps> = ({
                 conversation: outcome,
               });
             } else {
-              onRelAction({
+              await onRelAction({
                 type: 'make_friend',
                 candidate: pending.candidate,
                 conversation: outcome,

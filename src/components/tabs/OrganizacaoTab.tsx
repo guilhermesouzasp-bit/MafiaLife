@@ -101,7 +101,8 @@ interface OrganizacaoTabProps {
     bodyPart?: BodyPartId;
     amount?: number;
     conversation?: { relationDelta: number; trustDelta: number; closingLine: string };
-  }) => { success: boolean; message: string; feedback?: NpcInteractionFeedback };
+  }) => { success: boolean; message: string; feedback?: NpcInteractionFeedback } |
+    Promise<{ success: boolean; message: string; feedback?: NpcInteractionFeedback }>;
 }
 
 type OrgSubTab = 'resumo' | 'hierarquia' | 'diplomacia';
@@ -1249,8 +1250,8 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
           }
           state={state}
           feedback={interactionFeedback}
-          onInteract={(action, options) => {
-            const result = onInteractMember({
+          onInteract={async (action, options) => {
+            const result = await onInteractMember({
               type: action,
               personId: interactionMember.id,
               personSnapshot: interactionMember,

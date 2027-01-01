@@ -26,6 +26,7 @@ import {
   classifyExtortionDemand,
   clampExtortionDemand,
   createExtortionProtection,
+  createExtortionSeededRng,
   extortionAcceptanceChance,
   extortionOpeningLine,
   extortionOwnerNoun,
@@ -57,6 +58,9 @@ export interface ExtortionOutcome {
   crimeLabel: string;
   protection?: ExtortionProtection;
   summaryText: string;
+  targetId: string;
+  pressureLevels: number[];
+  gaveUp: boolean;
 }
 
 export type ExtortionManageOperation = 'increase' | 'decrease' | 'end' | 'threaten' | 'assault';
@@ -65,6 +69,7 @@ interface ExtortionMinigameModalProps {
   /** Já operou nesta rodada: gerenciar continua liberado. */
   newExtortionBlocked?: boolean;
   newExtortionBlockedReason?: string;
+  targetSeed?: string;
   orgName?: string;
   tributeRate?: number;
   protections?: ExtortionProtection[];
@@ -174,12 +179,12 @@ const ExtortionOwnerSummary: React.FC<{
 );
 
 export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
-  newExtortionBlocked = false, newExtortionBlockedReason, orgName, tributeRate = 0, protections = [], onManageProtection, onComplete, onClose,
+  newExtortionBlocked = false, newExtortionBlockedReason, targetSeed, orgName, tributeRate = 0, protections = [], onManageProtection, onComplete, onClose,
 }) => {
   const activePayers = protections.filter((p) => !p.broken);
   const endedPayers = protections.filter((p) => p.broken);
   const targets = useMemo(
-    () => generateExtortionTargets(10)
+    () => generateExtortionTargets(10, targetSeed ? createExtortionSeededRng(targetSeed) : undefined)
       .filter((t) => !activePayers.some((p) => p.businessName === t.businessName))
       .slice(0, 6),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -355,6 +360,9 @@ export const ExtortionMinigameModal: React.FC<ExtortionMinigameModalProps> = ({
       crimeLabel: `Extorsão a ${selected.businessName}`,
       protection: resultKind === 'accepted' ? protection : undefined,
       summaryText: resultSummary,
+      targetId: selected.id,
+      pressureLevels: usedPressureLevels,
+      gaveUp: resultKind === 'gave_up',
     });
   };
 

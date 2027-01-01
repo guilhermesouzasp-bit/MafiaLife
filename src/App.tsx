@@ -17,26 +17,18 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { DEFAULT_AVATAR, LAWYER_OPTIONS, migrateLawyerTier } from './game/constants';
-import { getNewNortDistrictById, NEW_NORT_CITY_NAME } from './game/newNortMapData';
+import { LAWYER_OPTIONS, migrateLawyerTier } from './game/constants';
+import { getNewNortDistrictById } from './game/newNortMapData';
 import {
   advanceOneMonth,
   chooseStartingMafia,
-  continueAsHeir,
-  createNewLife,
-  createTestLife,
   CreateCharacterInput,
-  deleteSavedGame,
   ensureHealthState,
   exportGameJson,
   formatCurrency,
   formatPrisonRemaining,
   getCharacterCargoLabel,
   getRecidivismInfo,
-  importGameJson,
-  loadAllSavedGames,
-  loadGame,
-  loadTestGame,
   performActivity,
   performBusinessAction,
   performFinanceAction,
@@ -46,11 +38,23 @@ import {
   performTerritoryAction,
   resolveBoxingEventChallenge,
   resolveEventChoice,
-  saveGame,
-  selectSavedGame,
 } from './game/engine';
 import { BoxingMatchOutcome, getGymStrengthInfo, isNavTabVisibleForAge } from './game/minigames';
 import { performPrisonExtraAction, travelToNewNortDistrict } from './game/sandbox';
+import {
+  clearAuthToken,
+  createOnlineGame,
+  deleteOnlineGame,
+  getAuthToken,
+  getCurrentUser,
+  listOnlineGames,
+  loadOnlineGame,
+  loginAccount,
+  logoutAccount,
+  registerAccount,
+  submitGameCommand,
+  type AuthUser,
+} from './game/onlineApi';
 import {
   isSoundMuted,
   LISTENING_MUSIC_DURATION_MS,
@@ -80,6 +84,7 @@ import {
 import { AttributeDeltaMap, computeStateDeltas, FloatingDelta } from './game/uiDeltas';
 import { AvatarConfig, GameState, KillMethodId, NavTab, ScreenPhase } from './game/types';
 import { AvatarPortrait } from './components/AvatarPortrait';
+import { AccountGate } from './components/AccountGate';
 import { CalendarAdvanceOverlay, CalendarTransitionState } from './components/CalendarAdvanceOverlay';
 import { CharacterCreator } from './components/CharacterCreator';
 import { CharacterSheetModal, SelectedCharacterTarget } from './components/CharacterSheetModal';
@@ -94,7 +99,6 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { FullscreenButton } from './components/FullscreenButton';
 import { ProfileModal } from './components/ProfileModal';
 import { SaveModal } from './components/SaveModal';
-import { TestModeModal } from './components/TestModeModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TutorialOverlay } from './components/TutorialOverlay';
 import { VirtualKeyboardProvider } from './components/VirtualKeyboard';
@@ -167,7 +171,9 @@ interface NoticeActor {
 }
 
 export default function App() {
-  const [savedGames, setSavedGames] = useState<GameState[]>(() => loadAllSavedGames());
+  const [savedGames, setSavedGames] = useState<GameState[]>([]);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [screenPhase, setScreenPhase] = useState<ScreenPhase>('title');
   const [activeTab, setActiveTab] = useState<NavTab>('vida');
@@ -193,12 +199,10 @@ export default function App() {
   } | null>(null);
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
-  const [showTestEditor, setShowTestEditor] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const [tutorialRunId, setTutorialRunId] = useState(0);
   const [selectedCharacter, setSelectedCharacter] = useState<SelectedCharacterTarget | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [importError, setImportError] = useState<string | null>(null);
   const [muted, setMuted] = useState<boolean>(() => isSoundMuted());
   const [floatingDeltas, setFloatingDeltas] = useState<FloatingDelta[]>([]);
   const [recentAttrDeltas, setRecentAttrDeltas] = useState<AttributeDeltaMap>({});
@@ -225,6 +229,36 @@ export default function App() {
   const deltaCounterRef = useRef<number>(0);
   const noticeDragRef = useRef<{ pointerId: number; startX: number } | null>(null);
   const [noticeDragX, setNoticeDragX] = useState(0);
+  const gameRevisionRef = useRef(0);
+  const activeGameIdRef = useRef<string | null>(null);
+  const commandQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    let active = true;
+    if (!getAuthToken()) {
+      setAuthLoading(false);
+      return;
+    }
+
+    void Promise.all([getCurrentUser(), listOnlineGames()])
+      .then(([user, games]) => {
+        if (!active) return;
+        setAuthUser(user);
+        setSavedGames(games.map((game) => game.state));
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        console.error('Não foi possível restaurar a sessão online.', error);
+        clearAuthToken();
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Trigger death sound immediately when the active character transitions from alive -> dead
   // Trigger attached police siren MP3 strictly when the player is arrested (false -> true)
@@ -270,32 +304,6 @@ export default function App() {
     prevImprisonedRef.current = { id: charKey, imprisoned: isImprisoned, prisonDays, detained: arrestedCommittingCrime };
   }, [gameState]);
 
-  // Support ?autostart=1 for immediate play entry
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1') {
-      const existing = loadGame();
-      if (existing && existing.character.alive) {
-        setGameState(existing);
-      } else {
-        const fresh = createNewLife({
-          firstName: 'Lorenzo',
-          lastName: 'Bellini',
-          birthCity: NEW_NORT_CITY_NAME,
-          country: NEW_NORT_CITY_NAME,
-          avatar: DEFAULT_AVATAR,
-          startingOrigin: 'associado',
-          associadoFamilyMode: 'aleatorio',
-          startingDistrict: 'corino',
-        });
-        setGameState(fresh);
-        saveGame(fresh);
-        setSavedGames(loadAllSavedGames());
-      }
-      setScreenPhase('playing');
-    }
-  }, []);
-
   // Sync body dataset.state for game state visibility
   useEffect(() => {
     if (screenPhase !== 'playing' || !gameState) {
@@ -306,16 +314,6 @@ export default function App() {
       document.body.dataset.state = 'playing';
     }
   }, [screenPhase, gameState]);
-
-  // Auto-save on every game state change (test mode writes to its own isolated slot)
-  useEffect(() => {
-    if (gameState) {
-      saveGame(gameState);
-      if (!gameState.isTestMode) {
-        setSavedGames(loadAllSavedGames());
-      }
-    }
-  }, [gameState]);
 
   // Redirect away from hidden/removed/minor-locked/prison-locked tabs
   useEffect(() => {
@@ -380,6 +378,98 @@ export default function App() {
       setFeedback({ id: Date.now(), text, ok, actor, aboveModal });
     },
     []
+  );
+
+  const refreshSavedGames = useCallback(async () => {
+    const games = await listOnlineGames();
+    setSavedGames(games.map((game) => game.state));
+    return games;
+  }, []);
+
+  const handleLogin = useCallback(
+    async (email: string, password: string) => {
+      const user = await loginAccount(email, password);
+      const games = await listOnlineGames();
+      setAuthUser(user);
+      setSavedGames(games.map((game) => game.state));
+    },
+    []
+  );
+
+  const handleRegister = useCallback(
+    async (email: string, password: string) => {
+      const user = await registerAccount(email, password);
+      setAuthUser(user);
+      setSavedGames([]);
+    },
+    []
+  );
+
+  const handleLogout = useCallback(async () => {
+    try {
+      await logoutAccount();
+    } catch (error) {
+      console.error('A sessão não pôde ser encerrada no servidor.', error);
+    } finally {
+      clearAuthToken();
+      activeGameIdRef.current = null;
+      gameRevisionRef.current = 0;
+      setAuthUser(null);
+      setSavedGames([]);
+      setGameState(null);
+      setScreenPhase('title');
+    }
+  }, []);
+
+  const runServerCommand = useCallback(
+    async <TOutcome extends { nextState: GameState },>(
+      command: { type: string; [key: string]: unknown }
+    ): Promise<TOutcome | null> => {
+      const gameId = activeGameIdRef.current;
+      if (!gameId) {
+        showNotice('Escolha uma vida online antes de jogar.', false);
+        return null;
+      }
+
+      const pending = commandQueueRef.current.then(async () => {
+        const response = await submitGameCommand<Omit<TOutcome, 'nextState'>>(
+          gameId,
+          gameRevisionRef.current,
+          command
+        );
+        gameRevisionRef.current = response.revision;
+        setGameState(response.state);
+        setSavedGames((current) => {
+          const found = current.some((game) => game.lifeId === response.state.lifeId);
+          return found
+            ? current.map((game) => (game.lifeId === response.state.lifeId ? response.state : game))
+            : [...current, response.state];
+        });
+        return { ...response.outcome, nextState: response.state } as TOutcome;
+      });
+      commandQueueRef.current = pending.then(
+        () => undefined,
+        () => undefined
+      );
+
+      try {
+        return await pending;
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'A ação não foi concluída no servidor.';
+        showNotice(message, false);
+        if (error instanceof Error && 'statusCode' in error && error.statusCode === 409) {
+          const games = await refreshSavedGames();
+          const latest = games.find((game) => game.id === gameId);
+          if (latest) {
+            gameRevisionRef.current = latest.revision;
+            setGameState(latest.state);
+          }
+        }
+        return null;
+      }
+    },
+    [refreshSavedGames, showNotice]
   );
 
   const notifyForResult = useCallback(
@@ -470,72 +560,53 @@ export default function App() {
     [gameState, scrollPageToTop]
   );
 
-  const handleStartNewLife = useCallback((input: CreateCharacterInput) => {
-    playSuccess();
-    const fresh = createNewLife(input);
-    setGameState(fresh);
-    setActiveTab('vida');
-    setScreenPhase('playing');
-    setShowTestEditor(false);
-    setFeedback(null);
+  const handleStartNewLife = useCallback(async (input: CreateCharacterInput) => {
     try {
-      localStorage.removeItem(TUTORIAL_DONE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
-    setTutorialRunId((n) => n + 1);
-    setShowTutorial(true);
-  }, []);
-
-  const handleContinueLife = useCallback((lifeId: string) => {
-    const loaded = selectSavedGame(lifeId) || loadGame();
-    if (loaded) {
-      playUiClick();
-      setGameState(loaded);
+      const created = await createOnlineGame(input);
+      activeGameIdRef.current = created.id;
+      gameRevisionRef.current = created.revision;
+      setSavedGames((current) => [...current, created.state]);
+      setGameState(created.state);
       setActiveTab('vida');
       setScreenPhase('playing');
-      setShowTestEditor(false);
       setFeedback(null);
+      try {
+        localStorage.removeItem(TUTORIAL_DONE_KEY);
+      } catch {
+        console.error('Não foi possível limpar o progresso local do tutorial.');
+      }
+      setTutorialRunId((n) => n + 1);
+      setShowTutorial(true);
+      playSuccess();
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : 'Não foi possível criar uma vida no servidor.', false);
     }
-  }, []);
-
-  const handleDeleteLife = useCallback((lifeId: string) => {
-    playUiClick();
-    const remaining = deleteSavedGame(lifeId);
-    setSavedGames(remaining);
-  }, []);
-
-  const handleStartTestMode = useCallback(() => {
-    playSuccess();
-    const existingTest = loadTestGame();
-    const testState = existingTest && existingTest.character.alive ? existingTest : createTestLife();
-    setGameState(testState);
-    setActiveTab('vida');
-    setScreenPhase('playing');
-    setShowTestEditor(false);
-    setFeedback(null);
-    showNotice('Modo de Teste ativo! Abra Configurações no topo para acessar o Editor de Teste.', true);
   }, [showNotice]);
 
-  const handleImportJson = useCallback((rawText: string): boolean => {
-    const parsed = importGameJson(rawText);
-    if (!parsed) {
-      playError();
-      setImportError('Arquivo JSON inválido ou incompatível com Mafia Life.');
-      return false;
+  const handleContinueLife = useCallback(async (lifeId: string) => {
+    try {
+      const loaded = await loadOnlineGame(lifeId);
+      activeGameIdRef.current = loaded.id;
+      gameRevisionRef.current = loaded.revision;
+      playUiClick();
+      setGameState(loaded.state);
+      setActiveTab('vida');
+      setScreenPhase('playing');
+      setFeedback(null);
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : 'Não foi possível carregar essa vida.', false);
     }
-    playSuccess();
-    setImportError(null);
-    setGameState(parsed);
-    saveGame(parsed);
-    if (!parsed.isTestMode) {
-      setSavedGames(loadAllSavedGames());
+  }, [showNotice]);
+
+  const handleDeleteLife = useCallback(async (lifeId: string) => {
+    try {
+      await deleteOnlineGame(lifeId);
+      playUiClick();
+      setSavedGames((current) => current.filter((game) => game.lifeId !== lifeId));
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : 'Não foi possível excluir essa vida.', false);
     }
-    setActiveTab('vida');
-    setScreenPhase('playing');
-    setShowSaveModal(false);
-    return true;
-  }, []);
+  }, [showNotice]);
 
   const handleExportJson = useCallback(() => {
     if (!gameState) return;
@@ -550,7 +621,7 @@ export default function App() {
     URL.revokeObjectURL(url);
   }, [gameState]);
 
-  const handleAdvanceTime = useCallback(() => {
+  const handleAdvanceTime = useCallback(async () => {
     if (
       !gameState ||
       gameState.pendingEvent ||
@@ -563,7 +634,11 @@ export default function App() {
     setFeedback(null);
     setPlusBurstKey((k) => k + 1);
     const fromRound = gameState.roundNumber ?? gameState.sandbox?.roundNumber ?? Math.max(1, (gameState.fortnightsElapsed || 0) + 1);
-    const { nextState } = advanceOneMonth(gameState);
+    const result = await runServerCommand<ReturnType<typeof advanceOneMonth>>({
+      type: 'advance_month',
+    });
+    if (!result) return;
+    const { nextState } = result;
     const toRound = nextState.roundNumber ?? nextState.sandbox?.roundNumber ?? fromRound + 1;
     setCalendarTransition({
       key: Date.now(),
@@ -571,7 +646,6 @@ export default function App() {
       toRound,
     });
     playCalendarFlip();
-    setGameState(nextState);
     // Julgamento automático de processo vencido: cena do juiz falando a sentença.
     if (nextState.pendingTrialCutscene) {
       const cutscene = nextState.pendingTrialCutscene;
@@ -616,30 +690,38 @@ export default function App() {
         playAdvanceMonth();
       }
     }
-  }, [gameState, showNotice, triggerDeltaEffects]);
+  }, [gameState, runServerCommand, showNotice, triggerDeltaEffects]);
 
 
   const handleChooseMafia = useCallback(
-    (orgId: string) => {
+    async (orgId: string) => {
       if (!gameState) return;
-      const res = chooseStartingMafia(gameState, orgId);
-      setGameState(res.nextState);
+      const res = await runServerCommand<ReturnType<typeof chooseStartingMafia>>({
+        type: 'choose_starting_mafia',
+        orgId,
+      });
+      if (!res) return;
       triggerDeltaEffects(gameState, res.nextState);
       if (res.success) playPromotionFanfare();
       else playError();
       notifyForResult(res.nextState, res.message, res.success);
     },
-    [gameState, notifyForResult, triggerDeltaEffects]
+    [gameState, notifyForResult, runServerCommand, triggerDeltaEffects]
   );
 
   const finalizeEventChoice = useCallback(
-    (choiceIdx: number, killMethod?: KillMethodId) => {
+    async (choiceIdx: number, killMethod?: KillMethodId) => {
       if (!gameState) return;
       const ev = gameState.pendingEvent;
       const wasBirthday17 = ev?.id === 'aniversario_17_loja_roupas';
       const prevCash = gameState.finances.cash;
-      const { nextState, outcomeText } = resolveEventChoice(gameState, choiceIdx, Math.random, killMethod);
-      setGameState(nextState);
+      const result = await runServerCommand<ReturnType<typeof resolveEventChoice>>({
+        type: 'event_choice',
+        choiceIndex: choiceIdx,
+        ...(killMethod ? { killMethod } : {}),
+      });
+      if (!result) return;
+      const { nextState, outcomeText } = result;
       triggerDeltaEffects(gameState, nextState);
 
       if (wasBirthday17) {
@@ -672,11 +754,11 @@ export default function App() {
         setFeedback(null);
       }
     },
-    [gameState, notifyForResult, triggerDeltaEffects]
+    [gameState, notifyForResult, runServerCommand, triggerDeltaEffects]
   );
 
   const handleResolveEvent = useCallback(
-    (choiceIdx: number) => {
+    async (choiceIdx: number) => {
       if (!gameState) return;
       const ev = gameState.pendingEvent;
       const chosen = ev?.choices[choiceIdx];
@@ -700,7 +782,7 @@ export default function App() {
         setPendingEventBoxingChoice({ choiceIdx });
         return;
       }
-      finalizeEventChoice(choiceIdx);
+      await finalizeEventChoice(choiceIdx);
     },
     [finalizeEventChoice, gameState]
   );
@@ -716,9 +798,6 @@ export default function App() {
           }}
           onContinueLife={handleContinueLife}
           onDeleteLife={handleDeleteLife}
-          onStartTestMode={handleStartTestMode}
-          onImportJson={handleImportJson}
-          importError={importError}
         />
       );
     }
@@ -926,15 +1005,25 @@ export default function App() {
                 state={gameState}
                 initialCategory={atividadesCategory}
                 onCategoryChange={setAtividadesCategory}
-                onAction={(act) => {
+                onAction={async (act) => {
                   const prevState = gameState;
-                  const res = performActivity(gameState, act);
-                  setGameState(res.nextState);
+                  const res = await runServerCommand<ReturnType<typeof performActivity>>(
+                    act.type === 'extortion_attempt'
+                      ? {
+                          type: 'extortion_attempt',
+                          targetId: act.targetId,
+                          amount: act.amount,
+                          pressureLevels: act.pressureLevels,
+                          gaveUp: act.gaveUp,
+                        }
+                      : { type: 'activity', action: act }
+                  );
+                  if (!res) return;
                   if (!res.success) {
                     playError();
                   } else if (!gameState.pendingEvent && res.nextState.pendingEvent) {
                     playEventPopup();
-                  } else if (act.type === 'petty_crime') {
+                  } else if (act.type === 'petty_crime' || act.type === 'extortion_attempt') {
                     if (!res.nextState.police.imprisoned) {
                       playCrimeAction();
                     }
@@ -959,7 +1048,7 @@ export default function App() {
                   const isDead = !res.nextState.character.alive;
 
                   const openedNewCase =
-                    act.type === 'petty_crime' &&
+                    (act.type === 'petty_crime' || act.type === 'extortion_attempt') &&
                     !prevState.police.activeCase &&
                     Boolean(res.nextState.police.activeCase);
 
@@ -1004,9 +1093,12 @@ export default function App() {
                     notifyForResult(res.nextState, res.message, res.success);
                   }
                 }}
-                onRelAction={(act) => {
-                  const res = performRelationshipAction(gameState, act);
-                  setGameState(res.nextState);
+                onRelAction={async (act) => {
+                  const res = await runServerCommand<ReturnType<typeof performRelationshipAction>>({
+                    type: 'relationship',
+                    action: act,
+                  });
+                  if (!res) return { success: false, message: 'Ação não concluída.' };
                   triggerDeltaEffects(gameState, res.nextState);
                   if (!res.success) {
                     playError();
@@ -1095,9 +1187,12 @@ export default function App() {
                   playModalOpen();
                   setSelectedCharacter(target);
                 }}
-                onOrgAction={(act) => {
-                  const res = performOrgAction(gameState, act);
-                  setGameState(res.nextState);
+                onOrgAction={async (act) => {
+                  const res = await runServerCommand<ReturnType<typeof performOrgAction>>({
+                    type: 'organization',
+                    action: act,
+                  });
+                  if (!res) return;
                   triggerDeltaEffects(gameState, res.nextState);
                   if (!res.success) {
                     playError();
@@ -1110,9 +1205,12 @@ export default function App() {
                   }
                   notifyForResult(res.nextState, res.message, res.success);
                 }}
-                onPoliceAction={(act) => {
-                  const res = performPoliceAction(gameState, act);
-                  setGameState(res.nextState);
+                onPoliceAction={async (act) => {
+                  const res = await runServerCommand<ReturnType<typeof performPoliceAction>>({
+                    type: 'police',
+                    action: act,
+                  });
+                  if (!res) return;
                   triggerDeltaEffects(gameState, res.nextState);
                   if (!res.success && !res.nextState.police.imprisoned) {
                     playError();
@@ -1121,9 +1219,12 @@ export default function App() {
                   }
                   notifyForResult(res.nextState, res.message, res.success);
                 }}
-                onPrisonExtraAction={(act) => {
-                  const res = performPrisonExtraAction(gameState, act);
-                  setGameState(res.nextState);
+                onPrisonExtraAction={async (act) => {
+                  const res = await runServerCommand<ReturnType<typeof performPrisonExtraAction>>({
+                    type: 'prison_extra',
+                    action: act,
+                  });
+                  if (!res) return;
                   triggerDeltaEffects(gameState, res.nextState);
                   if (!res.success) playError();
                   else playSuccess();
@@ -1135,9 +1236,12 @@ export default function App() {
             {activeTab === 'organizacao' && isAdult && (
               <OrganizacaoTab
                 state={gameState}
-                onOrgAction={(act) => {
-                  const res = performOrgAction(gameState, act);
-                  setGameState(res.nextState);
+                onOrgAction={async (act) => {
+                  const res = await runServerCommand<ReturnType<typeof performOrgAction>>({
+                    type: 'organization',
+                    action: act,
+                  });
+                  if (!res) return;
                   triggerDeltaEffects(gameState, res.nextState);
                   if (!res.success) {
                     playError();
@@ -1182,9 +1286,12 @@ export default function App() {
                   playModalOpen();
                   setShowProfileModal(true);
                 }}
-                onInteractMember={(act) => {
-                  const res = performRelationshipAction(gameState, act);
-                  setGameState(res.nextState);
+                onInteractMember={async (act) => {
+                  const res = await runServerCommand<ReturnType<typeof performRelationshipAction>>({
+                    type: 'relationship',
+                    action: act,
+                  });
+                  if (!res) return { success: false, message: 'Ação não concluída.' };
                   triggerDeltaEffects(gameState, res.nextState);
                   if (!res.success) {
                     playError();
@@ -1229,18 +1336,24 @@ export default function App() {
                 initialSubTab={financasSubTab}
                 onSubTabChange={setFinancasSubTab}
                 onGoToLoja={() => handleSelectTab('loja')}
-                onFinanceAction={(act) => {
-                  const res = performFinanceAction(gameState, act);
-                  setGameState(res.nextState);
+                onFinanceAction={async (act) => {
+                  const res = await runServerCommand<ReturnType<typeof performFinanceAction>>({
+                    type: 'finance',
+                    action: act,
+                  });
+                  if (!res) return;
                   triggerDeltaEffects(gameState, res.nextState);
                   if (!res.success) playError();
                   else if (res.nextState.finances.cash > gameState.finances.cash) playCashGain();
                   else playPurchaseChime();
                   notifyForResult(res.nextState, res.message, res.success);
                 }}
-                onBusinessAction={(act) => {
-                  const res = performBusinessAction(gameState, act);
-                  setGameState(res.nextState);
+                onBusinessAction={async (act) => {
+                  const res = await runServerCommand<ReturnType<typeof performBusinessAction>>({
+                    type: 'business',
+                    action: act,
+                  });
+                  if (!res) return;
                   triggerDeltaEffects(gameState, res.nextState);
                   if (!res.success) playError();
                   else if (res.nextState.finances.cash > gameState.finances.cash) playCashGain();
@@ -1255,9 +1368,12 @@ export default function App() {
               <LojaTab
                 state={gameState}
                 onGoToPatrimonio={() => handleSelectTab('patrimonio')}
-                onFinanceAction={(act) => {
-                  const res = performFinanceAction(gameState, act);
-                  setGameState(res.nextState);
+                onFinanceAction={async (act) => {
+                  const res = await runServerCommand<ReturnType<typeof performFinanceAction>>({
+                    type: 'finance',
+                    action: act,
+                  });
+                  if (!res) return;
                   triggerDeltaEffects(gameState, res.nextState);
                   if (!res.success) {
                     playError();
@@ -1279,9 +1395,13 @@ export default function App() {
                   playModalOpen();
                   setSelectedCharacter({ kind: 'political', contact });
                 }}
-                onPoliceAction={(act) => {
+                onPoliceAction={async (act) => {
                   const activeCase = gameState.police.activeCase;
-                  const res = performPoliceAction(gameState, act);
+                  const res = await runServerCommand<ReturnType<typeof performPoliceAction>>({
+                    type: 'police',
+                    action: act,
+                  });
+                  if (!res) return;
                   if (act.type === 'prison_parole') {
                     // Só abre a cena do juiz quando o pedido foi de fato
                     // julgado: concedido (saiu da prisão) ou negado pelo
@@ -1379,7 +1499,6 @@ export default function App() {
                     });
                     return;
                   }
-                  setGameState(res.nextState);
                   triggerDeltaEffects(gameState, res.nextState);
                   if (!res.success && !res.nextState.police.imprisoned) {
                     playError();
@@ -1394,10 +1513,14 @@ export default function App() {
             {activeTab === 'territorios' && (
               <TerritoriosTab
                 state={gameState}
-                onTravelDistrict={(district) => {
+                onTravelDistrict={async (district) => {
                   const prevState = gameState;
-                  const res = travelToNewNortDistrict(prevState, district.id, district.name);
-                  setGameState(res.nextState);
+                  const res = await runServerCommand<ReturnType<typeof travelToNewNortDistrict>>({
+                    type: 'travel_district',
+                    districtId: district.id,
+                    districtName: district.name,
+                  });
+                  if (!res) return;
                   if (res.success) {
                     playSuccess();
                     if (activityClockTimerRef.current) {
@@ -1417,7 +1540,7 @@ export default function App() {
                     notifyForResult(res.nextState, res.message, false);
                   }
                 }}
-                onDistrictAction={(action, district) => {
+                onDistrictAction={async (action, district) => {
                   const normName = district.name.toLowerCase();
                   const matchedTerritory = gameState.territories.find(
                     (t) => t.id === district.id || t.name.toLowerCase() === normName
@@ -1427,11 +1550,15 @@ export default function App() {
                     showNotice('Distrito indisponível para esta operação.', false);
                     return;
                   }
-                  const res = performTerritoryAction(gameState, {
+                  const territoryAction = {
                     type: action === 'invest' ? 'expand' : 'fortify',
                     territoryId: matchedTerritory.id,
+                  } as const;
+                  const res = await runServerCommand<ReturnType<typeof performTerritoryAction>>({
+                    type: 'territory',
+                    action: territoryAction,
                   });
-                  setGameState(res.nextState);
+                  if (!res) return;
                   triggerDeltaEffects(gameState, res.nextState);
                   if (res.success) playSuccess();
                   else playError();
@@ -1444,9 +1571,14 @@ export default function App() {
               <EstatisticasTab
                 state={gameState}
                 onManualSave={() => {
-                  saveGame(gameState);
-                  playSuccess();
-                  showNotice('Progresso salvo no navegador.', true);
+                  void refreshSavedGames()
+                    .then(() => {
+                      playSuccess();
+                      showNotice('Progresso sincronizado com o servidor.', true);
+                    })
+                    .catch((error: unknown) => {
+                      showNotice(error instanceof Error ? error.message : 'Falha ao sincronizar com o servidor.', false);
+                    });
                 }}
                 onExportJson={handleExportJson}
               />
@@ -1871,14 +2003,6 @@ export default function App() {
         )}
 
         {/* Modo Teste / Editor Completo (acessível pelo ícone nas Configurações) */}
-        {showTestEditor && (
-          <TestModeModal
-            state={gameState}
-            onUpdateState={(next) => setGameState(next)}
-            onClose={() => setShowTestEditor(false)}
-          />
-        )}
-
         {/* Any Character Full Dossier Modal */}
         {selectedCharacter && (
           <CharacterSheetModal
@@ -1939,17 +2063,17 @@ export default function App() {
             playerStrengthScore={character.strengthScore || 0}
             isAdult={isAdult}
             onClose={() => setPendingEventBoxingChoice(null)}
-            onComplete={(outcome: BoxingMatchOutcome) => {
+            onComplete={async (outcome: BoxingMatchOutcome) => {
               const idx = pendingEventBoxingChoice.choiceIdx;
               setPendingEventBoxingChoice(null);
-              const res = resolveBoxingEventChallenge(gameState, idx, outcome);
-              setGameState(res.nextState);
+              const res = await runServerCommand<ReturnType<typeof resolveBoxingEventChallenge>>({
+                type: 'boxing_event',
+                choiceIndex: idx,
+                opponentId: outcome.opponentId,
+              });
+              if (!res) return;
               triggerDeltaEffects(gameState, res.nextState);
-              if (outcome.won) {
-                playSuccess();
-              } else {
-                playActivitySound('boxing_match');
-              }
+              playActivitySound('boxing_match');
               if (res.outcomeText) {
                 notifyForResult(res.nextState, res.outcomeText, true);
               }
@@ -1961,17 +2085,23 @@ export default function App() {
         {pendingTrial && (
           <CourtroomCutsceneModal
             data={pendingTrial.data}
-            onFinish={() => {
+            onFinish={async () => {
               const finished = pendingTrial;
               setPendingTrial(null);
-              setGameState(finished.nextState);
-              triggerDeltaEffects(gameState, finished.nextState);
+              const res = await runServerCommand<{
+                nextState: GameState;
+                success: boolean;
+                message: string;
+              }>({ type: 'acknowledge_trial' });
+              if (!res) return;
+              const nextState = res.nextState;
+              triggerDeltaEffects(gameState, nextState);
               if (finished.success) {
                 playSuccess();
-              } else if (!finished.nextState.police.imprisoned) {
+              } else if (!nextState.police.imprisoned) {
                 playError();
               }
-              notifyForResult(finished.nextState, finished.message, finished.success);
+              notifyForResult(nextState, finished.message, finished.success);
             }}
           />
         )}
@@ -1980,11 +2110,18 @@ export default function App() {
         {!character.alive && (
           <GameOverModal
             state={gameState}
-            onContinueHeir={(chosenHeirId) => {
-              const heir = continueAsHeir(gameState, Math.random, chosenHeirId);
+            onContinueHeir={async (chosenHeirId) => {
+              const result = await runServerCommand<{
+                nextState: GameState;
+                success: boolean;
+                message: string;
+              }>({
+                type: 'continue_heir',
+                ...(chosenHeirId ? { chosenHeirId } : {}),
+              });
+              const heir = result?.success ? result.nextState : null;
               if (heir) {
                 playSuccess();
-                setGameState(heir);
                 setActiveTab('vida');
                 showNotice(`Você assumiu o legado como ${heir.character.firstName} ${heir.character.lastName}!`, true);
               }
@@ -1996,27 +2133,31 @@ export default function App() {
           />
         )}
 
-        {/* Configurações Modal (Áudio, Tutorial, RPG Teste Editor, Progresso) */}
+        {/* Configurações Modal */}
         {showSaveModal && (
           <SaveModal
             onClose={() => setShowSaveModal(false)}
             muted={muted}
             onToggleMute={handleToggleMute}
-            isTestMode={Boolean(gameState.isTestMode)}
-            onOpenTestEditor={() => {
-              playUiClick();
-              setShowTestEditor(true);
-            }}
             onOpenTutorial={() => {
               playUiClick();
               setShowTutorial(true);
             }}
             onManualSave={() => {
-              saveGame(gameState);
-              playSuccess();
+              void refreshSavedGames()
+                .then(() => {
+                  playSuccess();
+                })
+                .catch((error: unknown) => {
+                  showNotice(error instanceof Error ? error.message : 'Falha ao sincronizar com o servidor.', false);
+                });
             }}
             onExportJson={handleExportJson}
-            onImportJson={handleImportJson}
+            accountEmail={authUser?.email ?? ''}
+            onLogout={() => {
+              void handleLogout();
+              setShowSaveModal(false);
+            }}
             onNewGame={() => {
               playUiClick();
               setShowSaveModal(false);
@@ -2040,7 +2181,7 @@ export default function App() {
               try {
                 localStorage.setItem(TUTORIAL_DONE_KEY, '1');
               } catch {
-                // Ignore storage errors
+                console.error('Não foi possível salvar o estado local do tutorial.');
               }
             }}
           />
@@ -2049,6 +2190,17 @@ export default function App() {
       </div>
     );
   };
+
+  if (authLoading) {
+    return (
+      <main className="min-h-dvh bg-[#050507] text-[#D4AF37] flex items-center justify-center">
+        <p role="status">Conectando à conta...</p>
+      </main>
+    );
+  }
+  if (!authUser) {
+    return <AccountGate onLogin={handleLogin} onRegister={handleRegister} />;
+  }
 
   return (
     <VirtualKeyboardProvider>
