@@ -160,19 +160,18 @@ export const RANK_REQUIREMENTS: Record<
   MafiaRank,
   {
     minReputacao: number;
-    minLoyalty: number;
     minMissions: number;
     minMonthsInOrg: number;
     minNotoriety: number;
     stipend: number;
   }
 > = {
-  Associado: { minReputacao: 0, minLoyalty: 0, minMissions: 0, minMonthsInOrg: 0, minNotoriety: 0, stipend: 3600 },
-  Soldado: { minReputacao: 35, minLoyalty: 40, minMissions: 14, minMonthsInOrg: 20, minNotoriety: 18, stipend: 11500 },
-  Caporegime: { minReputacao: 66, minLoyalty: 68, minMissions: 34, minMonthsInOrg: 60, minNotoriety: 40, stipend: 28000 },
-  Subchefe: { minReputacao: 82, minLoyalty: 82, minMissions: 58, minMonthsInOrg: 108, minNotoriety: 65, stipend: 62000 },
-  Conselheiro: { minReputacao: 92, minLoyalty: 92, minMissions: 86, minMonthsInOrg: 156, minNotoriety: 84, stipend: 105000 },
-  Chefe: { minReputacao: 96, minLoyalty: 95, minMissions: 115, minMonthsInOrg: 192, minNotoriety: 94, stipend: 195000 },
+  Associado: { minReputacao: 0, minMissions: 0, minMonthsInOrg: 0, minNotoriety: 0, stipend: 3600 },
+  Soldado: { minReputacao: 35, minMissions: 14, minMonthsInOrg: 20, minNotoriety: 18, stipend: 11500 },
+  Caporegime: { minReputacao: 66, minMissions: 34, minMonthsInOrg: 60, minNotoriety: 40, stipend: 28000 },
+  Subchefe: { minReputacao: 82, minMissions: 58, minMonthsInOrg: 108, minNotoriety: 65, stipend: 62000 },
+  Conselheiro: { minReputacao: 92, minMissions: 86, minMonthsInOrg: 156, minNotoriety: 84, stipend: 105000 },
+  Chefe: { minReputacao: 96, minMissions: 115, minMonthsInOrg: 192, minNotoriety: 94, stipend: 195000 },
 };
 
 /** Porcentagem de tributo cobrada pela máfia sobre todo lucro do jogador */
@@ -2141,7 +2140,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'batismo_sangue', title: 'Batismo na Máfia', description: 'Ingresse em uma família da máfia.', category: 'Máfia' },
   { id: 'caporegime_rank', title: 'Comandante de Rua', description: 'Alcance o cargo de Caporegime.', category: 'Máfia' },
   { id: 'chefe_supremo', title: 'Chefe', description: 'Torne-se Chefe de uma família ou funde seu império.', category: 'Máfia' },
-  { id: 'traidor_sobrevivente', title: 'Mudança de Lealdade', description: 'Troque de Família e sobreviva.', category: 'Máfia' },
+  { id: 'traidor_sobrevivente', title: 'Mudança de Família', description: 'Troque de Família e sobreviva.', category: 'Máfia' },
   { id: 'proprietario', title: 'Dono de Negócio', description: 'Compre seu primeiro estabelecimento comercial.', category: 'Negócios' },
   { id: 'conglomerado', title: 'Conglomerado Urbano', description: 'Administre 4 ou mais negócios simultaneamente.', category: 'Negócios' },
   { id: 'dono_distrito', title: 'Senhor do Bairro', description: 'Conquiste o controle dominante de um território.', category: 'Territórios' },

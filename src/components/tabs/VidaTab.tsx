@@ -252,7 +252,8 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
       {/* Urgent Alerts (active illness / urgent alert / sandbox alerts) */}
       {(() => {
         const roundNum = state.roundNumber ?? Math.max(1, (state.fortnightsElapsed || 0) + 1);
-        const showBox = activeIllness || meta.urgentAlert || unpaidProtections.length > 0;
+        const bailMonitoring = Boolean(state.police.activeCase?.bailGrantedByJudge && !state.police.imprisoned);
+        const showBox = activeIllness || meta.urgentAlert || unpaidProtections.length > 0 || bailMonitoring;
         if (!showBox) return null;
         return (
           <section
@@ -266,6 +267,21 @@ export const VidaTab: React.FC<VidaTabProps> = ({ state, recentAttrDeltas, onNav
                   Rodada <strong className="text-[#D4AF37]">{roundNum}</strong> · New Nort
                 </span>
               </div>
+            {bailMonitoring && (
+              <button
+                type="button"
+                data-testid="vida-bail-monitoring-alert-btn"
+                onClick={() => onNavigateTab?.('policia')}
+                className="btn-tactile w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-sky-500/45 bg-sky-950/35 hover:bg-sky-950/55 text-left text-xs text-sky-100 cursor-pointer"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <ShieldAlert className="w-4 h-4 text-sky-300 shrink-0" />
+                  <span className="font-semibold">Você está sendo monitorado pela polícia</span>
+                </span>
+                <ChevronRight className="w-4 h-4 shrink-0 text-sky-300" />
+              </button>
+            )}
+
             {activeIllness && (
               <button
                 type="button"

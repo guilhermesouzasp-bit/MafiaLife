@@ -60,10 +60,18 @@ const TUTORIAL_STEPS: TutorialStepDef[] = [
     description:
       'Toque em Menus e selecione Configurações para controlar o áudio, salvar ou exportar seu progresso, acessar o Modo Teste e rever este tutorial quando quiser.',
   },
+  {
+    id: 'passar-rodada',
+    selector: '[data-testid="advance-month-btn"]',
+    title: 'Passar uma Rodada',
+    description:
+      'Para concluir, passe uma rodada e veja a vida em New Nort andar: eventos, contas e oportunidades mudam a cada rodada.',
+  },
 ];
 
 interface TutorialOverlayProps {
   onClose: () => void;
+  onAdvanceRound?: () => void;
 }
 
 interface SpotlightRect {
@@ -73,7 +81,7 @@ interface SpotlightRect {
   height: number;
 }
 
-export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({ onClose }) => {
+export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({ onClose, onAdvanceRound }) => {
   const [stepIdx, setStepIdx] = useState(0);
   const [rect, setRect] = useState<SpotlightRect | null>(null);
 
@@ -230,7 +238,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({ onClose }) => 
                   data-testid="tutorial-next-btn"
                   onClick={() => {
                     playUiClick();
-                    if (isLast) onClose();
+                    if (isLast) { onAdvanceRound?.(); onClose(); }
                     else setStepIdx((i) => Math.min(TUTORIAL_STEPS.length - 1, i + 1));
                   }}
                   className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE48] text-xs font-bold text-[#09090B] cursor-pointer"
@@ -238,7 +246,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({ onClose }) => 
                   {isLast ? (
                     <>
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Concluir</span>
+                      <span>Passar uma Rodada</span>
                     </>
                   ) : (
                     <>

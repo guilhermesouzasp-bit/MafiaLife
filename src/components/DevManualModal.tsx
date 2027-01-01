@@ -115,11 +115,15 @@ function formatEffectsSummary(effects?: EventEffects): string {
   if (effects.inteligencia) {
     parts.push(`Inteligência ${effects.inteligencia > 0 ? '+' : ''}${effects.inteligencia}`);
   }
-  if (effects.reputacao) {
-    parts.push(`Reputação ${effects.reputacao > 0 ? '+' : ''}${effects.reputacao}`);
-  }
-  if (effects.lealdade) {
-    parts.push(`Lealdade ${effects.lealdade > 0 ? '+' : ''}${effects.lealdade}`);
+  const reputationDelta =
+    (effects.reputacao || 0) +
+    (effects.lealdade
+      ? effects.reputacao
+        ? Math.round(effects.lealdade * 0.5)
+        : effects.lealdade
+      : 0);
+  if (reputationDelta) {
+    parts.push(`Reputação ${reputationDelta > 0 ? '+' : ''}${reputationDelta}`);
   }
   if (effects.suspicion) {
     parts.push(`Suspeita ${effects.suspicion > 0 ? '+' : ''}${effects.suspicion}`);
@@ -329,14 +333,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   </li>
                   <li>
                     <strong>Tutorial reiniciado:</strong> Toda vez que você cria uma nova vida, o tutorial
-                    interativo reinicia do passo 1.
-                  </li>
-                  <li>
-                    <strong>Sistemas removidos:</strong> Faculdades, carreiras profissionais,
-                    o empréstimo com agiota e todo o sistema de repercussões foram removidos do jogo.
-                    O período escolar aparece somente na ficha do personagem menor de idade.
-                    Também foram removidos a opção de abandonar a família e a opção de extraviar
-                    dossiê do Jurídico.
+                    interativo reinicia do passo 1. A última etapa do tutorial é passar uma rodada.
                   </li>
                   <li>
                     <strong>Créditos de som:</strong> Sino de boxe: "Boxing Bell.wav" por Benboncan
@@ -344,8 +341,6 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   </li>
                   <li>
                     <strong>Diplomacia na Família:</strong> As outras famílias de New Nort ficam na Diplomacia, no menu Família.
-                    A diplomacia entre famílias, as guerras de rua, a investigação interna e a segurança pessoal com
-                    guarda-costas estão desativadas por enquanto.
                   </li>
                   <li>
                     <strong>Sucessão:</strong> Caso forme família e tenha filhos vivos durante a partida,
@@ -364,8 +359,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                   com nomes antigos. O mapa ocupa a área inteira do painel com balões interativos
                   para ações como <strong>Fazer Viagem</strong> (exibe animação de relógio indicando
                   o deslocamento entre distritos), <strong>Investir</strong> e{' '}
-                  <strong>Fortificar</strong>. As guerras de rua e a diplomacia estão desativadas
-                  por enquanto. Distritos ainda restritos para Associados ficam visíveis com
+                  <strong>Fortificar</strong>. Distritos ainda restritos para Associados ficam visíveis com
                   cadeado até liberar o cargo <strong>{TERRITORY_MIN_RANK}</strong>.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -403,8 +397,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                 </h3>
                 <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
                   <li>
-                    <strong>4 Atributos Principais:</strong> Saúde, Felicidade, Inteligência e Reputação
-                    (unificada com Lealdade). O retrato reage dinamicamente à Saúde e à Felicidade.
+                    <strong>4 Atributos Principais:</strong> Saúde, Felicidade, Inteligência e Reputação. O retrato reage dinamicamente à Saúde e à Felicidade.
                   </li>
                   <li>
                     <strong>Falhas em crimes e Reputação:</strong> Falhar em um crime ou ser preso
@@ -435,21 +428,11 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                 </ul>
               </section>
 
-              <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
-                <h3 className="font-display text-sm font-bold text-[#D4AF37] inline-flex items-center gap-1.5">
-                  <Shield className="w-4 h-4" />
-                  <span>4. Segurança Pessoal Desativada</span>
-                </h3>
-                <p className="leading-relaxed">
-                  A segurança pessoal e os guarda-costas estão desativados por enquanto e não
-                  aparecem como opção de contratação na versão atual.
-                </p>
-              </section>
 
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37] inline-flex items-center gap-1.5">
                   <Scale className="w-4 h-4" />
-                  <span>5. Jurídico e Prisão por Rodadas</span>
+                  <span>4. Jurídico e Prisão por Rodadas</span>
                 </h3>
                 <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
                   <li>
@@ -463,24 +446,17 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     sirene policial <strong>exclusivamente no momento da prisão</strong>.
                   </li>
                   <li>
-                    <strong>Liberdade condicional:</strong> Quando ainda não está disponível, o botão
-                    permanece inativo e tocar nele exibe o aviso explicando o motivo. Pedir a
-                    condicional abre a cena do juiz concedendo ou negando o pedido. Manter um
-                    advogado contratado durante a pena aumenta a chance de condicional, e quanto
-                    maior o grau de formação do advogado, maior o aumento. A conduta na prisão é
-                    Ruim, Boa ou Excelente. Crime durante a condicional revoga o benefício, impede
-                    nova condicional e exige cumprir 100% da pena.
+                    <strong>Liberdade condicional:</strong> O mínimo começa em <strong>70%</strong> da pena cumprida em qualquer prisão. Com advogado contratado, cada rodada de honorários pagos reduz esse mínimo em 5 pontos, até o piso do advogado: Rafael Mendes 62%, Beatriz Almeida 55%, Tomás Ribeiro 48%, Helena Vasconcellos 42%, Augusto Ferraz 36% e Valentina Moretti, Doutor - PhD, <strong>30%</strong>. A chance aparece como porcentagem base mais <strong>+X% Advogado</strong>. Pedir a condicional abre a cena do juiz concedendo ou negando. A conduta é Ruim, Boa ou Excelente. Crime durante a condicional revoga o benefício, impede nova condicional e exige cumprir 100% da pena restante.
                   </li>
                   <li>
                     <strong>Advogados e fiança:</strong> Os advogados são personagens com grau de formação e honorários por rodada para
                     ampliar a defesa no tribunal, sem idade no painel e sem informação abaixo do nome.
                     Somente um advogado pode estar contratado por vez; outros candidatos só
                     aparecem depois de rescindir o contrato atual, e o mesmo advogado só pode ser
-                    recontratado na rodada seguinte. A opção de extraviar dossiê foi
-                    removida do Jurídico. A fiança só fica disponível após o julgamento, caso o
+                    recontratado na rodada seguinte. A fiança só fica disponível após o julgamento, caso o
                     juiz conceda esse direito na sentença. Quem já tem condenações anteriores é
                     reincidente e tem chance menor de conseguir fiança, principalmente repetindo
-                    o mesmo crime. Todo crime que resultar em prisão é levado a julgamento.
+                    o mesmo crime. Todo crime que resultar em prisão é levado a julgamento. A partir de <strong>50 de notoriedade</strong>, a Família coloca um advogado para acompanhar processo e prisão; de 50 a 100, quanto maior a notoriedade, maior o nível desse advogado, até Valentina Moretti. Enquanto houver prazo para pagar a fiança, a Vida mostra a notificação permanente <strong>Você está sendo monitorado pela polícia</strong>.
                   </li>
                 </ul>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
@@ -497,7 +473,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
               </section>
               <section className="rounded-xl border border-white/10 bg-[#16161E] p-4 space-y-2.5">
                 <h3 className="font-display text-sm font-bold text-[#D4AF37]">
-                  6. Patrimônio, Roupas e Negócios
+                  5. Patrimônio, Roupas e Negócios
                 </h3>
                 <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
                   <li>
@@ -570,11 +546,10 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                         <th className="py-1.5 pr-3">Cargo</th>
                         <th className="py-1.5 pr-3">Rodadas</th>
                         <th className="py-1.5 pr-3">Reputação</th>
-                        <th className="py-1.5 pr-3">Lealdade</th>
                         <th className="py-1.5 pr-3">Notoriedade</th>
                         <th className="py-1.5 pr-3">Missões</th>
                         <th className="py-1.5 pr-3">Tributo</th>
-                        <th className="py-1.5">Ajuda Anual</th>
+                        <th className="py-1.5">Ganho por Rodada</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/6">
@@ -590,12 +565,11 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                               {req.minMonthsInOrg} rodadas
                             </td>
                             <td className="py-1.5 pr-3 font-mono-num">{req.minReputacao}</td>
-                            <td className="py-1.5 pr-3 font-mono-num">{req.minLoyalty}</td>
                             <td className="py-1.5 pr-3 font-mono-num">{req.minNotoriety}</td>
                             <td className="py-1.5 pr-3 font-mono-num">{req.minMissions}</td>
                             <td className="py-1.5 pr-3 font-mono-num">{tribute}%</td>
                             <td className="py-1.5 font-mono-num text-[#D4AF37]">
-                              {formatCurrency(req.stipend)}
+                              {formatCurrency(Math.round(req.stipend / 12))}
                             </td>
                           </tr>
                         );
@@ -606,10 +580,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
 
                 <ul className="space-y-1 list-disc pl-4 text-[11px] text-[#B8B3AA] leading-relaxed">
                   <li>
-                    Use o botão <strong>Pedir Promoção</strong> no menu da Família. Os requisitos
-                    exibidos são Tempo na Família, Reputação e Missões (o contador de Missões também
-                    contabiliza <strong>crimes concluídos</strong>; Notoriedade aparece em pontos
-                    0–100 junto aos <strong>Lucros da Família:</strong>).
+                    Use o botão <strong>Pedir Promoção</strong> no menu da Família. Os requisitos são Tempo na Família, Reputação, Notoriedade e Missões. O contador de Missões também contabiliza <strong>crimes concluídos</strong>.
                   </li>
                   <li>
                     <strong>Tributo da Família:</strong> Todo crime e missão da organização recolhe{' '}
@@ -630,8 +601,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     viver uma vida de mafioso dentro da Família.
                   </li>
                   <li>
-                    As outras famílias ficam na <strong>Diplomacia</strong>, no menu Família. A investigação interna, a
-                    diplomacia entre famílias e as guerras de rua estão desativadas por enquanto.
+                    As outras famílias ficam na <strong>Diplomacia</strong>, no menu Família. 
                   </li>
                 </ul>
               </section>
@@ -684,7 +654,6 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                           <span className="text-emerald-400">{m.cost > 0 ? formatCurrency(m.cost) : 'Grátis'}</span> · {m.stealthLabel}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#A8A39B]">{m.shortDesc}</p>
                       <div className="text-[10px] font-mono-num text-[#8E8A82]">
                         Chance {m.successModifier >= 0 ? '+' : ''}
                         {Math.round(m.successModifier * 100)}% · Suspeita{' '}
@@ -799,7 +768,7 @@ export const DevManualModal: React.FC<DevManualModalProps> = ({ state, onClose }
                     orgânica e opções para sair ou encerrar a luta sem botão de fechar.
                   </li>
                   <li>
-                    <strong>Leitura de Livros (tridimensional):</strong> Livro modelado em três dimensões com capa dura,
+                    <strong>Biblioteca:</strong> Os livros aparecem como capas em grade, com título e autor na capa e páginas, inteligência e categoria abaixo, sem informação sobreposta. Ao escolher, o livro abre modelado em três dimensões, com páginas que viram e texto simulado em letra à mão.
                     pilha de folhas dinâmica e animação realista de virar cada folha (1 clique = 1
                     página) para evoluir Inteligência.
                   </li>

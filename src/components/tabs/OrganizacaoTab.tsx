@@ -672,12 +672,6 @@ export const OrganizacaoTab: React.FC<OrganizacaoTabProps> = ({
                             suffix: '',
                           },
                           {
-                            label: 'Lealdade',
-                            cur: character.attributes.lealdade,
-                            req: nextReq.minLoyalty,
-                            suffix: '',
-                          },
-                          {
                             label: 'Missões',
                             cur: membership.missionsCompleted + (state.careerStats?.crimesCommitted ?? 0),
                             req: nextReq.minMissions,

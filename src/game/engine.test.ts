@@ -1021,7 +1021,7 @@ test('mafia has distinct missions per rank and promotion requires minimum time i
   // Meet rep, loyalty, notoriety, and mission count for Soldado, but NOT time in org
   const soldadoReq = RANK_REQUIREMENTS.Soldado;
   state.character.attributes.reputacao = soldadoReq.minReputacao + 10;
-  state.character.attributes.lealdade = soldadoReq.minLoyalty + 10;
+  state.character.attributes.lealdade = soldadoReq.minReputacao + 10;
   state.membership!.notoriety = soldadoReq.minNotoriety + 5;
   state.membership!.missionsCompleted = soldadoReq.minMissions + 2;
   state.membership!.monthsInOrg = soldadoReq.minMonthsInOrg - 1;
@@ -1038,7 +1038,7 @@ test('mafia has distinct missions per rank and promotion requires minimum time i
   assert.equal(promoOk.nextState.membership?.rank, 'Soldado');
 });
 
-test('parole requires 50%-70% served sentence by severity + good behavior >= 60, and 4 monthly rehab activities boost parole', () => {
+test('parole requires 70% served sentence + good behavior >= 60, and 4 monthly rehab activities boost parole', () => {
   const rng = deterministicRng(0.33);
   let state = createNewLife(
     {
@@ -1052,16 +1052,16 @@ test('parole requires 50%-70% served sentence by severity + good behavior >= 60,
   );
   state.character.age = 30;
   state.police.imprisoned = true;
-  state.police.prisonCrimeSeverity = 2; // requires 60%
+  state.police.prisonCrimeSeverity = 2; // requires 70%
   state.police.prisonSentenceTotalDays = 300;
   state.police.prisonDaysLeft = 270; // 10% served
   state.police.prisonGoodBehavior = 25;
   state.police.prisonParoleBonus = 0;
   state.police.prisonActivitiesDoneThisMonth = [];
 
-  // Verify severity thresholds: 1 -> 50%, 2 -> 60%, 3 -> 70%
-  assert.equal(getParoleEligibility({ ...state, police: { ...state.police, prisonCrimeSeverity: 1 } }).requiredPct, 50);
-  assert.equal(getParoleEligibility({ ...state, police: { ...state.police, prisonCrimeSeverity: 2 } }).requiredPct, 60);
+  // Mínimo inicial de 70% em qualquer gravidade
+  assert.equal(getParoleEligibility({ ...state, police: { ...state.police, prisonCrimeSeverity: 1 } }).requiredPct, 70);
+  assert.equal(getParoleEligibility({ ...state, police: { ...state.police, prisonCrimeSeverity: 2 } }).requiredPct, 70);
   assert.equal(getParoleEligibility({ ...state, police: { ...state.police, prisonCrimeSeverity: 3 } }).requiredPct, 70);
 
   // Ineligible at 10% served & 25 behavior -> 0% chance and blocked request
@@ -1099,13 +1099,13 @@ test('parole requires 50%-70% served sentence by severity + good behavior >= 60,
 
   // Meeting served % (>= 60%) but NOT behavior (< 60) still blocks parole
   state.police.prisonGoodBehavior = 55;
-  state.police.prisonDaysLeft = 100; // 67% served >= 60%
+  state.police.prisonDaysLeft = 90; // 70% served >= 60%
   assert.equal(getParoleEligibility(state).eligible, false);
   assert.equal(calculateParoleChance(state), 0);
 
   // Meeting BOTH served % (>= 60%) and good behavior (>= 60) unlocks parole
   state.police.prisonGoodBehavior = 80;
-  state.police.prisonDaysLeft = 100; // 67% served
+  state.police.prisonDaysLeft = 90; // 70% served
   const eligReady = getParoleEligibility(state);
   assert.equal(eligReady.eligible, true);
   assert.ok(calculateParoleChance(state) > 0.25);
@@ -1348,7 +1348,7 @@ test('gym requires age >= 12, legal defense can only change once per month, hier
   // 3) Demanding Mafia hierarchy progression & original Chefe rank naming
   assert.equal(RANK_REQUIREMENTS.Soldado.minMonthsInOrg, 20);
   assert.equal(RANK_REQUIREMENTS.Soldado.minReputacao, 35);
-  assert.equal(RANK_REQUIREMENTS.Soldado.minLoyalty, 40);
+  assert.equal('minLoyalty' in RANK_REQUIREMENTS.Soldado, false);
   assert.ok(RANK_REQUIREMENTS.Soldado.minMissions >= 8);
   assert.ok(RANK_REQUIREMENTS.Caporegime.minMonthsInOrg >= 48);
   assert.ok(RANK_REQUIREMENTS.Caporegime.minMissions >= 20);

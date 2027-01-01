@@ -185,17 +185,17 @@ test('reputação e missões param no requisito da próxima promoção', () => {
     alias: 'Teste',
     notoriety: 0,
   };
-  assert.deepEqual(getPromotionCaps(state), { reputationCap: 40, missionsCap: 14 });
-  state.character.attributes.reputacao = 36;
+  assert.deepEqual(getPromotionCaps(state), { reputationCap: 35, missionsCap: 14 });
+  state.character.attributes.reputacao = 30;
   gainReputation(state, 10);
-  assert.equal(state.character.attributes.reputacao, 40, 'não acumula além do maior requisito de reputação e lealdade');
+  assert.equal(state.character.attributes.reputacao, 35, 'não acumula além do requisito de reputação');
   gainReputation(state, 10);
-  assert.equal(state.character.attributes.reputacao, 40);
+  assert.equal(state.character.attributes.reputacao, 35);
 
   state.membership.rank = 'Soldado';
-  assert.deepEqual(getPromotionCaps(state), { reputationCap: 68, missionsCap: 34 });
-  gainReputation(state, 30);
-  assert.equal(state.character.attributes.reputacao, 68, 'ao promover, o teto sobe');
+  assert.deepEqual(getPromotionCaps(state), { reputationCap: 66, missionsCap: 34 });
+  gainReputation(state, 40);
+  assert.equal(state.character.attributes.reputacao, 66, 'ao promover, o teto sobe');
 
   state.character.attributes.reputacao = 80;
   gainReputation(state, 5);

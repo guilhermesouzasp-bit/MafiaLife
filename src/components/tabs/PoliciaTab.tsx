@@ -16,6 +16,9 @@ import {
 import { DEFAULT_AVATAR, LAWYER_OPTIONS, LAWYER_PROFILES, getLawyerProfile, migrateLawyerTier } from '../../game/constants';
 import {
   calculateParoleChance,
+  getEffectiveLawyerTier,
+  getFamilyLawyerTier,
+  getParoleChanceBreakdown,
   formatCurrency,
   getLawyerParoleBonus,
   formatPrisonRemaining,
@@ -83,8 +86,12 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
   const isAdult = state.character.age >= 18;
   const paroleElig = getParoleEligibility(state);
   const paroleStatus = getParoleStatus(state);
-  const parolePct = Math.round(calculateParoleChance(state) * 100);
-  const lawyerParoleBonusPct = Math.round(getLawyerParoleBonus(state) * 30);
+  const paroleBreakdown = getParoleChanceBreakdown(state);
+  const parolePct = paroleBreakdown.totalPct;
+  const lawyerParoleBonusPct = paroleBreakdown.lawyerBonusPct;
+  const familyLawyerTier = getFamilyLawyerTier(state);
+  const effectiveLawyerTier = getEffectiveLawyerTier(state);
+  const effectiveLawyer = getLawyerProfile(effectiveLawyerTier);
   const isFugitive = Boolean(police.fugitive);
   const currentLawyerTier = migrateLawyerTier(police.lawyerTier);
   const currentLawyer = getLawyerProfile(currentLawyerTier);
@@ -456,19 +463,36 @@ export const PoliciaTab: React.FC<PoliciaTabProps> = ({
                     {police.prisonRespect} de 100
                   </strong>
                 </div>
+                {effectiveLawyerTier !== 'publico' && (
+                  <>
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
+                      <span className="text-[#9C978E]">Advogado acompanhando</span>
+                      <strong className="text-right text-[#F4F1EA]">
+                        {effectiveLawyer?.name}
+                        {familyLawyerTier === effectiveLawyerTier && currentLawyerTier !== effectiveLawyerTier
+                          ? ' · colocado pela Família'
+                          : ''}
+                      </strong>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
+                      <span className="text-[#9C978E]">Mínimo para condicional</span>
+                      <strong className="font-mono-num text-right text-[#D4AF37]">{paroleElig.requiredPct}%</strong>
+                    </div>
+                  </>
+                )}
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#141418] px-3 py-2">
                   <span className="text-[#9C978E]">Chance de condicional</span>
                   <strong
                     data-testid="parole-chance-value"
                     className="font-mono-num text-right text-[#D4AF37] whitespace-nowrap"
                   >
-                    {paroleElig.eligible ? parolePct : 0}%
+                    {paroleElig.eligible ? paroleBreakdown.basePct : 0}%
                     {lawyerParoleBonusPct > 0 && (
                       <span
                         data-testid="parole-lawyer-bonus-value"
                         className="ml-1.5 text-emerald-400"
                       >
-                        +{lawyerParoleBonusPct}%
+                        +{lawyerParoleBonusPct}% Advogado
                       </span>
                     )}
                   </strong>

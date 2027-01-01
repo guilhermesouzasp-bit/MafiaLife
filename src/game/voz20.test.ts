@@ -120,6 +120,6 @@ test('atualização: Negócios redesenhado, uma informação por linha, sem imag
   }
   const last = UPDATE_LOGS[UPDATE_LOGS.length - 1];
   assert.equal(last.version, 'v0.3');
-  assert.ok(JSON.stringify(last).includes('Maison Bellini'));
+  assert.ok(JSON.stringify(UPDATE_LOGS).includes('Maison Bellini'));
   assert.ok(JSON.stringify(UPDATE_LOGS).includes('Negócios redesenhado'));
 });

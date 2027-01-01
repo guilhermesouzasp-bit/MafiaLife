@@ -810,6 +810,8 @@ export interface PoliceState {
   paroleOutcome?: ParoleOutcome | null;
   /** Condicional revogada por novo crime: sem nova condicional, cumpre 100% da pena. */
   paroleRevokedNoParole?: boolean;
+  /** Mínimo atual da pena para pedir condicional; começa em 70 e cai com advogado. */
+  paroleRequiredPct?: number;
   prisonDaysLeft: number;
   prisonSentenceTotalDays: number;
   prisonTotalDaysServed: number;

@@ -32,7 +32,7 @@ const ATTR_SHORT_LABELS: Record<keyof Attributes, string> = {
   felicidade: 'Felicidade',
   inteligencia: 'Inteligência',
   reputacao: 'Reputação',
-  lealdade: 'Lealdade',
+  lealdade: 'Reputação',
 };
 
 /**

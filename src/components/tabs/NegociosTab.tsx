@@ -451,7 +451,7 @@ export const NegociosTab: React.FC<NegociosTabProps> = ({ state, onBusinessActio
                           />
                           <InfoRow label="Competência" value={`${acc.competence}%`} />
                           <InfoRow
-                            label="Lealdade"
+                            label="Confiança"
                             value={`${acc.loyalty} de 100`}
                             valueClassName={acc.loyalty >= 70 ? 'text-emerald-400' : acc.loyalty >= 45 ? 'text-amber-400' : 'text-red-400'}
                           />

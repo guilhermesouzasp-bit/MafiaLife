@@ -174,9 +174,6 @@ export const KillMethodModal: React.FC<KillMethodModalProps> = ({
                       )}
                     </div>
                   </div>
-                  <p className="text-[11px] text-[#A8A39B] mt-1 leading-snug">
-                    {method.shortDesc}
-                  </p>
                   <div className="mt-1.5 text-[10px] text-[#8E8A82] font-mono-num">
                     Escala com: <span className="text-[#E4E0D8]">{statLabel}</span>
                     {method.suspicionModifier > 0

@@ -645,4 +645,38 @@ export const UPDATE_LOGS: UpdateLogEntry[] = [
       },
     ],
   },
+  {
+    date: '1 de janeiro de 2027',
+    version: 'v0.3',
+    title: 'Condicional, advogado da Família, tutorial, manual e biblioteca',
+    categories: [
+      {
+        name: 'Jurídico e Condicional',
+        items: [
+          'Corrigido o retorno preso ao cometer crime em liberdade condicional: não aparece mais aviso de não preso nem prazo de quatro rodadas em liberdade.',
+          'Mínimo para pedir condicional começa em 70% da pena e cai 5 pontos por rodada de honorários pagos, até o piso do advogado; Valentina Moretti, Doutor - PhD, chega a 30%.',
+          'Chance de condicional mostra a porcentagem base mais o bônus como +X% Advogado, sem dupla contagem.',
+          'A partir de 50 de notoriedade, a Família coloca advogado no processo e na prisão; de 50 a 100, o nível sobe com a notoriedade.',
+          'No prazo para pagar a fiança, a Vida mostra a notificação permanente Você está sendo monitorado pela polícia.',
+        ],
+      },
+      {
+        name: 'Família, Manual e Tutorial',
+        items: [
+          'Lealdade removida dos requisitos de promoção e do manual; reputação é o atributo único.',
+          'Manual auditado: removidas informações de sistemas que não existem mais e corrigido o ganho por rodada dos cargos.',
+          'Última etapa do tutorial é passar uma rodada.',
+          'Confiança do contador renomeada nos Negócios e nas mensagens.',
+        ],
+      },
+      {
+        name: 'Execução e Biblioteca',
+        items: [
+          'Alvo de missão de execução com nome e perfil combinando.',
+          'Opções de execução sem descrição, somente o nome da ação e os dados de custo e sigilo.',
+          'Biblioteca refeita em grade de capas de livro, com título e autor na capa e páginas e inteligência abaixo, sem informação sobreposta.',
+        ],
+      },
+    ],
+  },
 ];

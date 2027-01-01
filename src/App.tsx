@@ -2031,6 +2031,7 @@ export default function App() {
         {showTutorial && character.alive && (
           <TutorialOverlay
             key={tutorialRunId}
+            onAdvanceRound={handleAdvanceTime}
             onClose={() => {
               setShowTutorial(false);
               try {

@@ -1,5 +1,5 @@
 import { AvatarConfig, GameEvent, GameState } from './types';
-import { DEFAULT_AVATAR, FIRST_NAMES, LAST_NAMES, MAFIA_RANKS } from './constants';
+import { DEFAULT_AVATAR, FIRST_NAMES, LAST_NAMES, MAFIA_RANKS, MALE_NAMES } from './constants';
 import { formatRelativeName, formatRoleForGender } from './grammar';
 
 const HIT_SKIN_TONES = ['#F0C9A9', '#DFB089', '#C88E63', '#A66E45', '#E8BD99'];
@@ -2233,10 +2233,10 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
       activeMembership &&
       (activeMembership.rank === 'Associado' || activeMembership.rank === 'Soldado' || activeMembership.rank === 'Caporegime')
     ) {
-      const targetName1 = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
-      const targetName2 = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
-      const targetName3 = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
-      const targetName4 = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
+      const targetName1 = `${pickRandom(MALE_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
+      const targetName2 = `${pickRandom(MALE_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
+      const targetName3 = `${pickRandom(MALE_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
+      const targetName4 = `${pickRandom(MALE_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
       const targetAvatar1 = buildHitTargetAvatar(rng);
       const targetAvatar2 = buildHitTargetAvatar(rng);
       const targetAvatar3 = buildHitTargetAvatar(rng);
@@ -2634,7 +2634,7 @@ export function buildProceduralEvents(state: GameState, rng: () => number): Game
         const requiresCapo =
           motive.slug === 'contador_traidor' || motive.slug === 'tira_chantagista';
         if (requiresCapo && !isCapoOrHigher) continue;
-        const targetName = `${pickRandom(FIRST_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
+        const targetName = `${pickRandom(MALE_NAMES, rng)} ${pickRandom(LAST_NAMES, rng)}`;
         const targetAvatar = buildHitTargetAvatar(rng, motive.gender);
         events.push({
           id: `proc_tpl_hitorder_${motive.slug}__${stamp}`,

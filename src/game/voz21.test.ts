@@ -7,12 +7,12 @@ import { BOOKS_CATALOG } from './minigames';
 import { rollNextEventCooldownMonths } from './engine';
 import { UPDATE_LOGS } from './updateLogs';
 const read=(r:string)=>fs.readFileSync(path.join(process.cwd(),r),'utf8');
-test('voz21: Soldado 20 rodadas, reputação 35 e lealdade 40',()=>{
+test('voz21: Soldado 20 rodadas e reputação 35',()=>{
   assert.equal(RANK_REQUIREMENTS.Soldado.minMonthsInOrg,20);
   assert.equal(RANK_REQUIREMENTS.Soldado.minReputacao,35);
-  assert.equal(RANK_REQUIREMENTS.Soldado.minLoyalty,40);
+  assert.equal('minLoyalty' in RANK_REQUIREMENTS.Soldado,false);
   const org=read('src/components/tabs/OrganizacaoTab.tsx');
-  assert.ok(org.includes("label: 'Lealdade'"));
+  assert.ok(!org.includes("label: 'Lealdade'"));
 });
 test('voz21: cinco livros novos e evento a cada rodada',()=>{
   assert.equal(BOOKS_CATALOG.length,9);

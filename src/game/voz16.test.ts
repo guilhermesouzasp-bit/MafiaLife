@@ -50,6 +50,8 @@ function imprisonedEligible(): GameState {
   state.police.prisonGoodBehavior = 90;
   state.police.prisonParoleBonus = 0;
   state.police.lastParoleAttemptStep = -99;
+  state.police.lawyerTier = 'adv_valentina_moretti';
+  state.police.paroleRequiredPct = 30;
   return state;
 }
 
