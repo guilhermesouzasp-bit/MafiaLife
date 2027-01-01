@@ -7,6 +7,7 @@ import {
   summarizePrisonWorkshop,
 } from '../../game/minigames';
 import { playCashGain, playUiClick } from '../../game/sound';
+import { PrisonGripHand, PrisonerFigure } from './PrisonerFigure';
 
 interface PrisonWorkshopModalProps {
   onComplete: (result: { stonesBroken: number; perfectStrikes: number }) => void;
@@ -138,6 +139,9 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
 
   const damageStage = PRISON_WORKSHOP_ROCK_HP - rockHp; // 0..4
   const inSweetZone = meterPos >= 36 && meterPos <= 64;
+  const pickaxeTransform = isSwinging
+    ? 'translate(226, 118) rotate(-66)'
+    : 'translate(262, 86) rotate(-18)';
 
   return (
     <div
@@ -209,6 +213,12 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
                   <stop offset="50%" stopColor="#94A3B8" />
                   <stop offset="100%" stopColor="#52525B" />
                 </linearGradient>
+                <linearGradient id="workshopPlayerSkin" x1="0" y1="0" x2="1" y2="0.35">
+                  <stop offset="0" stopColor="#98633F" />
+                  <stop offset="0.42" stopColor="#D4A373" />
+                  <stop offset="0.68" stopColor="#F0C59B" />
+                  <stop offset="1" stopColor="#A56B48" />
+                </linearGradient>
               </defs>
 
               {/* Background sky & prison wall */}
@@ -234,6 +244,26 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
               {/* Quarry floor */}
               <rect x="0" y="138" width="360" height="72" fill="url(#quarryGround)" />
               <ellipse cx="176" cy="176" rx="84" ry="18" fill="#141311" opacity="0.55" />
+              <PrisonerFigure
+                x={68}
+                y={38}
+                scale={0.63}
+                skin="#B57D52"
+                hair="#27272A"
+                shirt="#3A3A42"
+                pose="work"
+                opacity={0.88}
+              />
+              <PrisonerFigure
+                x={294}
+                y={40}
+                scale={0.63}
+                skin="#8D5524"
+                hair="#18181B"
+                shirt="#33333B"
+                pose="work"
+                opacity={0.84}
+              />
 
               {/* Small decorative broken stones pile on left */}
               <polygon points="24,174 44,160 66,166 72,180 28,182" fill="#575550" stroke="#302F2C" strokeWidth="1.5" />
@@ -365,13 +395,25 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
 
               {/* 2D Animated Pickaxe (Picareta) */}
               <g
-                transform={
-                  isSwinging
-                    ? 'translate(226, 118) rotate(-66)'
-                    : 'translate(262, 86) rotate(-18)'
-                }
+                transform={pickaxeTransform}
                 style={{ transition: 'transform 115ms cubic-bezier(0.22, 1, 0.36, 1)' }}
               >
+                {/* Bare forearms enter from the lower edge and follow the tool. */}
+                <path
+                  d="M-39,143 C-38,119 -26,87 -7,39 Q-3,30 4,34 L0,48 C-14,91 -22,119 -23,151 Z"
+                  fill="url(#workshopPlayerSkin)"
+                  stroke="#17181D"
+                  strokeOpacity="0.32"
+                  strokeWidth="1.2"
+                />
+                <path
+                  d="M38,141 C32,117 18,94 3,69 Q-3,61 4,57 L12,64 C32,87 46,114 52,143 Z"
+                  fill="url(#workshopPlayerSkin)"
+                  stroke="#17181D"
+                  strokeOpacity="0.32"
+                  strokeWidth="1.2"
+                />
+                <path d="M-31,125 Q-26,107 -19,92 M29,123 Q23,106 15,95" fill="none" stroke="#FFF0DC" strokeOpacity="0.38" strokeWidth="2.2" strokeLinecap="round" />
                 {/* Wooden handle */}
                 <rect
                   x="-5"
@@ -398,6 +440,8 @@ export const PrisonWorkshopModal: React.FC<PrisonWorkshopModalProps> = ({
                 />
                 {/* Gleam along pick tip */}
                 <path d="M -52,9 Q -28,-8 -6,-7" fill="none" stroke="#F8FAFC" strokeWidth="1.8" opacity="0.7" />
+                <PrisonGripHand x={0} y={31} skin="#D4A373" scale={0.82} pose="tool" rotation={-5} />
+                <PrisonGripHand x={0} y={60} skin="#D4A373" scale={0.84} pose="tool" rotation={4} />
               </g>
 
               {/* Rock HP pips inside stage top-left */}

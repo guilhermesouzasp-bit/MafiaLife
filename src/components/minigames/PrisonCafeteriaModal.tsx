@@ -5,6 +5,7 @@ import {
   summarizePrisonCafeteria,
 } from '../../game/minigames';
 import { playCashGain, playUiClick } from '../../game/sound';
+import { PrisonGripHand, PrisonerFigure } from './PrisonerFigure';
 
 interface PrisonCafeteriaModalProps {
   onComplete: (result: { servedPlates: number; targetPlates: number; spills: number }) => void;
@@ -12,10 +13,10 @@ interface PrisonCafeteriaModalProps {
 }
 
 const PRISONER_PROFILES = [
-  { name: 'Detento da Ala A', skin: '#D4A373', sleeve: '#52525B' },
-  { name: 'Detento da Ala B', skin: '#8D5524', sleeve: '#4B5563' },
-  { name: 'Detento da Ala C', skin: '#E5B89B', sleeve: '#57534E' },
-  { name: 'Detento do Pátio', skin: '#B57D52', sleeve: '#475569' },
+  { name: 'Detento da Ala A', skin: '#D4A373', hair: '#27272A', shirt: '#3F3F46', sleeve: '#52525B' },
+  { name: 'Detento da Ala B', skin: '#8D5524', hair: '#18181B', shirt: '#374151', sleeve: '#4B5563' },
+  { name: 'Detento da Ala C', skin: '#E5B89B', hair: '#44403C', shirt: '#44403C', sleeve: '#57534E' },
+  { name: 'Detento do Pátio', skin: '#B57D52', hair: '#1C1917', shirt: '#334155', sleeve: '#475569' },
 ];
 
 export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
@@ -146,6 +147,12 @@ export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
                   <stop offset="65%" stopColor="#8C4218" />
                   <stop offset="100%" stopColor="#5C280D" />
                 </radialGradient>
+                <linearGradient id="playerSkinGrip" x1="0" y1="0" x2="1" y2="0.35">
+                  <stop offset="0" stopColor="#98633F" />
+                  <stop offset="0.42" stopColor="#D4A373" />
+                  <stop offset="0.68" stopColor="#F0C59B" />
+                  <stop offset="1" stopColor="#A56B48" />
+                </linearGradient>
               </defs>
 
               {/* Back tiled cafeteria wall & pass-through bars */}
@@ -159,10 +166,45 @@ export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
               {[186, 214, 242, 270, 298, 326].map((x) => (
                 <line key={x} x1={x} y1="6" x2={x} y2="68" stroke="#52525B" strokeWidth="3.2" />
               ))}
+              <PrisonerFigure
+                x={250}
+                y={8}
+                scale={0.78}
+                skin={currentPrisoner.skin}
+                hair={currentPrisoner.hair}
+                shirt={currentPrisoner.shirt}
+                pose="serve"
+              />
 
               {/* Stainless steel serving counter */}
               <rect x="0" y="76" width="360" height="149" fill="url(#counterSteel)" />
               <line x1="0" y1="78" x2="360" y2="78" stroke="#717784" strokeWidth="2" />
+              {!isDone && (
+                <g aria-label="Braços do preso trazendo a bandeja">
+                  <path
+                    d="M226,46 C216,54 202,66 196,81 L187,99 Q181,116 170,139 L184,146 Q198,127 207,105 L218,78 Q226,62 239,55Z"
+                    fill={currentPrisoner.skin}
+                  />
+                  <path
+                    d="M274,46 C284,54 298,66 304,81 L313,99 Q319,116 330,139 L316,146 Q302,127 293,105 L282,78 Q274,62 261,55Z"
+                    fill={currentPrisoner.skin}
+                  />
+                  <path
+                    d="M226,46 Q216,54 207,66 L198,84 L214,91 L226,76 Q237,60 244,56Z"
+                    fill={currentPrisoner.sleeve}
+                    stroke="#27272A"
+                    strokeWidth="1.2"
+                  />
+                  <path
+                    d="M274,46 Q284,54 293,66 L302,84 L286,91 L274,76 Q263,60 256,56Z"
+                    fill={currentPrisoner.sleeve}
+                    stroke="#27272A"
+                    strokeWidth="1.2"
+                  />
+                  <path d="M190,101 Q185,116 178,129 M298,101 Q303,116 310,129" fill="none" stroke="#FFF0DC" strokeOpacity="0.34" strokeWidth="2.2" strokeLinecap="round" />
+                  <path d="M180,112 Q186,115 191,118 M308,118 Q314,115 320,112" fill="none" stroke="#633E32" strokeOpacity="0.45" strokeWidth="1.4" strokeLinecap="round" />
+                </g>
+              )}
 
               {/* LEFT STATION: Steaming Cauldron (Caldeirão de Comida) */}
               <g>
@@ -313,14 +355,16 @@ export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
                     </g>
                   )}
 
-                  {/* Prisoner hands/fingers gripping left & right sides of the tray */}
-                  <rect x="165" y="138" width="12" height="24" rx="5" fill={currentPrisoner.skin} stroke="#27272A" strokeWidth="1.5" />
-                  <rect x="323" y="138" width="12" height="24" rx="5" fill={currentPrisoner.skin} stroke="#27272A" strokeWidth="1.5" />
-
                   {/* Label under tray */}
                   <text x="250" y="210" textAnchor="middle" fill="#D4D4D8" fontSize="10" fontWeight="700">
                     PRATO DO PRESO ({servedCount + 1}/{PRISON_CAFETERIA_TARGET_PLATES})
                   </text>
+                </g>
+              )}
+              {!isDone && (
+                <g>
+                  <PrisonGripHand x={174} y={145} skin={currentPrisoner.skin} scale={0.78} pose="tray" rotation={-12} />
+                  <PrisonGripHand x={326} y={145} skin={currentPrisoner.skin} scale={0.78} pose="tray" rotation={12} />
                 </g>
               )}
 
@@ -341,6 +385,14 @@ export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
                   transform={ladleTransform}
                   style={{ transition: 'transform 210ms cubic-bezier(0.22, 1, 0.36, 1)' }}
                 >
+                  <path
+                    d="M 28,153 C 22,124 15,95 5,66 C -2,44 -6,14 -5,-23 L 11,-24 C 11,15 16,42 23,62 C 35,99 42,126 48,148 Z"
+                    fill={`url(#playerSkinGrip)`}
+                    stroke="#17181D"
+                    strokeOpacity="0.3"
+                    strokeWidth="1.2"
+                  />
+                  <path d="M 28,131 Q 33,115 31,101 M 10,34 Q 14,48 18,56" fill="none" stroke="#FFF0DC" strokeOpacity="0.38" strokeWidth="2.2" strokeLinecap="round" />
                   {/* Long metal handle */}
                   <rect
                     x="-4"
@@ -371,6 +423,7 @@ export const PrisonCafeteriaModal: React.FC<PrisonCafeteriaModalProps> = ({
                       <circle cx="1" cy="3" r="1.8" fill="#65A30D" />
                     </g>
                   )}
+                  <PrisonGripHand x={3} y={-27} skin="#D4A373" scale={0.84} pose="tool" rotation={-3} />
                 </g>
               )}
 
