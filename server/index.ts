@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { createNewLife, type CreateCharacterInput } from '../src/game/engine';
+import type { CreateCharacterInput } from '../src/game/engine';
 import type { GameState, KillMethodId } from '../src/game/types';
 import { authenticate, AuthError, login, register, revokeSession } from './auth';
 import { database, initializeDatabase } from './database';
+import { createOnlineGameSave } from './gameSaves';
 import { executeGameCommand, UnsupportedGameCommandError, type GameCommand } from './gameCommands';
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
@@ -306,12 +307,12 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
   }
   if (segments.length === 2 && method === 'POST') {
     const body = await readJson(request);
-    const state = createNewLife(parseCharacterInput(body.character));
+    const { id, state } = createOnlineGameSave(parseCharacterInput(body.character));
     await database.query(
       'INSERT INTO game_saves (id, user_id, state) VALUES ($1, $2, $3::jsonb)',
-      [state.lifeId, user.id, JSON.stringify(state)]
+      [id, user.id, JSON.stringify(state)]
     );
-    sendJson(response, 201, { id: state.lifeId, state, revision: 0 });
+    sendJson(response, 201, { id, state, revision: 0 });
     return;
   }
   const gameId = segments[2];
