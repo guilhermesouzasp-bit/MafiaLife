@@ -9,7 +9,7 @@ services:
     name: mafialife-api
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run lint
+    buildCommand: npm ci --include=dev && npm run lint
     startCommand: npm run start:api
     healthCheckPath: /api/health
     envVars:
