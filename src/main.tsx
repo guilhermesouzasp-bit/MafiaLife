@@ -1,35 +1,34 @@
 import {createRoot} from 'react-dom/client';
-import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  const hadController = Boolean(navigator.serviceWorker.controller);
-  let refreshing = false;
+  const appPath = new URL(import.meta.env.BASE_URL, window.location.origin).pathname;
+  void navigator.serviceWorker.getRegistrations().then(async (registrations) => {
+    const appRegistrations = registrations.filter((registration) =>
+      new URL(registration.scope).pathname === appPath
+    );
+    if (appRegistrations.length === 0) return;
 
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || refreshing) return;
-    refreshing = true;
-    window.location.reload();
-  });
-
-  registerSW({
-    immediate: true,
-    onRegisteredSW(_swUrl, registration) {
-      if (!registration) return;
-      const checkForUpdate = () => {
-        if (document.visibilityState === 'visible' && navigator.onLine) {
-          registration.update().catch(() => {});
+    await Promise.all(appRegistrations.map((registration) => registration.unregister()));
+    const cacheNames = await caches.keys();
+    await Promise.all(
+      cacheNames.map(async (cacheName) => {
+        const cache = await caches.open(cacheName);
+        const requests = await cache.keys();
+        await Promise.all(
+          requests
+            .filter((request) => new URL(request.url).pathname.startsWith(appPath))
+            .map((request) => cache.delete(request))
+        );
+        if ((await cache.keys()).length === 0) {
+          await caches.delete(cacheName);
         }
-      };
-      document.addEventListener('visibilitychange', checkForUpdate);
-      window.addEventListener('online', checkForUpdate);
-      window.addEventListener('focus', checkForUpdate);
-      window.setInterval(checkForUpdate, 5 * 60 * 1000);
-      // Não espera o primeiro intervalo: se saiu deploy novo (ex.: imagens
-      // das casas sem carro), o app instalado atualiza já na abertura.
-      checkForUpdate();
-    },
+      })
+    );
+    window.location.reload();
+  }).catch((error: unknown) => {
+    console.error('Não foi possível remover o cache offline antigo do Mafia Life.', error);
   });
 }
 

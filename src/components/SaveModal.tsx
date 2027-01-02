@@ -1,62 +1,43 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   BookOpen,
   Download,
-  FlaskConical,
   Home,
+  LogOut,
   Plus,
   Save,
   Settings,
-  Upload,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
-import { PWAInstallButton } from './PWAInstallButton';
 
 interface SaveModalProps {
   onClose: () => void;
   muted: boolean;
   onToggleMute: () => void;
-  isTestMode?: boolean;
-  onOpenTestEditor?: () => void;
   onOpenTutorial?: () => void;
   onManualSave: () => void;
   onExportJson: () => void;
-  onImportJson: (text: string) => boolean;
   onNewGame: () => void;
   onReturnTitle: () => void;
+  accountEmail: string;
+  onLogout: () => void;
 }
 
 export const SaveModal: React.FC<SaveModalProps> = ({
   onClose,
   muted,
   onToggleMute,
-  isTestMode = false,
-  onOpenTestEditor,
   onOpenTutorial,
   onManualSave,
   onExportJson,
-  onImportJson,
   onNewGame,
   onReturnTitle,
+  accountEmail,
+  onLogout,
 }) => {
-  const fileRef = useRef<HTMLInputElement>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
-
-  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        const ok = onImportJson(reader.result);
-        setStatusMsg(ok ? 'Progresso importado com sucesso!' : 'Arquivo JSON inválido.');
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  };
 
   return (
     <div
@@ -77,21 +58,6 @@ export const SaveModal: React.FC<SaveModalProps> = ({
             </h2>
           </div>
           <div className="flex items-center gap-1.5">
-            {onOpenTestEditor && (
-              <button
-                type="button"
-                data-testid="settings-open-test-editor-btn"
-                onClick={() => {
-                  onClose();
-                  onOpenTestEditor();
-                }}
-                aria-label="Abrir Modo Teste"
-                title="Modo Teste"
-                className="btn-tactile p-2 rounded-lg border border-[#D4AF37]/45 bg-[#241E0E] hover:bg-[#312812] text-[#D4AF37] cursor-pointer"
-              >
-                <FlaskConical className="w-4 h-4" />
-              </button>
-            )}
             <button
               type="button"
               onClick={onClose}
@@ -107,7 +73,7 @@ export const SaveModal: React.FC<SaveModalProps> = ({
           data-testid="settings-modal-scroll-body"
           className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 pr-3.5 sm:pr-4 space-y-5"
         >
-          {/* Áudio & Modo Teste */}
+          {/* Áudio */}
           <div className="space-y-2.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">
               Som do Jogo
@@ -140,12 +106,11 @@ export const SaveModal: React.FC<SaveModalProps> = ({
             </button>
           </div>
 
-          {/* Aplicativo / Celular */}
+          {/* Ajuda */}
           <div className="pt-3 border-t border-white/10 space-y-2.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9C978E]">
-              Aplicativo
+              Ajuda
             </div>
-            <PWAInstallButton variant="settings" />
             {onOpenTutorial && (
               <button
                 type="button"
@@ -168,14 +133,14 @@ export const SaveModal: React.FC<SaveModalProps> = ({
               Progresso
             </div>
             <p className="text-xs text-[#9C978E]">
-              O jogo salva automaticamente no navegador após cada ação e avanço de rodada.
+              O servidor salva automaticamente após cada ação e avanço de rodada.
             </p>
 
             <button
               type="button"
               onClick={() => {
                 onManualSave();
-                setStatusMsg('Jogo salvo manualmente no navegador.');
+                setStatusMsg('Progresso sincronizado com o servidor.');
               }}
               className="btn-tactile w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-[#181820] hover:bg-[#22222C] border border-white/10 text-sm text-[#F4F1EA] cursor-pointer"
             >
@@ -195,22 +160,6 @@ export const SaveModal: React.FC<SaveModalProps> = ({
               <span>Exportar Progresso (JSON)</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className="btn-tactile w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-[#181820] hover:bg-[#22222C] border border-white/10 text-sm text-[#F4F1EA] cursor-pointer"
-            >
-              <Upload className="w-4 h-4 text-[#D4AF37] shrink-0" />
-              <span>Importar Progresso (JSON)</span>
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="application/json,.json"
-              onChange={handleFile}
-              className="hidden"
-            />
-
             <div className="pt-2 border-t border-white/10 space-y-2.5">
               <button
                 type="button"
@@ -228,6 +177,14 @@ export const SaveModal: React.FC<SaveModalProps> = ({
               >
                 <Home className="w-4 h-4 shrink-0" />
                 <span>Voltar à Tela Inicial</span>
+              </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="btn-tactile w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-[#16161C] hover:bg-[#1E1E26] border border-white/10 text-sm text-[#C5C0B8] cursor-pointer"
+              >
+                <LogOut className="w-4 h-4 shrink-0" />
+                <span>Sair da conta ({accountEmail})</span>
               </button>
             </div>
           </div>
