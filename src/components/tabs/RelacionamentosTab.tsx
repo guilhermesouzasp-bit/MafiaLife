@@ -68,8 +68,7 @@ interface RelacionamentosTabProps {
   onSelectPerson: (person: RelationshipPerson) => void;
   onRelAction: (
     action: RelActionPayload
-  ) => { success: boolean; message: string; feedback?: NpcInteractionFeedback } |
-    Promise<{ success: boolean; message: string; feedback?: NpcInteractionFeedback }>;
+  ) => { success: boolean; message: string; feedback?: NpcInteractionFeedback };
 }
 
 const FAMILY_ROLES = new Set<RelationshipPerson['role']>([
@@ -397,8 +396,8 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
           person={activePerson}
           state={state}
           feedback={lastFeedback}
-          onInteract={async (action, opts) => {
-            const res = await onRelAction({
+          onInteract={(action, opts) => {
+            const res = onRelAction({
               type: action,
               personId: activePerson.id,
               giftId: opts?.giftId,
@@ -413,10 +412,10 @@ export const RelacionamentosTab: React.FC<RelacionamentosTabProps> = ({
             }
           }}
           onProposeMarriage={() => {
-            void onRelAction({ type: 'propose_marriage', personId: activePerson.id });
+            onRelAction({ type: 'propose_marriage', personId: activePerson.id });
           }}
           onBreakUp={() => {
-            void onRelAction({ type: 'break_up', personId: activePerson.id });
+            onRelAction({ type: 'break_up', personId: activePerson.id });
           }}
           onClose={() => {
             setActivePersonId(null);

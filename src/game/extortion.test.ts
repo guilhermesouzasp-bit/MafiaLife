@@ -8,7 +8,6 @@ import {
   advanceExtortionProtections,
   classifyExtortionDemand,
   clampExtortionDemand,
-  createExtortionSeededRng,
   createExtortionProtection,
   extortionAcceptanceChance,
   extortionBreakChance,
@@ -47,13 +46,6 @@ function makeProtection(overrides: Partial<ExtortionProtection> = {}): Extortion
 }
 
 describe('Extorsão: geração de comércios alvo', () => {
-  it('mesma semente gera os mesmos alvos no cliente e no servidor', () => {
-    const seed = 'life-123:round-7';
-    const clientTargets = generateExtortionTargets(10, createExtortionSeededRng(seed));
-    const serverTargets = generateExtortionTargets(10, createExtortionSeededRng(seed));
-    assert.deepEqual(clientTargets, serverTargets);
-  });
-
   it('gera comércios distintos com dono, medo, riqueza e personalidade válidos', () => {
     const targets = generateExtortionTargets(6, seededRng(42));
     assert.equal(targets.length, 6);

@@ -43,7 +43,7 @@ import { NewNort3DMap } from './NewNort3DMap';
 import { GameInput } from './VirtualKeyboard';
 
 interface CharacterCreatorProps {
-  onConfirm: (input: CreateCharacterInput) => Promise<void>;
+  onConfirm: (input: CreateCharacterInput) => void;
   onBack: () => void;
 }
 
@@ -265,7 +265,6 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
   const [avatar, setAvatar] = useState<AvatarConfig>(() => buildRandomCreatorAvatar());
   const [studioTab, setStudioTab] = useState<StudioCategoryTab>('rosto');
   const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const randomizeFaceOnly = () => {
     setAvatar(buildRandomCreatorAvatar());
@@ -291,35 +290,26 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
     if (!firstName.trim() || !lastName.trim()) {
       navigateSection('registro');
       setError('Preencha nome e sobrenome para iniciar sua história.');
       return;
     }
     const chosenDistrict = getNewNortDistrictById(startingDistrict);
-    setIsSubmitting(true);
-    setError(null);
-    try {
-      await onConfirm({
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        birthCity: 'New Nort',
-        country: 'New Nort',
-        avatar: { ...avatar, gender: 'M', agingLevel: 'auto', outfit: 'neutro' },
-        startingOrigin: 'associado',
-        startingAge: 24,
-        startingOrgId: chosenDistrict.ownerOrgId,
-        startingDistrict,
-        associadoFamilyMode: 'aleatorio',
-      });
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Não foi possível iniciar sua vida. Tente novamente.');
-    } finally {
-      setIsSubmitting(false);
-    }
+    onConfirm({
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      birthCity: 'New Nort',
+      country: 'New Nort',
+      avatar: { ...avatar, gender: 'M', agingLevel: 'auto', outfit: 'neutro' },
+      startingOrigin: 'associado',
+      startingAge: 24,
+      startingOrgId: chosenDistrict.ownerOrgId,
+      startingDistrict,
+      associadoFamilyMode: 'aleatorio',
+    });
   };
 
   const sectionSteps: { id: CreatorSectionTab; step: string; label: string; icon: React.ElementType }[] = [
@@ -762,12 +752,10 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onConfirm, o
             <button
               type="submit"
               data-start="true"
-              disabled={isSubmitting}
-              aria-busy={isSubmitting}
-              className="w-full inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F1EA] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#D4AF37] disabled:cursor-wait disabled:opacity-70"
+              className="w-full inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F1EA] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
             >
               <UserCheck className="w-4 h-4" />
-              {isSubmitting ? 'Conectando e iniciando...' : 'Iniciar'}
+              Iniciar
             </button>
           </div>
         </form>
