@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronRight, Play, Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronRight, FolderOpen, Play, Plus, Trash2 } from 'lucide-react';
 import { GameState } from '../game/types';
 import { GAME_VERSION_LABEL, getOrgRankLabel } from '../game/constants';
 import { formatCurrency, calculateNetWorth } from '../game/engine';
@@ -11,6 +11,9 @@ interface TitleScreenProps {
   onStartNew: () => void;
   onContinueLife: (lifeId: string) => void;
   onDeleteLife: (lifeId: string) => void;
+  onStartTestMode?: () => void;
+  onImportJson: (jsonText: string) => void;
+  importError: string | null;
 }
 
 /** Logo exclusiva de pistola clássica da máfia em aço escovado e ouro envelhecido */
@@ -213,7 +216,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onStartNew,
   onContinueLife,
   onDeleteLife,
+  onImportJson,
+  importError,
 }) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const primaryAliveSave = savedGames.find((s) => s.character.alive) ?? null;
@@ -234,6 +240,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [primaryAliveSave, onContinueLife, onStartNew]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onImportJson(reader.result);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
 
   const hasSavedGames = savedGames.length > 0;
 
@@ -306,9 +325,31 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <span>Criar Nova Vida</span>
             </button>
 
-            <p className="text-center text-[11px] text-[#77736D]">
-              Suas vidas ficam salvas na sua conta online.
-            </p>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="btn-tactile w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-white/12 bg-[#121218] hover:bg-[#1B1B24] hover:border-[#D4AF37]/35 text-[#E4E0D8] text-xs sm:text-sm font-medium text-center leading-tight cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
+              >
+                <FolderOpen className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                <span>Importar Arquivo</span>
+              </button>
+            </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleFileChange}
+              className="hidden"
+              aria-label="Importar arquivo de progresso"
+            />
+
+            {importError && (
+              <p className="text-xs text-red-400 pt-1 text-center" role="alert">
+                {importError}
+              </p>
+            )}
           </section>
 
           {/* Saved Lives Panel (below actions in vertical stack) */}
@@ -453,7 +494,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       {/* Discreet Bottom Bar */}
       <footer className="relative z-10 px-4 py-4 sm:px-8 text-center text-[11px] text-[#7D7870]">
-        <span>Enter ou Espaço para iniciar</span>
+        <span>Salvamento automático no navegador</span>
+        <span className="hidden sm:inline"> · Enter ou Espaço para iniciar</span>
         <span data-testid="game-version" className="text-[#A68B3C]">
           {' '}
           · Mafia Life {GAME_VERSION_LABEL}

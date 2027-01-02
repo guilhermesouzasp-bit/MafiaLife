@@ -21,7 +21,6 @@ import {
 
 const read = (relative: string) => fs.readFileSync(path.join(process.cwd(), relative), 'utf8');
 const atividades = read('src/components/tabs/AtividadesTab.tsx');
-const serverCommands = read('server/gameCommands.ts');
 const extortionModal = read('src/components/minigames/ExtortionMinigameModal.tsx');
 const organizacao = read('src/components/tabs/OrganizacaoTab.tsx');
 const policia = read('src/components/tabs/PoliciaTab.tsx');
@@ -57,8 +56,7 @@ test('décima quinta rodada: conteúdo do cofre varia, nunca sempre o máximo', 
     0.3
   ).netProfit;
   assert.ok(poorNet < richNet);
-  assert.ok(!atividades.includes('baseRewardOverride: Math.round('));
-  assert.ok(serverCommands.includes("return {\n      type: 'petty_crime',\n      crimeType: action.crimeType,"));
+  assert.ok(atividades.includes('baseRewardOverride: Math.round('));
   assert.ok(atividades.includes('SAFE_LOOT_MIN_MULTIPLIER'));
 });
 

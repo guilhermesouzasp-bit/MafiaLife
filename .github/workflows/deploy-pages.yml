@@ -35,13 +35,7 @@ jobs:
       - name: Build
         env:
           BASE_PATH: /MafiaLife/
-          VITE_API_URL: ${{ vars.MAFIALIFE_API_URL }}
-        run: |
-          if [ -z "$VITE_API_URL" ]; then
-            echo "Configure o GitHub Actions variable MAFIALIFE_API_URL com a URL da API Render."
-            exit 1
-          fi
-          bun run build
+        run: bun run build
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
