@@ -453,8 +453,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       {/* Discreet Bottom Bar */}
       <footer className="relative z-10 px-4 py-4 sm:px-8 text-center text-[11px] text-[#7D7870]">
-        <span>Salvamento automático local ativo · 100% offline no navegador</span>
-        <span className="hidden sm:inline"> · Enter ou Espaço para iniciar</span>
+        <span>Enter ou Espaço para iniciar</span>
         <span data-testid="game-version" className="text-[#A68B3C]">
           {' '}
           · Mafia Life {GAME_VERSION_LABEL}

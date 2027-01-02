@@ -579,9 +579,11 @@ export default function App() {
       setShowTutorial(true);
       playSuccess();
     } catch (error) {
-      showNotice(error instanceof Error ? error.message : 'Não foi possível criar uma vida no servidor.', false);
+      throw new Error(
+        error instanceof Error ? error.message : 'Não foi possível criar uma vida no servidor.'
+      );
     }
-  }, [showNotice]);
+  }, []);
 
   const handleContinueLife = useCallback(async (lifeId: string) => {
     try {

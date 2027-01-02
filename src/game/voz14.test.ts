@@ -120,8 +120,10 @@ test('décima quarta rodada: save antigo com tom removido migra para tom mantido
   assert.ok(AVATAR_SKIN_TONES.includes(migrated.relationships[0].avatar.skinTone));
 });
 
-test('décima quarta rodada: botão final só Iniciar', () => {
-  assert.ok(creator.includes('\n              Iniciar\n'));
+test('décima quarta rodada: botão final inicia e informa envio em andamento', () => {
+  assert.ok(creator.includes("{isSubmitting ? 'Conectando e iniciando...' : 'Iniciar'}"));
+  assert.ok(creator.includes('disabled={isSubmitting}'));
+  assert.ok(creator.includes('setError(caught instanceof Error ? caught.message'));
   assert.ok(!creator.includes('Iniciar Trajetória (Rodada 1)'));
 });
 
